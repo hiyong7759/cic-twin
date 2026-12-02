@@ -61,4 +61,4 @@ data/raw|cache  수집 원본·중간 결과 (git 제외)
 
 ## 라이선스
 
-코드와 문서는 [MIT](LICENSE). 공공 자료는 각 기관의 이용조건을 따른다([docs/data-sources.md](docs/data-sources.md) D2). 지도에는 국토교통부 V-World, 공공데이터포털, © OpenStreetMap contributors 자료가 쓰인다.
+코드와 문서는 [MIT](LICENSE). `web/vendor` 의 three.js 는 자체 MIT 라이선스를 따른다. 공공 자료는 각 기관의 이용조건을 따른다([docs/data-sources.md](docs/data-sources.md) D2). 지도에는 국토교통부 V-World, 공공데이터포털, © OpenStreetMap contributors 자료가 쓰인다.
