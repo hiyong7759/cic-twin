@@ -1,7 +1,9 @@
 """세 출처 건물 통합 → data/raw/buildings_merged.geojson
- 외곽선 우선순위: GIS건물통합정보(동별, 공식) > OSM(동별) > 도로명주소건물(뭉친 외곽선 多)
+ 외곽선 우선순위: GIS건물통합정보(동별, 공식) > OSM(동별) > 국가기본도 건물(통합정보·OSM 에 없는 동을 채움)
  - 이미 채택된 외곽선과 30% 이상 겹치는 후보는 버림
- 높이 우선순위: OSM height/levels > 통합정보 height/층수 > 도로명주소 층수(1층은 '불확실')
+ 높이 우선순위: 건축물대장 > OSM height/levels > 통합정보 height/층수 > 국가기본도 층수(2층 이상만)
+ 출처 파일은 모두 저장·가공이 허락된 것: 통합정보·국가기본도는 V-World 다운로드 서비스의 CC BY 파일(fetch_dl.py),
+ OSM 은 ODbL, 대장·도로명주소는 건축HUB(fetch_title.py). 예전에 쓰던 V-World 오픈API(도로명주소건물·NED)는 쓰지 않는다(docs/vworld-free.md).
 """
 import json, re, collections
 from shapely.geometry import shape, mapping
@@ -15,11 +17,11 @@ area = lambda g: g.area * KX * KY
 src = []   # (source, geom, props)
 for f in load("bldginfo"): src.append(("gis", shape(f["geometry"]).buffer(0), f["properties"]))
 for f in load("osm_buildings"): src.append(("osm", shape(f["geometry"]).buffer(0), f["properties"]))
-for f in load("buildings"): src.append(("spbd", shape(f["geometry"]).buffer(0), f["properties"]))
+for f in load("ngii_buildings"): src.append(("ngii", shape(f["geometry"]).buffer(0), f["properties"]))
 src = [s for s in src if not s[1].is_empty and area(s[1]) >= 12]
 
 accepted = []
-for s in src:   # gis → osm → spbd 순서
+for s in src:   # gis → osm → ngii 순서
     g = s[1]
     if accepted:
         tree = STRtree([a[1] for a in accepted])
@@ -42,8 +44,8 @@ for k, (s, g, p) in enumerate(accepted):
         t, h, q = src[i]
         inter = h.intersection(g).area
         if inter > 0.5 * min(A, h.area): rel.append((t, h, q, h.area / A))
-    info = {"name": "", "dong": "", "addr": "", "floors": None, "under": 0, "height": None, "hsrc": None, "use": None, "pnu": "", "ufids": []}
-    for t, h, q, ratio in sorted(rel, key=lambda r: {"osm": 0, "gis": 1, "spbd": 2}[r[0]]):
+    info = {"name": "", "dong": "", "addr": "", "floors": None, "under": 0, "height": None, "hsrc": None, "use": None, "pnu": "", "ufids": [], "gisreg": None}
+    for t, h, q, ratio in sorted(rel, key=lambda r: {"osm": 0, "gis": 1, "ngii": 2}[r[0]]):
         if t == "osm":
             lv, ht = q.get("building:levels"), q.get("height")
             try:
@@ -61,36 +63,27 @@ for k, (s, g, p) in enumerate(accepted):
             info["dong"] = info["dong"] or (q.get("dong_nm") or "")
             info["pnu"] = info["pnu"] or (q.get("pnu") or "")
             info["use"] = info["use"] or GIS_USE.get((q.get("usability") or "")[:2])
-        else:
-            if ratio < 1.5 and info["floors"] is None and (q.get("gro_flo_co") or 0) > 0: info["floors"] = q["gro_flo_co"]
-            info["name"] = info["name"] or (q.get("buld_nm") or "")
-            if ratio < 1.5: info["dong"] = info["dong"] or (q.get("buld_nm_dc") or "")
-            info["addr"] = info["addr"] or " ".join(filter(None, [q.get("sigungu"), q.get("gu"), q.get("rd_nm"), q.get("buld_no")]))
-            info["under"] = info["under"] or (q.get("und_flo_co") or 0)
+            if info["gisreg"] is None and q.get("use_nm"):        # 대장과 못 맞춘 건물에 쓸 대장 요약(통합정보 파일에 대장 속성이 같이 있다)
+                info["gisreg"] = {"main": q["use_nm"], "detail": "", "approved": re.sub(r"\D", "", q.get("useapr_day") or ""),
+                                  "total": q.get("totalarea") or "", "strct": q.get("strct") or ""}
+        else:   # 국가기본도
+            if ratio < 1.5 and info["floors"] is None and q.get("floors"): info["floors"] = q["floors"]
+            info["name"] = info["name"] or (q.get("name") or "")
             info["pnu"] = info["pnu"] or (q.get("pnu") or "")
     if info["height"] is None and info["floors"]:
         info["height"], info["hsrc"] = info["floors"] * 3.3, ("floors1" if info["floors"] == 1 else "floors")
     out.append({"type": "Feature", "properties": {"id": f"{s}{k}", "src": s, **info}, "geometry": mapping(g)})
 
-# PNU 없는 건물(OSM 등)은 중심점이 놓인 필지에서 보충
+# 필지 번호(PNU)는 건물이 실제로 서 있는 지금 지적도 필지에서 가져온다. 왜: 통합정보 파일에는 혁신도시 조성 전 옛 지번이,
+# 국가기본도에는 다른 법정동 코드가 붙은 경우가 있어(예: 천년나무7단지) 그대로 쓰면 건축물대장(지금 지번)과 이어지지 않는다(2026-12-02 확인)
 _parcels = [(f["properties"]["pnu"], shape(f["geometry"])) for f in load("parcels")]
 _pt = STRtree([g for _, g in _parcels])
 for f in out:
     p = f["properties"]
-    if not p["pnu"]:
-        c = shape(f["geometry"]).representative_point()
-        p["pnu"] = next((_parcels[i][0] for i in _pt.query(c) if _parcels[i][1].contains(c)), "")
+    c = shape(f["geometry"]).representative_point()
+    p["pnu"] = next((_parcels[i][0] for i in _pt.query(c) if _parcels[i][1].contains(c)), "") or p["pnu"]
 
-# 동명: 도로명주소건물(동별 외곽선 + 동 명칭) 안에 대부분 들어가는 건물 조각에 부여 (OSM 이 한 동을 여러 조각으로 나눈 경우)
-_ot = STRtree([shape(f["geometry"]) for f in out])
-for t, g, q in src:
-    if t != "spbd" or not q.get("buld_nm_dc"): continue
-    ov = sorted(((_ot.geometries[i].intersection(g).area, i) for i in _ot.query(g)), reverse=True)
-    for k, (a, i) in enumerate(ov):                   # 가장 많이 겹치는 건물 + 대부분 안에 들어가는 조각
-        o = out[i]["properties"]; og = _ot.geometries[i]
-        if not o["dong"] and (a > 0.5 * og.area or (k == 0 and a > 0.3 * min(og.area, g.area))): o["dong"] = q["buld_nm_dc"]
-
-# 건축물대장 표제부(fetch_bldrgst.py 결과)가 있으면 최우선 적용: 통합정보 ufid=gisIdntfcNo → 동명 → 건축면적 근사 순으로 매칭
+# 건축물대장 표제부(fetch_title.py 결과, 건축HUB)가 있으면 최우선 적용: 동명 → 건축면적 근사 → 필지 1대1 짝 순으로 매칭 (ufid 짝은 예전 NED 때만 있었다)
 REG_USE = {"단독주택": "house", "공동주택": "apt", "업무시설": "office", "의료시설": "office", "방송통신시설": "office", "교정및군사시설": "office",
            "교육연구시설": "school", "공장": "factory", "창고시설": "factory", "위험물저장및처리시설": "factory", "자동차관련시설": "factory",
            "동.식물 관련시설": "factory", "분뇨.쓰레기처리시설": "factory", "자원순환관련시설": "factory"}
@@ -110,7 +103,7 @@ if reg_p.exists():
         if fl <= 0: return
         p["floors"], p["under"], p["use"], p["hsrc"] = fl, int(it["under"] or 0), use, "bldrgst"
         p["height"] = ht if 2.2 <= ht / fl <= 12 else fl * FLOOR_H.get(use, 3.3)
-        p["name"] = p["name"] or it["name"]; p["dong"] = p["dong"] or it["dong"]
+        p["name"] = p["name"] or it["name"]; p["dong"] = p["dong"] or it["dong"]; p["addr"] = p["addr"] or it.get("addr", "")
         p["reg"] = {k: it[k] for k in ("main", "detail", "approved", "total", "strct")}
         hit[how] += 1
     for pnu, fs in by_pnu.items():
@@ -138,10 +131,25 @@ if reg_p.exists():
         if left and len(left) == len(free):
             la = sorted(left, key=lambda f: area(shape(f["geometry"]))); fr = sorted(free, key=lambda it: float(it["arch"] or 0))
             for f, it in zip(la, fr):
-                if 0.3 < float(it["arch"] or 0) / max(area(shape(f["geometry"])), 1) < 3.3: apply(f, it, "pair")
+                if 0.3 < float(it["arch"] or 0) / max(area(shape(f["geometry"])), 1) < 3.3: apply(f, it, "pair"); free.remove(it)
+        # 5) 여러 동이 합쳐진 외곽선: 통합정보 파일은 붙어 있는 아파트 동(+저층부)을 한 외곽선으로 그린 경우가 있다(예: 음성아이파크 1,600~3,500㎡).
+        #    남은 외곽선이 그 필지 주건축물 한 동(건축면적 중간값)보다 1.5배 이상 크면 여러 동이 합쳐진 것으로 보고,
+        #    주건축물들의 중간 높이(층수)를 준다. 어느 동인지는 모르므로 동 이름은 붙이지 않는다.
+        #    예전 V-World 대장(NED)은 통합정보 식별번호로 바로 이어져 이 규칙이 필요 없었다(2026-12-02)
+        mains = sorted((it for it in items if it["atch"] == "0" and int(it["floors"] or 0) > 0), key=lambda it: float(it["height"] or 0) or int(it["floors"]) * 3)
+        if len(mains) >= 2:
+            mid = mains[len(mains) // 2]; arch_mid = sorted(float(it["arch"] or 0) for it in mains)[len(mains) // 2]
+            for f in fs:
+                if "reg" not in f["properties"] and arch_mid > 0 and 1.5 * arch_mid <= area(shape(f["geometry"])) <= 6 * arch_mid:   # 6배 넘게 넓은 것은 지하주차장·저층부로 보고 뺀다
+                    dong = f["properties"]["dong"]; apply(f, mid, "merged"); f["properties"]["dong"] = dong
     print("건축물대장 매칭", sum(hit.values()), "동", dict(hit))
+    # 대장과 못 맞춘 건물: 그 필지 대장의 도로명주소가 하나뿐이면 그 주소를 쓴다 (한 필지 = 한 주소인 경우가 대부분)
+    for pnu, fs in by_pnu.items():
+        addrs = {it.get("addr") for it in reg.get(pnu) or [] if it.get("addr")}
+        if len(addrs) == 1:
+            for f in fs: f["properties"]["addr"] = f["properties"]["addr"] or next(iter(addrs))
 
-# 공동주택 동·층·호(fetch_bldrgst.py → aptunits.json): 같은 필지에서 동명 일치 → 층수·세대·층별 호 목록
+# 공동주택 동·층·호(fetch_title.py → aptunits.json, 건축HUB 전유부): 같은 필지에서 동명 일치 → 층수·세대·층별 호 목록
 def floor_no(s):
     m = re.search(r"\d+", s or "")
     if not m: return None
@@ -190,6 +198,9 @@ for f, c in apts:
         p["height"], p["hsrc"] = float(np.median(near)), "est"
         p["floors"] = max(1, round(p["height"] / 3.0))
 
+for f in out:                                        # 대장과 못 맞춘 건물은 통합정보 파일의 대장 요약을 쓴다
+    p = f["properties"]; g = p.pop("gisreg")
+    if "reg" not in p and g: p["reg"] = g
 save_json(ROOT / "data/raw/buildings_merged.geojson", {"type": "FeatureCollection", "features": out})
 for f in out: del f["properties"]["ufids"]
 print("통합", len(out), "외곽선 출처", collections.Counter(f["properties"]["src"] for f in out))

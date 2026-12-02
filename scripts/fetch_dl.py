@@ -1,0 +1,119 @@
+"""V-World '공간정보 다운로드'의 CC BY 파일을 수집 영역으로 잘라 data/raw 에 저장한다.
+왜: V-World 오픈API 로 받은 데이터는 이용약관 제19조상 무단 저장할 수 없지만, 다운로드 서비스에서 개별 라이선스가
+표시된 자료는 그 라이선스를 따른다. 건물·지적·도로·경계 파일은 'CC BY'(출처 표시)라 저장·가공·공개할 수 있다(docs/vworld-free.md).
+바뀌는 정보: data/raw/vworld_dl/ 에 사람이 V-World 에 로그인해 받은 zip(충청북도판). 새 판을 받아 넣고 다시 돌리면 된다.
+받을 파일(데이터셋 → 파일 이름 앞부분):
+  GIS건물통합정보(국가중점, 충청북도 전체데이터) → AL_D010_43_*.zip
+  국가기본도_건물(오픈마켓)                     → 국가기본도_건물_충북.zip
+  연속지적도형정보(국가중점, 충청북도 전체데이터) → AL_D002_43_*.zip
+산출: bldginfo.geojson(예전 V-World WFS lt_c_bldginfo 와 같은 칸 이름), ngii_buildings.geojson,
+      parcels.geojson(예전 WFS lp_pa_cbnd_bubun 과 같은 칸: pnu·jibun '248-1 대'·emd_nm·li_nm·addr)
+"""
+import glob, json, pathlib, re, zipfile
+import shapefile
+from pyproj import Transformer
+from common import *
+
+DL = ROOT / "data/raw/vworld_dl"
+
+
+def shp_of(pattern):
+    """zip 이름(glob)에 맞는 가장 최근 파일을 풀어 .shp 경로를 돌려준다. 압축 안 한 이름은 cp949(한글 윈도우) 로 되어 있다."""
+    zs = sorted(DL.glob(pattern))
+    if not zs: raise SystemExit(f"다운로드 파일이 없습니다: data/raw/vworld_dl/{pattern} (docs/vworld-free.md 의 '받을 파일' 참고)")
+    z = zs[-1]; out = DL / "x" / z.stem
+    if not out.exists():
+        with zipfile.ZipFile(z) as f:
+            for m in f.infolist():
+                try: name = m.filename.encode("cp437").decode("cp949")
+                except (UnicodeEncodeError, UnicodeDecodeError): name = m.filename
+                p = out / name; p.parent.mkdir(parents=True, exist_ok=True)
+                if not m.is_dir(): p.write_bytes(f.read(m))
+    shps = sorted(out.rglob("*.shp"))
+    if not shps: raise SystemExit(f"{z.name} 안에 .shp 가 없습니다")
+    return shps, z.name
+
+
+def epsg_of(shp):
+    """.prj 글자로 좌표계를 고른다. 국가중점데이터는 중부원점(5186), 국가기본도는 UTM-K(5179)."""
+    prj = pathlib.Path(shp).with_suffix(".prj").read_text(errors="ignore")
+    if "Central_Belt_2010" in prj or "Central Belt 2010" in prj: return 5186
+    if "Unified" in prj or "UTM-K" in prj: return 5179
+    raise SystemExit(f"좌표계를 모릅니다: {shp}")
+
+
+def read(pattern, boxes=None):
+    """수집 상자(BOXES) 중 하나라도 걸치는 도형만 경위도 GeoJSON Feature 로 읽는다."""
+    shps, name = shp_of(pattern)
+    feats = []
+    for shp in shps:
+        epsg = epsg_of(shp)
+        to = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True)
+        fr = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+        nb = []
+        for lo0, la0, lo1, la1 in (boxes or BOXES):
+            xs, ys = zip(*[fr.transform(x, y) for x in (lo0, lo1) for y in (la0, la1)])
+            nb.append((min(xs), min(ys), max(xs), max(ys)))
+        r = shapefile.Reader(str(shp), encoding="cp949", encodingErrors="replace")
+        names = [f[0] for f in r.fields[1:]]
+        for sr in r.iterShapeRecords():
+            if sr.shape.shapeType == 0: continue
+            b = sr.shape.bbox
+            if not any(b[2] >= x0 and b[0] <= x1 and b[3] >= y0 and b[1] <= y1 for x0, y0, x1, y1 in nb): continue
+            g = sr.shape.__geo_interface__
+            def tr(c): return [tr(x) for x in c] if isinstance(c[0], (list, tuple)) else [round(v, 7) for v in to.transform(c[0], c[1])]
+            feats.append({"type": "Feature", "geometry": {"type": g["type"], "coordinates": tr(g["coordinates"])},
+                          "properties": dict(zip(names, sr.record))})
+    print(f"{name}: {len(feats)}개")
+    return feats
+
+
+def txt(v):
+    """날짜 칸은 date 로 읽히므로 'YYYY-MM-DD' 글자로, 빈 값은 None."""
+    v = str(v).strip() if v not in (None, "") else ""
+    return v or None
+
+
+def num(v):
+    try: return float(v)
+    except (TypeError, ValueError): return 0.0
+
+
+def buildings():
+    # GIS건물통합정보: 칸 이름은 국가중점데이터 컬럼정의서(AL_D010). 예전 WFS 결과와 같은 이름으로 바꿔 merge_buildings 가 그대로 읽게 한다
+    out = []
+    for f in read("AL_D010_43_*.zip"):
+        p = f["properties"]
+        out.append({"type": "Feature", "geometry": f["geometry"], "properties": {
+            "ufid": p["A1"], "pnu": p["A2"], "bld_nm": (p["A24"] or "").strip() or None, "dong_nm": (p["A25"] or "").strip() or None,
+            "grnd_flr": int(num(p["A26"])), "ugrnd_flr": int(num(p["A27"])), "height": num(p["A16"]),
+            "archarea": num(p["A12"]), "totalarea": num(p["A14"]), "usability": txt(p["A8"]), "use_nm": txt(p["A9"]),
+            "strct": txt(p["A11"]), "useapr_day": txt(p["A13"]), "base_day": txt(p["A22"])}})
+    save_json(ROOT / "data/raw/bldginfo.geojson", {"type": "FeatureCollection", "features": out})
+    # 국가기본도 건물: 건물통합정보에 없는 동을 채우고 이름(buld_nm)을 준다. 층수 칸(bflr_co)은 아파트도 1로 적힌 경우가 많아 2 이상만 쓴다
+    out = []
+    for f in read("국가기본도_건물_*.zip"):
+        p = f["properties"]
+        fl = int(num(p.get("bflr_co")))
+        out.append({"type": "Feature", "geometry": f["geometry"], "properties": {
+            "nf_id": p.get("nf_id"), "pnu": p.get("pnu_no") or "", "name": (p.get("buld_nm") or "").strip(), "floors": fl if fl >= 2 else None}})
+    save_json(ROOT / "data/raw/ngii_buildings.geojson", {"type": "FeatureCollection", "features": out})
+
+
+def parcels():
+    # 연속지적도: A1 PNU, A3 법정동명('충청북도 진천군 덕산읍 두촌리'), A4 지번('248-1'), A5 지번+지목('248-1대')
+    out = []
+    for f in read("AL_D002_43_*.zip"):
+        p = f["properties"]
+        dong = (p["A3"] or "").split(); jb = (p["A4"] or "").strip()
+        if (p["A1"] or " " * 11)[10] == "2" and not jb.startswith("산"): jb = "산" + jb   # 임야(산) 지번: PNU 11번째 자리가 2. A4 에는 "산"이 없다
+        jm = re.sub(r"^[\d\-산\s]+", "", p["A5"] or "").strip()
+        emd = next((w for w in dong if re.search(r"[읍면동]$", w)), ""); li = dong[-1] if dong and dong[-1].endswith("리") else ""
+        out.append({"type": "Feature", "geometry": f["geometry"], "properties": {
+            "pnu": p["A1"], "jibun": f"{jb} {jm}".strip(), "emd_nm": emd, "li_nm": li, "addr": f"{p['A3']} {jb}".strip(), "base_day": txt(p["A6"])}})
+    save_json(ROOT / "data/raw/parcels.geojson", {"type": "FeatureCollection", "features": out})
+
+
+if __name__ == "__main__":
+    buildings()
+    parcels()

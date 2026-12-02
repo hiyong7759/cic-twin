@@ -11,7 +11,9 @@
 1. 인증키 두 개를 발급받습니다(무료).
    - V-World 오픈API: https://www.vworld.kr (개발키, 사용할 도메인에 `localhost` 등록)
    - 공공데이터포털: https://www.data.go.kr (일반 인증키. 쓰는 API 목록은 `docs/data-sources.md` 의 A3 — 각각 활용 신청 필요)
-2. 설치와 데이터 만들기
+2. V-World 에 로그인해 '공간정보 다운로드'에서 충청북도 파일을 받아 `data/raw/vworld_dl/` 에 그대로 넣습니다(CC BY, 받을 목록은 `docs/vworld-free.md`·`scripts/fetch_dl.py` 머리말).
+   V-World 오픈API 는 받은 데이터를 저장할 수 없어 단계적으로 그만 쓰는 중입니다.
+3. 설치와 데이터 만들기
    ```sh
    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium
    npm install

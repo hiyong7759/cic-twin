@@ -27,7 +27,7 @@ def call(op, ln):
         b = j["body"]; it = (b.get("items") or {}).get("item") if isinstance(b.get("items"), dict) else None
         it = it if isinstance(it, list) else ([it] if it else [])
         rows += [{k: r.get(k) for k in KEEP[op]} for r in it]
-        if page * 1000 >= int(b.get("totalCount") or 0) or not it: return rows
+        if len(rows) >= int(b.get("totalCount") or 0) or not it: return rows   # 한 쪽에 최대 100행만 와서(numOfRows 1000 을 줘도) 받은 행 수로 끝을 판단한다
         page += 1
 
 lns = sorted({i["lnoCd"] for i in json.load(open(ROOT / "data/raw/sangga.json"))["items"] if i.get("lnoCd")})

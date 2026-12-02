@@ -16,19 +16,19 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 
 산출물은 `data/raw/`·`data/cache/`(저장소 제외) → `./scripts/build_scene.py` → `web/data/tiles/`(조각별 건물·도로·바닥 그림·나무, index.json·search.json)과 `web/data/live.json`·`bus.json`, 원경은 `fetch_outer` → `web/data/outer.json`. 화면 쓰임은 "화면" 칸.
 
-### A1. V-World (키: `VWORLD_KEY`)
+### A1. V-World (키: `VWORLD_KEY`) — 오픈API 는 단계적으로 그만 쓰고, 라이선스(CC BY)가 표시된 다운로드 파일(`data/raw/vworld_dl/`, 로그인해서 받음)만 쓴다. 진행 상황은 `docs/vworld-free.md`
 | 자료 | 호출 | 스크립트 → 산출물 | 화면 | 확인일 |
 |---|---|---|---|---|
-| 도로명주소건물 | WFS `lt_c_spbd` | `fetch_buildings` → buildings.geojson | 건물 외곽선·이름·주소 | 없음 |
-| GIS건물통합정보 | WFS `lt_c_bldginfo` | `fetch_bldginfo` → bldginfo.geojson | 건물 높이·층수·용도 | 없음 |
+| ~~도로명주소건물~~ (2026-12-02 그만 씀) | — | — | 국가기본도 건물(다운로드 CC BY, `fetch_dl`)과 건축HUB 도로명주소로 바꿈(`docs/vworld-free.md`) | — |
+| GIS건물통합정보 | **다운로드 파일**(국가중점 dsId 18, 충청북도 전체데이터, CC BY) | `fetch_dl` → bldginfo.geojson | 건물 외곽선·높이·층수·용도·대장 요약 | 파일 기준일(2026-11-09판) |
 | 연속지적도 / 도로중심선 / 도시계획 공원녹지 / 도로명주소 도로구간 | WFS `lp_pa_cbnd_bubun` · `lt_l_moctlink` · `lt_c_upisuq153` · `lt_l_sprd` | `fetch_landcover` → parcels·roads·parks·streets.geojson | 바닥 색칠(지목·녹지). 도로 모양·폭은 도로구간(`streets`, 길마다 1줄 + 폭 `road_bt`), 차로 수·방향과 도로구간에 없는 길 보충은 노드링크(`roads`). 지적도 도로 땅은 도로 모양에 쓰지 않음(`scripts/scene/roadnet.py`). 도로구간 키는 `sig_cd`+`rds_man_no`+첫 좌표(관리번호가 군마다 겹침) | 없음 |
 | 읍면 경계(구역) | WFS `lt_c_ademd` | `fetch_zones` → zones.geojson | 생활권(맹동면+덕산읍) 안 것만 남기는 기준 (`scripts/zones.py`) | 없음 |
 | 장소검색(시설) | `req/search` | `fetch_pois` → pois.json | 시설 라벨·검색 | 없음 |
 | 장소검색(육교) | `req/search` query `육교`, 인공지명 > 기간시설 | `fetch_bridges` → bridges.json | 보도육교 3D 그리기(`scene/bridges.py`). 위치 점뿐이라 길이·방향은 도로망에서 추정. 혁신도시 구역 안 5곳만 그림(사진으로 보도육교 확인), 차량 육교·구역 밖은 안 그림 | 없음 |
 | 장소검색(업장, **보조**) | `req/search` 업종 키워드 | `fetch_biz` → biz.json (1,302곳) | 상가정보·음성군에 없는 업장만 보조로 사용 | 없음 |
 | 주소검색 | `req/address` getcoord | `fetch_opendata` 안에서 호출 | 공공기관 개방시설 주소 → 좌표 | 없음 |
-| 건물용도정보(건축물대장 표제부) | NED `getBuildingUse` | `fetch_bldrgst` → data/cache/bldrgst.json | 건물 용도·사용승인일·연면적·구조·층수 | 없음 |
-| 공동주택가격속성(동·층·호·전용면적) | NED `getApartHousingPriceAttr` | `fetch_bldrgst` → data/cache/aptunits.json | 아파트 층별 호실·세대 수. **가격은 저장하지 않음** | 없음 |
+| ~~건물용도정보(NED)~~ (2026-12-02 그만 씀) | — | — | 건축HUB 표제부로 바꿈(`fetch_title`, 아래 A3) | — |
+| ~~공동주택가격속성(NED)~~ (2026-12-02 그만 씀) | — | — | 건축HUB 전유부로 바꿈(`fetch_title` → aptunits.json) | — |
 | 정사영상(① 원점 기준) | WMTS | `fetch_terrain_imagery --ortho` (평소 불필요) → ortho.jpg | **픽셀 격자 기준 + 나무가 선 자리·크기 찾기**(`detect_trees.py` → `data/raw/trees.npy`)에만 사용(바닥·건물 텍스처로 쓰지 않음, CLAUDE.md) | — |
 
 ### A1d. 운영자 현장 확인 (키 없음, 사람이 입력)

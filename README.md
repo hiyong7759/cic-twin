@@ -25,8 +25,8 @@ npm install
 
 | 단계 | 스크립트 | 출처 |
 |---|---|---|
-| 건물 외곽선·높이 | `fetch_buildings` · `fetch_bldginfo` · `fetch_osm` → `merge_buildings` | V-World 도로명주소건물·GIS건물통합정보, OpenStreetMap |
-| 건축물대장·공동주택 호실 | `fetch_bldrgst` | V-World 국가중점데이터 건물용도정보·공동주택가격속성 (가격은 저장 안 함) |
+| 건물 외곽선·높이 | `fetch_dl` · `fetch_osm` → `merge_buildings` | V-World 다운로드 GIS건물통합정보·국토지리정보원 국가기본도 건물(CC BY), OpenStreetMap |
+| 건축물대장·도로명주소·공동주택 호실 | `fetch_title` | 공공데이터포털 국토교통부 건축HUB 표제부·전유부 |
 | 지적·도로·녹지 | `fetch_landcover` | V-World 지적도, 도로중심선, 도시계획 공원녹지 |
 | 시설·업장 | `fetch_pois` · `fetch_biz` | V-World 장소검색 |
 | 업장 층·영업정보·개방시설 | `fetch_sangga` · `fetch_opendata` | 공공데이터포털(data.go.kr 키): 소상공인시장진흥공단 상가(상권)정보, 충청북도 음성군 일반음식점·미용실, 공공기관 공공자원 개방현황 |
