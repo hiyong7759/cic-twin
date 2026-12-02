@@ -7,10 +7,11 @@
   국가기본도_건물(오픈마켓)                     → 국가기본도_건물_충북.zip
   연속지적도형정보(국가중점, 충청북도 전체데이터) → AL_D002_43_*.zip
   국가기본도_차도중심선(오픈마켓)                 → 국가기본도_차도중심선_충북.zip
+  국가기본도_읍면동구역경계(오픈마켓)             → 국가기본도_읍면동구역경계_충북.zip
   (토지이음) (도시계획)시설정보 SHP 전국판 → 충북 KLIP_003_*_43000.zip 을 data/raw/upis_dl/x/43/ 에 풀어 둔다 (V-World 아님, 제한 없음)
 산출: bldginfo.geojson(예전 V-World WFS lt_c_bldginfo 와 같은 칸 이름), ngii_buildings.geojson,
       parcels.geojson(예전 WFS lp_pa_cbnd_bubun 과 같은 칸: pnu·jibun '248-1 대'·emd_nm·li_nm·addr),
-      ngii_roads.geojson(차도중심선 조각: 차로 수·도로 폭·도로 구분), parks.geojson(도시계획 광장·공원·녹지)
+      ngii_roads.geojson(차도중심선 조각: 차로 수·도로 폭·도로 구분), parks.geojson(도시계획 광장·공원·녹지), zones.geojson(생활권 맹동면·덕산읍 경계)
 """
 import glob, json, pathlib, re, zipfile
 import shapefile
@@ -132,6 +133,20 @@ def parks():
     save_json(ROOT / "data/raw/parks.geojson", {"type": "FeatureCollection", "features": out})
 
 
+def zones():
+    # 생활권 읍면(맹동면·덕산읍) 경계 → zones.geojson. 예전 V-World WFS lt_c_ademd 대신 국가기본도_읍면동구역경계(CC BY).
+    # zones.py·make_city_zone.py 가 '구역 안 것만 남기는' 기준으로 쓴다. 칸 이름은 예전 것(emd_kor_nm·full_nm)에 맞춘다
+    SIG = {"43750": "충청북도 진천군", "43770": "충청북도 음성군"}
+    out = []
+    for f in read("국가기본도_읍면동구역경계_*.zip", [LIFE_BOX]):
+        p = f["properties"]; nm = (p.get("adzone_nm") or "").strip()
+        if nm in ("맹동면", "덕산읍") and str(p.get("leglcd_se", ""))[:5] in SIG:
+            out.append({"type": "Feature", "geometry": f["geometry"], "properties": {
+                "emd_cd": str(p["leglcd_se"])[:8], "emd_kor_nm": nm, "full_nm": f"{SIG[str(p['leglcd_se'])[:5]]} {nm}"}})
+    assert len(out) == 2, [f["properties"]["full_nm"] for f in out]
+    save_json(ROOT / "data/raw/zones.geojson", {"type": "FeatureCollection", "features": out})
+
+
 def roads():
     # 차도중심선: 왕복 도로도 한 줄이고 cartrk_co 는 전체 차로 수, road_bt 는 전체 도로 폭(m). 예전 도로명주소 도로구간 폭과 거의 같다
     # (혁신도시에서 10↔10·15↔15·20↔20m, 2026-12-02 확인). 30~40m 조각 단위라 이어 붙이기는 scene/roadnet.py 가 한다.
@@ -149,3 +164,4 @@ if __name__ == "__main__":
     parcels()
     roads()
     parks()
+    zones()
