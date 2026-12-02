@@ -24,7 +24,7 @@ def match(ctx):
     GROUPS = [("카페", r"카페|커피|베이커리|제과|빵|디저트|아이스크림|비알코올"), ("의료", r"의원|병원|치과|한의원|약국|의약품|보건|동물병원"),
               ("교육", r"학원|교습|교육|태권도|피아노|독서실|스터디|어린이집|유치원|복지시설"), ("음식", r"음식|식당|치킨|피자|분식|국밥|고기|횟집|초밥|족발|김밥|중국|한식|주점|호프"),
               ("생활", r"미용|헤어|네일|세탁|사진|휴대폰|수리|욕탕"), ("운동", r"헬스|필라테스|요가|골프|스포츠|체육"),
-              ("쇼핑", r"마트|편의점|소매|식료품|정육|떡|꽃|안경|판매"), ("부동산·금융", r"부동산|중개|은행|보험|세무|법무|금융")]
+              ("쇼핑", r"마트|편의점|소매|식료품|정육|떡|꽃|안경|판매"), ("부동산·금융", r"부동산|중개|은행|보험|세무|법무|금융|우체국")]
     def group_of(name, cat):
         for text in (name, cat):                        # 상호 우선, 그다음 분류
             for g, rx in GROUPS:
@@ -159,6 +159,25 @@ def match(ctx):
             i = building_of(c[0], c[1], r["주소"]) if c else None
             if i is None: cnt["시설 건물없음"] += 1; continue
             out[i]["fac"].append({"o": r["기관명"], "t": r["자원유형"], "time": r.get("이용시간"), "fee": r.get("사용료"), "cap": r.get("수용인원") or None, "tel": r.get("연락처"), "note": r.get("참고사항")}); cnt["개방시설"] += 1
+    # 어린이집·우체국·은행 지점(fetch_places.py, 공공데이터포털 파일): 상가정보에 금융업이 없고 어린이집도 빠진 곳이 많아 더한다(사용자 2026-12-03 "어린이집이랑 우체국 넣고 은행도").
+    # 위치는 도로명주소가 같은 건물(읍면 빼고 '군 도로명 번호'로 비교 — 읍면 없이 쓴 주소가 있음), 지번 주소면 필지 대표점이 들어간 건물. 같은 이름 업장이 이미 있으면 더하지 않는다.
+    PL = json.load(open(ROOT / "data/raw/places.json"))
+    PSRC = {"daycare": ("c", "충북도"), "post": ("w", "우정본부"), "bank": ("d", "예금보험")}
+    for name, (k, short) in PSRC.items():
+        v = PL["sets"][name]; SRC[k] = {"n": v["label"].replace(" · ", " "), "short": short, "d": v["fileDate"], "portal": True}
+    road2b = collections.defaultdict(list)
+    for a, ids in addr2b.items():
+        m = re.match(r"(\S+[군시])\s+(?:\S+[읍면]\s+)?(\S+(?:로|길))\s*(\d+(?:-\d+)?)$", a)
+        if m: road2b[" ".join(m.groups())] += ids
+    for q in PL["rows"]:
+        ids = [i for i in road2b.get(q["road"] or "", []) if not bpolys[i].is_empty]
+        i = max(ids, key=lambda i: bpolys[i].area) if ids else (building_of(q["lon"], q["lat"], None) if "lon" in q else None)   # 한 주소에 여러 동이면 가장 큰 동
+        if i is None: cnt[f"{q['kind']} 건물없음"] += 1; continue
+        near = [j for j in btree.query(bpolys[i].centroid.buffer(150)) if bpolys[j].distance(bpolys[i]) < 150]     # 상가정보가 같은 곳을 옆 건물에 붙여 둔 경우(석장어린이집)도 같은 곳으로 본다
+        if any(same_biz(q["n"], z["n"]) for j in near for z in out[j]["biz"]): cnt[f"{q['kind']} 이미 있음"] += 1; continue
+        k = PSRC[q["set"]][0]
+        out[i]["biz"].append({"n": q["n"], "g": group_of(q["n"], q["kind"]), "c": q["kind"], "f": None, "s": k, "a": q["show"], **({"tel": q["tel"], "ts": k} if q.get("tel") else {})})
+        cnt[q["kind"]] += 1
     ctx.SRC = SRC; ctx.addr2b = addr2b; ctx.addr_base = addr_base; ctx.bpolys = bpolys; ctx.btree = btree; ctx.building_of = building_of; ctx.cnt = cnt; ctx.group_of = group_of; ctx.ln_cnt = ln_cnt; ctx.same_biz = same_biz
 
 def fill_floors(ctx):

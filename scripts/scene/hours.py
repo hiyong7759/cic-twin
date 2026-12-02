@@ -26,5 +26,5 @@ def run(ctx):
             out[i]["biz"].append(z); cnt["영업시간 새 업장"] += 1
         else: cnt["영업시간 기존 업장"] += 1
         z["hr"] = r["hr"]
-        if r.get("tel"): z["tel"] = r["tel"]
+        if r.get("tel"): z["tel"] = r["tel"]; z.pop("ts", None)     # ts = 전화번호 출처 키(없으면 화면이 영업시간 자료 m 으로 본다)
     print("업장", dict(cnt), "건물", sum(1 for b in out if b["biz"]), "층 있음", sum(1 for b in out for z in b["biz"] if z["f"] is not None), "/", sum(len(b["biz"]) for b in out))

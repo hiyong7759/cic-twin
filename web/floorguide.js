@@ -17,7 +17,7 @@ export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
 const floorName = (f) => (f < 0 ? `B${-(+f)}` : `${+f}F`);       // 숫자로 바꿔 쓴다(자료 파일이 이상해도 글자가 HTML 로 들어가지 않게)
 
 /** 출처별 점 색 (SRC 키는 build_scene.py 의 SRC 와 같다) */
-const SRC_COLOR = { s: "#4dabf7", e: "#51cf66", l: "#20c997", g: "#868e96", x: "#adb5bd", o: "#cc5de8", v: "#adb5bd", h: "#ffa94d", m: "#ff8787", u: "#ffd43b" };
+const SRC_COLOR = { s: "#4dabf7", e: "#51cf66", l: "#20c997", g: "#868e96", x: "#adb5bd", o: "#cc5de8", v: "#adb5bd", h: "#ffa94d", m: "#ff8787", u: "#ffd43b", c: "#f783ac", w: "#e8590c", d: "#5c7cfa" };   // c 어린이집·w 우체국·d 은행 지점(fetch_places.py)
 
 /** 층별 안내판. src = tiles/index.json 의 출처 목록(이름·확인일), detail = 업장 상세 패널 요소. */
 export function createFloorGuide({ src, detail }) {
@@ -51,7 +51,7 @@ export function createFloorGuide({ src, detail }) {
       (solo(b) ? "" : kv("호수", z.ho?.length ? z.ho.map((h) => esc(h)).join(", ") + "호" : null, eTag)) +
       (e ? kv("영업상태", e.st ? (e.open === false ? `<b class="fg-closed">${esc(e.st)}</b>` : esc(e.st)) : null, eTag) + kv("인허가일", e.lic ? esc(e.lic) : null, eTag) + (e.clo ? kv("폐업일", esc(e.clo), eTag) : "") + kv("전화", e.tel ? esc(e.tel) : null, eTag)
          : kv("영업 정보", null)) +
-      kv("주소", z.a ? esc(z.a) + (z.ho?.length ? `, ${z.ho.map((h) => esc(h)).join(", ")}호` : "") : null, own) + (z.tel && !e?.tel ? kv("전화", esc(z.tel), tag("m", false)) : "") +
+      kv("주소", z.a ? esc(z.a) + (z.ho?.length ? `, ${z.ho.map((h) => esc(h)).join(", ")}호` : "") : null, own) + (z.tel && !e?.tel ? kv("전화", esc(z.tel), z.ts ? tag(z.ts) : tag("m", false)) : "") +
       (z.hr ? `<div class="hr-live" data-hr="${esc(z.hr.join("|"))}"></div>` : "") +        // 영업시간표(약국·병의원): 지금 시각으로 영업 여부를 계산해 채움(hours.js)
       legendHTML([z.s, ...(e ? [ek] : []), ...(z.fs ? [z.fs] : []), ...(z.hr ? ["m"] : [])].filter((k, j, a) => a.indexOf(k) === j));
   }
