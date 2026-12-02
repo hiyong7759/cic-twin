@@ -577,3 +577,8 @@
 - **구현:** `owner_page.resolve_shop`·`code`, 카드에 `번호출처`(상가정보 업소 번호 / 업소명+주소 코드) 기록, 같은 업소 다시 접수는 같은 카드(`owner_card.known_id`, 호수 표기가 달라도 같은 건물 주소면 같은 업소). 검사 3개 추가(`owner_flow_test` 27개).
 - **한계:** 처음에 코드로 정해진 업소가 나중에 상가정보에 잡혀도 번호는 바꾸지 않는다(변주 고정). 이름이 같은 업소가 한 주소에 둘 이상이면 항상 코드.
 
+## 오픈소스 공개 (2026-12-02) — github.com/hiyong7759/cic-twin, 폴더 cic-twin (사용자 "권장대로 해")
+- **무엇:** 영문 이름 chungbuk-twin → cic-twin(Chungbuk Innovation City), 폴더도 `/Volumes/macex/workspace/cic-twin` 으로 옮김(.venv 새로 만듦). 한글 제목은 그대로. MIT 라이선스, `CONTRIBUTING.md`, 공개 저장소 규칙(CLAUDE.md).
+- **새 기록으로 공개:** 이전 기록 165+개 커밋에는 V-World 데이터·항공사진·개인 메일이 있어, 지금 파일만 첫 커밋으로 올림. 이전 기록은 이 컴퓨터의 `private-main` 가지·`private-history-2026-12-02` 표시에만 있다(올리지 않음). 커밋 작성자는 GitHub 공개용 주소(noreply).
+- **뺀 것:** `web/data/*.json`(V-World 약관 제19조 무단 저장·제공 금지), 항공사진 캡처 6장, 다른 사이트 화면 캡처, 출처 모르는 견본 사진, 작성 화면 `config.json`(예시 `config.example.json`).
+- **V-World 약관(2026-12-02 원문):** 오픈API 웹서비스 배포·영리 이용 가능, 출처 표기 필요. 받은 데이터를 미리 저장·가공해 공개하는 지금 방식이 '무단 저장'에 걸리는지는 확인 못 함 → Cloudflare 공개 배포 전에 V-World 에 서면 확인(`docs/data-sources.md` D2).
