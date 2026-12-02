@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현장 층 확인</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<!--
+  현장 층 확인 화면 — 휴대폰으로 건물 앞에서 가게의 층을 누르고 [적용]한다. 서버: scripts/field.py (비밀번호, ./field.sh vpn)
+  존재 이유·시안: docs/admin-field-sian.html (사용자 승인 2026-11-26), 설계: scripts/field.py 머리 주석
+  흐름: 비밀번호(한 번) → 건물 목록(검색·정렬) → 건물 안 층 모르는 가게마다 층 고르고 [적용] / 가게가 없으면 [없음].
+  가게 이름·주소는 지도에 이미 공개된 자료다. 모든 글은 글자(textContent)로만 그리고 HTML로 해석하지 않는다.
+-->
+<link rel="stylesheet" href="./field.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="./field.js"></script>
+</body>
+</html>

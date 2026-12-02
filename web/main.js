@@ -1,0 +1,204 @@
+// 진입점: 렌더러·장면·카메라·매 프레임 루프를 만들고, 기능별 모듈(terrain·building-mesh·tiles·sky·infopanel·search·filters·export-glb·pins)을 이어 붙인다.
+// 왜: 화면 한 장의 모든 기능이 한 파일에 섞여 있으면 하나를 고치려 천 줄을 읽어야 하므로, 여기에는 "무엇을 어떤 순서로 이어 붙이나"만 남긴다.
+// 모듈끼리 나눠 쓰는 것(장면·카메라·건물 목록·선택 상태)은 ctx 에 모으고, 서로를 부르는 함수(select·showPin 등)는 부를 때 ctx 에서 읽는다.
+// window.__v·window.__ready 는 검수 스크립트(scripts/qa)가 기다리고 읽는 바깥 약속이라 이름과 시점을 바꾸지 않는다.
+import * as THREE from "three";
+import { OrbitControls } from "./vendor/jsm/OrbitControls.js";
+import { makeCars, makePeople } from "./traffic.js";
+import { createFloorGuide } from "./floorguide.js";
+import { makeForest, seasonOfMonth } from "./trees.js";
+import { initEnv } from "./env.js";
+import { createLive } from "./live.js";
+import { createFx } from "./fx.js";
+import { createTradePanel } from "./realtrade.js";
+import { createTerrain, addOuterTerrain } from "./terrain.js";
+import { createSky } from "./sky.js";
+import { createBuildings } from "./building-mesh.js";
+import { createTiles } from "./tiles.js";
+import { createInfoPanel } from "./infopanel.js";
+import { createSearch } from "./search.js";
+import { createFilters } from "./filters.js";
+import { createExport } from "./export-glb.js";
+import { createPins } from "./pins.js";
+
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ec3e6);
+scene.fog = new THREE.Fog(0x9ec3e6, 2600, 7500);
+const camera = new THREE.PerspectiveCamera(50, 1, 2, 16000);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x5d6650, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -1900, right: 1900, top: 1900, bottom: -1900, near: 100, far: 6000 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
+scene.add(sun, sun.target);
+
+// 모듈들이 나눠 쓰는 것. 만들어지는 대로 채운다 (nav.seq: 먼 건물을 기다리는 이동의 순번, selected: 선택한 건물 번호, exporting: GLB 내보내는 중)
+const ctx = { nav: { seq: 0 }, selected: null, exporting: false };
+
+// 장면은 조각(타일) 단위: index.json(조각 목록)·search.json(검색용)만 먼저 받고, 바닥·건물·도로·나무는 카메라 가까운 조각만 불러온다 (scripts/tiles.py, 아래 '조각 관리').
+const index = await (await fetch("./data/tiles/index.json")).json();
+const search = await (await fetch("./data/tiles/search.json")).json();
+const { width: W, depth: D, nx, ny, minH } = index;
+const Y = (h) => h - minH;
+
+// ---------- 장면 재료: 바닥·수면·공사 필지 → 하늘 → 원경 → 건물 → 나무 → 조각 관리 ----------
+const terrain = createTerrain({ scene, renderer, index, Y });
+const { terrainGroup, waterGroup, waterNormal } = terrain;
+const { setSun, skyDome, sunOff } = createSky({ scene, sun, hemi, ctx, label: $("sunT") });
+await addOuterTerrain({ scene, Y, minH });
+const bld = createBuildings({ scene, Y });
+const { B, pickables, bgroup, nightMats, paintBuilding, repaintAll, paint } = bld;
+ctx.nightMats = nightMats;
+
+
+const forest = makeForest(scene, Y);
+const trees = forest.group;
+$("season").value = seasonOfMonth(new Date().getMonth() + 1);
+forest.setSeason($("season").value);
+$("season").onchange = (e) => forest.setSeason(e.target.value);
+const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected });
+
+
+// ---------- 차량 · 보행자 ----------
+// 도로·보도 경로는 조각에 들어 있다. 첫 화면 때 불러온 조각들의 경로로 한 번 만든다 (② 에서 조각이 많아지면 가까운 조각 것만 쓰도록 바꿀 곳)
+let cars = null, people = null, trafficAt = null;
+const TRAFFIC_R = 2500, TRAFFIC_MOVE = 1200;       // 주시점에서 이 안의 조각 도로로 만들고, 주시점이 이만큼 움직이면 다시 만든다
+function disposeTraffic() {
+  // 형상·재질에 더해 InstancedMesh 의 개체별 위치·색 버퍼도 풀어야 다시 만들 때마다 그래픽 메모리가 쌓이지 않는다
+  for (const t of [cars, people]) if (t) { scene.remove(t.group); t.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.isInstancedMesh && o.dispose(); }); }
+}
+function startTraffic() {
+  const c = controls.target;
+  const got = tiles.all.filter((T) => T.data === 2 && Math.hypot(Math.max(T.x0 - c.x, 0, c.x - T.x1), Math.max(T.z0 - c.z, 0, c.z - T.z1)) < TRAFFIC_R);
+  const roads = got.flatMap((T) => [...T.roads, ...T.roadsL]), walks = got.flatMap((T) => [...T.walks, ...T.walksL]);
+  if (!roads.length) return;                       // 아직 그 근처 조각이 안 불러와졌으면 다음 기회에 (trafficAt 을 안 바꿈)
+  const nc = makeCars(scene, roads, minH, 1800);
+  if (!nc) return;                                 // 30m 넘는 길이 아직 없으면 다음 기회에
+  disposeTraffic();
+  cars = nc; people = makePeople(scene, walks, minH, 1500);
+  cars.group.visible = $("tCar").checked; people.group.visible = $("tPpl").checked;
+  trafficAt = c.clone();
+  ctx.cars = cars;
+  window.__v && Object.assign(window.__v, { cars, people });
+  setSun(+$("sun").value);
+}
+{
+  const S = index.sites;                                   // 범례: 시안 W2 — 공사 중 / 허가만 / 미연결 + 자료 생성일
+  if (S) {
+    $("siteLg").textContent = `공사 ${S.c} · 허가 ${S.p}`;
+    $("tSite").parentElement.title = `공사 필지(건축인허가, 허가 ${S.from}년 이후, 사용승인 전)\n▨ 주황 빗금 = 공사 중(착공일 있음) ${S.c}곳\n┄ 노랑 점선 = 허가만(착공 기록 없음) ${S.p}곳 — 오래전 허가가 준공 처리 없이 남은 것일 수 있음\n필지 도형이 없어 못 그린 허가 ${S.lost}건(읍면 전체 기준)\n자료 생성일 ${S.d || "-"}`;
+  }
+  $("tSite").onchange = (e) => { siteGroup.visible = e.target.checked; };
+}
+$("tCar").onchange = (e) => { if (cars) cars.group.visible = e.target.checked; };
+$("tPpl").onchange = (e) => { if (people) people.group.visible = e.target.checked; };
+const clock = new THREE.Clock();
+// 해상도 자동 조절: 2초 평균 fps 가 35 미만이면 픽셀 비율을 낮추고, 55 이상이면 올림
+const maxPR = Math.min(devicePixelRatio, 2);
+let pr = maxPR, acc = 0, frames = 0;
+function perf(dt) {
+  acc += dt; frames++;
+  if (acc < 2) return;
+  const fps = frames / acc; acc = 0; frames = 0;
+  const old = pr;
+  if (fps < 35 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
+  else if (fps > 55 && pr < maxPR) pr = Math.min(maxPR, pr + 0.25);
+  if (pr !== old) { renderer.setPixelRatio(pr); resize(); }
+  $("fps").textContent = `${Math.round(fps)} fps · 해상도 ${Math.round(pr / maxPR * 100)}% · 근거리 나무 ${forest.nearCount.toLocaleString()}`;
+}
+
+// ---------- 카메라 ----------
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 20, 0);
+camera.position.set(-900, 1100, 1700);
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.maxDistance = 6500;
+controls.update();
+// 모바일에서 아래 시트(정보창)가 열려 있으면 화면 중심을 시트 높이의 절반만큼 위로 이동
+function updateViewOffset() {
+  const info = document.getElementById("info");
+  const sheet = innerWidth <= 600 && info && info.style.display === "block" ? info.offsetHeight : 0;
+  if (sheet) camera.setViewOffset(innerWidth, innerHeight, 0, sheet / 2, innerWidth, innerHeight);
+  else camera.clearViewOffset();
+}
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; updateViewOffset(); camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+
+// 홀로그램 전광판·야간 불꽃놀이 (fx.js). 주소 뒤 ?fx=off|on|test 로 개발용 스위치
+const fx = await createFx({ scene, camera, renderer, groundAt: (x, z) => groundAt(x, z) });
+
+ctx.fx = fx; ctx.roadGlow = terrain.roadGlow;
+$("sun").oninput = (e) => setSun(+e.target.value);
+setSun(+$("sun").value);
+
+// ---------- UI ----------
+$("boot")?.remove();
+$("stat").textContent = `건물 ${index.totals.buildings}동 · 나무 ${index.totals.trees.toLocaleString()}그루 · ${(index.area ?? W * D / 1e6).toFixed(1)}㎢`;
+$("tTree").onchange = (e) => { forest.group.visible = e.target.checked; };
+$("tBld").onchange = (e) => { bgroup.visible = e.target.checked; };
+$("tColor").onchange = (e) => { paint.colorMode = e.target.checked; repaintAll(); };
+
+initEnv($("env"));
+// 충전소 실시간 상태: 값이 바뀔 때마다 열려 있는 정보창·상세와 지도 핀 숫자를 다시 그린다
+const live = createLive({ onChange: () => { live.paint(document); ctx.pins?.repaintEv(); } });
+const guide = createFloorGuide({ src: index.src, detail: $("detail") });
+const trade = createTradePanel({ detail: $("detail"), info: $("info") });
+
+Object.assign(ctx, { scene, camera, controls, canvas, index, search, Y, minH, B, bgroup, pickables, paintBuilding, repaintAll, paint,
+  guide, trade, live, tiles, terrainGroup, waterGroup, forest, updateViewOffset });
+const info = createInfoPanel(ctx);
+Object.assign(ctx, { info, select: info.select });
+const nav = createSearch(ctx);
+Object.assign(ctx, { goToBuilding: nav.goToBuilding, pick: nav.pick });
+ctx.catRow = createFilters(ctx).catRow;
+createExport(ctx);
+const pins = await createPins(ctx);
+Object.assign(ctx, { pins, showPin: pins.showPin });
+
+// 첫 화면에 필요한 조각(카메라 주변)을 다 불러온 뒤에 그리기 시작한다
+await tiles.settle();
+startTraffic();
+let tickT = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  cars?.update(dt, camera.position); people?.update(dt, camera.position);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
+  forest.update(camera.position); tiles.frame();
+  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
+
+  // 그림자: 카메라 주시점 중심, 보는 거리에 맞춰 범위 조절 (가까이 볼수록 선명·저렴)
+  const aim = controls.target, ext = Math.min(1900, Math.max(220, camera.position.distanceTo(aim) * 1.1));
+  sun.target.position.copy(aim); sun.position.copy(aim).add(sunOff); sun.target.updateMatrixWorld();
+  const shCam = sun.shadow.camera;
+  if (Math.abs(shCam.right - ext) > ext * 0.1) {
+    Object.assign(shCam, { left: -ext, right: ext, top: ext, bottom: -ext }); shCam.updateProjectionMatrix();
+    sun.shadow.normalBias = Math.max(0.15, ext / 1900 * 1.5);
+  }
+  perf(dt); fx?.update(dt);
+  waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
+  skyDome.position.copy(camera.position);
+  controls.update(); renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
+});
+
+const groundRay = new THREE.Raycaster();
+const groundAt = (x, z) => { groundRay.set(new THREE.Vector3(x, 5000, z), new THREE.Vector3(0, -1, 0)); return groundRay.intersectObject(terrainGroup, true)[0]?.point.y ?? 0; };
+fx?.place();
+window.__v = { fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, setSun, renderer, tiles, idle: tiles.idle };
+// 모바일: 레이어 패널 접기/펼치기
+$("ctlBtn").onclick = () => $("ctl").classList.toggle("open");
+
+// 주소 링크로 열기: index.html#b=<건물id>
+{
+  let id = ""; try { id = decodeURIComponent((location.hash.match(/#b=([^&]+)/) || [])[1] || ""); } catch { /* 깨진 주소 링크(#b=%E0 등)는 무시하고 첫 화면으로 */ }
+  const i = id ? await nav.goToBuilding(id) : null;
+  if (i != null) info.select(i);
+}
+window.__ready = true;

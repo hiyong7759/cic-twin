@@ -1,0 +1,105 @@
+// 조각(타일) 관리. 왜: 도시 전체(수천 동)를 한꺼번에 올리면 느리므로, 카메라 가까운 조각만 바닥·건물·도로·나무를 불러오고 멀어지면 내린다.
+// 바닥 그림은 거리에 따라 해상도를 바꾸고(경계에서 깜빡이지 않게 ±10% 여유), 1층 전면·옥상 디테일은 아주 가까운 조각만 그린다.
+// 선택한 건물이 든 조각은 멀어져도 내리지 않는다. 바뀌는 정보: data/tiles/ 의 조각 파일(g_·h_·t_·r_·rl_). 쓰는 곳: main.js, search.js(먼 건물 불러오기).
+import * as THREE from "three";
+import { STRIDE } from "./terrain.js";
+
+// 바닥(고도 + 그림): GROUND_R 안 조각. 그림 해상도는 거리로 고름 (LOD_T[k] 보다 멀면 k+1 단계, 경계에서 깜빡이지 않게 ±10% 여유).
+// 건물·도로·나무·수면: DATA_R 안 조각. UNLOAD_R 밖으로 나가면 내림. 1층 전면·옥상 디테일은 FRONT_R 안 조각만 그림.
+// ② 생활권·③ 연결부는 구역(조각) 목록만 늘어나고 이 코드는 그대로다.
+const GROUND_R = 7500, DATA_R = 3200, UNLOAD_R = 3900, LOD_T = [700, 1500, 3000], FRONT_R = 1300, MAX_PENDING = 6;
+const FIRST_G = 4500, FIRST_D = 2600;   // 첫 화면은 이 안의 조각만 기다린다 (나머지는 그린 뒤 이어서 불러옴)
+
+/** 조각 목록(index.tiles)을 읽어 관리자를 만든다. getSelected: 지금 선택한 건물 번호(없으면 null) */
+export function createTiles({ index, camera, forest, terrain, bld, getSelected }) {
+  const { terrainGroup, waterGroup, siteGroup, bridgeGroup, loadGroundTex, groundMaterial, terrainGeometry, addWater, addSites, addBridges } = terrain;
+  const { B, idToB, pickables, bgroup, addBuildings } = bld;
+
+  const all = index.tiles.map((m) => ({ m, key: `${m.tx}_${m.ty}`, x0: m.rect[0], x1: m.rect[1], z0: -m.rect[3], z1: -m.rect[2],
+    hb: null, gl: -1, gLoading: false, gFail: -1e9, gMesh: null, data: 0, dFail: -1e9, dataP: null, bg: null, bgL: null, water: null, roads: [], walks: [], roadsL: [], walksL: [] }));
+  let pending = 0;
+  const near = (T, c, ky = 1) => Math.hypot(Math.max(T.x0 - c.x, 0, c.x - T.x1), Math.max(T.z0 - c.z, 0, c.z - T.z1), c.y * ky);
+  const wantLod = (d, cur) => { let L = 0; LOD_T.forEach((t, k) => { if (d > t * (cur > k ? 0.9 : 1.1)) L = k + 1; }); return Math.min(L, index.lods - 1); };
+
+  // 바이너리 조각: 404 등이면 오류 페이지를 숫자로 읽지 않고 실패로 넘겨 재시도하게 한다
+  const bin = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${r.status} ${u}`); return r.arrayBuffer(); });
+  async function loadGround(T, lod) {
+    T.gLoading = true; pending++;
+    try {
+      const [tex, hb] = await Promise.all([loadGroundTex(`./data/tiles/g_${T.key}_${lod}.jpg`),
+        T.hb || bin(`./data/tiles/h_${T.key}.bin`).then((b) => new Float32Array(b))]);
+      T.hb = hb;
+      if (!T.gMesh) {
+        const mesh = new THREE.Mesh(terrainGeometry(T.m, hb, STRIDE[lod]), groundMaterial(T.m, tex));
+        mesh.receiveShadow = true; T.gMesh = mesh; terrainGroup.add(mesh);
+      } else {
+        T.gMesh.material.map.dispose(); T.gMesh.material.map = tex;
+        if (STRIDE[lod] !== STRIDE[T.gl]) { T.gMesh.geometry.dispose(); T.gMesh.geometry = terrainGeometry(T.m, hb, STRIDE[lod]); }   // 거리가 바뀌면 지형 격자도 바꿈
+      }
+      T.gl = lod;
+    } catch (e) { console.error("바닥 조각", T.key, e); T.gFail = performance.now(); }
+    finally { T.gLoading = false; pending--; }
+  }
+  function unloadGround(T) {
+    terrainGroup.remove(T.gMesh); T.gMesh.geometry.dispose(); T.gMesh.material.map.dispose(); T.gMesh.material.dispose();
+    T.gMesh = null; T.gl = -1; T.hb = null;
+  }
+  function loadData(T) {
+    if (T.dataP) return T.dataP;
+    T.data = 1; pending++;
+    T.dataP = Promise.all([fetch(`./data/tiles/t_${T.key}.json`).then((r) => r.json()), bin(`./data/tiles/r_${T.key}.bin`),
+        T.m.ntl ? bin(`./data/tiles/rl_${T.key}.bin`) : null])
+      .then(([d, tb, tl]) => {
+        T.bg = addBuildings(d.buildings.filter((b) => !b.lk)); T.bgL = addBuildings(d.buildings.filter((b) => b.lk));   // 연결부(나들목 주변) 전용 건물은 따로 묶어 둔다 — 범위를 줄이면 이 묶음을 빼면 된다
+        T.site = addSites(d.sites || []); T.bridge = addBridges(d.bridges || []); T.water = addWater(d.water); T.roads = d.roads; T.walks = d.walks; T.roadsL = d.roadsL; T.walksL = d.walksL;
+        forest.addTile(T.key, new Float32Array(tb));
+        if (tl) forest.addTile(T.key + "L", new Float32Array(tl));
+        T.data = 2;
+      })
+      .catch((e) => { console.error("건물 조각", T.key, e); T.data = 0; T.dataP = null; T.dFail = performance.now(); })
+      .finally(() => { pending--; });
+    return T.dataP;
+  }
+  function unloadData(T) {
+    for (const bg of [T.bg, T.bgL]) {
+      for (const m of bg.group.children) { m.geometry.dispose(); const k = pickables.indexOf(m); if (k >= 0) pickables.splice(k, 1); }
+      bgroup.remove(bg.group);
+      for (const i of bg.idxs) { idToB.delete(B[i].b.id); B[i] = null; }
+    }
+    for (const m of T.water.children) m.geometry.dispose();
+    for (const m of T.site.children) m.geometry.dispose();
+    for (const m of T.bridge.children) m.geometry.dispose();
+    bridgeGroup.remove(T.bridge); T.bridge = null;
+    siteGroup.remove(T.site); T.site = null;
+    waterGroup.remove(T.water); forest.removeTile(T.key); forest.removeTile(T.key + "L");
+    T.bg = T.bgL = T.water = null; T.roads = []; T.walks = []; T.roadsL = []; T.walksL = []; T.data = 0; T.dataP = null;
+  }
+  const holdsSelected = (T) => getSelected() != null && (T.bg?.idxs.includes(getSelected()) || T.bgL?.idxs.includes(getSelected()));
+  // 카메라 가까운 조각부터 필요한 것을 시작한다. 시작한 일의 수를 돌려줌
+  function tick(rg = GROUND_R, rd = DATA_R) {
+    const c = camera.position, now = performance.now();
+    let started = 0;
+    for (const T of [...all].sort((a, b) => near(a, c) - near(b, c))) {
+      const d = near(T, c);
+      if (d < rg) {
+        const want = wantLod(d, T.gl);
+        if (!T.gLoading && T.gl !== want && pending < MAX_PENDING && now - T.gFail > 3000) { loadGround(T, want); started++; }
+      } else if (T.gMesh && !T.gLoading && d > GROUND_R * 1.15) unloadGround(T);
+      if (d < rd) { if (T.data === 0 && pending < MAX_PENDING && now - T.dFail > 3000) { loadData(T); started++; } }
+      else if (T.data === 2 && d > UNLOAD_R && !holdsSelected(T)) unloadData(T);
+    }
+    return started;
+  }
+  // 매 프레임: 가까운 조각만 1층 전면·옥상 디테일을 그림
+  function frame() {
+    const c = camera.position;
+    for (const T of all) if (T.data === 2) { const vis = near(T, c, 0.7) < FRONT_R; for (const m of [...T.bg.lod, ...T.bgL.lod]) m.visible = vis; }
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function settle() { for (;;) { const n = tick(FIRST_G, FIRST_D); if (!n && !pending) return; await sleep(20); } }
+  const tileAt = (x, n) => all.reduce((a, T) => (near(T, { x, z: -n, y: 0 }) < near(a, { x, z: -n, y: 0 }) ? T : a));
+  // 건물 id 의 조각을 (멀어서 안 불러와 있어도) 불러와 B 번호를 돌려준다. 검색·주소 링크로 먼 건물에 갈 때 쓴다
+  async function whenBuilding(id, x, n) { await loadData(tileAt(x, n)); return idToB.get(id) ?? null; }
+  return { all, tick, frame, settle, whenBuilding, idle: () => { tick(); return pending === 0; },
+    get loaded() { return { ground: all.filter((T) => T.gMesh).length, data: all.filter((T) => T.data === 2).length, lods: all.map((T) => T.gl) }; } };
+}

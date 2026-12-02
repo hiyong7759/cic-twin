@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자료 출처 안내·공유 미리보기 시안</title>
+<!--
+  자료 출처 안내 + 공유 미리보기 시안 (승인 전, 2026-11-26)
+  존재 이유: 외부 공개 전에 ① 자료 제공 기관이 요구하는 출처 표시(OSM 은 지도 위 상시 표기 필수, 기상청·에어코리아·충전소는 공공누리 출처표시)를
+  지도에 늘 보이게 하고, ② 이 지도가 공공자료를 모은 참고용이라 실제와 다를 수 있음을 알리며, ③ 카톡 등에 링크를 붙였을 때 제목·설명·그림이 나오게 한다.
+  바뀌는 정보: 자료별 기준일(web/data/refresh.json 에서 빌드 때 가져옴), 출처 목록(docs/data-sources.md 의 "지금 호출 중"과 맞춤).
+  배경 그림은 2026-11-26 18:00 실제 지도 캡처이고, 위에 얹은 글상자만 새로 그린 것이다. 버튼은 이 시안 안에서만 움직인다.
+-->
+<style>
+:root{--bg:#0d1117;--panel:rgba(13,17,23,.86);--line:#30363d;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--warn:#d4a72c;
+  --paper:#ffffff;--paper-ink:#1d1d1f;--paper-muted:#6e6e73;--paper-line:#d2d2d7}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f7;color:var(--paper-ink);font:15px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+header{padding:20px 24px;border-bottom:1px solid var(--paper-line);background:var(--paper)}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;color:var(--paper-muted);font-size:14px}
+section{padding:24px;max-width:1360px}
+section h2{font-size:17px;margin:0 0 6px}
+section > p{margin:0 0 14px;color:var(--paper-muted);font-size:14px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.cap{font-size:13px;color:var(--paper-muted);margin:8px 0 0}
+
+/* 지도 틀: 실제 캡처 위에 새 글상자만 얹는다 */
+.frame{position:relative;overflow:hidden;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.18);color:var(--ink);font-size:13px;background:var(--bg)}
+.frame img.base{display:block;width:100%;height:100%;object-fit:cover}
+.pc{width:960px;height:600px;max-width:100%}
+.mb{width:292px;height:633px}
+.dim::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.25);pointer-events:none}
+
+/* ① 지도 위 상시 표기(오른쪽 아래, PC) */
+.credit{position:absolute;right:8px;bottom:6px;z-index:2;display:flex;gap:6px;align-items:center;padding:3px 8px;border-radius:6px;
+  background:rgba(13,17,23,.66);color:#adbac7;font-size:11px;line-height:16px;cursor:pointer;border:0;font-family:inherit}
+.credit b{color:var(--ink);font-weight:600}
+.credit:hover{color:var(--ink)}
+/* 모바일: 오른쪽 아래는 '설정' 단추 자리라 왼쪽 아래에 작게 */
+.mb .credit{right:auto;left:6px;bottom:8px;font-size:10px;padding:2px 7px}
+
+/* ② 눌렀을 때 여는 안내 상자 */
+.notice{position:absolute;z-index:3;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:12px 14px 10px;overflow:auto}
+.pc .notice{right:10px;bottom:32px;width:340px;max-height:calc(100% - 90px)}
+.mb .notice{left:0;right:0;bottom:0;max-height:70%;border-radius:14px 14px 0 0}
+.notice h3{margin:0 0 6px;font-size:14px}
+.notice .x{position:absolute;top:6px;right:8px;background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
+.notice .warn{margin:0 0 10px;padding:7px 9px;border-left:3px solid var(--warn);background:rgba(212,167,44,.1);border-radius:4px;font-size:12px;line-height:1.55}
+.notice h4{margin:10px 0 3px;font-size:11px;color:var(--muted);font-weight:600}
+.notice ul{margin:0;padding:0;list-style:none}
+.notice li{font-size:12px;line-height:1.55;padding:2px 0;border-bottom:1px solid #21262d}
+.notice li small{color:var(--muted)}
+.notice .dt{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:12px}
+.notice .dt span:nth-child(odd){color:var(--muted)}
+.notice .tbd{color:var(--warn)}
+.notice a{color:var(--accent);text-decoration:none}
+
+/* ③ 공유 미리보기(카톡 말풍선 흉내) */
+.chat{width:360px;background:#b2c7da;border-radius:12px;padding:18px 14px}
+.bubble{background:#fff;border-radius:10px;overflow:hidden;width:270px;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.bubble img{display:block;width:100%;aspect-ratio:1200/630;object-fit:cover}
+.bubble div{padding:9px 11px}
+.bubble b{display:block;font-size:14px;line-height:1.4;color:#111}
+.bubble p{margin:2px 0 0;font-size:12px;line-height:1.45;color:#555}
+.bubble small{display:block;margin-top:5px;font-size:11px;color:#999}
+pre{background:var(--paper);border:1px solid var(--paper-line);border-radius:8px;padding:12px 14px;font-size:12px;line-height:1.55;overflow:auto;max-width:640px;margin:0}
+.ask{background:var(--paper);border:1px solid var(--paper-line);border-radius:10px;padding:14px 18px;max-width:900px}
+.ask li{margin:4px 0;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>자료 출처 안내 · 공유 미리보기 시안 <small style="font-weight:400;color:#6e6e73">(승인 전)</small></h1>
+  <p>배경은 2026-11-26 18:00 실제 지도 화면이고, 새로 더하는 것은 오른쪽 아래 한 줄과 눌렀을 때 열리는 상자, 링크 미리보기뿐입니다.</p>
+</header>
+
+<section>
+  <h2>① 지도 위에 늘 보이는 한 줄 (닫힌 상태)</h2>
+  <p>오른쪽 아래 귀퉁이에 작게 둡니다. OpenStreetMap 은 지도가 보이는 곳에 표기가 늘 있어야 해서 접어 둘 수 없습니다. 모바일은 오른쪽 아래가 '설정' 단추 자리라 왼쪽 아래에 둡니다.</p>
+  <div class="row">
+    <div>
+      <div class="frame pc"><img class="base" src="captures/sian-source-base-pc.jpg" alt="지도 PC 화면">
+        <button class="credit" data-open="p1">국토교통부 V-World · 공공데이터포털 · © OpenStreetMap 기여자 · <b>자료 출처·안내 ›</b></button>
+      </div>
+      <p class="cap">PC 1280×800 (75% 축소)</p>
+    </div>
+    <div>
+      <div class="frame mb"><img class="base" src="captures/sian-source-base-mobile.jpg" alt="지도 모바일 화면">
+        <button class="credit" data-open="m1">ⓘ 자료 출처 · © OSM 기여자</button>
+      </div>
+      <p class="cap">모바일 390×844 (75% 축소)</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>② 눌렀을 때 열리는 '자료 출처와 안내'</h2>
+  <p>PC 는 귀퉁이 위로 작은 상자, 모바일은 아래에서 올라오는 판(지금 건물 정보창과 같은 방식)입니다. 기준일은 빌드할 때 자료마다 자동으로 채웁니다.</p>
+  <div class="row">
+    <div>
+      <div class="frame pc dim" id="p1"><img class="base" src="captures/sian-source-base-pc.jpg" alt="">
+        <button class="credit">국토교통부 V-World · 공공데이터포털 · © OpenStreetMap 기여자 · <b>자료 출처·안내 ›</b></button>
+        <div class="notice" data-notice></div>
+      </div>
+      <p class="cap">PC — 상자 밖을 누르거나 × 로 닫음</p>
+    </div>
+    <div>
+      <div class="frame mb dim" id="m1"><img class="base" src="captures/sian-source-base-mobile.jpg" alt="">
+        <div class="notice" data-notice></div>
+      </div>
+      <p class="cap">모바일 — 아래 판, 위로 밀어 더 보기</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>③ 링크 공유 미리보기 (카톡·메신저)</h2>
+  <p>링크를 붙이면 이 그림·제목·설명이 나옵니다. 그림은 위 지도 캡처의 가운데를 1200×630 으로 자른 것입니다(검색 상자·머리 띠 제외).</p>
+  <div class="row">
+    <div class="chat"><div class="bubble"><img src="captures/sian-og.jpg" alt="공유 미리보기 그림">
+      <div><b>충북혁신도시 디지털트윈</b><p>건물마다 층별 가게, 버스 도착, 충전소 빈자리를 3D 지도로 봅니다.</p><small>(배포 주소)</small></div></div></div>
+    <pre>&lt;meta name="description" content="충북혁신도시(음성 맹동면·진천 덕산읍) 건물마다 층별 가게, 버스 도착, 전기차 충전소 빈자리를 3D 지도로 봅니다. 공공데이터로 만든 참고용 지도입니다."&gt;
+&lt;meta property="og:title" content="충북혁신도시 디지털트윈"&gt;
+&lt;meta property="og:description" content="건물마다 층별 가게, 버스 도착, 충전소 빈자리를 3D 지도로 봅니다."&gt;
+&lt;meta property="og:image" content="https://(배포 주소)/og.jpg"&gt;   ← 카톡은 전체 주소만 읽어서 배포 주소가 정해질 때 채움
+&lt;meta property="og:type" content="website"&gt;
+&lt;meta name="theme-color" content="#0d1117"&gt;</pre>
+  </div>
+</section>
+
+<section>
+  <h2>정할 것</h2>
+  <div class="ask"><ul>
+    <li>표기 위치: 오른쪽 아래 한 줄(PC)·왼쪽 아래(모바일) 그대로 갈지</li>
+    <li>안내 문구 "공공데이터를 모아 만든 참고용 지도…" 와 공유 설명 문구</li>
+    <li>오류 제보 주소: 지금은 비워 둠(공개용 주소가 정해지면 채움)</li>
+    <li>V-World 표기 문구: 약관 원문을 아직 확인 못 해 "국토교통부 V-World" 로 임시 표기</li>
+  </ul></div>
+</section>
+
+<template id="notice">
+  <button class="x" aria-label="닫기">×</button>
+  <h3>자료 출처와 안내</h3>
+  <p class="warn">공공데이터를 모아 만든 <b>참고용 지도</b>입니다. 가게의 영업·층·전화, 건물 정보는 실제와 다를 수 있으니 중요한 내용은 해당 기관·가게에 확인하세요.</p>
+  <h4>자료 기준일</h4>
+  <div class="dt">
+    <span>업장 영업 상태</span><span>2026-11-25 (행안부 인허가 최신 수정일)</span>
+    <span>건축 허가·공사</span><span>2026-11-03 (자료 생성일)</span>
+    <span>실거래</span><span>2026-11-17 (가장 최근 거래일)</span>
+    <span>날씨·대기·버스·충전소</span><span>실시간 (10분·3분 등 주기로 갱신)</span>
+    <span>층 '확인' 표시</span><span>운영자가 현장에서 직접 확인한 날</span>
+  </div>
+  <h4>지도·건물</h4>
+  <ul>
+    <li>국토교통부 V-World <small>건물·지적·도로·주소·건축물대장</small></li>
+    <li>© OpenStreetMap 기여자 <small><a href="#">ODbL</a> · 건물 높이 보조</small></li>
+    <li>국토교통부 건축HUB <small>건축물대장·건축인허가</small></li>
+    <li>지형 높이 <small class="tbd">AWS Terrain Tiles — 표기 문구 확인 중</small></li>
+  </ul>
+  <h4>가게·시설</h4>
+  <ul>
+    <li>소상공인시장진흥공단 상가(상권)정보</li>
+    <li>행정안전부 업종별 인허가 · 민방위 대피시설</li>
+    <li>음성군 일반음식점·미용실 현황</li>
+    <li>국립중앙의료원 약국·병의원 영업시간 · AED</li>
+    <li>한국소비자원·한국고용정보원 공공기관 개방시설</li>
+    <li>국민체육진흥공단 체육시설 · 각 기관 표준데이터(학교·도서관·공원·단속카메라·보안등)</li>
+  </ul>
+  <h4>실시간·거래</h4>
+  <ul>
+    <li>기상청 초단기실황 <small>공공누리 제1유형</small></li>
+    <li>한국환경공단 에어코리아 <small>공공누리 제3유형 · 측정값을 바꾸지 않고 표시</small></li>
+    <li>한국환경공단 전기자동차 충전소 정보 <small>공공누리 제1유형</small></li>
+    <li>국토교통부 TAGO 버스 · 국토교통부 실거래가</li>
+  </ul>
+  <h4>오류 제보</h4>
+  <div class="dt"><span>메일</span><span class="tbd">(공개용 접수 주소가 정해지면 표시)</span></div>
+</template>
+<script>
+  // 시안 안에서만 움직인다: 안내 상자 채우기, × 로 닫고 귀퉁이 줄로 다시 열기
+  const tpl = document.getElementById("notice").innerHTML;
+  document.querySelectorAll("[data-notice]").forEach((n) => { n.innerHTML = tpl; n.querySelector(".x").onclick = () => { n.style.display = "none"; n.parentElement.classList.remove("dim"); }; });
+  document.querySelectorAll("#p1 .credit").forEach((b) => b.onclick = () => { const n = document.querySelector("#p1 .notice"); n.style.display = ""; n.parentElement.classList.add("dim"); });
+  document.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => document.getElementById(b.dataset.open).scrollIntoView({ behavior: "smooth", block: "center" }));
+</script>
+</body>
+</html>

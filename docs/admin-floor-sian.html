@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>층 정보 확인 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<!--
+  관리자 화면 "층 정보 확인" 시안 (시연용, 승인 전). 기존 관리자 화면(admin/)의 모양을 그대로 쓰고 바뀌는 부분만 더했다.
+  존재 이유: 층을 모르는 업장 약 1,380곳 중 후보 층이 하나뿐인 업장을, 운영자가 전화하거나 찾아가 확인한 뒤 승인하면 지도 층별 안내에 "운영자 확인"으로 올린다.
+  배치: 왼쪽 목록은 건물별로 묶는다(한 건물을 한 번에 돌아보게). 위에 대기·승인·반려·방문할 곳 수와 건물·전화 거르기.
+        오른쪽은 고른 업장의 후보 층 → 근거 → 전화(누르면 걸기·복사) → 승인·반려·방문 필요 → 다른 층으로 승인.
+  전화가 안 닿으면 [방문 필요]를 눌러 둔다(사용자 결정 2026-11-26 "전화 안되는데는 방문할꺼야"). 대기 상태는 그대로이고, "방문할 곳"으로 모아 건물별로 본다.
+  주의: 안의 건물·가게·전화번호는 모두 지어낸 예시다. 버튼은 이 화면 안에서만 움직인다.
+-->
+<link rel="stylesheet" href="../admin/admin.css">
+<style>
+.wrap{grid-template-columns:420px minmax(0,1fr)}
+.tally{display:flex;gap:var(--space-3);font-size:13px;line-height:20px;color:var(--muted);margin:-4px 0 var(--space-3)}
+.tally b{color:var(--ink)}
+.filt{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--space-3);font-size:13px;color:var(--muted)}
+.filt select{min-height:32px;border:1px solid var(--line);border-radius:var(--r-btn);background:var(--canvas);font:inherit;font-size:13px;padding:0 8px;max-width:190px}
+.seg{display:inline-flex;background:var(--tint);border-radius:var(--r-pill);padding:2px}
+.seg button{border:0;background:none;border-radius:var(--r-pill);min-height:28px;padding:0 10px;font-size:13px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--canvas);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.bh{display:flex;justify-content:space-between;gap:8px;padding:var(--space-3) var(--space-2) 6px;background:var(--canvas);border-bottom:1px solid var(--line);font-size:13px;line-height:20px}
+.bh b{font-weight:600}.bh span{color:var(--muted);white-space:nowrap}
+.item .s .tel{color:var(--ink)}
+.visit{display:inline-block;margin-left:6px;font-size:11px;line-height:16px;font-weight:600;padding:1px 8px;border-radius:var(--r-pill);background:var(--ink);color:var(--canvas)}
+.telbox{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
+.telbox a{font-size:22px;line-height:30px;font-weight:600;color:var(--link);text-decoration:none;letter-spacing:-.01em}
+.telbox .copy{min-height:32px;padding:0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-btn);background:var(--canvas);font-size:13px;cursor:pointer}
+.notel{font-weight:600}
+.ev a{color:var(--link);font-weight:600;margin-left:6px}
+.alt{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3)}
+.alt label{font-size:14px;color:var(--muted)}
+.alt input{width:84px;min-height:var(--touch-min);border:1px solid var(--line);border-radius:var(--r-btn);padding:0 12px;font:inherit;text-align:center}
+.alt .hint{width:100%;font-size:12px;line-height:18px;color:var(--muted)}
+.btn.v[aria-pressed=true]{background:var(--ink);color:var(--canvas)}
+.done .sub{font-weight:400;margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>청주 트윈 · 관리자</h1>
+  <span class="local">이 컴퓨터(127.0.0.1)에서만 열림 · 외부 공개 안 함</span>
+</header>
+<div class="demo">시안입니다. 안의 건물·가게·전화번호는 모두 지어낸 예시입니다.</div>
+<div class="wrap">
+  <section class="left">
+    <h2>승인할 것</h2>
+    <div class="chips" id="chips"></div>
+    <div id="fbar"></div>
+    <ul class="list" id="list"></ul>
+  </section>
+  <section class="right" id="detail"></section>
+</div>
+<script>
+const B = {
+  b1:{addr:'진천군 가상읍 예시로 12', floors:4, under:1},
+  b2:{addr:'진천군 가상읍 연습2길 5', floors:2, under:0},
+};
+const ITEMS = [
+  {id:'r1',kind:'report',status:'pending',title:'○○약국 폐업',sub:'건물 #3021 1층'},
+  {id:'r2',kind:'report',status:'pending',title:'△△분식 영업시간',sub:'건물 #1187 1층'},
+  {id:'r3',kind:'report',status:'pending',title:'□□카페 정보 추가',sub:'건물 #2204'},
+  {id:'f1',kind:'floor',status:'pending',title:'가나다식당',sub:'진천군 가상읍 예시로 12',b:'b1',floor:1,tel:'043-000-1234',visit:false,
+   evidence:'대장 층별 용도에서 음식점(일반음식점)이 1층에만 있음',url:'https://example.invalid/'},
+  {id:'f2',kind:'floor',status:'pending',title:'라마바헬스',sub:'진천군 가상읍 예시로 12',b:'b1',floor:3,tel:null,visit:true,
+   evidence:'업장 공개 소개글에 "3층"이라고 적혀 있음',url:null},
+  {id:'f3',kind:'floor',status:'approved',title:'사아자학원',sub:'진천군 가상읍 예시로 12',b:'b1',floor:2,approvedFloor:3,tel:'043-000-5678',
+   evidence:'대장 층별 용도에서 학원이 2층에만 있음',url:null,decidedAt:'2026-11-26'},
+  {id:'f4',kind:'floor',status:'pending',title:'차카타미용실',sub:'진천군 가상읍 연습2길 5',b:'b2',floor:2,tel:'043-000-9012',visit:false,
+   evidence:'인허가 주소 뒤 "2층" 표기(호수 없음)',url:null},
+];
+const KINDS={report:'제보 메일',floor:'층 정보 확인'};
+let filter='floor', bsel='all', tsel='all', sel='f1';
+const $=id=>document.getElementById(id);
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+const fl=f=>f<0?`지하${-f}층`:`${f}층`;
+const pend=()=>ITEMS.filter(i=>i.status==='pending');
+function visible(){
+  let v = filter==='done'?ITEMS.filter(i=>i.status!=='pending'):filter==='visit'?pend().filter(i=>i.visit):filter==='all'?pend():ITEMS.filter(i=>i.kind===filter&&(i.status==='pending'||filter==='floor'));
+  if(filter==='floor'||filter==='visit'){ if(bsel!=='all') v=v.filter(i=>i.b===bsel); if(tsel!=='all') v=v.filter(i=>!!i.tel===(tsel==='y')); }
+  return v;
+}
+function render(){
+  const chips=$('chips'); chips.replaceChildren();
+  for(const [k,l,n] of [['all','전체',pend().length],['report','제보 메일',pend().filter(i=>i.kind==='report').length],['floor','층 정보 확인',pend().filter(i=>i.kind==='floor').length],['visit','방문할 곳',pend().filter(i=>i.visit).length],['done','처리함',ITEMS.filter(i=>i.status!=='pending').length]]){
+    const b=el('button','chip',`${l} ${n}`); b.setAttribute('aria-pressed',String(k===filter)); b.onclick=()=>{filter=k;render()}; chips.append(b);
+  }
+  const fb=$('fbar'); fb.replaceChildren();
+  const fi=ITEMS.filter(i=>i.kind==='floor');
+  if(filter==='floor'||filter==='visit'){
+    const t=el('div','tally'); const c=s=>fi.filter(i=>i.status===s).length;
+    t.innerHTML=''; for(const [l,n] of [['대기',c('pending')],['승인',c('approved')],['반려',c('rejected')]]){const s=el('span',null,l+' ');s.append(el('b',null,String(n)));t.append(s)}
+    const f=el('div','filt'); f.append('건물');
+    const s=el('select'); s.append(new Option('전체 건물','all')); for(const [k,v] of Object.entries(B)) s.append(new Option(v.addr.replace('진천군 가상읍 ',''),k)); s.value=bsel; s.onchange=()=>{bsel=s.value;render()};
+    const g=el('div','seg'); for(const [k,l] of [['all','전화 전체'],['y','있음'],['n','없음']]){const b=el('button',null,l);b.setAttribute('aria-pressed',String(k===tsel));b.onclick=()=>{tsel=k;render()};g.append(b)}
+    f.append(s,g); fb.append(t,f);
+  }
+  const list=$('list'); list.replaceChildren(); let lastB=null;
+  for(const i of visible()){
+    if(i.kind==='floor'&&i.b!==lastB){ lastB=i.b; const bi=B[i.b], inB=fi.filter(x=>x.b===i.b);
+      const h=el('li','bh'); h.append(el('b',null,`${bi.addr.replace('진천군 가상읍 ','')} · ${bi.floors}층${bi.under?`·지하${bi.under}층`:''} 건물`), el('span',null,`대기 ${inB.filter(x=>x.status==='pending').length} · 승인 ${inB.filter(x=>x.status==='approved').length}`)); list.append(h); }
+    const li=el('li'), b=el('button','item'+(i.id===sel?' sel':''));
+    if(i.kind!=='floor') b.append(el('div','kind',KINDS[i.kind]));
+    const t=el('div','t',i.title); if(i.visit&&i.status==='pending') t.append(el('span','visit','방문할 곳')); b.append(t);
+    if(i.kind==='floor'){ const s=el('div','s'); s.append(`후보 ${fl(i.floor)} · `); s.append(el('span',i.tel?'tel':null,i.tel?'전화 있음':'전화 없음')); b.append(s); }
+    else b.append(el('div','s',i.sub));
+    const st=el('div','st'+(i.status==='approved'?' ok':'')); st.append(el('i'),document.createTextNode(i.status==='approved'?`승인함 · ${fl(i.approvedFloor??i.floor)}`:i.status==='rejected'?'반려함':'대기')); b.append(st);
+    b.onclick=()=>{sel=i.id;render()}; li.append(b); list.append(li);
+  }
+  const it=ITEMS.find(i=>i.id===sel), d=$('detail'); d.replaceChildren(); if(it) detail(d,it);
+}
+function sec(t,n){const s=el('div','sec');s.append(el('h3',null,t),n);return s}
+function detail(d,it){
+  const bi=B[it.b];
+  d.append(el('div','kind','층 정보 확인'),el('h2',null,it.title),el('div','sub',`${it.sub} · ${bi.floors}층${bi.under?`·지하${bi.under}층`:''} 건물`));
+  const g=el('div','diff'); const ap=it.status==='approved'; g.append(el('span','h'),el('span','h','지금'),el('span','h',ap?'승인함':'승인하면'),el('span','k','층'),el('span','old','미상'),el('span','new',fl(ap?(it.approvedFloor??it.floor):it.floor)));
+  const bx=el('div','box'); bx.append(g); d.append(sec('후보 층',bx));
+  const ev=el('div','box ev',it.evidence); if(it.url){const a=el('a',null,'근거 보기 ›');a.href=it.url;a.target='_blank';a.rel='noopener';ev.append(a)} d.append(sec('후보를 낸 근거',ev));
+  const tb=el('div','box telbox');
+  if(it.tel){const a=el('a',null,it.tel);a.href='tel:'+it.tel.replace(/[^0-9+]/g,'');const c=el('button','copy','복사');c.onclick=()=>{c.textContent='복사함'};tb.append(a,c)}
+  else tb.append(el('span','notel','전화번호 없음 — 찾아가서 확인하세요'));
+  d.append(sec('전화',tb));
+  if(it.status==='pending'){
+    const a=el('div','acts'), y=el('button','btn y',`승인 (${fl(it.floor)})`), n=el('button','btn','반려'), v=el('button','btn v','방문 필요');
+    v.setAttribute('aria-pressed',String(!!it.visit)); v.onclick=()=>{it.visit=!it.visit;render()};
+    y.onclick=()=>{it.status='approved';render()}; n.onclick=()=>{it.status='rejected';render()};
+    a.append(y,n,v); d.append(a);
+    const alt=el('div','alt'); alt.append(el('label',null,'다른 층으로 승인'));
+    const inp=el('input'); inp.placeholder='예: 3, B1'; const ok=el('button','btn','이 층으로 승인');
+    alt.append(inp,ok,el('div','hint',`이 건물은 1~${bi.floors}층${bi.under?`, 지하 ${bi.under}층(B1)`:''}까지 입력할 수 있습니다.`)); d.append(alt);
+  } else {
+    const af=it.approvedFloor??it.floor;
+    const p=el('div','done', it.status==='approved'?`${fl(af)}으로 승인했습니다${it.approvedFloor!=null?` (후보는 ${fl(it.floor)})`:''}.`:'반려했습니다. 아무것도 바뀌지 않습니다.');
+    const u=el('button','link','되돌리기'); u.onclick=()=>{it.status='pending';it.approvedFloor=null;render()}; p.append(u);
+    if(it.status==='approved') p.append(el('div','sub','지도에는 "내보내기 → 다시 만들기" 뒤에 "운영자 확인"으로 보입니다.'));
+    d.append(p);
+  }
+}
+render();
+</script>
+</body>
+</html>

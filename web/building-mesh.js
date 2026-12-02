@@ -1,0 +1,144 @@
+// 건물 3D 만들기와 색칠. 왜: 조각(타일)마다 건물 수백 동을 용도별 벽 레이어 + 지붕 + 1층 전면 + 옥상 디테일로 묶어 한 번에 그리고(그리기 호출을 줄임),
+// 선택·업종 필터·층수 색 보기가 건물 색만 바꿔 칠하게 한다. 건물 번호(B 번호)는 불러온 순서이며 조각이 내려가면 그 칸이 null 이 된다.
+// 바뀌는 정보: 조각 파일의 건물 목록(t_*.json). 쓰는 곳: tiles.js(불러오기·내리기), infopanel.js, search.js, filters.js.
+import * as THREE from "three";
+import { GROUP_COLOR } from "./floorguide.js";
+import { rand } from "./util.js";
+import { gableRoof } from "./roof.js";
+import { KIND, FLOOR_COL, FRONT_H, DETAIL, frontTex, frontLit, SIGN } from "./building-tex.js";
+import { FXK } from "./fxkinds.js";
+
+/** 건물 레이어 묶음을 만든다. 장면(scene)에 건물 그룹을 올리고, 건물 목록·색칠 도구를 돌려준다 */
+export function createBuildings({ scene, Y }) {
+  const layer = (role) => ({ P: [], N: [], U: [], n: 0, ranges: [], role });
+  const push = (L, g, grp) => {
+    L.P.push(g.attributes.position.array.subarray(grp.start * 3, (grp.start + grp.count) * 3));
+    L.N.push(g.attributes.normal.array.subarray(grp.start * 3, (grp.start + grp.count) * 3));
+    L.U.push(g.attributes.uv.array.subarray(grp.start * 2, (grp.start + grp.count) * 2));   // 옆면 UV 는 미터 단위
+    L.n += grp.count;
+  };
+  const B = [];                                // 불러온 건물 (조각이 내려가면 null). 번호 i = 불러온 순서
+  const idToB = new Map();                     // 건물 id → B 번호
+  const pickables = [];                        // 클릭으로 고를 수 있는 건물 메쉬 (조각마다 더하고 뺌)
+  const bgroup = new THREE.Group();
+  scene.add(bgroup);
+  const cat = (arrs, total, c) => { const o = new Float32Array(total * c); let off = 0; for (const a of arrs) { o.set(a, off); off += a.length; } return o; };
+  function buildMesh(L, material) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(cat(L.P, L.n, 3), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(cat(L.N, L.n, 3), 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(cat(L.U, L.n, 2), 2));
+    L.colors = new Float32Array(L.n * 3);
+    g.setAttribute("color", new THREE.BufferAttribute(L.colors, 3));
+    const m = new THREE.Mesh(g, material);
+    m.castShadow = m.receiveShadow = true;
+    L.mesh = m; L.geo = g; m.userData.L = L;
+    return m;
+  }
+  const nightMats = [];                        // 밤에 창문이 켜지는 재질들
+  const litMat = (map, lit) => {
+    const mt = new THREE.MeshLambertMaterial({ vertexColors: true, map, ...(lit ? { emissiveMap: lit, emissive: 0xffffff, emissiveIntensity: 0 } : {}) });
+    mt.onBeforeCompile = (sh) => {                // 거리 700m→1800m 에 걸쳐 창문 무늬를 평균 밝기로 흐림
+      sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>\n float fadeW = smoothstep(700.0, 1800.0, vViewPosition.z);\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82) * vColor.rgb, fadeW);");
+    };
+    if (lit) nightMats.push(mt);
+    return mt;
+  };
+  const wallMat = Object.fromEntries(Object.keys(KIND).map((k) => [k, litMat(KIND[k].tex, KIND[k].lit)]));   // 재질은 모든 조각이 공유
+  const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const frontMat = litMat(frontTex, frontLit), detailMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+
+  // 조각 하나의 건물을 만들어 bgroup 에 더한다. 반환: { group, idxs(B 번호들), lod(가까울 때만 그리는 메쉬들) }
+  function addBuildings(list) {
+    const wallL = Object.fromEntries(Object.keys(KIND).map((k) => [k, layer("wall")]));
+    const roofL = layer("roof"), frontL = layer("front"), detailL = layer("detail");
+    const idxs = [];
+    for (const b of list) {
+      const i = B.length, seq = b.seq;                // seq: 전체 순번 (색 난수 씨앗 — 조각으로 나눠도 색이 같다)
+      const k = KIND[b.kind] ? b.kind : "house";
+      const ground = Y(b.base), bottom = Y(b.low) - 1.5;   // 지붕은 외곽선 안 최고 지반 + 높이, 벽은 최저 지반 아래까지
+      const depth = ground + b.h - bottom;
+      const WL = wallL[k], w0 = WL.n, r0 = roofL.n, f0 = frontL.n, d0 = detailL.n;
+      const hasFront = b.h > 6 && (k === "shop" || k === "office" || ((b.biz || []).length && k !== "apt" && k !== "house"));
+      const split = hasFront ? ground + FRONT_H : bottom;     // 위층 벽 시작 높이
+      const shiftV = (g, dv) => { const uvA = g.attributes.uv.array, grp = g.groups[1]; for (let v = grp.start; v < grp.start + grp.count; v++) uvA[v * 2 + 1] += dv; };
+      for (const rings of b.polys) {
+        const shape = new THREE.Shape(rings[0].map(([x, n]) => new THREE.Vector2(x, n)));
+        for (const hole of rings.slice(1)) shape.holes.push(new THREE.Path(hole.map(([x, n]) => new THREE.Vector2(x, n))));
+        if (hasFront) {
+          const f = new THREE.ExtrudeGeometry(shape, { depth: split - bottom, bevelEnabled: false });
+          f.rotateX(-Math.PI / 2); f.translate(0, bottom, 0);
+          shiftV(f, -(ground - bottom));                      // v=0 이 지반
+          push(frontL, f, f.groups[1]); f.dispose();
+        }
+        const g = new THREE.ExtrudeGeometry(shape, { depth: ground + b.h - split, bevelEnabled: false });
+        g.rotateX(-Math.PI / 2); g.translate(0, split, 0);
+        shiftV(g, split - ground);                            // 창문 줄이 지반(ground)에서 시작하도록 v 이동
+        push(roofL, g, g.groups[0]); push(WL, g, g.groups[1]);
+        g.dispose();
+        if (b.par && rings === b.polys[0]) {              // 난간: 외곽선 - 안쪽 외곽선, 높이 1m
+          const ps = new THREE.Shape(rings[0].map(([x, n]) => new THREE.Vector2(x, n)));
+          ps.holes.push(new THREE.Path(b.par.map(([x, n]) => new THREE.Vector2(x, n))));
+          const pg = new THREE.ExtrudeGeometry(ps, { depth: 1.0, bevelEnabled: false });
+          pg.rotateX(-Math.PI / 2); pg.translate(0, ground + b.h, 0);
+          push(detailL, pg, pg.groups[0]); push(detailL, pg, pg.groups[1]); pg.dispose();
+        }
+        if (k === "house" && rings.length === 1) {
+          const gr = gableRoof(rings[0], ground + b.h);
+          if (gr) { push(roofL, gr, { start: 0, count: gr.attributes.position.count }); gr.dispose(); }
+        }
+        if (k === "apt" || k === "office") {         // 옥탑: 외곽선을 중심 기준 35% 로 줄인 3m 박스
+          const pts = rings[0], cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cn = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+          const sh = new THREE.Shape(pts.map(([x, n]) => new THREE.Vector2(cx + (x - cx) * 0.35, cn + (n - cn) * 0.35)));
+          const t = new THREE.ExtrudeGeometry(sh, { depth: 3.2, bevelEnabled: false });
+          t.rotateX(-Math.PI / 2); t.translate(0, ground + b.h, 0);
+          push(roofL, t, t.groups[0]); push(roofL, t, t.groups[1]);
+          t.dispose();
+        }
+      }
+      for (const [x, n, w, d, h, rot] of b.eq || []) {  // 옥상 설비 박스
+        const eg = new THREE.BoxGeometry(w, h, d); eg.rotateY(rot); eg.translate(x, ground + b.h + h / 2, -n);
+        const ng = eg.toNonIndexed(); eg.dispose();
+        push(detailL, ng, { start: 0, count: ng.attributes.position.count }); ng.dispose();
+      }
+      const r = rand(seq + 1), K = KIND[k];
+      const parts = [[WL, WL.ranges.push({ i, start: w0, count: WL.n - w0 }) - 1], [roofL, roofL.ranges.push({ i, start: r0, count: roofL.n - r0 }) - 1]];
+      if (hasFront) parts.push([frontL, frontL.ranges.push({ i, start: f0, count: frontL.n - f0 }) - 1]);
+      if (detailL.n > d0) parts.push([detailL, detailL.ranges.push({ i, start: d0, count: detailL.n - d0 }) - 1]);
+      const entry = { b, kind: k, parts, groups: new Set((b.biz || []).map((z) => z.g)), fxk: new Set([...(b.fx || []).map((z) => z.k), ...(b.rt ? ["rt"] : [])]),
+        sign: new THREE.Color(SIGN[Math.floor(rand(seq + 11) * SIGN.length)]).lerp(new THREE.Color(0xffffff), 0.5),
+        wall: new THREE.Color(K.wall[Math.floor(r * K.wall.length)]).offsetHSL(0, 0, (rand(seq + 7) - 0.5) * 0.04),
+        roof: new THREE.Color(K.roof[Math.floor(rand(seq + 3) * K.roof.length)]).offsetHSL(0, 0, (rand(seq + 9) - 0.5) * 0.06) };
+      B.push(entry); idToB.set(b.id, i); idxs.push(i);
+    }
+    const group = new THREE.Group(), lod = [];
+    for (const [k, L] of Object.entries(wallL)) if (L.n) group.add(buildMesh(L, wallMat[k]));
+    if (roofL.n) group.add(buildMesh(roofL, roofMat));
+    for (const [L, mat] of [[frontL, frontMat], [detailL, detailMat]]) if (L.n) { const m = buildMesh(L, mat); group.add(m); lod.push(m); }   // 1층 전면·옥상 디테일은 가까운 조각만 그림
+    pickables.push(...group.children);
+    bgroup.add(group);
+    for (const i of idxs) paintBuilding(i);
+    return { group, idxs, lod };
+  }
+
+  /** 색칠 방식: 층수 색 보기, 업종 필터, 시설 종류 필터(셋 중 필터가 우선). 바꾼 뒤 repaintAll() */
+  const paint = { colorMode: false, filterGroup: null, filterFx: null };
+  const DIM = new THREE.Color(0xa7adb4);
+  function paintBuilding(i) {
+    const o = B[i];
+    if (!o) return;
+    for (const [L, ri] of o.parts) {
+      const r = L.ranges[ri];
+      const base = L.role === "roof" ? o.roof : L.role === "front" ? o.sign : L.role === "detail" ? DETAIL : o.wall;
+      const c = paint.filterGroup ? (o.groups.has(paint.filterGroup) ? new THREE.Color(GROUP_COLOR[paint.filterGroup]) : DIM)
+        : paint.filterFx ? (o.fxk.has(paint.filterFx) ? new THREE.Color(FXK[paint.filterFx][1]) : DIM)
+        : paint.colorMode ? FLOOR_COL(o.b.h) : base;
+      for (let v = r.start; v < r.start + r.count; v++) L.colors.set([c.r, c.g, c.b], v * 3);
+      L.geo.attributes.color.needsUpdate = true;
+    }
+  }
+  const repaintAll = () => B.forEach((o, i) => o && paintBuilding(i));
+  return { B, idToB, pickables, bgroup, nightMats, addBuildings, paintBuilding, repaintAll, paint };
+}

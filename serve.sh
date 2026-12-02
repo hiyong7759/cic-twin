@@ -1,0 +1,11 @@
+#!/bin/zsh
+# 웹뷰어 실행 (http://localhost:8000). web/ 폴더만 공개하므로 .env 는 노출되지 않습니다.
+# 캐시 없음(no-cache) 헤더로 수정된 JS·데이터를 브라우저가 바로 받습니다.
+# ./serve.sh vpn : 지금 연결된 OpenVPN 주소(utun 의 10.x)로도 열어, 회사 맥 등 VPN 안의 다른 기기가 http://<그 주소>:8000 으로 접속하게 합니다.
+cd "${0:A:h}" || exit 1
+if [[ "$1" == "vpn" ]]; then
+  ip=$(ifconfig | awk '/^[a-z0-9]+:/{u=($1 ~ /^utun/)} u&&/inet 10\./{print $2; exit}')
+  [[ -z "$ip" ]] && { echo "VPN 주소를 못 찾았습니다. OpenVPN 연결을 확인하세요."; exit 1; }
+  export SERVE_EXTRA_HOSTS="$ip"
+fi
+exec python3 scripts/serve.py 8000

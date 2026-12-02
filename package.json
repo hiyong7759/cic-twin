@@ -1,0 +1,20 @@
+{
+  "name": "cic-twin",
+  "version": "1.0.0",
+  "scripts": {
+    "serve": "./serve.sh",
+    "build": "./scripts/build_all.sh",
+    "build:local": "./scripts/build_all.sh --local",
+    "qa": "./scripts/qa/run_all.sh"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "충북혁신도시 3D 디지털트윈 웹뷰어 (three.js)",
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "gltf-validator": "^2.0.0-dev.3.10"
+  },
+  "private": true
+}

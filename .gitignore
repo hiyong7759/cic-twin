@@ -1,0 +1,47 @@
+# 비밀값 / 환경설정
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# 대용량 데이터, 빌드 결과
+data/raw/
+data/cache/
+node_modules/
+__pycache__/
+.venv/
+dist/
+.DS_Store
+*.glb
+/tmp/
+
+# 조각 데이터(생활권 포함 150MB+): build_all.sh --local 로 생성
+web/data/tiles/
+web/data/tiles.new/
+web/data/tiles.old/
+web/data/*.tmp
+
+# 제보 대기 목록(제보자 정보가 섞일 수 있음)
+data/reports/
+
+# 사장님 접수 카드(원본 메일·발신자·인증 메모가 있어 올리지 않음)
+data/owner/
+
+# 공개 저장소에서 빼는 것 (오픈소스 공개 2026-12-02)
+# 다른 사이트 화면 캡처(도청·블로그·버스 회사 — 저작권이 그쪽에 있음)
+data/manual/park/captures/
+data/manual/captures/terminal/
+data/manual/v2/captures/
+# 항공사진(V-World 정사영상)이 들어간 캡처 — V-World 약관상 승낙 없이 복제·제공 불가
+docs/captures/footbridge-poi-ortho.jpg
+docs/captures/ghost-buildings-ortho-overlay.jpg
+docs/captures/ghost-buildings-sample12.jpg
+docs/captures/road-overlap-buildings-ortho.jpg
+docs/captures/street-trees-aerial.jpg
+docs/captures/tree-detect-overlay.jpg
+# 출처를 모르는 견본 사진, 개인 메일 주소가 든 설정(예시: config.example.json)
+web/write/samples/
+web/write/config.json
+# 지도 데이터는 V-World 약관(무단 저장·제공 금지) 때문에 저장소에 넣지 않는다. build_all.sh 로 각자 만든다
+web/data/*.json

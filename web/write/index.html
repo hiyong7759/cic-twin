@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>우리 가게 홈페이지 만들기</title>
+<!-- 사장님이 칸을 채워 접수 메일을 만드는 정적 작성 화면. 동작·이유는 write.js 머리 주석. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="vendor/tokens.css">
+<link rel="stylesheet" href="vendor/bundle.css">
+<link rel="stylesheet" href="write.css">
+</head>
+<body>
+<header class="cp-top">
+  <div class="cp-top__in">
+    <h1>우리 가게 홈페이지 만들기</h1>
+    <p>칸을 채우면 <span class="cp-w">오른쪽</span><span class="cp-n">아래</span>에 페이지가 바로 보입니다. 다 쓰면 메일로 보내 주세요. 담당자가 전화로 확인한 뒤 올립니다.</p>
+    <div class="cp-steps" role="group" aria-label="진행 단계">
+      <button type="button" class="cp-stepbtn" id="s1" aria-current="step"><i>1</i>내용 쓰기</button>
+      <button type="button" class="cp-stepbtn" id="s2" aria-current="false"><i>2</i>사진 준비·보내기</button>
+    </div>
+  </div>
+</header>
+<main class="cp-main" id="app"></main>
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/bundle.js"></script>
+<script type="module" src="write.js"></script>
+</body>
+</html>

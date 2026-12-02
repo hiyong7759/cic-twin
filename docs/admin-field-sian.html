@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현장 층 확인 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<!--
+  현장 층 확인 화면 시안 (휴대폰용, 승인 전). 관리자 화면(admin/)의 색·글꼴을 그대로 쓴다.
+  존재 이유: 지도에 있지만 층을 모르는 업장 약 1,380곳을, 운영자가 직접 가서 보고 층을 눌러 [적용]하면 지도 층별 안내에 "운영자 확인"으로 올린다.
+            가 보니 가게가 없으면 [없음]으로 적용해 지도에서 뺀다.
+  사용자 결정(2026-11-26): "그냥 내가 직접 가서 보면서 확인하면서 층수 적고 적용버튼 누르는게 빠르겠다", 휴대폰으로 열기·층+없음 표시는 "권장데로 하자".
+  흐름: 비밀번호(한 번) → 건물 찾기(주소·가게 이름 검색) → 건물 안 층 모르는 가게마다 층 고르고 [적용].
+  여기 가게 이름·주소는 지도에 이미 공개된 업장 자료(2026-11 빌드)에서 가져왔다. 버튼은 이 화면 안에서만 움직인다.
+-->
+<style>
+:root{--canvas:#FFFFFF;--tint:#F5F5F7;--ink:#1D1D1F;--muted:#6E6E73;--accent:#0071E3;--on-accent:#FFFFFF;--link:#0066CC;--line:#D2D2D7;--live:#1E8E3E;--warn:#B25000;
+  --r-card:12px;--r-btn:10px;--r-pill:999px;--font-sans:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:400 16px/24px var(--font-sans);letter-spacing:-.01em;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+h1,h2,h3,p{margin:0}
+.top{position:sticky;top:0;z-index:2;background:var(--canvas);border-bottom:1px solid var(--line);padding:12px 16px}
+.top h1{font-size:17px;line-height:26px;font-weight:600}
+.top .sub,.sub{font-size:13px;line-height:20px;color:var(--muted)}
+.back{border:0;background:none;color:var(--link);font-weight:600;padding:0;margin-bottom:4px;cursor:pointer}
+.bar{height:6px;border-radius:3px;background:var(--tint);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--live)}
+.pad{padding:16px}
+.search{width:100%;min-height:48px;border:1px solid var(--line);border-radius:var(--r-btn);padding:0 14px;background:var(--tint)}
+.seg{display:flex;gap:6px;margin:12px 0 4px}
+.seg button{flex:none;min-height:34px;padding:0 12px;border:0;border-radius:var(--r-pill);background:var(--tint);font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--canvas);font-weight:600}
+.bl{list-style:none;margin:0;padding:0}
+.bl button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:14px 0;cursor:pointer}
+.bl b{display:block;font-size:16px;font-weight:600}
+.cnt{flex:none;font-size:14px;font-weight:600;background:var(--tint);border-radius:var(--r-pill);padding:2px 10px}
+.cnt.done{background:none;color:var(--live)}
+.shop{border-bottom:1px solid var(--line);padding:14px 16px}
+.shop h3{font-size:17px;line-height:26px;font-weight:600}
+.fl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fl button{min-width:52px;min-height:44px;border:1px solid var(--line);border-radius:var(--r-btn);background:var(--canvas);font-weight:600;cursor:pointer}
+.fl button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--canvas)}
+.fl .no{color:var(--warn)}
+.fl input{width:72px;min-height:44px;border:1px solid var(--line);border-radius:var(--r-btn);text-align:center}
+.apply{display:block;width:100%;min-height:48px;margin-top:10px;border:0;border-radius:var(--r-btn);background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer}
+.apply:disabled{background:var(--tint);color:var(--muted)}
+.ok{margin-top:6px;font-weight:600;color:var(--live)}.ok.gone{color:var(--warn)}
+.ok button{border:0;background:none;color:var(--link);font-weight:600;margin-left:8px;padding:0;cursor:pointer}
+.hint{font-size:12px;line-height:18px;color:var(--warn);margin-top:6px}
+.known{padding:14px 16px;color:var(--muted);font-size:14px}
+.login{padding:48px 24px}
+.login h1{font-size:22px;line-height:30px;font-weight:600;margin-bottom:8px}
+.login input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:var(--r-btn);padding:0 14px;margin:20px 0 12px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const DATA={"total": 1383, "nb": 509, "list": [{"id": "gis6767", "addr": "진천군 덕산읍 초금로 731", "name": "", "floors": 2, "under": 0, "unk": [{"n": "장미세탁소", "g": "생활", "c": "세탁소"}, {"n": "대상인력개발", "g": "기타", "c": "고용 알선업"}, {"n": "돼지식당", "g": "음식", "c": "돼지고기 구이/찜"}], "known": 1, "n": 3}, {"id": "gis6881", "addr": "진천군 덕산읍 덕금로 793", "name": "낙원예식장,덕산마트", "floors": 2, "under": 1, "unk": [{"n": "옥이네수산", "g": "쇼핑", "c": "수산물 소매업"}, {"n": "낙원라이브", "g": "음식", "c": "일반음식점"}, {"n": "덕산 파워 헬스", "g": "운동", "c": "체력단련장"}], "known": 1, "n": 3}, {"id": "gis6907", "addr": "진천군 덕산읍 용몽2길 5-6", "name": "", "floors": 4, "under": 0, "unk": [{"n": "카페온온", "g": "카페", "c": "카페"}], "known": 2, "n": 1}, {"id": "spbd20863", "addr": "음성군 맹동면 용두5길 5", "name": "", "floors": 1, "under": 0, "unk": [{"n": "일성컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "픽스커피", "g": "카페", "c": "요리 주점"}, {"n": "사랑플러스결혼정보", "g": "생활", "c": "결혼 상담 서비스업"}, {"n": "올바른", "g": "기타", "c": "경영 컨설팅업"}, {"n": "지에스25영무인더스점", "g": "쇼핑", "c": "편의점"}, {"n": "함박골흑염소", "g": "음식", "c": "기타 한식 음식점"}, {"n": "해피데이", "g": "기타", "c": "경영 컨설팅업"}, {"n": "성원", "g": "기타", "c": "경영 컨설팅업"}, {"n": "수정컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "아이피센터", "g": "기타", "c": "경영 컨설팅업"}, {"n": "한티경영경제연구원", "g": "기타", "c": "경영 컨설팅업"}, {"n": "엘케이", "g": "기타", "c": "경영 컨설팅업"}], "known": 39, "n": 75}, {"id": "gis13639", "addr": "음성군 맹동면 두레로 39", "name": "", "floors": 10, "under": 1, "unk": [{"n": "은에스", "g": "기타", "c": "경영 컨설팅업"}, {"n": "명이디자인투", "g": "기타", "c": "시각 디자인업"}, {"n": "와이씨컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "연컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "비전컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "오늘도컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "아린디자인", "g": "기타", "c": "시각 디자인업"}, {"n": "강산컨설팅", "g": "기타", "c": "경영 컨설팅업"}, {"n": "강서", "g": "기타", "c": "경영 컨설팅업"}, {"n": "하프디자인", "g": "기타", "c": "인테리어 디자인업"}, {"n": "드로잉디자인", "g": "기타", "c": "인테리어 디자인업"}, {"n": "블루로즈디자인", "g": "기타", "c": "시각 디자인업"}], "known": 2, "n": 66}, {"id": "gis12700", "addr": "음성군 맹동면 용두3길 14", "name": "스타플렉스", "floors": 10, "under": 1, "unk": [{"n": "카일린코퍼레이션", "g": "기타", "c": "패션/섬유/기타 전문 디자인업"}, {"n": "다온에이치알", "g": "기타", "c": "조경 유지·관리 서비스업"}, {"n": "영문", "g": "기타", "c": "시각 디자인업"}, {"n": "제이엠기술", "g": "기타", "c": "기타 엔지니어링 서비스업"}, {"n": "스타플렉스507호508호", "g": "기타", "c": "제품 디자인업"}, {"n": "스타플렉스938", "g": "기타", "c": "제품 디자인업"}, {"n": "스타플렉스834", "g": "기타", "c": "경영 컨설팅업"}, {"n": "스타플렉스840호", "g": "기타", "c": "인테리어 디자인업"}, {"n": "벤츠2646", "g": "기타", "c": "경영 컨설팅업"}, {"n": "스타플렉스836", "g": "기타", "c": "경영 컨설팅업"}, {"n": "스타플렉스432", "g": "기타", "c": "경영 컨설팅업"}, {"n": "호정", "g": "기타", "c": "시각 디자인업"}], "known": 6, "n": 33}, {"id": "gis12611", "addr": "음성군 맹동면 용두3길 4", "name": "충북혁신도시", "floors": 10, "under": 1, "unk": [{"n": "25시", "g": "기타", "c": "포장/충전업"}, {"n": "유안패션", "g": "기타", "c": "패션/섬유/기타 전문 디자인업"}, {"n": "하양카페", "g": "카페", "c": "인테리어 디자인업"}, {"n": "시니어패럴", "g": "기타", "c": "패션/섬유/기타 전문 디자인업"}, {"n": "원피앤피", "g": "쇼핑", "c": "벽지/장판/마루 소매업"}, {"n": "제이와이에스", "g": "기타", "c": "시장 조사 및 여론 조사업"}, {"n": "골프캐디이음", "g": "운동", "c": "기타 교육지원 서비스업"}, {"n": "한진", "g": "기타", "c": "포장/충전업"}, {"n": "뷰티풀레벨", "g": "기타", "c": "경영 컨설팅업"}, {"n": "제이와이에스2", "g": "기타", "c": "시장 조사 및 여론 조사업"}, {"n": "길", "g": "기타", "c": "제품 디자인업"}, {"n": "리포유컨설팅", "g": "기타", "c": "경영 컨설팅업"}], "known": 50, "n": 26}, {"id": "osm18100", "addr": "진천군 덕산읍 대하로 133", "name": "", "floors": 5, "under": 0, "unk": [{"n": "창의사고발달센터", "g": "교육", "c": "그 외 기타 교육기관"}, {"n": "러키비키진천 혁신점", "g": "운동", "c": "전자 게임장"}, {"n": "데비샤요가", "g": "운동", "c": "요가/필라테스 학원"}, {"n": "하이점프줄넘기클럽", "g": "교육", "c": "레크리에이션 교육기관"}, {"n": "혁신아인발레무용학원", "g": "교육", "c": "음악학원"}, {"n": "폴린성인피아노학원", "g": "교육", "c": "음악학원"}, {"n": "주함미술학원", "g": "교육", "c": "미술학원"}, {"n": "믿음부동산공인중개사사무소", "g": "부동산·금융", "c": "부동산 중개/대리업"}, {"n": "테그42진천덕산점", "g": "음식", "c": "백반/한정식"}, {"n": "충북혁신BYC", "g": "쇼핑", "c": "기타 의류 소매업"}, {"n": "김선화국어연구소주", "g": "교육", "c": "입시·교과학원"}, {"n": "라라헤어", "g": "생활", "c": "미용실"}], "known": 23, "n": 23}]};
+const fl = f => f<0 ? `B${-f}` : `${f}F`;
+let view = location.hash.slice(1) || 'list', cur = DATA.list[1], q = '', sort = 'many';
+const done = {};               // 가게 이름 → 적용한 층(숫자) 또는 'none'
+const pick = {};
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function render(){
+  const app = document.getElementById('app'); app.replaceChildren();
+  if(view==='login'){
+    const d=el('div','login'); d.append(el('h1',null,'현장 층 확인'), el('p','sub','청주 트윈 운영자만 엽니다. 비밀번호는 맥의 관리자 화면에서 정한 것입니다.'));
+    const i=el('input'); i.type='password'; i.placeholder='비밀번호'; const b=el('button','apply','열기'); b.onclick=()=>{view='list';render()};
+    d.append(i,b, el('p','sub','한 번 열면 이 휴대폰에서는 12시간 동안 다시 묻지 않습니다.')); app.append(d); return;
+  }
+  const nDone = Object.keys(done).length;
+  if(view==='list'){
+    const t=el('div','top'); t.append(el('h1',null,'현장 층 확인'), el('div','sub',`층 모르는 가게 ${DATA.total.toLocaleString()}곳 · ${DATA.nb}개 건물 · 오늘 확인 ${nDone}곳`));
+    const bar=el('div','bar'), bi=el('i'); bi.style.width=Math.max(1,nDone/DATA.total*100)+'%'; bar.append(bi); t.append(bar); app.append(t);
+    const p=el('div','pad'); const s=el('input','search'); s.placeholder='주소·건물·가게 이름'; s.value=q; s.oninput=()=>{q=s.value;render();document.querySelector('.search').focus()};
+    const seg=el('div','seg'); for(const [k,l] of [['many','층 모름 많은 순'],['addr','주소 순']]){const b=el('button',null,l);b.setAttribute('aria-pressed',String(k===sort));b.onclick=()=>{sort=k;render()};seg.append(b)}
+    p.append(s,seg);
+    const ul=el('ul','bl');
+    let L=DATA.list.filter(b=>!q||(b.addr+b.name+b.unk.map(z=>z.n).join()).includes(q));
+    L=[...L].sort(sort==='many'?(a,b)=>b.unk.length-a.unk.length:(a,b)=>a.addr.localeCompare(b.addr));
+    for(const b of L){ const left=b.n-b.unk.filter(z=>done[z.n]!=null).length;
+      const li=el('li'), bt=el('button'), d=el('div'); const ad=el('b',null,b.addr.replace(/^(진천군|음성군) /,'')); d.append(ad, el('span','sub',(b.name?b.name+' · ':'')+`${b.floors}층${b.under?`·지하${b.under}층`:''} 건물`));
+      bt.append(d, el('span','cnt'+(left?'':' done'), left?`층 모름 ${left}`:'다 확인함')); bt.onclick=()=>{cur=b;view='bldg';render()}; li.append(bt); ul.append(li); }
+    p.append(ul); app.append(p); return;
+  }
+  const b=cur, t=el('div','top'), bk=el('button','back','‹ 건물 목록'); bk.onclick=()=>{view='list';render()};
+  t.append(bk, el('h1',null,b.addr.replace(/^(진천군|음성군) /,'')), el('div','sub',(b.name?b.name+' · ':'')+`${b.floors}층${b.under?`·지하${b.under}층`:''} 건물 · 층 모름 ${b.n-b.unk.filter(z=>done[z.n]!=null).length}곳`)); app.append(t);
+  const floors=[]; for(let f=b.under;f>=1;f--) floors.push(-f); for(let f=1;f<=Math.max(1,b.floors);f++) floors.push(f);
+  for(const z of b.unk){
+    const s=el('div','shop'); s.append(el('h3',null,z.n), el('div','sub',`${z.g}${z.c?' · '+z.c:''}`));
+    if(done[z.n]!=null){ const v=done[z.n]; const o=el('div','ok'+(v==='none'?' gone':''), v==='none'?'없음으로 적용함 · 지도에서 빠집니다':`${fl(v)}로 적용함`); const u=el('button',null,'되돌리기'); u.onclick=()=>{delete done[z.n];render()}; o.append(u); s.append(o); app.append(s); continue; }
+    const row=el('div','fl');
+    for(const f of floors){const bt=el('button',null,fl(f)); bt.setAttribute('aria-pressed',String(pick[z.n]===f)); bt.onclick=()=>{pick[z.n]=f;render()}; row.append(bt)}
+    const inp=el('input'); inp.placeholder='그 외'; inp.inputMode='text'; inp.value=typeof pick[z.n]==='number'&&!floors.includes(pick[z.n])?fl(pick[z.n]):'';
+    inp.onchange=()=>{const m=inp.value.trim().toUpperCase().match(/^(B)?(\d{1,2})F?$/); if(m){pick[z.n]=m[1]?-m[2]:+m[2];render()}};
+    const no=el('button','no','없음'); no.setAttribute('aria-pressed',String(pick[z.n]==='none')); no.onclick=()=>{pick[z.n]='none';render()};
+    row.append(inp,no); s.append(row);
+    if(typeof pick[z.n]==='number'&&(pick[z.n]>b.floors||-pick[z.n]>b.under)) s.append(el('div','hint',`지도 자료로는 ${b.floors}층${b.under?`·지하${b.under}층`:''} 건물이라 이 층이 없습니다. 맞으면 그대로 적용하세요.`));
+    const ap=el('button','apply', pick[z.n]==null?'층을 고르세요':pick[z.n]==='none'?'없음으로 적용':`${fl(pick[z.n])}로 적용`); ap.disabled=pick[z.n]==null;
+    ap.onclick=()=>{done[z.n]=pick[z.n];delete pick[z.n];render()}; s.append(ap); app.append(s);
+  }
+  if(b.n>b.unk.length) app.append(el('div','known',`… 아래로 ${b.n-b.unk.length}곳 더 (시안에서는 줄임)`));
+  if(b.known) app.append(el('div','known',`층을 이미 아는 가게 ${b.known}곳은 여기 나오지 않습니다.`));
+}
+render();
+</script>
+</body>
+</html>

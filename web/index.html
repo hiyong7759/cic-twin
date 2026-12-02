@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>충북혁신도시 디지털트윈</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="pins"></div>
+<div id="hdr">
+  <div class="panel" id="title"><b>충북혁신도시 디지털트윈</b><div id="boot">로딩 중…</div></div>
+  <div class="panel" id="env"></div>
+  <button id="ctlBtn" title="레이어·설정">☰ 설정</button>
+</div>
+<div id="side">
+  <div class="panel" id="search" tabindex="-1"><input id="q" placeholder="업장·건물·주소 검색" autocomplete="off"><div id="res"></div><div id="cats"></div><div id="catInfo"></div><div id="busList"></div></div>
+  <div class="panel" id="info"></div>
+  <div class="panel" id="pinbox"></div>
+</div>
+<div class="panel" id="detail"></div>
+<div class="panel" id="ctl">
+  <label><input type="checkbox" id="tLbl" checked> 라벨</label>
+  <label><input type="checkbox" id="tTree" checked> 나무</label>
+  <label>계절 <select id="season" title="계절"><option value="spring">봄</option><option value="summer">여름</option><option value="autumn">가을</option><option value="winter">겨울</option></select></label>
+  <label><input type="checkbox" id="tCar" checked> 차량</label>
+  <label><input type="checkbox" id="tPpl" checked> 보행자</label>
+  <label><input type="checkbox" id="tBld" checked> 건물</label>
+  <label title="공사 필지"><input type="checkbox" id="tSite" checked> 공사 필지 <small id="siteLg"></small></label>
+  <label><input type="checkbox" id="tColor"> 높이 색상</label>
+  <label>태양 <input type="range" id="sun" min="0" max="24" step="0.25" value="14" style="width:110px"> <span id="sunT">14:00</span></label>
+  <button id="exp" title="지형+건물을 GLB 로 저장 (언리얼·블렌더·Cesium 에서 열기)">GLB 내보내기</button>
+  <div class="meta" id="stat"></div><div class="meta" id="fps"></div>
+  <div class="meta" id="hint">드래그 회전 · 우클릭 이동 · 휠 확대 · 건물 클릭</div>
+</div>
+<script>
+  // 로딩 중 오류가 나면 '로딩 중…' 대신 원인을 표시 (완료 후 오류는 표시 안 함)
+  const showErr = (m) => { const s = document.getElementById("boot") || document.getElementById("stat"); if (!window.__ready && s) { s.textContent = "로딩 오류: " + m + " (새로고침: Cmd/Ctrl+Shift+R)"; s.style.color = "#ff8080"; } };
+  addEventListener("error", (e) => showErr(e.message || e.error || "스크립트 오류"));
+  addEventListener("unhandledrejection", (e) => showErr(e.reason?.message || e.reason));
+</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
