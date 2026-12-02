@@ -7,9 +7,10 @@
   국가기본도_건물(오픈마켓)                     → 국가기본도_건물_충북.zip
   연속지적도형정보(국가중점, 충청북도 전체데이터) → AL_D002_43_*.zip
   국가기본도_차도중심선(오픈마켓)                 → 국가기본도_차도중심선_충북.zip
+  (토지이음) (도시계획)시설정보 SHP 전국판 → 충북 KLIP_003_*_43000.zip 을 data/raw/upis_dl/x/43/ 에 풀어 둔다 (V-World 아님, 제한 없음)
 산출: bldginfo.geojson(예전 V-World WFS lt_c_bldginfo 와 같은 칸 이름), ngii_buildings.geojson,
       parcels.geojson(예전 WFS lp_pa_cbnd_bubun 과 같은 칸: pnu·jibun '248-1 대'·emd_nm·li_nm·addr),
-      ngii_roads.geojson(차도중심선 조각: 차로 수·도로 폭·도로 구분)
+      ngii_roads.geojson(차도중심선 조각: 차로 수·도로 폭·도로 구분), parks.geojson(도시계획 광장·공원·녹지)
 """
 import glob, json, pathlib, re, zipfile
 import shapefile
@@ -41,12 +42,17 @@ def epsg_of(shp):
     prj = pathlib.Path(shp).with_suffix(".prj").read_text(errors="ignore")
     if "Central_Belt_2010" in prj or "Central Belt 2010" in prj: return 5186
     if "Unified" in prj or "UTM-K" in prj: return 5179
+    if "Korean 1985" in prj and "Modified Central Belt" in prj: return 5174   # 토지이음 도시계획 파일(옛 베셀 좌표). .prj 글자에는 TOWGS84 가 없어 EPSG 번호로 바꿔야 수백 m 어긋나지 않는다
     raise SystemExit(f"좌표계를 모릅니다: {shp}")
 
 
 def read(pattern, boxes=None):
-    """수집 상자(BOXES) 중 하나라도 걸치는 도형만 경위도 GeoJSON Feature 로 읽는다."""
-    shps, name = shp_of(pattern)
+    """수집 상자(BOXES) 중 하나라도 걸치는 도형만 경위도 GeoJSON Feature 로 읽는다. pattern 이 .shp 로 끝나면 data/raw 아래 풀린 파일 경로(glob)."""
+    if pattern.endswith(".shp"):
+        shps = sorted((ROOT / "data/raw").glob(pattern)); name = pattern
+        if not shps: raise SystemExit(f"파일이 없습니다: data/raw/{pattern} (docs/vworld-free.md 의 '받을 파일' 참고)")
+    else:
+        shps, name = shp_of(pattern)
     feats = []
     for shp in shps:
         epsg = epsg_of(shp)
@@ -116,6 +122,16 @@ def parcels():
     save_json(ROOT / "data/raw/parcels.geojson", {"type": "FeatureCollection", "features": out})
 
 
+def parks():
+    # 도시계획시설 공간시설(광장·공원·녹지): 토지이음 데이터개방 「(도시계획)시설정보」 SHP 전국판(공공데이터포털 15047835, 이용허락범위 제한 없음)
+    # 에서 충북(KLIP_003_*_43000.zip) 을 풀어 data/raw/upis_dl/x/43/ 에 둔다. 예전 V-World WFS lt_c_upisuq153 과 같은 자료·같은 칸 이름이다.
+    out = []
+    for f in read("upis_dl/x/43/KLIP_C_UQ153.shp"):
+        p = f["properties"]
+        out.append({"type": "Feature", "geometry": f["geometry"], "properties": {"present_sn": p["present_sn"], "dgm_nm": (p["dgm_nm"] or "").strip()}})
+    save_json(ROOT / "data/raw/parks.geojson", {"type": "FeatureCollection", "features": out})
+
+
 def roads():
     # 차도중심선: 왕복 도로도 한 줄이고 cartrk_co 는 전체 차로 수, road_bt 는 전체 도로 폭(m). 예전 도로명주소 도로구간 폭과 거의 같다
     # (혁신도시에서 10↔10·15↔15·20↔20m, 2026-12-02 확인). 30~40m 조각 단위라 이어 붙이기는 scene/roadnet.py 가 한다.
@@ -132,3 +148,4 @@ if __name__ == "__main__":
     buildings()
     parcels()
     roads()
+    parks()

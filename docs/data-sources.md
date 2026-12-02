@@ -1,7 +1,7 @@
 # 데이터 출처 목록 (API·자료)
 
 이 프로젝트가 **지금 호출하는 것**, **승인됐지만 아직 화면에 안 쓰는 것**, 그것들을 **어떻게 보여줄지(권장)** 를 한 곳에 적는다.
-사람과 에이전트가 "지금 무엇을 참고하고 있는지"를 추적하는 용도다. 최종 갱신: 2026-11-26 (KST).
+사람과 에이전트가 "지금 무엇을 참고하고 있는지"를 추적하는 용도다. 최종 갱신: 2026-12-02 (KST).
 
 **갱신 규칙:** API·자료를 추가·변경·제거하면(수집 스크립트 `scripts/fetch_*.py` 를 건드릴 때) 같은 작업에서 이 파일을 고친다.
 키 값은 적지 않는다(`.env` 의 `VWORLD_KEY`, `DATA_GO_KR_KEY` 이름만).
@@ -21,7 +21,10 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 |---|---|---|---|---|
 | ~~도로명주소건물~~ (2026-12-02 그만 씀) | — | — | 국가기본도 건물(다운로드 CC BY, `fetch_dl`)과 건축HUB 도로명주소로 바꿈(`docs/vworld-free.md`) | — |
 | GIS건물통합정보 | **다운로드 파일**(국가중점 dsId 18, 충청북도 전체데이터, CC BY) | `fetch_dl` → bldginfo.geojson | 건물 외곽선·높이·층수·용도·대장 요약 | 파일 기준일(2026-11-09판) |
-| 연속지적도 / 도로중심선 / 도시계획 공원녹지 / 도로명주소 도로구간 | WFS `lp_pa_cbnd_bubun` · `lt_l_moctlink` · `lt_c_upisuq153` · `lt_l_sprd` | `fetch_landcover` → parcels·roads·parks·streets.geojson | 바닥 색칠(지목·녹지). 도로 모양·폭은 도로구간(`streets`, 길마다 1줄 + 폭 `road_bt`), 차로 수·방향과 도로구간에 없는 길 보충은 노드링크(`roads`). 지적도 도로 땅은 도로 모양에 쓰지 않음(`scripts/scene/roadnet.py`). 도로구간 키는 `sig_cd`+`rds_man_no`+첫 좌표(관리번호가 군마다 겹침) | 없음 |
+| 연속지적도 | **다운로드 파일**(국가중점 dsId 23, 충청북도 전체데이터, CC BY) | `fetch_dl` → parcels.geojson | 바닥 색칠(지목), 건물·대장의 필지 번호 | 파일 기준일(2026-11-08판) |
+| 국가기본도 차도중심선 | **다운로드 파일**(오픈마켓 20250122DS00015, CC BY) | `fetch_dl` → ngii_roads.geojson | 도로망 기준선(전체 폭 `road_bt`·전체 차로 수 `cartrk_co`, `scripts/scene/roadnet.py`). 방향 정보 없음 → 모두 양방향 | 파일 기준(2026-07판) |
+| ~~도로중심선(노드링크)·도로명주소 도로구간~~ (2026-12-02 그만 씀) | — | — | 국가기본도 차도중심선으로 바꿈 | — |
+| ~~도시계획 공원녹지 WFS~~ (2026-12-02 그만 씀) | — | — | 토지이음 (도시계획)시설정보 파일로 바꿈(아래 A2) | — |
 | 읍면 경계(구역) | WFS `lt_c_ademd` | `fetch_zones` → zones.geojson | 생활권(맹동면+덕산읍) 안 것만 남기는 기준 (`scripts/zones.py`) | 없음 |
 | 장소검색(시설) | `req/search` | `fetch_pois` → pois.json | 시설 라벨·검색 | 없음 |
 | 장소검색(육교) | `req/search` query `육교`, 인공지명 > 기간시설 | `fetch_bridges` → bridges.json | 보도육교 3D 그리기(`scene/bridges.py`). 위치 점뿐이라 길이·방향은 도로망에서 추정. 혁신도시 구역 안 5곳만 그림(사진으로 보도육교 확인), 차량 육교·구역 밖은 안 그림 | 없음 |
@@ -39,6 +42,7 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 ### A2. 외부 오픈 자료 (키 없음)
 | 자료 | 호출 | 스크립트 → 산출물 | 화면 |
 |---|---|---|---|
+| 도시계획시설 공간시설(광장·공원·녹지) | 토지이음 데이터개방 「(도시계획)시설정보」 SHP 전국판 내려받기(공공데이터포털 15047835, 이용허락범위 제한 없음). 충북 `KLIP_003_*_43000.zip` 을 `data/raw/upis_dl/x/43/` 에 풂 | `fetch_dl` → parks.geojson | 바닥의 녹지/포장(광장·공공공지) 구분. 예전 V-World `lt_c_upisuq153` 과 같은 자료(위치 차이 중앙값 5cm) |
 | OpenStreetMap 건물 | `api.openstreetmap.org/api/0.6/map.json` | `fetch_osm` → osm_buildings.* | 건물 보조(OSM 높이 등) |
 | AWS Terrarium 고도 타일 | `s3.amazonaws.com/elevation-tiles-prod/terrarium` | `fetch_terrain_imagery`(구역 전체 상자 EXT_BOX)·`fetch_outer` → dem.npy·outer | 지형 |
 
