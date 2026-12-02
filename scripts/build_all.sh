@@ -8,8 +8,8 @@ PY=".venv/bin/python -W ignore"
 run() { for s in "$@"; do echo "▶ $s"; $=PY scripts/$s.py || { echo "실패: $s"; exit 1; }; done; }
 # 순서: 건물 통합(merge_buildings)이 쓰는 원본을 먼저 받고 → 시내 구역(make_city_zone)을 만든 뒤 → 그 구역으로 거르는 시설·보안등을 받는다
 if [[ "$1" != "--local" ]]; then run fetch_dl fetch_osm fetch_terrain_imagery fetch_title; fi
-run merge_buildings make_city_zone
-if [[ "$1" != "--local" ]]; then run fetch_pois fetch_bridges fetch_biz fetch_outer fetch_sangga fetch_opendata fetch_license fetch_permit fetch_facility fetch_hub fetch_trade fetch_lamps fetch_bus fetch_hours; fi
+run merge_buildings make_city_zone make_pois
+if [[ "$1" != "--local" ]]; then run fetch_bridges fetch_biz fetch_outer fetch_sangga fetch_opendata fetch_license fetch_permit fetch_facility fetch_hub fetch_trade fetch_lamps fetch_bus fetch_hours; fi
 # 나무 위치는 사진에서 먼저 찾고(detect_trees), 바닥 그림·나무는 build_scene 이 조각마다 칠한다 (paint_ground.py 는 모듈)
 run detect_trees build_scene
 echo "완료: web/data 갱신됨"
