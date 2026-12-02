@@ -71,7 +71,10 @@ if __name__ == "__main__":
     area = {}
     for n, fs in bfeat.items():
         for f, q in zip(fs, pnu_of[n]): area[q] = area.get(q, 0) + shape(f["geometry"]).area
-    order = sorted(pnus, key=lambda p: (p not in biz, p not in apt, -area.get(p, 0)))
+    # 맨 먼저 혁신도시 중심부(원점 상자) 필지: 사용자가 "혁신도시만 최대한 잘 표현되면 된다, 먼 곳은 대충 보여도 된다"고 함(2026-12-02)
+    core = {q for n, fs in bfeat.items() for f, q in zip(fs, pnu_of[n])
+            if LON_MIN <= shape(f["geometry"]).representative_point().x <= LON_MAX and LAT_MIN <= shape(f["geometry"]).representative_point().y <= LAT_MAX}
+    order = sorted(pnus, key=lambda p: (p not in core, p not in biz, p not in apt, -area.get(p, 0)))
     cache_p = ROOT / "data/cache/title_cache.json"
     cache = json.load(open(cache_p)) if cache_p.exists() else {}
     todo = [p for p in order if p not in cache]

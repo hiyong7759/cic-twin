@@ -18,7 +18,7 @@ from scene import roadnet
 T = ROOT / "web/data/tiles"
 idx = json.load(open(T / "index.json")); geo.set_size(idx["iw"], idx["ih"])
 tiles = {(t["tx"], t["ty"]): t for t in idx["tiles"]}
-net = roadnet.build(json.load(open(ROOT / "data/raw/streets.geojson"))["features"], json.load(open(ROOT / "data/raw/roads.geojson"))["features"])
+net = roadnet.build(json.load(open(ROOT / "data/raw/ngii_roads.geojson"))["features"])
 Z = Zone()
 imgs = {}
 def pix(x, n):

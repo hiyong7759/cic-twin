@@ -3,19 +3,20 @@
 정한 것: 지적도 도로 땅은 도로 모양에 쓰지 않는다(시내 도로 점의 26%가 1.5m 넘게 어긋남). 자료의 '~자전거길'은 차도가 아니라 보도색 띠. 차도 폭 = 표기 폭 − 양쪽 보도(상한 3m).
 아직 안 한 것: 일방통행 표시(차량 가중 1.5%뿐이라 traffic.js 를 안 고침), 고가·다리 입체 처리.
 
-기준선 = 도로명주소 도로구간(streets.geojson: 길마다 1줄 + 도로 폭). 차로 수·방향은 노드링크(roads.geojson)에서 가져오고,
-도로구간에 없는 길(연결로·국도 일부)은 노드링크를 한 줄로 합쳐 보충한다. 좌표는 모두 로컬 미터(geo.to_xy: x 동, n 북).
+기준선 = 국가기본도 차도중심선(ngii_roads.geojson, V-World 다운로드 CC BY 파일 — fetch_dl.py). 왕복 도로도 한 줄이고 전체 차로 수·전체 폭이 있다.
+30~40m 조각으로 오므로 같은 종류(차로 수·도로 구분)끼리 이어 붙이고, 폭은 이어 붙인 길을 따라 조각 폭의 중앙값을 쓴다(교차로 앞 회전 차로 조각은 35m 처럼 넓다).
+예전에는 V-World 오픈API 의 도로명주소 도로구간(폭)과 노드링크(방향별 차로)를 썼는데, 오픈API 데이터는 저장할 수 없어 바꿨다(docs/vworld-free.md).
+방향 정보가 없어 모든 차도를 양방향으로 본다(연결로·일방통행도 양방향 — 예전에도 일방 표시는 안 했다). 좌표는 모두 로컬 미터(geo.to_xy: x 동, n 북).
 """
 import json, math
 from types import SimpleNamespace
 import geo
-from shapely.geometry import shape, LineString, Point
-from shapely.ops import substring
+from shapely.geometry import shape, LineString, MultiLineString, Point
+from shapely.ops import substring, linemerge
 from shapely.strtree import STRtree
 from common import *
 
 SNAP = 3.0            # 끝점이 이 거리(m) 안이면 한 마디로 맞붙인다
-FAR = 15.0            # 도로구간에서 이만큼 먼 노드링크 = 도로구간에 없는 길
 LANE_W = 3.25         # 차로 하나 폭(m)
 MIN_BT = 4.0          # 표기 폭의 최소 (실측: 표기 3m 길의 지적 폭 중앙값 4.6m)
 
@@ -47,72 +48,30 @@ def _resample(l, n):
     return [l.interpolate(i / (n - 1), normalized=True) for i in range(n)]
 
 
-def _direction(l):
-    a, b = Point(l.coords[0]), Point(l.coords[-1])
-    L = math.hypot(b.x - a.x, b.y - a.y) or 1
-    return (b.x - a.x) / L, (b.y - a.y) / L
-
-
-def build(streets, moct):
-    """streets·moct = geojson feature 목록 → SimpleNamespace(roads, nodes).
+def build(ctln):
+    """ctln = 차도중심선 geojson feature 목록 → SimpleNamespace(roads, nodes).
     road: {id, line, f, t, bt(표기 폭), cw(차도 폭), walk(보도 폭, 한쪽), bike(자전거길), lanes(방향별 최대 차로), fwd, bwd(방향별 차로), two(양방향), name}
     node: {id, x, n, deg, r(만나는 길 중 가장 넓은 차도 폭의 절반), jn(세 갈래 이상 = 교차로)}"""
-    ml = []
-    for f in moct:
-        q = f["properties"]
-        for l in _lines(f["geometry"]): ml.append((q, l))
-    mtree = STRtree([l for _, l in ml])
-    segs = []                                                  # 기준선 조각 {line, bt, lanes 정보}
-    for f in streets:
-        q = f["properties"]
+    groups = {}                                                # (차로 수, 자전거길) → 조각 [(선, 폭, 이름)]
+    for f in ctln:
+        q = f["properties"]; bt = float(q["bt"] or 0)
+        bike = q["se"] == "RDC014" or 0 < bt < 2.6            # 폭 1.5~2.5m 줄은 차가 못 다닌다 → 자전거·보행 띠
         for l in _lines(f["geometry"]):
-            if l.length >= 1: segs.append({"line": l, "bt": max(float(q["road_bt"] or 0), MIN_BT), "name": q["rn"], "src": "s"})
-    stree = STRtree([s["line"] for s in segs])
-
-    # ---- 차로 수·방향: 기준선 가까이에서 방향이 비슷한 노드링크를 찾아 방향별 최대 차로 ----
-    used = set()                                               # 기준선에 매겨진 노드링크
-    for sg in segs:
-        l, bt = sg["line"], sg["bt"]; per = {1: 0, -1: 0}
-        for k in range(max(2, int(l.length // 25) + 1)):
-            p = l.interpolate(k / max(1, max(2, int(l.length // 25) + 1) - 1), normalized=True)
-            t = _tan(l, l.project(p))
-            for j in mtree.query(p.buffer(bt / 2 + 9)):
-                q, m = ml[j]
-                if m.distance(p) > bt / 2 + 9: continue
-                mt = _tan(m, m.project(p)); c = t[0] * mt[0] + t[1] * mt[1]
-                if abs(c) > .8:
-                    d = 1 if c > 0 else -1; per[d] = max(per[d], q["lanes"] or 1); used.add(j)
-        sg["fwd"], sg["bwd"] = per[1], per[-1]
-    # ---- 보충: 도로구간에서 먼 노드링크(= 도로구간에 없는 길)를 한 줄로 합친다 ----
-    far = []
-    for j, (q, m) in enumerate(ml):
-        if m.length < 8: continue
-        pts = _resample(m, max(2, int(m.length // 10) + 1))
-        n_far = sum(1 for p in pts if not len(stree.query(p, predicate="dwithin", distance=FAR)))
-        if n_far * 2 >= len(pts): far.append(j)
-    done = set()
-    for a in far:
-        if a in done: continue
-        qa, la = ml[a]; da = _direction(la); mid = la.interpolate(.5, normalized=True)
-        best = None
-        for b in mtree.query(mid.buffer(30)):
-            if b == a or b in done or b not in far: continue
-            qb, lb = ml[b]
-            if qb["road_name"] != qa["road_name"]: continue
-            db = _direction(lb)
-            if da[0] * db[0] + da[1] * db[1] > -.7: continue
-            d = lb.distance(mid)
-            if d < 30 and (best is None or d < best[0]): best = (d, b)
-        done.add(a)
-        if best:
-            b = best[1]; done.add(b); lb = ml[b][1]; n = max(2, int(max(la.length, lb.length) // 10) + 1)
-            pa, pb = _resample(la, n), _resample(LineString(list(lb.coords)[::-1]), n)
-            line = LineString([((x.x + y.x) / 2, (x.y + y.y) / 2) for x, y in zip(pa, pb)])
-            fwd, bwd = qa["lanes"] or 1, ml[b][0]["lanes"] or 1
-        else:
-            line, fwd, bwd = la, qa["lanes"] or 1, 0
-        bt = max(MIN_BT, (fwd + bwd) * LANE_W + 1)
-        segs.append({"line": line, "bt": bt, "name": qa["road_name"], "src": "m", "fwd": fwd, "bwd": bwd})
+            if l.length >= .5: groups.setdefault((0 if bike else int(q["lanes"] or 0), bike), []).append((l, bt, q["name"]))
+    segs = []                                                  # 기준선 {line, bt, fwd, bwd, name, bike}
+    for (lanes, bike), ps in groups.items():
+        tree = STRtree([l for l, _, _ in ps])
+        merged = linemerge(MultiLineString([l for l, _, _ in ps]))
+        for l in getattr(merged, "geoms", [merged]):
+            if l.length < 1: continue
+            ws, nm = [], ""
+            for p in _resample(l, max(2, int(l.length // 10) + 1)):
+                j = tree.nearest(p); ws.append(ps[j][1]); nm = nm or ps[j][2]
+            bt = sorted(ws)[len(ws) // 2]
+            if bike: segs.append({"line": l, "bt": 3.0, "fwd": 0, "bwd": 0, "name": nm, "bike": True}); continue
+            bt = max(bt, MIN_BT)
+            tot = lanes or max(1, round((bt - 1) / LANE_W))
+            segs.append({"line": l, "bt": bt, "fwd": max(1, (tot + 1) // 2), "bwd": max(1, tot // 2), "name": nm, "bike": False})
 
     # ---- 마디 맞붙이기·T자 교차점 나누기 ----
     nodes = []                                                 # [x, n, 끝점 수]
@@ -146,12 +105,8 @@ def build(streets, moct):
     # ---- 폭 나누기·차로 정리 ----
     roads = []; deg = {}; wid = {}
     for p in pieces:
-        bt = p["bt"]; fwd, bwd = p.get("fwd", 0), p.get("bwd", 0)
-        if not fwd and not bwd:                                # 노드링크 짝이 없는 도로구간: 폭에서 정한다 (양방향 가정)
-            tot = max(1, round((bt - 1) / LANE_W)); fwd = bwd = max(1, round(tot / 2))
-        elif not (fwd and bwd) and p["src"] == "s":            # 한쪽만 찾았으면 짝을 못 찾은 것으로 보고 양방향 (같은 차로 수)
-            fwd = bwd = max(fwd, bwd)
-        bike = "자전거" in (p["name"] or "")                      # 자전거길: 차가 다니는 길이 아니다 → 보도색 띠로만 그리고 차량·교차로에서 뺀다
+        bt = p["bt"]; fwd, bwd = p["fwd"], p["bwd"]
+        bike = p["bike"]                                       # 자전거길: 차가 다니는 길이 아니다 → 보도색 띠로만 그리고 차량·교차로에서 뺀다
         walk = 0 if (bt < 8 or bike) else 1.5 if bt < 12 else 2.5 if bt < 20 else 3.0
         cw = 3.0 if bike else bt - 2 * walk
         r = {"id": len(roads), "line": p["line"], "f": p["a"], "t": p["b"], "bt": bt, "cw": cw, "walk": walk, "bike": bike,
@@ -165,8 +120,6 @@ def build(streets, moct):
 
 def run(ctx):
     """도로망 만들기"""
-    st = json.load(open(ROOT / "data/raw/streets.geojson"))["features"]
-    mo = json.load(open(ROOT / "data/raw/roads.geojson"))["features"]
-    ctx.roadnet = build(st, mo)
+    ctx.roadnet = build(json.load(open(ROOT / "data/raw/ngii_roads.geojson"))["features"])
     net = ctx.roadnet
     print("도로망: 길", len(net.roads), "마디", len(net.nodes), "교차로", sum(n["jn"] for n in net.nodes.values()))

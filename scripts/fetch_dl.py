@@ -6,8 +6,10 @@
   GIS건물통합정보(국가중점, 충청북도 전체데이터) → AL_D010_43_*.zip
   국가기본도_건물(오픈마켓)                     → 국가기본도_건물_충북.zip
   연속지적도형정보(국가중점, 충청북도 전체데이터) → AL_D002_43_*.zip
+  국가기본도_차도중심선(오픈마켓)                 → 국가기본도_차도중심선_충북.zip
 산출: bldginfo.geojson(예전 V-World WFS lt_c_bldginfo 와 같은 칸 이름), ngii_buildings.geojson,
-      parcels.geojson(예전 WFS lp_pa_cbnd_bubun 과 같은 칸: pnu·jibun '248-1 대'·emd_nm·li_nm·addr)
+      parcels.geojson(예전 WFS lp_pa_cbnd_bubun 과 같은 칸: pnu·jibun '248-1 대'·emd_nm·li_nm·addr),
+      ngii_roads.geojson(차도중심선 조각: 차로 수·도로 폭·도로 구분)
 """
 import glob, json, pathlib, re, zipfile
 import shapefile
@@ -114,6 +116,19 @@ def parcels():
     save_json(ROOT / "data/raw/parcels.geojson", {"type": "FeatureCollection", "features": out})
 
 
+def roads():
+    # 차도중심선: 왕복 도로도 한 줄이고 cartrk_co 는 전체 차로 수, road_bt 는 전체 도로 폭(m). 예전 도로명주소 도로구간 폭과 거의 같다
+    # (혁신도시에서 10↔10·15↔15·20↔20m, 2026-12-02 확인). 30~40m 조각 단위라 이어 붙이기는 scene/roadnet.py 가 한다.
+    # road_se 는 도로 구분 코드: RDC014 는 폭 1.5m 줄(자전거도로로 보임), RDC011 은 나들목 연결로로 보인다(코드표 미확인 — 폭으로도 거른다)
+    out = []
+    for f in read("국가기본도_차도중심선_*.zip"):
+        p = f["properties"]
+        out.append({"type": "Feature", "geometry": f["geometry"], "properties": {
+            "lanes": int(num(p.get("cartrk_co"))), "bt": num(p.get("road_bt")), "se": p.get("road_se") or "", "name": (p.get("road_nm") or "").strip()}})
+    save_json(ROOT / "data/raw/ngii_roads.geojson", {"type": "FeatureCollection", "features": out})
+
+
 if __name__ == "__main__":
     buildings()
     parcels()
+    roads()

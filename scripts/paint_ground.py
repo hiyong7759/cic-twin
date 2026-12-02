@@ -136,12 +136,15 @@ class Painter:
             rimg = Image.new("RGB", (W_ * SS, H_ * SS), (0, 0, 0)); rm = Image.new("L", (W_ * SS, H_ * SS), 0)
             rd_, rmd = ImageDraw.Draw(rimg), ImageDraw.Draw(rm)
             def rfill(g, col):
-                for p_ in (g.geoms if hasattr(g, "geoms") else [g]):
+                # 면마다 따로 틀(마스크)에 그려 얹는다. 왜: 고리처럼 이어진 면은 안쪽 구멍을 지우며 그리는데, 같은 그림에 바로 그리면
+                # 그 구멍 자리에 먼저 칠한 다른 면(구멍 안의 보도, 차도 고리 안의 보도)까지 지워진다
+                # (차도중심선으로 바꾼 뒤 길이 촘촘해 고리가 많아지자 보도가 통째로 사라져 보행자가 풀밭을 걸었다, 2026-12-02)
+                mk = Image.new("L", rimg.size, 0); md = ImageDraw.Draw(mk)
+                for p_ in sorted(g.geoms if hasattr(g, "geoms") else [g], key=lambda p: -p.area):   # 큰 면 먼저: 작은 면이 큰 면의 구멍 안에 있을 수 있다
                     if p_.is_empty or p_.geom_type != "Polygon": continue
-                    for dr in (rd_, rmd):
-                        c_ = col if dr is rd_ else 255
-                        dr.polygon(list(p_.exterior.coords), fill=c_)
-                        for h in p_.interiors: dr.polygon(list(h.coords), fill=(0, 0, 0) if dr is rd_ else 0)
+                    md.polygon(list(p_.exterior.coords), fill=255)
+                    for h in p_.interiors: md.polygon(list(h.coords), fill=0)
+                rimg.paste(col, mask=mk); rm.paste(255, mask=mk)
             rfill(hi(side), SIDEWALK); rfill(hi(bike_u), SIDEWALK); rfill(hi(carr), ASPHALT)
             # 교차로(세 갈래 이상 마디): 노면 표시를 끊는 범위와 횡단보도 자리
             jn = [(n, sh(pt)) for n, pt in self.nodes.values() if n["jn"] and box(X0 - MARG, Y0 - MARG, X1 + MARG, Y1 + MARG).contains(pt)]

@@ -23,11 +23,28 @@ def run(ctx):
         if r["bike"] or r["line"].length < 8 or not ZN.near(r["line"]): continue
         roads.append({"l": r["lanes"], "f": r["f"], "t": r["t"], "p": xyz(densify(pts, 12), 0.15)})
     # 보행자: 보도가 있는 길(차도 옆 보도 폭 > 0)의 양쪽 보도 가운데를 한 바퀴 도는 닫힌 선 (사람 경로는 끝에서 처음으로 이어지는 순환이라 한쪽 길을 가고 반대쪽으로 돌아온다)
-    walks = []
+    # 같은 폭(차도·보도)으로 이어지는 길 조각은 하나로 합친 뒤 돈다. 왜: 차도중심선 자료는 30~40m 조각이라 조각마다 돌면
+    # 순환선 양 끝에서 차도를 가로지르는 구간이 많아져 보행자가 차도 위에 서 있게 된다
+    from shapely.geometry import MultiLineString
+    from shapely.ops import linemerge
+    grp = {}
     for r in net.roads:
-        l = r["line"]
-        if r["bike"] or not r["walk"] or l.length < 30 or not ZN.near(l): continue
-        off = r["cw"] / 2 + r["walk"] / 2
+        if r["bike"] or not r["walk"]: continue
+        grp.setdefault((r["walk"], round(r["cw"], 1)), []).append(r["line"])
+    chains = []
+    for (walk, cw), ls in grp.items():
+        m = linemerge(MultiLineString(ls))
+        chains += [(l, walk, cw) for l in getattr(m, "geoms", [m])]
+    # 교차로에서 끝나는 쪽은 교차로 가장자리의 횡단보도 자리(교차로 반경 + 6m, paint_ground 의 횡단보도는 +5m)까지 줄인다.
+    # 왜: 줄이지 않으면 고리가 교차로 한가운데서 꺾여 돌아와 보행자가 교차로 차도 위에 선다(남은 어긋남의 대부분, 2026-12-02)
+    from shapely.ops import substring
+    jr = {(round(n["x"], 3), round(n["n"], 3)): n["r"] + 6 for n in net.nodes.values() if n["jn"]}
+    walks = []
+    for l, walk, cw in chains:
+        a0 = jr.get((round(l.coords[0][0], 3), round(l.coords[0][1], 3)), 0); b0 = jr.get((round(l.coords[-1][0], 3), round(l.coords[-1][1], 3)), 0)
+        if l.length - a0 - b0 >= 30: l = substring(l, a0, l.length - b0)
+        if l.length < 30 or not ZN.near(l): continue
+        off = cw / 2 + walk / 2
         a, b = l.offset_curve(off), l.offset_curve(-off)
         if a.geom_type != "LineString" or b.geom_type != "LineString" or a.is_empty or b.is_empty: continue
         ring = list(a.coords) + list(b.coords)[::-1]
