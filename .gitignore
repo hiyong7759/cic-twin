@@ -45,3 +45,6 @@ web/write/samples/
 web/write/config.json
 # 지도 데이터는 V-World 약관(무단 저장·제공 금지) 때문에 저장소에 넣지 않는다. build_all.sh 로 각자 만든다
 web/data/*.json
+
+# 편집기 개인 설정(VS Code) — 사람마다 다르고 .env 를 터미널에 읽히는 설정이라 올리지 않는다
+.vscode/
