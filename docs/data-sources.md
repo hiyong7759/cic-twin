@@ -29,7 +29,7 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 | ~~장소검색(시설)~~ (2026-12-02 그만 씀) | — | — | OSM 이름 있는 시설 + 건물 이름(대장·통합정보·국가기본도)으로 바꿈: `fetch_osm` → osm_pois.json, `make_pois` → pois.json (지도 이름표) | — |
 | 장소검색(육교) | `req/search` query `육교`, 인공지명 > 기간시설 | `fetch_bridges` → bridges.json | 보도육교 3D 그리기(`scene/bridges.py`). 위치 점뿐이라 길이·방향은 도로망에서 추정. 혁신도시 구역 안 5곳만 그림(사진으로 보도육교 확인), 차량 육교·구역 밖은 안 그림 | 없음 |
 | ~~장소검색(업장, 보조)~~ (2026-12-02 그만 씀) | — | — | 상가정보·인허가에 없던 약 317곳은 지도에서 빠짐(V-World 결과는 저장 불가, `docs/vworld-free.md`) | — |
-| 주소검색 | `req/address` getcoord | `fetch_opendata` 안에서 호출 | 공공기관 개방시설 주소 → 좌표 | 없음 |
+| ~~주소검색~~ (2026-12-02 그만 씀) | — | — | 개방시설 주소는 건축HUB 도로명주소가 같은 건물(가장 넓은 동) 위치로 바꿈(`fetch_opendata`) | — |
 | ~~건물용도정보(NED)~~ (2026-12-02 그만 씀) | — | — | 건축HUB 표제부로 바꿈(`fetch_title`, 아래 A3) | — |
 | ~~공동주택가격속성(NED)~~ (2026-12-02 그만 씀) | — | — | 건축HUB 전유부로 바꿈(`fetch_title` → aptunits.json) | — |
 | 정사영상(① 원점 기준) | WMTS | `fetch_terrain_imagery --ortho` (평소 불필요) → ortho.jpg | **픽셀 격자 기준 + 나무가 선 자리·크기 찾기**(`detect_trees.py` → `data/raw/trees.npy`)에만 사용(바닥·건물 텍스처로 쓰지 않음, CLAUDE.md) | — |

@@ -28,17 +28,25 @@ for name, (ns, label) in SETS.items():
     out[name] = {"label": label, "fileDate": "-".join(file_date), "rows": rows}
     print(name, label, "파일", "-".join(file_date), "행", len(rows))
 
-# 개방시설은 좌표가 없어 주소를 V-World 주소검색으로 좌표로 바꾼다 (건물에 올릴 위치)
-vkey = load_env()["VWORLD_KEY"]
+# 개방시설은 좌표가 없어 주소를 건물 위치로 바꾼다 (건물에 올릴 위치). 건축HUB 도로명주소가 붙은 건물(merge_buildings → buildings_merged.geojson)
+# 중 주소가 같은 동, 여러 동이면 가장 넓은 동의 대표점. 예전에는 V-World 주소검색(getcoord)을 썼는데 그 결과는 약관상 저장할 수 없어 바꿨다(docs/vworld-free.md)
+from shapely.geometry import shape
+def addr_key(a):
+    """'충청북도 음성군 맹동면 원중로 1390 (…)' → '음성군 맹동면 원중로 1390' (fetch_title.road_addr 와 같은 형식)"""
+    a = re.sub(r"^(충청북도|충북)\s*", "", (a or "").strip()); a = re.sub(r"\s*[\(,].*$", "", a)
+    m = re.match(r"(\S+[군시])\s+(\S+[읍면동])\s+(\S+(?:로|길))\s*([\d\-]+)", a)
+    return " ".join(m.groups()) if m else a
+by_addr = {}
+for f in json.load(open(ROOT / "data/raw/buildings_merged.geojson"))["features"]:
+    if f["properties"].get("addr"): by_addr.setdefault(f["properties"]["addr"], []).append(shape(f["geometry"]))
 coords = {}
 for name in ("facility_kca", "facility_keis"):
     for r in out[name]["rows"]:
         a = r["주소"]
         if a in coords: continue
-        j = requests.get("https://api.vworld.kr/req/address", params={"service": "address", "request": "getcoord", "version": "2.0", "crs": "epsg:4326",
-                         "address": a, "refine": "true", "simple": "false", "format": "json", "type": "road", "key": vkey}, timeout=30).json()["response"]
-        pt = (j.get("result") or {}).get("point")
-        coords[a] = [float(pt["x"]), float(pt["y"])] if pt else None
+        gs = by_addr.get(addr_key(a))
+        p = max(gs, key=lambda g: g.area).representative_point() if gs else None
+        coords[a] = [round(p.x, 7), round(p.y, 7)] if p else None
 out["coords"] = coords
-print("시설 주소 좌표", {a: bool(c) for a, c in coords.items()})
+print("시설 주소 → 건물 위치", {a: bool(c) for a, c in coords.items()})
 save_json(ROOT / "data/raw/opendata.json", out)
