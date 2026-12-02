@@ -44,7 +44,8 @@ for k, (s, g, p) in enumerate(accepted):
         t, h, q = src[i]
         inter = h.intersection(g).area
         if inter > 0.5 * min(A, h.area): rel.append((t, h, q, h.area / A))
-    info = {"name": "", "dong": "", "addr": "", "floors": None, "under": 0, "height": None, "hsrc": None, "use": None, "pnu": "", "ufids": [], "gisreg": None}
+    info = {"name": "", "dong": "", "addr": "", "floors": None, "under": 0, "height": None, "hsrc": None, "use": None, "pnu": "", "ufids": [], "gisreg": None,
+            "gisdate": "", "ngii": any(t == "ngii" for t, *_ in rel)}
     for t, h, q, ratio in sorted(rel, key=lambda r: {"osm": 0, "gis": 1, "ngii": 2}[r[0]]):
         if t == "osm":
             lv, ht = q.get("building:levels"), q.get("height")
@@ -56,6 +57,7 @@ for k, (s, g, p) in enumerate(accepted):
             info["use"] = info["use"] or OSM_USE.get(q.get("building"))
         elif t == "gis":
             info["ufids"].append(q["ufid"])
+            info["gisdate"] = info["gisdate"] or re.sub(r"\D", "", q.get("useapr_day") or "")
             if info["height"] is None and 0 < (q.get("height") or 0) <= 250: info["height"], info["hsrc"] = q["height"], "gis"
             if info["floors"] is None and (q.get("grnd_flr") or 0) > 0: info["floors"] = q["grnd_flr"]
             info["under"] = info["under"] or (q.get("ugrnd_flr") or 0)
@@ -98,6 +100,25 @@ for f in out: by_pnu.setdefault(f["properties"]["pnu"], []).append(f)
 reg_p = ROOT / "data/cache/bldrgst.json"
 if reg_p.exists():
     reg = json.load(open(reg_p)); hit = collections.Counter()
+    # 철거된 옛 건물 빼기: 통합정보 파일에는 재개발로 헐린 건물 외곽선이 남아 있는 경우가 있다(예: 음성아이파크 자리의 1999년 공장 —
+    # 대장 높이 82m 를 공장 외곽선에 붙여 세워 모양이 엉뚱해졌다, 2026-12-02 사용자 확인). 다음을 모두 만족하면 헐린 것으로 본다:
+    # 국가기본도에 없음 + 그 필지 대장 건물이 모두 2020년 이후 승인(새로 지은 단지) + 외곽선 자체 승인일이 대장보다 이르거나,
+    # 승인일이 없으면서 200㎡ 이상인데 대장 어느 동의 건축면적과도 맞지 않음(0.6~1.6배. 작은 것은 경비실·창고일 수 있어 둔다). 진짜 새 동의 외곽선이 없으면 그 동은 비어 보이며, 지어낸 모양으로 채우지 않는다
+    stale = set()
+    for pnu, fs in by_pnu.items():
+        items = reg.get(pnu) or []
+        first = min((it["approved"] for it in items if len(it["approved"] or "") == 8), default="")
+        if not items or first < "20200101": continue
+        for f in fs:
+            p = f["properties"]
+            if p["src"] != "gis" or p["ngii"]: continue
+            A = area(shape(f["geometry"]))
+            fits = any(0.6 < float(it["arch"] or 0) / max(A, 1) < 1.6 for it in items)
+            if (p["gisdate"] and p["gisdate"] < first) or (not p["gisdate"] and not fits and A >= 200): stale.add(p["id"])
+    out = [f for f in out if f["properties"]["id"] not in stale]
+    by_pnu = {}
+    for f in out: by_pnu.setdefault(f["properties"]["pnu"], []).append(f)
+    print("철거된 옛 외곽선 뺌", len(stale), sorted(stale)[:20])
     def apply(f, it, how):
         p = f["properties"]; fl = int(it["floors"] or 0); ht = float(it["height"] or 0); use = reg_use(it) or p["use"]
         if fl <= 0: return
@@ -132,7 +153,8 @@ if reg_p.exists():
             la = sorted(left, key=lambda f: area(shape(f["geometry"]))); fr = sorted(free, key=lambda it: float(it["arch"] or 0))
             for f, it in zip(la, fr):
                 if 0.3 < float(it["arch"] or 0) / max(area(shape(f["geometry"])), 1) < 3.3: apply(f, it, "pair"); free.remove(it)
-        # 5) 여러 동이 합쳐진 외곽선: 통합정보 파일은 붙어 있는 아파트 동(+저층부)을 한 외곽선으로 그린 경우가 있다(예: 음성아이파크 1,600~3,500㎡).
+        # 5) 여러 동이 합쳐진 외곽선: 통합정보 파일은 붙어 있는 아파트 동(+저층부)을 한 외곽선으로 그린 경우가 있다.
+        #    (음성아이파크의 큰 외곽선은 합쳐진 동이 아니라 헐린 옛 공장이었다 — 위의 '철거된 옛 건물 빼기'에서 먼저 뺀다)
         #    남은 외곽선이 그 필지 주건축물 한 동(건축면적 중간값)보다 1.5배 이상 크면 여러 동이 합쳐진 것으로 보고,
         #    주건축물들의 중간 높이(층수)를 준다. 어느 동인지는 모르므로 동 이름은 붙이지 않는다.
         #    예전 V-World 대장(NED)은 통합정보 식별번호로 바로 이어져 이 규칙이 필요 없었다(2026-12-02)
@@ -199,7 +221,7 @@ for f, c in apts:
         p["floors"] = max(1, round(p["height"] / 3.0))
 
 for f in out:                                        # 대장과 못 맞춘 건물은 통합정보 파일의 대장 요약을 쓴다
-    p = f["properties"]; g = p.pop("gisreg")
+    p = f["properties"]; g = p.pop("gisreg"); p.pop("gisdate"); p.pop("ngii")
     if "reg" not in p and g: p["reg"] = g
 save_json(ROOT / "data/raw/buildings_merged.geojson", {"type": "FeatureCollection", "features": out})
 for f in out: del f["properties"]["ufids"]
