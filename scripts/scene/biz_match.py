@@ -1,4 +1,4 @@
-"""업장(상가정보·음성군 인허가·행안부 업종별 인허가·V-World·개방시설)을 건물에 붙이고(match), 층이 빈 업장의 층을 근거가 있는 것만 추정해 채운다(fill_floors). 왜: 이 도시 안내의 우선순위가 건물과 건물 안 업장이라, 출처가 다른 업장을 같은 건물·같은 업장으로 합치고 출처·확인일을 남겨야 한다.
+"""업장(상가정보·음성군 인허가·행안부 업종별 인허가·개방시설)을 건물에 붙이고(match), 층이 빈 업장의 층을 근거가 있는 것만 추정해 채운다(fill_floors). 왜: 이 도시 안내의 우선순위가 건물과 건물 안 업장이라, 출처가 다른 업장을 같은 건물·같은 업장으로 합치고 출처·확인일을 남겨야 한다.
 입력·출력은 build_scene.py 가 만든 ctx 에서 읽고 쓴다(각 함수 첫 줄이 읽는 것, 끝 줄이 내놓는 것).
 """
 import collections
@@ -39,14 +39,13 @@ def match(ctx):
         if m.group(1): return -int(m.group(2) or m.group(3))
         return int(m.group(5))
     # 업장 정보는 출처가 여러 곳이라 건물마다 '어느 출처의 무엇'인지 키(SRC)를 붙여 화면이 출처·확인일을 보여 주게 한다.
-    #   s 상가정보(층·업종·좌표) → e 음성군 인허가(영업상태·인허가일·전화)를 같은 업장에 덧붙임 → v V-World 는 상가정보에 없는 업장만 보조
+    #   s 상가정보(층·업종·좌표) → e 음성군 인허가(영업상태·인허가일·전화)를 같은 업장에 덧붙임
     #   o 공공기관 개방시설은 업장이 아닌 시설 정보라 건물의 fac 목록으로 따로 둔다
     SANGGA = json.load(open(ROOT / "data/raw/sangga.json")); OPEN = json.load(open(ROOT / "data/raw/opendata.json"))
     ym = SANGGA["stdrYm"]
     SRC = {"s": {"n": "소상공인시장진흥공단 상가(상권)정보", "short": "소진공", "d": f"{ym[:4]}-{ym[4:]}", "portal": True},
            "e": {"n": "충청북도 음성군 일반음식점·미용실 현황", "short": "음성군", "d": None, "portal": True},   # 날짜는 행마다 있어 아래에서 채움
-           "o": {"n": "공공기관 충북혁신도시 공공자원 개방현황", "short": "개방시설", "d": None, "portal": True},
-           "v": {"n": "브이월드(국토교통부) 장소검색", "short": "브이월드", "d": None, "portal": False}}
+           "o": {"n": "공공기관 충북혁신도시 공공자원 개방현황", "short": "개방시설", "d": None, "portal": True}}
     bpolys = [Polygon(b["polys"][0][0]).buffer(0) for b in out]
     btree = STRtree(bpolys)
     norm_addr = lambda a: re.sub(r"^(충청북도|충북)\s*", "", (a or "")).strip()
@@ -148,11 +147,8 @@ def match(ctx):
         keep = [z for z in b_["biz"] if not (z.get("l") and not z["l"]["open"])]
         cnt["폐업 업장 뺌"] += len(b_["biz"]) - len(keep); b_["biz"] = keep
     SRC["l"] = {"n": "행정안전부 업종별 인허가 조회서비스", "short": "인허가", "d": max((d for d in ldates if d), default=None), "portal": True}
-    for q in json.load(open(ROOT / "data/raw/biz.json")):
-        i = building_of(q["lon"], q["lat"], q["addr"])
-        if i is None: continue
-        if any(same_biz(q["name"], z["n"]) for z in out[i]["biz"]): continue
-        out[i]["biz"].append({"n": q["name"], "g": group_of(q["name"], q["cat"]), "c": q["cat"].split(" > ")[-1], "f": floor_of(q["name"]), "s": "v", "a": q["addr"]}); cnt["V-World 보조"] += 1
+    # (예전에는 상가정보·인허가에 없는 업장을 V-World 장소검색(fetch_biz.py, biz.json)으로 보조했으나, 그 결과는 약관상 저장할 수 없어
+    #  2026-12-02 뺐다 — 사용자 승인 "권장대로 해", docs/vworld-free.md. 빠지는 업장은 그 보조로만 있던 약 317곳)
     seen = set()
     for b in out: b["fac"] = []
     for kind in ("facility_kca", "facility_keis"):

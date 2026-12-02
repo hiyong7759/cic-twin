@@ -28,7 +28,7 @@ npm install
 | 건물 외곽선·높이 | `fetch_dl` · `fetch_osm` → `merge_buildings` | V-World 다운로드 GIS건물통합정보·국토지리정보원 국가기본도 건물(CC BY), OpenStreetMap |
 | 건축물대장·도로명주소·공동주택 호실 | `fetch_title` | 공공데이터포털 국토교통부 건축HUB 표제부·전유부 |
 | 지적·도로·녹지 | `fetch_dl` | V-World 다운로드 연속지적도·국토지리정보원 국가기본도 차도중심선(CC BY), 토지이음 도시계획시설(제한 없음) |
-| 시설·업장 | `fetch_pois` · `fetch_biz` | V-World 장소검색 |
+| 지도 이름표 | `fetch_osm` → `make_pois` | OpenStreetMap 시설 이름 + 건물 이름(건축물대장·건물통합정보·국가기본도) |
 | 업장 층·영업정보·개방시설 | `fetch_sangga` · `fetch_opendata` | 공공데이터포털(data.go.kr 키): 소상공인시장진흥공단 상가(상권)정보, 충청북도 음성군 일반음식점·미용실, 공공기관 공공자원 개방현황 |
 | 층별 용도·호수 | `fetch_hub` | 공공데이터포털(data.go.kr 키): 국토교통부 건축HUB 건축물대장정보 서비스(표제부·층별개요·전유부) |
 | 지형 | `fetch_terrain_imagery` · `fetch_outer` | AWS Terrarium DEM (정사영상은 픽셀 격자 기준으로만 사용) |
