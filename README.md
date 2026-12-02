@@ -31,7 +31,8 @@ npm install
 | 지도 이름표 | `fetch_osm` → `make_pois` | OpenStreetMap 시설 이름 + 건물 이름(건축물대장·건물통합정보·국가기본도) |
 | 업장 층·영업정보·개방시설 | `fetch_sangga` · `fetch_opendata` | 공공데이터포털(data.go.kr 키): 소상공인시장진흥공단 상가(상권)정보, 충청북도 음성군 일반음식점·미용실, 공공기관 공공자원 개방현황 |
 | 층별 용도·호수 | `fetch_hub` | 공공데이터포털(data.go.kr 키): 국토교통부 건축HUB 건축물대장정보 서비스(표제부·층별개요·전유부) |
-| 지형 | `fetch_terrain_imagery` · `fetch_outer` | AWS Terrarium DEM (정사영상은 픽셀 격자 기준으로만 사용) |
+| 지형 | `fetch_terrain_imagery` · `fetch_outer` | AWS Terrarium DEM |
+| 나무 위치 | `fetch_worldcover` → `make_trees` | ESA WorldCover 10m 나무(CC BY 4.0), OpenStreetMap 나무 |
 | 바닥·나무 배치 | `paint_ground` | 지목별 색, 도로·차선·횡단보도·주차칸 |
 | 웹 데이터 | `build_scene` | → `web/data/tiles/`(조각별 바닥·건물·도로·나무), `live.json`, `bus.json` |
 

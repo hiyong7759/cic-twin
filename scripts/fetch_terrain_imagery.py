@@ -1,13 +1,10 @@
-"""지형(Terrarium 고도 타일)을 받아 data/raw/dem.npy 로 저장. 정사영상은 --ortho 를 줄 때만(원점 기준용, 평소 불필요).
-- data/raw/dem.npy    : 고도(m) 격자, 영역 경위도에 맞춰 잘라낸 것
-- data/raw/ortho.jpg  : 영역 정사영상 (월드 메르카토르 기준으로 이어붙여 크롭)
-"""
+"""지형(Terrarium 고도 타일, AWS 공개 자료)을 받아 data/raw/dem.npy 로 저장(고도(m) 격자, 영역 경위도에 맞춰 잘라낸 것).
+예전에는 --ortho 로 V-World 정사영상도 받았으나, V-World 오픈API 데이터는 약관상 저장할 수 없어 뺐다(docs/vworld-free.md).
+원점·픽셀 격자 기준은 geo.IW·IH(좌표 계산), 나무 위치는 make_trees.py(ESA WorldCover)가 맡는다."""
 import io, math, json, numpy as np, requests
 from PIL import Image
 from common import *
-import sys
 
-key = load_env()["VWORLD_KEY"]
 
 def merc(lon, lat, z):
     n = 2 ** z
@@ -36,12 +33,6 @@ def terrarium(z, x, y):
     r.raise_for_status()
     return Image.open(io.BytesIO(r.content)).convert("RGB")
 
-def vworld(z, x, y):
-    url = f"https://api.vworld.kr/req/wmts/1.0.0/{key}/Satellite/{z}/{y}/{x}.jpeg"
-    r = requests.get(url, headers={"Referer": "http://localhost"}, timeout=60)
-    r.raise_for_status()
-    return Image.open(io.BytesIO(r.content)).convert("RGB")
-
 # DEM: 범위 확장 후에는 구역 전체를 감싸는 상자(EXT_BOX)로 받는다. build_scene.py 가 같은 상자로 읽는다
 im = stitch(14, terrarium, box=EXT_BOX)
 a = np.asarray(im, dtype=np.float64)
@@ -56,10 +47,3 @@ for _ in range(5):
 print("고도 오류 픽셀 보정 후 남은 것", int((dem < 0).sum()))
 np.save(ROOT / "data/raw/dem.npy", dem.astype(np.float32))
 print("DEM", dem.shape, "고도 min/max", dem.min().round(1), dem.max().round(1))
-
-# 정사영상은 이제 받지 않는다: 원점·픽셀 격자 기준(ortho.jpg, 6711×6995)은 ① 때 받은 것을 그대로 쓰고,
-# 넓은 범위의 격자는 좌표 계산으로만 만든다 (docs/range-expansion.md 5장).
-if "--ortho" in sys.argv:
-    ortho = stitch(18, vworld)
-    ortho.save(ROOT / "data/raw/ortho.jpg", quality=88)
-    print("정사영상", ortho.size)

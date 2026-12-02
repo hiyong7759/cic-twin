@@ -1,4 +1,4 @@
-"""지적도 지목·공원녹지·도로망(scene/roadnet.py)으로 바닥을 직접 칠한다 (바닥 그림에는 사진을 쓰지 않는다). 나무는 사진에서 찾은 실제 위치(detect_trees.py)에 둔다.
+"""지적도 지목·공원녹지·도로망(scene/roadnet.py)으로 바닥을 직접 칠한다 (바닥 그림에는 사진을 쓰지 않는다). 나무는 공개 자료에 나무가 있다고 표시된 자리(make_trees.py: ESA WorldCover·OSM)에 둔다.
 도로는 지적도 도로 땅이 아니라 도로망(길 1줄 + 폭)에서 한 번만 만들고, 땅 → 녹지 → 보도 → 차도 → 노면 표시 순서로 칠해 밭이 도로를 덮지 못한다. 땜질 규칙(빈 땅 메우기·농지 14m·5m 띠)은 두지 않는다 — 어긋남이 보이면 도로망(roadnet.py)을 고친다.
 조각(타일)마다 그 조각의 픽셀 창(zones.Grid.window)만 칠하고, 같은 창 안의 나무 위치도 함께 만든다 — 범위가 넓어져도 한 장으로 칠하지 않는다.
 픽셀 격자는 ① 정사영상(원점) 격자이며 범위 밖은 음수까지 이어진다. 질감(얼룩)은 격자 번호로 정한 값이라 이웃 조각과 이어진다.
@@ -64,7 +64,7 @@ class Painter:
         self.blds = [to_px(shape(f["geometry"])).buffer(2 * M) for f in bf]
         self.buse = [f["properties"].get("use") for f in bf]            # 건물 용도 (큰 대지가 아파트 단지인지 가르는 데 씀)
         self.btree = STRtree(self.blds)
-        self.trees = np.load(ROOT / "data/raw/trees.npy")       # detect_trees.py 가 사진에서 찾은 실제 나무 [px x, px y, 수관 반지름 m, 세기]
+        self.trees = np.load(ROOT / "data/raw/trees.npy")       # make_trees.py 가 정한 나무 [px x, px y, 수관 반지름 m, 세기]
 
     def _is_complex(self, g):
         """넓은 대지를 조경 잔디(단지)로 칠할지: 공동주택이 있거나, 공장·상가·업무 건물만 있는 땅(주유소·공장·창고 부지)이 아니면 단지로 본다."""
@@ -224,7 +224,7 @@ class Painter:
         a += rng.normal(0, 1, (H_, W_)).astype(np.float32)[..., None] * 3
         out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
-        # ---- 나무 위치: 사진에서 찾은 실제 나무(detect_trees.py) 중 이 조각이 맡는 사각형(own) 안의 것. 건물·차도 위는 뺀다 ----
+        # ---- 나무 위치: make_trees.py 가 정한 나무 중 이 조각이 맡는 사각형(own) 안의 것. 건물·차도 위는 뺀다 ----
         ox0, oy0, ox1, oy1 = own
         T = self.trees; T = T[(T[:, 0] >= ox0) & (T[:, 0] < ox1) & (T[:, 1] >= oy0) & (T[:, 1] < oy1)]
         trees = []
@@ -236,5 +236,5 @@ class Painter:
             forest = [g for k, g in parcels if k == "임"]
             in_forest = shapely.contains_xy(unary_union(forest), xs, ys) if forest else np.zeros(len(T), bool)
             for (ax, ay, rad, _), bad, fo in zip(T, on_road | on_bld, in_forest):
-                if not bad: trees.append([round(float(ax), 1), round(float(ay), 1), (0 if fo else (2 if rad < SHRUB_R else 1)) + round(float(rad), 1) / 10])   # 종류 + 수관 반지름(m)/10 (뷰어가 나무 크기를 사진의 수관에 맞춘다)
+                if not bad: trees.append([round(float(ax), 1), round(float(ay), 1), (0 if fo else (2 if rad < SHRUB_R else 1)) + round(float(rad), 1) / 10])   # 종류 + 수관 반지름(m)/10 (뷰어가 나무 크기를 수관 반지름에 맞춘다)
         return out, trees

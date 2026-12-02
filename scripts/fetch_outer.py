@@ -5,7 +5,7 @@ from PIL import Image
 import geo
 from common import *
 
-IW, IH = Image.open(ROOT / "data/raw/ortho.jpg").size; geo.set_size(IW, IH)
+IW, IH = geo.IW, geo.IH; geo.set_size(IW, IH)
 W, D = IW * geo.RES, IH * geo.RES
 R, STEP, Z = 15000, 150, 12
 n = int(2 * R / STEP) + 1

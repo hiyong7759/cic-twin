@@ -32,7 +32,7 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 | ~~주소검색~~ (2026-12-02 그만 씀) | — | — | 개방시설 주소는 건축HUB 도로명주소가 같은 건물(가장 넓은 동) 위치로 바꿈(`fetch_opendata`) | — |
 | ~~건물용도정보(NED)~~ (2026-12-02 그만 씀) | — | — | 건축HUB 표제부로 바꿈(`fetch_title`, 아래 A3) | — |
 | ~~공동주택가격속성(NED)~~ (2026-12-02 그만 씀) | — | — | 건축HUB 전유부로 바꿈(`fetch_title` → aptunits.json) | — |
-| 정사영상(① 원점 기준) | WMTS | `fetch_terrain_imagery --ortho` (평소 불필요) → ortho.jpg | **픽셀 격자 기준 + 나무가 선 자리·크기 찾기**(`detect_trees.py` → `data/raw/trees.npy`)에만 사용(바닥·건물 텍스처로 쓰지 않음, CLAUDE.md) | — |
+| ~~정사영상~~ (2026-12-02 그만 씀) | — | — | 픽셀 격자 기준은 좌표 계산(`geo.IW·IH`), 나무 위치는 ESA WorldCover·OSM(`fetch_worldcover`·`make_trees`)으로 바꿈 | — |
 
 ### A1d. 운영자 현장 확인 (키 없음, 사람이 입력)
 | 자료 | 입력 | 스크립트 → 산출물 | 화면 |
@@ -42,6 +42,8 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 ### A2. 외부 오픈 자료 (키 없음)
 | 자료 | 호출 | 스크립트 → 산출물 | 화면 |
 |---|---|---|---|
+| ESA WorldCover 10m 토지피복(2021 v200) | AWS S3 공개 GeoTIFF 의 영역 창만 읽음(rasterio) | `fetch_worldcover` → worldcover.npy → `make_trees` → trees.npy | 나무 위치: '나무' 칸마다 한 그루(원점 상자 안). CC BY 4.0 — © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) |
+| OSM 나무 점·가로수 줄 | `fetch_osm` | osm_trees.json → `make_trees` | 나무 위치(지금 1그루) |
 | 도시계획시설 공간시설(광장·공원·녹지) | 토지이음 데이터개방 「(도시계획)시설정보」 SHP 전국판 내려받기(공공데이터포털 15047835, 이용허락범위 제한 없음). 충북 `KLIP_003_*_43000.zip` 을 `data/raw/upis_dl/x/43/` 에 풂 | `fetch_dl` → parks.geojson | 바닥의 녹지/포장(광장·공공공지) 구분. 예전 V-World `lt_c_upisuq153` 과 같은 자료(위치 차이 중앙값 5cm) |
 | OpenStreetMap 건물 | `api.openstreetmap.org/api/0.6/map.json` | `fetch_osm` → osm_buildings.* | 건물 보조(OSM 높이 등) |
 | AWS Terrarium 고도 타일 | `s3.amazonaws.com/elevation-tiles-prod/terrarium` | `fetch_terrain_imagery`(구역 전체 상자 EXT_BOX)·`fetch_outer` → dem.npy·outer | 지형 |

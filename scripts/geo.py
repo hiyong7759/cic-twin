@@ -13,7 +13,12 @@ OX, OY = (round(v) for v in merc_px(LON_MIN, LAT_MAX))
 LAT0 = (LAT_MIN + LAT_MAX) / 2
 RES = 40075016.686 * math.cos(math.radians(LAT0)) / (256 * 2 ** Z)   # m / px @ LAT0
 
-def set_size(w, h):
+# 원점 상자의 픽셀 크기. 예전에는 ① 정사영상(ortho.jpg) 파일 크기를 읽었는데, 그 사진(V-World)을 쓰지 않게 되어 같은 값을 좌표로 계산한다
+# (원점 상자 양 끝의 z18 픽셀 위치를 반올림한 차 = 6711×6995, 예전 파일 크기와 같음 — 2026-12-02 확인)
+IW = round(merc_px(LON_MAX, LAT_MIN)[0]) - OX
+IH = round(merc_px(LON_MAX, LAT_MIN)[1]) - OY
+
+def set_size(w=IW, h=IH):
     global CX, CY
     CX, CY = OX + w / 2, OY + h / 2
 

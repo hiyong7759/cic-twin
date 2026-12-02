@@ -10,7 +10,7 @@ from common import *
 
 def run(ctx):
     """구역·조각 격자와 DEM 읽기"""
-    IW, IH = Image.open(ROOT / "data/raw/ortho.jpg").size     # 원점·픽셀 격자 기준 (① 정사영상 크기. 사진은 웹에 쓰지 않음)
+    IW, IH = geo.IW, geo.IH                               # 원점·픽셀 격자 기준 (원점 상자의 z18 픽셀 크기, geo.py)
     geo.set_size(IW, IH)
     W, D = IW * geo.RES, IH * geo.RES                     # ① 원점 상자의 크기(m) — 격자 간격의 기준
     ZN = Zone()                                          # 구역(혁신도시·생활권·연결부) 합집합
