@@ -25,7 +25,7 @@ export async function loadBus() {
 
 /** 노선 한 줄: 첫차·막차·배차간격. 첫차와 막차가 같으면 하루 한 번 출발하는 노선이다 */
 const routeRow = (r) => `<div class="hist-row"><b>${esc(String(r.no))}</b> ${esc(r.start || "")}${r.end ? ` → ${esc(r.end)}` : ""}
-  <small>${r.first && r.first === r.last ? `하루 1회 ${hhmm(r.first)} 출발` : `첫차 ${hhmm(r.first) || "-"} · 막차 ${hhmm(r.last) || "-"}${r.iv ? ` · 배차 약 ${r.iv}분` : ""}`}</small></div>`;
+  <small>${r.first && r.first === r.last ? `하루 1회 ${esc(hhmm(r.first))} 출발` : `첫차 ${esc(hhmm(r.first) || "-")} · 막차 ${esc(hhmm(r.last) || "-")}${r.iv ? ` · 배차 약 ${esc(r.iv)}분` : ""}`}</small></div>`;
 
 /** 정류소 상세 칸 HTML. 도착 예정 자리(.bus-arr)는 startArrival 이 채운다 */
 export function stopCard(stop, routes) {

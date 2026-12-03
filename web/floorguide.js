@@ -13,7 +13,7 @@ export const GROUP_COLOR = {
   "음식": "#e8590c", "카페": "#9c6644", "의료": "#e03131", "교육": "#1971c2", "생활": "#ae3ec9",
   "운동": "#2f9e44", "쇼핑": "#f08c00", "부동산·금융": "#495057", "기타": "#868e96",
 };
-export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const floorName = (f) => (f < 0 ? `B${-(+f)}` : `${+f}F`);       // 숫자로 바꿔 쓴다(자료 파일이 이상해도 글자가 HTML 로 들어가지 않게)
 
 /** 출처별 점 색 (SRC 키는 build_scene.py 의 SRC 와 같다) */

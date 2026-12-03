@@ -41,7 +41,7 @@ export function createTradePanel({ detail, info }) {
     const { d, kind } = ix(k), dong = r[d];
     const money = k === "m" ? won(r[3]) : k === "j" ? `보증금 ${won(r[3])}` : `보증금 ${won(r[3])} · 월세 ${won(r[4])}`;
     const tail = dong ? ` · ${esc(dong)}${/동$/.test(dong) ? "" : "동"}` : cur.rt.sp && k === "m" ? " · 동 미상" : "";
-    return `<div class="rt-row"><span class="rt-d">${esc(r[0].slice(0, 7))}</span><span>${r[2] ? `${r[2]}층` : "층 -"}${tail}${r[kind] && r[kind] !== "아파트" ? ` · ${esc(r[kind])}` : ""}</span><b>${money}</b></div>`;
+    return `<div class="rt-row"><span class="rt-d">${esc(r[0].slice(0, 7))}</span><span>${r[2] ? `${esc(r[2])}층` : "층 -"}${tail}${r[kind] && r[kind] !== "아파트" ? ` · ${esc(r[kind])}` : ""}</span><b>${money}</b></div>`;
   };
   // 전용면적(㎡)별 묶음: 평형마다 가격이 달라서 묶음 제목에 건수와 가격 범위를 둔다
   const groups = (k, rows) => {

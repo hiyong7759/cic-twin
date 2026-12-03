@@ -52,7 +52,7 @@ export function createLive({ onChange }) {
     const e = evOf(id);
     if (!ev) return `<div class="lv-box late"><div class="lv-head"><span class="lv-tag lv-late">실시간 불러오는 중…</span></div></div>`;
     if (!e) return "";
-    const chips = e.chargers.map((c) => `<div class="lv-c ${ST[c.s][1]}"><b>${esc(c.id)}</b>${ST[c.s][0]}${c.since ? `<br>${hhmm(c.since)}~` : ""}</div>`).join("");
+    const chips = e.chargers.map((c) => `<div class="lv-c ${ST[c.s][1]}"><b>${esc(c.id)}</b>${ST[c.s][0]}${c.since ? `<br>${esc(hhmm(c.since))}~` : ""}</div>`).join("");
     const rest = [e.use ? `충전 중 ${e.use}` : "", e.off ? `점검·중지 ${e.off}` : "", e.unk ? `확인불가 ${e.unk}` : ""].filter(Boolean).join(" · ");
     return `<div class="lv-box${late() ? " late" : ""}"><div class="lv-head">${badge()}</div>
       <div class="lv-big"><b>${e.free}</b><small> / 전체 ${e.total}대 사용 가능</small></div>
