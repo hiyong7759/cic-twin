@@ -22,6 +22,9 @@ https://cic-twin.hiyong7759.workers.dev (2026-12-03 첫 배포, 사용자 "배�
 - 예전 방식 '버전 주소(versions upload --preview-alias)'는 쓰지 않는다: Durable Object 가 있는 Worker 에는 주소가 생기지 않고, 공개 사이트의 저장 공간을 같이 쓴다(Cloudflare 문서 "Do not use Version URLs for branch or pull request testing").
 - 미리 보기는 공개 설정을 물려받지 않는다. 그래서 `wrangler.toml` 의 `[[previews.durable_objects.bindings]]` 에 LIVE 를 다시 적었고, 키는 `npx wrangler@4.170.0 preview base-config secret put DATA_GO_KR_KEY` 로 따로 넣었다(새 미리 보기부터 적용).
 - wrangler 4.135 이상·Node 22 가 필요해서 Actions 에서만 4.170.0 을 따로 쓴다(사용자 Mac 은 Node 20 이라 package.json 은 4.86.0 그대로).
+- 지워진 미리 보기 주소는 Cloudflare 기본 영어 화면 "Page not found"(404)가 뜬다 — 이것이 '지워짐' 표시다. 확인은 PR 화면의 Actions 'preview-delete' 성공 또는 그 주소의 404.
+  지운 자리에 '끝났습니다 → 공개 사이트로' 안내 페이지를 다시 올리는 안은 쓰지 않는다(사용자 2026-12-03 "미리보기 는 삭제하는걸로하자").
+- 2026-12-03 PR #1 로 확인: 미리 보기 생성·PR 댓글·지도/실시간 응답 → main 에 합친 뒤 preview-delete 성공, 주소 404, 공개 사이트 배포 성공.
 - 2026-12-03 시험 미리 보기 `pr-test`: 지도 200, CSP·X-Frame-Options 헤더, `X-Robots-Tag: noindex`, `/write/config.json` 404, 날씨·대기·충전소·버스 위치 실제 응답. 확인 뒤 지움.
 
 ## 처음 한 번 (사람이 할 일)
