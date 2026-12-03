@@ -1,5 +1,7 @@
 # 작업 규칙
 
+- **개발 절차·보고 형식·사용자 승인 지점은 `docs/dev-process.md` 를 따른다**(어디서 일하든). 시작할 때 먼저 읽는다.
+
 - 항공사진·위성사진을 바닥이나 건물 텍스처로 쓰지 않는다. 바닥은 지적도·도로·녹지 벡터로 칠하고(`scripts/paint_ground.py`), 건물은 용도별 캔버스 텍스처로 칠한다.
 - 나무는 공개 자료에 나무가 있다고 표시된 곳에만 둔다(수치지형도 식생, ESA WorldCover 나무, OSM 가로수). 구역 안에 격자·난수로 뿌리지 않는다. 바뀐 이유: V-World 정사영상은 저장·가공 허락이 확인되지 않아 쓰지 않는다(사용자 결정 2026-12-02 "권장대로 해", 이전 규칙 2026-11-25 "실제 나무들이 있는 데만"). V-World 는 오픈API 를 쓰지 않고 라이선스가 표시된 다운로드 파일만 쓴다(`docs/vworld-free.md`).
 - API 키는 `.env` 에만 둔다. 코드·`web/`·로그·커밋에 키를 쓰지 않고, 브라우저가 키를 쓰는 요청을 보내지 않게 한다(필요한 데이터는 서버 쪽에서 미리 받아 `web/data` 로 생성).
@@ -13,9 +15,9 @@
 
 # 클라우드 세션(이 Mac 없이) — 사용자 2026-12-03 "외부 클라우드 세션에서 진행할께"
 
-- 공개 사이트: https://cic-twin.hiyong7759.workers.dev . `main` 에 push 하면 GitHub Actions 가 검사 → `site-data` 자료 받기 → 배포 묶음 → Cloudflare 배포를 한다(README '로컬 없이 작업하기', `docs/deploy.md`). `docs/`·`.md` 만 바꾼 push 는 배포하지 않는다.
+- 공개 사이트: https://cic-twin.hiyong7759.workers.dev . `main` 에 올라가면 GitHub Actions 가 검사 → `site-data` 자료 받기 → 배포 묶음 → Cloudflare 배포를 한다(README '로컬 없이 작업하기', `docs/deploy.md`). `docs/`·`.md` 만 바꾼 push 는 배포하지 않는다.
 - 시작할 때 `./scripts/get_site_data.sh` 로 `web/data`·`worker/gen/meta.json` 을 받는다. 클라우드에는 `data/raw`·`data/cache`·`.env` 가 없으므로 `build_all.sh`·`refresh.py`·`fetch_*.py`·`publish_site_data.sh` 는 돌리지 않는다(자료 다시 만들기는 사용자 Mac 에서만).
-- `wrangler deploy` 는 직접 하지 않는다(배포는 push 로). 미리 보기는 `npm ci && npm run dev:worker`(키 없으면 실시간 자료만 빈다) 또는 `./serve.sh`.
+- `wrangler deploy` 는 직접 하지 않는다. 작업은 가지에서 하고 PR 을 연다. `main` 에 합치는 것(= 배포)은 사용자가 말했을 때만(`docs/dev-process.md` '반영과 배포'). 미리 보기는 `npm ci && npm run dev:worker`(키 없으면 실시간 자료만 빈다) 또는 `./serve.sh`.
 - 화면을 고쳤으면 push 전에 `node --check` 와 `./serve.sh` + `./scripts/qa/run_all.sh`(playwright 필요)를 돌리고, 못 돌렸으면 커밋 메시지에 "검사 못 함"이라고 쓴다.
 
 # 검증
