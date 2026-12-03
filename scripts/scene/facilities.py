@@ -8,11 +8,13 @@ import labels
 import math
 import re
 from common import *
+from shapely.geometry import Point
 
 
 def run(ctx):
     """시설"""
     ZN, building_of, cnt, elev, out = ctx.ZN, ctx.building_of, ctx.cnt, ctx.elev, ctx.out
+    bpolys, btree = ctx.bpolys, ctx.btree
     # ---- 시설 (docs/data-plan.md 8장, 사용자 설계: 건물·시설에 붙는 것은 건물 정보창 '시설' 줄과 검색으로, 안 붙는 것만 지도 핀) ----
     FAC = json.load(open(ROOT / "data/raw/facility.json"))
     LBL = labels.build(geo.to_xy, elev)
@@ -69,6 +71,19 @@ def run(ctx):
     for r in FAC["aed"]["rows"]:
         items.append(("aed", r.get("org") or r.get("buildAddress"), float(r["wgs84Lon"]), float(r["wgs84Lat"]), r.get("buildAddress"),
                       kv(("설치 위치", r.get("buildPlace")), ("평일", hm(r.get("monSttTme"), r.get("monEndTme"))), ("주소", r.get("buildAddress"))), None, FAC["aed"]["source"]))
+    def ev_building(nm, x, n_):
+        """충전소가 주소·12m 규칙에 걸리지 않았을 때, 이름이 같은 건물이 30m 안에 있으면 그 건물로 본다.
+        왜: 주소가 비었거나 옆 번지로 적힌 충전소가 제 건물을 두고 땅에 핀으로 떠 있었다(한국교육과정평가원 본사 — 외곽선에서 19.6m, 2026-12-03 측정).
+        이름이 같아야만 하고, 이름에 '주차장'이 들어가면 옥외 충전기라 건물에 붙이지 않는다. 30m 로 넓혀도 2026-12-03 자료에서는 이 한 곳만 더 붙는다."""
+        if "주차장" in nm: return None
+        k = lnorm(nm)
+        if len(k) < 4: return None
+        p_ = Point(x, n_)
+        for i in btree.query(p_.buffer(30)):
+            bn = lnorm(out[i]["name"] or "")
+            if len(bn) >= 4 and (bn in k or k in bn) and not bpolys[i].is_empty and bpolys[i].distance(p_) <= 30: return i
+        return None
+
     pins = []
     EVLIVE = {}                                             # 시내 충전소 위치(실시간 숫자를 올릴 지도 위치). 건물에 붙었으면 bid, 아니면 핀 번호
     for k, nm, lo, la, ad, at, d, src in items:
@@ -77,6 +92,9 @@ def run(ctx):
         f = {"k": k, "nm": nm, "a": at, "d": d, "s": src}
         if k == "ev": f["id"] = EVID[(nm, lo, la)]
         i = None if k in ("camera", "park") or (k == "sports" and nm in OUTDOOR_SPORTS) else building_of(lo, la, ad or "")
+        if i is None and k == "ev":
+            i = ev_building(nm, x, n_)
+            if i is not None: cnt["시설 이름으로 건물 찾음 ev"] += 1
         if k == "ev": EVLIVE[f["id"]] = {"id": f["id"], "nm": nm, "x": round(x, 1), "n": round(n_, 1), "h": round(float(elev(x, n_)), 1), "t": len(next(r_["chargers"] for r_ in FAC["ev"]["rows"] if r_["statId"] == f["id"])), "bid": out[i]["id"] if i is not None else None, "pin": None}
         if i is not None: out[i].setdefault("fx", []).append(f); cnt["시설→건물 " + k] += 1; continue
         if k in ("park", "school") and any(lnorm(nm) and (lnorm(nm) in lnorm(l["name"]) or lnorm(l["name"]) in lnorm(nm)) and math.hypot(l["x"] - x, l["n"] - n_) < 400 for l in LBL):
