@@ -1,5 +1,5 @@
 {
-  "about": "작성 화면(web/write) 설정 예시. 실제 값은 같은 폴더 config.json(git 제외)에 둔다. 없으면 화면이 이 예시를 읽는다. mailTo 는 접수 대표 메일 주소(공개 페이지에 보이므로 접수 전용 주소만), fillSamples 가 true 이면 비워 둔 칸을 예시 글로 채운다(시험용).",
+  "about": "작성 화면(web/write) 설정 예시. 실제 값은 같은 폴더 config.json 에 둔다(저장소에 있음). 없으면 화면이 이 예시를 읽는다. mailTo 는 접수 대표 메일 주소(공개 페이지에 보이므로 접수 전용 주소만), fillSamples 가 true 이면 비워 둔 칸을 예시 글로 채운다(시험용).",
   "mailTo": "",
   "subjectPrefix": "[홈페이지]",
   "mailtoMaxChars": 1800,

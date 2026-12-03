@@ -1,5 +1,5 @@
 """공개 배포 묶음 만들기: web/ 에서 올려도 되는 파일만 골라 dist/site/ 에 담고, 보안 헤더 파일(_headers)을 만든다.
-왜: web/ 폴더에는 git 에서 뺀 파일(작성 화면 설정 web/write/config.json — 개인 메일, 출처 모를 견본 사진 web/write/samples/)이 같이 있어
+왜: web/ 폴더에는 공개 사이트에 올리면 안 되는 것(git 에서 뺀 출처 모를 견본 사진 web/write/samples/, 작성 화면 web/write 전체)이 같이 있어
     폴더를 통째로 올리면 그대로 공개된다(외부 배포 전 보안 진단 2026-12-03). 그래서 허용 목록에 있는 것만 담는다.
     사장님 작성 화면(web/write)은 첫 배포에서 뺀다(사용자 2026-12-03 "권장대로 해" — 접수 주소·견본 사진 미정).
 담는 것: 지도 뷰어(index.html·*.js·style.css·fx-config.json), vendor/(three.js), data/(빌드 결과 json·조각 bin·바닥 그림 jpg), og.jpg(공유 미리보기 그림, 있으면).

@@ -5,7 +5,7 @@
 // 본문·mailto 계산은 intake.js, 업종별 문구는 industries.json, 받는 주소는 config.json. 미리보기는 승인된 디자인 시스템 부품(window.Gage)을 쓴다.
 import { buildBody, buildMailto, buildSubject, parseItems, parseFaq, parsePeople, parseTags, rowsToText, validate } from "./intake.js";
 
-// config.json 은 접수 메일 주소가 들어 있어 git 에 올리지 않는다. 처음 받은 저장소처럼 없으면 예시(config.example.json, 주소 빈칸)를 읽는다
+// 받는 주소는 config.json(저장소에 있음, 공개해도 되는 접수 주소 — 사용자 2026-12-03). 없으면 예시(config.example.json, 주소 빈칸)를 읽는다
 const cfgOf = (r) => (r.ok ? r.json() : fetch("config.example.json").then((x) => x.json()));
 const [cfg, data] = await Promise.all([fetch("config.json").then(cfgOf), fetch("industries.json").then((r) => r.json())]);
 const G = window.Gage, h = window.React.createElement;
