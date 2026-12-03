@@ -1,6 +1,7 @@
 # GitHub 에서 고친 코드를 로컬 컴퓨터 없이 바로 공개 사이트에 반영한다(사용자 2026-12-03 "로컬없이 작업가능하게").
 # main 에 올라오면(또는 site-data 자료가 새로 올라오면) 검사 → 자료 받기(site-data 가지) → 배포 묶음 → Cloudflare 배포.
-# 끌어오기 요청(PR)에서는 검사와 묶음 만들기까지만 하고 배포하지 않는다.
+# 끌어오기 요청(PR)은 공개 사이트에 배포하지 않고, PR 마다 따로 된 미리 보기 주소(pr-번호-cic-twin.…workers.dev)를 만들어
+# PR 댓글로 붙인다 — 합치기 전에 사용자가 실제 화면을 눌러 보게(사용자 2026-12-03 "만들어"). PR 을 닫거나 합치면 지운다.
 # 필요한 저장소 설정(Settings → Secrets and variables → Actions): 비밀 CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID, 변수 SITE_URL. README '로컬 없이 작업하기' 참고.
 # 2026-12-03 사용자가 세 값을 Repository secrets·variables 에 넣음(토큰: Cloudflare Workers 편집 정책, 영역 정책 없이·이 계정만).
 name: deploy
@@ -10,17 +11,27 @@ on:
     paths-ignore: ["docs/**", "**/*.md", "data/manual/**"]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
-concurrency: { group: deploy, cancel-in-progress: false }
+# 공개 배포는 한 줄로 차례대로, PR 미리 보기는 PR 마다 따로(새로 올리면 앞의 것을 취소)
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions: { contents: read }
+env:
+  # 미리 보기(Worker Previews)는 wrangler 4.135.0 이상·Node 22 가 필요하다. package.json 의 wrangler 4.86.0 은
+  # 사용자 Mac(Node 20)에서 돌리려고 고정한 것이라 미리 보기에만 이 판을 따로 쓴다(2026-12-03 4.170.0 으로 시험 미리 보기 확인).
+  WRANGLER_PREVIEW: "4.170.0"
 jobs:
   deploy:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+        with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: 문법 검사
         run: for f in web/*.js worker/index.js; do node --check "$f"; done
@@ -32,5 +43,33 @@ jobs:
         if: github.event_name != 'pull_request'
         run: npx wrangler deploy
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # 남의 저장소에서 온 PR(fork)에는 비밀값이 없어 건너뛴다
+      - name: PR 미리 보기 주소
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          npx --yes "wrangler@$WRANGLER_PREVIEW" preview --name "pr-$PR" --json > preview.out
+          url=$(sed -n '/^{/,$p' preview.out | jq -er '.preview.urls[0]')
+          gh pr comment "$PR" --edit-last --create-if-none --body "**미리 보기**: $url
+          커밋 \`${HEAD::7}\` 기준. 공개 사이트는 그대로이고, 실시간 자료 호출 기록도 공개 사이트와 따로입니다. PR 을 닫거나 합치면 이 주소는 지워집니다."
+        env:
+          PR: ${{ github.event.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
+  preview-delete:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: PR 미리 보기 지우기
+        run: npx --yes "wrangler@$WRANGLER_PREVIEW" preview delete --name "pr-$PR" --skip-confirmation || echo "지울 미리 보기가 없습니다"
+        env:
+          PR: ${{ github.event.number }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

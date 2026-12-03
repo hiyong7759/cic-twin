@@ -18,3 +18,10 @@ class_name = "Live"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Live"]
+
+# PR 미리 보기(Worker Previews): PR 마다 따로 된 주소(pr-번호-cic-twin.…workers.dev)와 따로 된 Durable Object 저장 공간을 만든다.
+# 공개 사이트·공개 사이트의 호출 기록은 건드리지 않는다(사용자 2026-12-03 "만들어"). 미리 보기는 공개 설정을 물려받지 않아 쓰는 묶음을 여기 다시 적는다.
+# 키는 미리 보기 공통 비밀값(npx wrangler preview base-config secret put DATA_GO_KR_KEY)으로 따로 넣는다.
+[[previews.durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"

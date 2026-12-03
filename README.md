@@ -18,13 +18,13 @@
 
 ## 로컬 없이 작업하기 (GitHub 에서 고치고 바로 반영)
 
-코드는 GitHub 어디서 고치든 `main` 에 올라오면 GitHub Actions(`.github/workflows/deploy.yml`)가 **검사 → site-data 자료 받기 → 배포 묶음 → Cloudflare 배포**를 한다(3분 안팎). 끌어오기 요청(PR)은 검사·묶음까지만 하고 배포하지 않는다.
+코드는 GitHub 어디서 고치든 `main` 에 올라오면 GitHub Actions(`.github/workflows/deploy.yml`)가 **검사 → site-data 자료 받기 → 배포 묶음 → Cloudflare 배포**를 한다(3분 안팎). 끌어오기 요청(PR)은 공개 사이트에 배포하지 않고, **PR 마다 미리 보기 주소**(`https://pr-<번호>-cic-twin.hiyong7759.workers.dev`)를 만들어 PR 댓글로 붙인다. 실시간 자료도 공개 사이트와 따로 돌고, PR 을 닫거나 합치면 지워진다.
 
 | 어디서 | 어떻게 |
 |---|---|
 | GitHub 웹 편집 | 파일에서 연필(✏️) 또는 저장소 화면에서 `.` 키(github.dev) → main 에 커밋하면 배포 |
 | GitHub Codespaces | Code → Codespaces → 만들기. 자동으로 자료를 받고 묶음을 만든다(`.devcontainer/`). `npm run dev:worker` → 8787 포트에서 미리 보기, `git push` 하면 배포 |
-| Claude Code 웹·다른 컴퓨터 | 저장소를 열어 작업 후 main 에 push(또는 PR 을 main 에 합침). 미리 보기는 `./scripts/get_site_data.sh && npm ci && npm run dev:worker` |
+| Claude Code 웹·다른 컴퓨터 | 가지에서 작업해 PR 을 연다 → PR 댓글의 미리 보기 주소로 확인 → PR 을 main 에 합치면 배포. 컴퓨터 안 미리 보기는 `./scripts/get_site_data.sh && npm ci && npm run dev:worker` |
 
 처음 한 번 저장소에 넣을 설정(Settings → Secrets and variables → Actions):
 | 종류 | 이름 | 값 |
@@ -34,6 +34,8 @@
 | Variable | `SITE_URL` | `https://cic-twin.hiyong7759.workers.dev` (공유 미리보기 그림 주소에 씀) |
 
 - 공공데이터포털 키는 Cloudflare 쪽에 이미 들어 있다(`npx wrangler secret put DATA_GO_KR_KEY`, 인코딩·디코딩 어느 쪽이든 됨). GitHub 에는 넣지 않는다.
+- PR 미리 보기용 키는 따로 한 번 넣어 두었다(`npx wrangler@4.170.0 preview base-config secret put DATA_GO_KR_KEY`, Node 22 필요). 키를 바꾸면 이것도 다시 넣는다 — 이미 있는 미리 보기에는 반영되지 않고 새 PR 부터 쓴다.
+- 남의 저장소에서 온 PR(fork)에는 비밀값이 없어 미리 보기를 만들지 않는다. 미리 보기 주소는 누구나 열 수 있다(검색에는 안 잡힘).
 - Codespaces 에서 실시간 자료까지 보려면 개인 설정 github.com/settings/codespaces 에 비밀 `DATA_GO_KR_KEY` 를 이 저장소용으로 등록한다(없으면 지도만 보인다).
 - **로컬이 꼭 필요한 일은 자료 다시 만들기뿐이다**(V-World 로그인 다운로드 파일·하루 호출 한도·캐시가 이 컴퓨터에 있음). 만든 뒤 `./scripts/publish_site_data.sh` 로 site-data 에 올리면 Actions 가 다시 배포한다.
 - 수동 배포(급할 때): `SITE_URL=https://cic-twin.hiyong7759.workers.dev npm run deploy` (wrangler 로그인 필요).
