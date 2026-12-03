@@ -38,7 +38,7 @@
 - 남의 저장소에서 온 PR(fork)에는 비밀값이 없어 미리 보기를 만들지 않는다. 미리 보기 주소는 누구나 열 수 있다(검색에는 안 잡힘).
 - Codespaces 에서 실시간 자료까지 보려면 개인 설정 github.com/settings/codespaces 에 비밀 `DATA_GO_KR_KEY` 를 이 저장소용으로 등록한다(없으면 지도만 보인다).
 - **로컬이 꼭 필요한 일은 자료 다시 만들기뿐이다**(V-World 로그인 다운로드 파일·하루 호출 한도·캐시가 이 컴퓨터에 있음). 만든 뒤 `./scripts/publish_site_data.sh` 로 site-data 에 올리면 Actions 가 다시 배포한다.
-- 중간 자료 11개(필지·건물·상가·건축물대장 캐시 등)는 `raw-data` 가지에 있다. 클라우드에서 들여다보거나 API 수집을 이어 돌릴 때 `./scripts/get_raw_data.sh` 로 받는다(Mac 에서 `./scripts/publish_raw_data.sh` 로 올림). V-World 로그인 다운로드 원본 zip 은 올리지 않는다.
+- 중간 자료(`data/raw` 바로 아래 파일 전부와 건축물대장 등 API 캐시)는 `raw-data` 가지에 있다. 클라우드에서 `./scripts/get_raw_data.sh` 로 받으면 들여다보기·API 수집 이어 돌리기가 된다(Mac 에서 `./scripts/publish_raw_data.sh` 로 올림). V-World 로그인 다운로드 원본 zip·토지이음 원본과, 국가기본도·수치지형도에서 나온 파일(건물·도로·읍면 경계·육교·합친 건물)은 올리지 않는다 — 공간정보관리법 제16조(지도의 국외 반출 허가)에 해외 서버(GitHub)에 두는 것이 걸리는지 국토지리정보원 답을 기다리는 중이라, 지도 다시 만들기는 아직 Mac 에서만 된다.
 - 수동 배포(급할 때): `SITE_URL=https://cic-twin.hiyong7759.workers.dev npm run deploy` (wrangler 로그인 필요).
 
 ## 데이터 다시 만들기
@@ -50,7 +50,7 @@ npm install
 ./scripts/build_all.sh         # 수집 → 통합 → 바닥 페인팅 → web/data 생성
 ./scripts/build_all.sh --local # data/raw 가 있으면 가공만
 ./scripts/publish_site_data.sh # 만든 자료를 site-data 가지에 올림 → 공개 사이트 자동 재배포
-./scripts/publish_raw_data.sh  # 중간 자료 11개를 raw-data 가지에 올림(클라우드 세션용, 배포 안 함)
+./scripts/publish_raw_data.sh  # 중간 자료를 raw-data 가지에 올림(클라우드 세션용, 배포 안 함)
 ```
 
 | 단계 | 스크립트 | 출처 |

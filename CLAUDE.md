@@ -16,7 +16,7 @@
 # 클라우드 세션(이 Mac 없이) — 사용자 2026-12-03 "외부 클라우드 세션에서 진행할께"
 
 - 공개 사이트: https://cic-twin.hiyong7759.workers.dev . `main` 에 올라가면 GitHub Actions 가 검사 → `site-data` 자료 받기 → 배포 묶음 → Cloudflare 배포를 한다(README '로컬 없이 작업하기', `docs/deploy.md`). `docs/`·`.md` 만 바꾼 push 는 배포하지 않는다.
-- 시작할 때 `./scripts/get_site_data.sh` 로 `web/data`·`worker/gen/meta.json` 을 받는다. 필지·건물·건축물대장 캐시 같은 중간 자료 11개가 필요하면 `./scripts/get_raw_data.sh` 로 받는다(`raw-data` 가지). 그 밖의 `data/raw`(V-World 로그인 다운로드 원본 등)와 `.env` 는 클라우드에 없으므로 `build_all.sh`·`refresh.py`·`fetch_*.py`·`publish_site_data.sh` 는 돌리지 않는다(자료 다시 만들기는 사용자 Mac 에서만).
+- 시작할 때 `./scripts/get_site_data.sh` 로 `web/data`·`worker/gen/meta.json` 을 받는다. 중간 자료(`data/raw` 바로 아래 파일·API 캐시)가 필요하면 `./scripts/get_raw_data.sh` 로 받는다(`raw-data` 가지). 국가기본도·수치지형도에서 나온 파일(`ngii_*`·`zones`·`bridges`·`buildings_merged`)은 국외 반출 규정(공간정보관리법 제16조) 확인 전까지 올리지 않으므로 클라우드에서 지도 다시 만들기(`build_all.sh`)는 안 된다. 원본 zip(`data/raw/vworld_dl`·`upis_dl`)과 `.env` 도 클라우드에 없으므로 `refresh.py`·`fetch_*.py` 는 돌리지 않고, 만든 자료를 `publish_site_data.sh` 로 올리는 것은 사용자 Mac 에서만 한다.
 - `wrangler deploy` 는 직접 하지 않는다. 작업은 가지에서 하고 PR 을 연다. `main` 에 합치는 것(= 배포)은 사용자가 말했을 때만(`docs/dev-process.md` '반영과 배포'). PR 을 열면 Actions 가 미리 보기 주소를 PR 댓글로 붙인다 — 사용자에게는 그 주소로 확인을 받는다. 컴퓨터 안 미리 보기는 `npm ci && npm run dev:worker`(키 없으면 실시간 자료만 빈다) 또는 `./serve.sh`.
 - 화면을 고쳤으면 push 전에 `node --check` 와 `./serve.sh` + `./scripts/qa/run_all.sh`(playwright 필요)를 돌리고, 못 돌렸으면 커밋 메시지에 "검사 못 함"이라고 쓴다.
 
