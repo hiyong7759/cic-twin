@@ -1,0 +1,45 @@
+{
+ "run": "2026-11-26 17:05",
+ "build": null,
+ "sources": {
+  "trade": {
+   "id": "trade",
+   "name": "실거래(국토부)",
+   "ok": true,
+   "calls": 120,
+   "sec": 12,
+   "error": null,
+   "rows_prev": 1745,
+   "rows": 1745,
+   "data_date": "2026-11-17",
+   "date_label": "가장 최근 거래일",
+   "last_ok": "2026-11-18 20:23"
+  },
+  "permit": {
+   "id": "permit",
+   "name": "건축인허가(공사 필지·건물 이력)",
+   "ok": true,
+   "calls": 91,
+   "sec": 25,
+   "error": null,
+   "rows_prev": 7853,
+   "rows": 7853,
+   "data_date": "2026-11-03",
+   "date_label": "건축인허가 자료 생성일",
+   "last_ok": "2026-11-18 20:02"
+  },
+  "license": {
+   "id": "license",
+   "name": "업장 영업 상태(행안부 인허가)",
+   "ok": true,
+   "calls": 94,
+   "sec": 478,
+   "error": null,
+   "rows_prev": 2814,
+   "rows": 3416,
+   "data_date": "2026-11-25",
+   "date_label": "업장 정보 최신 수정일",
+   "last_ok": "2026-11-26 17:05"
+  }
+ }
+}
