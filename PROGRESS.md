@@ -614,3 +614,10 @@
 
 ## PR 미리 보기 주소 (2026-12-03, 사용자 "만들어")
 - PR 을 열면 Actions 가 PR 마다 미리 보기 주소(`pr-<번호>-cic-twin.hiyong7759.workers.dev`)를 만들어 PR 댓글로 붙이고, 닫거나 합치면 지운다. 공개 사이트·실시간 자료 저장 공간과 따로(Cloudflare Worker Previews). 자세한 것 `docs/deploy.md`.
+
+## 어디서나 도는 실행 스크립트 (2026-12-03, 사용자 "맥에서나 외부 어디서든 돌아갈수 있게 정리")
+- `.sh` 7개를 zsh 전용에서 bash(맥 기본 3.2 포함)로 바꿨다: `serve.sh`·`admin.sh`·`field.sh`·`setup-key.sh`·`scripts/build_all.sh`·`scripts/publish_site_data.sh`·`scripts/qa/run_all.sh`. 클라우드 세션 컨테이너에는 zsh 가 없어(설치도 안 됨) 지금까지 이 스크립트들이 아예 안 돌았다.
+- 공통 토막 `scripts/lib.sh` 신설: 파이썬 고르기(`.venv` 있으면 그것, 없으면 `python3`)와 VPN 주소 찾기(맥 `ifconfig utun` / 리눅스 `ip`)를 한 곳에 뒀다.
+- 바뀐 zsh 문법: `${0:A:h}`(경로) → `cd -- "$(dirname -- "$0")"`, `read -s "v?물음"` → `read -rsp`, `$=PY`(낱말 쪼개기) → 배열 없이 실행, `typeset -A`(연관배열, 맥 bash 3.2 에 없음) → `.env` 를 줄 단위로 다시 씀.
+- 검증(리눅스 클라우드 세션): `./serve.sh` 200, `./scripts/qa/run_all.sh` 전체 통과(glTF 오류 0, 공공자료 대조 1단계만 `data/raw` 없어 건너뜀), `./admin.sh --demo` 8001·`./field.sh --demo` 8002 응답 200, `setup-key.sh` 다른 키 보존·권한 600 확인. `publish_site_data.sh` 는 자료를 올리는 스크립트라 문법 검사만(`bash -n`).
+- 검증(맥, bash 3.2.57 arm64, 2026-12-03): `serve.sh`(8000 이 이미 쓰여 8010 으로 바꿔 실행) / 200·`/data/refresh.json` 200·`/api/env` 200·`/.env` 404, `setup-key.sh` 는 Enter 만 눌렀을 때 다른 키(VWORLD_KEY·FIELD_PASSWORD·메일 앱 비밀번호)를 모두 보존(빈 줄 하나만 줄어듦), `build_all.sh --local` 5분 18초 통과, `publish_site_data.sh` 는 push 를 막고 돌려 "바뀐 자료 없음", `admin.sh --demo` 8001·`field.sh --demo` 8002 응답 200(비밀번호 묻기·저장까지). VPN 이 연결된 상태의 `vpn_ip` 는 확인 못 함.

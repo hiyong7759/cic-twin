@@ -19,6 +19,7 @@
 - 시작할 때 `./scripts/get_site_data.sh` 로 `web/data`·`worker/gen/meta.json` 을 받는다. 클라우드에는 `data/raw`·`data/cache`·`.env` 가 없으므로 `build_all.sh`·`refresh.py`·`fetch_*.py`·`publish_site_data.sh` 는 돌리지 않는다(자료 다시 만들기는 사용자 Mac 에서만).
 - `wrangler deploy` 는 직접 하지 않는다. 작업은 가지에서 하고 PR 을 연다. `main` 에 합치는 것(= 배포)은 사용자가 말했을 때만(`docs/dev-process.md` '반영과 배포'). PR 을 열면 Actions 가 미리 보기 주소를 PR 댓글로 붙인다 — 사용자에게는 그 주소로 확인을 받는다. 컴퓨터 안 미리 보기는 `npm ci && npm run dev:worker`(키 없으면 실시간 자료만 빈다) 또는 `./serve.sh`.
 - 화면을 고쳤으면 push 전에 `node --check` 와 `./serve.sh` + `./scripts/qa/run_all.sh`(playwright 필요)를 돌리고, 못 돌렸으면 커밋 메시지에 "검사 못 함"이라고 쓴다.
+- 실행 스크립트(`.sh`)는 bash 로 돌아간다(맥·리눅스 공통, 2026-12-03). 클라우드에서 처음 한 번은 `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium` 와 `npm ci` 가 필요하다(컨테이너가 바뀌면 다시).
 
 # 검증
 

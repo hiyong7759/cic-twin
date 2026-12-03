@@ -26,6 +26,8 @@
 | GitHub Codespaces | Code → Codespaces → 만들기. 자동으로 자료를 받고 묶음을 만든다(`.devcontainer/`). `npm run dev:worker` → 8787 포트에서 미리 보기, `git push` 하면 배포 |
 | Claude Code 웹·다른 컴퓨터 | 가지에서 작업해 PR 을 연다 → PR 댓글의 미리 보기 주소로 확인 → PR 을 main 에 합치면 배포. 컴퓨터 안 미리 보기는 `./scripts/get_site_data.sh && npm ci && npm run dev:worker` |
 
+실행 스크립트(`.sh`)는 맥·리눅스 어디서나 bash 로 돈다. 뷰어를 띄우거나 검수(`./scripts/qa/run_all.sh`)까지 하려면 처음 한 번 `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium` 와 `npm ci` 를 한다.
+
 처음 한 번 저장소에 넣을 설정(Settings → Secrets and variables → Actions):
 | 종류 | 이름 | 값 |
 |---|---|---|
