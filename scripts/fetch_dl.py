@@ -159,9 +159,24 @@ def roads():
     save_json(ROOT / "data/raw/ngii_roads.geojson", {"type": "FeatureCollection", "features": out})
 
 
+def bridges():
+    # 육교: 연속수치지형도 「육교」(V-World 다운로드 dsId 30220, 국토지리정보원, CC BY, 전국 면 SHP). 예전 V-World 장소검색 '육교'(fetch_bridges.py, 오픈API —
+    # 약관상 저장 불가)를 대신한다(2026-12-03, 사용자 V-World 로그인 후 받음). 혁신도시 보도육교 5곳(연미·교연1·2·대하·중앙)이 예전 위치와 1~5m 안에서 맞았다.
+    # 칸: NAME 이름(비면 '육교'), LENG 길이·WIDT 폭·HEIG 높이(m). 위치는 면의 가운데 점 — scene/bridges.py 가 그 점에서 길을 가로지르는 모양을 만든다.
+    out = []
+    for f in read("연속수치지형도_육교*.zip"):
+        g, p = f["geometry"], f["properties"]
+        ring = g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"][0][0]
+        lon, lat = sum(x for x, _ in ring) / len(ring), sum(y for _, y in ring) / len(ring)
+        out.append({"name": txt(p.get("NAME")) or "육교", "lon": round(lon, 7), "lat": round(lat, 7),
+                    "len": num(p.get("LENG")), "w": num(p.get("WIDT")), "h": num(p.get("HEIG"))})
+    save_json(ROOT / "data/raw/bridges.json", out)
+
+
 if __name__ == "__main__":
     buildings()
     parcels()
     roads()
     parks()
     zones()
+    bridges()

@@ -11,14 +11,14 @@
 ./serve.sh            # http://localhost:8000  (web/ 폴더만 공개, 이 Mac 에서만 접속)
 ```
 
-지도 데이터(`web/data/`)는 저장소에 없다(V-World 약관상 받은 데이터를 승낙 없이 저장·제공할 수 없음). 아래 "데이터 다시 만들기"로 각자 만든다. 참여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md).
+지도 데이터(`web/data/`)는 용량이 커서 저장소에 없다. 아래 "데이터 다시 만들기"로 각자 만든다. 참여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 데이터 다시 만들기
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium
 npm install
-./setup-key.sh                 # V-World·공공데이터포털 인증키 입력 → .env (권한 600, git 제외)
+./setup-key.sh                 # 공공데이터포털 인증키 입력 → .env (권한 600, git 제외)
 ./scripts/build_all.sh         # 수집 → 통합 → 바닥 페인팅 → web/data 생성
 ./scripts/build_all.sh --local # data/raw 가 있으면 가공만
 ```

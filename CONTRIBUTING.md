@@ -5,16 +5,14 @@
 
 ## 처음 실행하기
 
-지도 데이터는 저장소에 없습니다. V-World 이용약관이 받은 데이터를 승낙 없이 저장·제공하지 못하게 해서,
-각자 자기 인증키로 받아 만듭니다.
+지도 데이터(`web/data/`)는 용량이 커서 저장소에 넣지 않고, 공개 자료를 받아 각자 만듭니다.
 
-1. 인증키 두 개를 발급받습니다(무료).
-   - V-World 오픈API: https://www.vworld.kr (개발키, 사용할 도메인에 `localhost` 등록)
+1. 인증키를 발급받습니다(무료).
    - 공공데이터포털: https://www.data.go.kr (일반 인증키. 쓰는 API 목록은 `docs/data-sources.md` 의 A3 — 각각 활용 신청 필요)
-2. V-World 에 로그인해 '공간정보 다운로드'에서 충청북도 파일을 받아 `data/raw/vworld_dl/` 에 그대로 넣습니다(CC BY, 받을 목록은 `docs/vworld-free.md`·`scripts/fetch_dl.py` 머리말).
+2. V-World(https://www.vworld.kr)에 로그인해 '공간정보 다운로드'에서 충청북도 파일과 전국 「연속수치지형도 육교」를 받아 `data/raw/vworld_dl/` 에 그대로 넣습니다(CC BY, 받을 목록은 `docs/vworld-free.md`·`scripts/fetch_dl.py` 머리말).
    토지이음(https://www.eum.go.kr) 정보마당 > 데이터개방 > 「(도시계획)시설정보」 SHP 최신 전국판을 받아, 안의 `KLIP_003_*_43000.zip`(충북)을
    `data/raw/upis_dl/x/43/` 에 풉니다(로그인 없이 활용 목적만 고르면 받아짐, 공공데이터포털 '이용허락범위 제한 없음').
-   V-World 오픈API 는 받은 데이터를 저장할 수 없어 단계적으로 그만 쓰는 중입니다.
+   V-World 오픈API 는 받은 데이터를 저장할 수 없어 쓰지 않습니다(키 필요 없음).
 3. 설치와 데이터 만들기
    ```sh
    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium
