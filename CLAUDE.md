@@ -19,6 +19,7 @@
 - 시작할 때 `./scripts/get_site_data.sh` 로 `web/data`·`worker/gen/meta.json` 을 받는다. 중간 자료(`data/raw` 바로 아래 파일·API 캐시)가 필요하면 `./scripts/get_raw_data.sh` 로 받는다(`raw-data` 가지). 국가기본도·수치지형도에서 나온 파일(`ngii_*`·`zones`·`bridges`·`buildings_merged`)은 국외 반출 규정(공간정보관리법 제16조) 확인 전까지 올리지 않으므로 클라우드에서 지도 다시 만들기(`build_all.sh`)는 안 된다. 원본 zip(`data/raw/vworld_dl`·`upis_dl`)과 `.env` 도 클라우드에 없으므로 `refresh.py`·`fetch_*.py` 는 돌리지 않고, 만든 자료를 `publish_site_data.sh` 로 올리는 것은 사용자 Mac 에서만 한다.
 - `wrangler deploy` 는 직접 하지 않는다. 작업은 가지에서 하고 PR 을 연다. `main` 에 합치는 것(= 배포)은 사용자가 말했을 때만(`docs/dev-process.md` '반영과 배포'). PR 을 열면 Actions 가 미리 보기 주소를 PR 댓글로 붙인다 — 사용자에게는 그 주소로 확인을 받는다. 컴퓨터 안 미리 보기는 `npm ci && npm run dev:worker`(키 없으면 실시간 자료만 빈다) 또는 `./serve.sh`.
 - 화면을 고쳤으면 push 전에 `node --check` 와 `./serve.sh` + `./scripts/qa/run_all.sh`(playwright 필요)를 돌리고, 못 돌렸으면 커밋 메시지에 "검사 못 함"이라고 쓴다.
+- 실행 스크립트(`.sh`)는 bash 로 돌아간다(맥·리눅스 공통, 2026-12-03). 클라우드에서 처음 한 번은 `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium` 와 `npm ci` 가 필요하다(컨테이너가 바뀌면 다시).
 
 # 검증
 
