@@ -39,7 +39,7 @@ export function createFloorGuide({ src, detail }) {
     return `<div class="fg-legend"><div class="fg-lg">출처 · 공공데이터포털</div>${portal.map(row).join("") || '<div class="fg-none">없음</div>'}` +
       (etc.length ? `<div class="fg-lg">출처 · 그 외</div>${etc.map(row).join("")}` : "") + `</div>`;
   }
-  // 업장이 하나뿐이고 호수 자료도 없는 건물(주유소·단독 가게 등)은 호수 구분이 없으므로 '호수 정보 없음'·'???호'를 보여 주지 않는다
+  // 업장이 하나뿐이고 호수 자료도 없는 건물(주유소·단독 가게 등)은 호수 구분이 없으므로 '호수 정보 없음'·'호수 모름'를 보여 주지 않는다
   const solo = (b) => (b.biz || []).length === 1 && !b.biz[0].ho?.length && !b.hub?.ho?.length;
   // 업장 상세: 값마다 출처 라벨, 없는 값은 '정보 없음', 아래에 이 업장에 쓰인 출처와 확인일
   function detailHTML(z, b) {
@@ -92,7 +92,7 @@ export function createFloorGuide({ src, detail }) {
     const rows = [];
     for (let f = nF; f >= 1; f--) rows.push(f);
     for (let f = 1; f <= Math.max(b.under || 0, ...bizF.map((f) => -f)); f++) rows.push(-f);
-    const chip = (z) => `<span class="chip${z === selZ ? " sel" : ""}" data-k="${(b.biz || []).indexOf(z)}" style="--c:${GROUP_COLOR[z.g]}">${iconSVG(z.g)}${solo(b) ? "" : `<small class="chip-ho${z.ho?.length ? "" : " none"}">${z.ho?.length ? esc(z.ho.join("·")) + "호" : "???호"}</small>`}${esc(z.n)}</span>`;   // 호수 앞, 상호 뒤 — '502호 미확인' 과 같은 형식. 호수를 모르면 '???호'(세 자리 호수와 같은 폭, 추정하지 않음)
+    const chip = (z) => `<span class="chip${z === selZ ? " sel" : ""}" data-k="${(b.biz || []).indexOf(z)}" style="--c:${GROUP_COLOR[z.g]}">${iconSVG(z.g)}${solo(b) ? "" : `<small class="chip-ho${z.ho?.length ? "" : " none"}">${z.ho?.length ? esc(z.ho.join("·")) + "호" : "호수 모름"}</small>`}${esc(z.n)}</span>`;   // 호수 앞, 상호 뒤 — '502호 미확인' 과 같은 형식. 호수를 모르면 '호수 모름'(추정하지 않음. 예전 '???호'는 오류처럼 보였다 — 사용자 2026-12-03 "작은 오류 고치고")
     let h = `<div class="fg-head"><b>층별 안내</b></div>`;
     if (!(b.biz || []).length && !(b.fac || []).length && !topHo) return h + `<div class="fg-sub">등록된 업장 정보 없음 <small>(${nF}층 건물)</small></div>`;
     const keys = [...new Set([...(b.biz || []).flatMap((z) => [z.s, ...(z.l ? ["l"] : z.e ? ["e"] : [])]), ...((b.fac || []).length ? ["o"] : []), ...(b.biz || []).map((z) => z.fs), ...((b.biz || []).some((z) => z.hr) ? ["m"] : []), ...(hubHo.some((r) => !taken.has(r[1])) ? ["h"] : [])])].filter(Boolean);
