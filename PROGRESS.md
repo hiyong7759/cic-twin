@@ -614,3 +614,8 @@
 
 ## PR 미리 보기 주소 (2026-12-03, 사용자 "만들어")
 - PR 을 열면 Actions 가 PR 마다 미리 보기 주소(`pr-<번호>-cic-twin.hiyong7759.workers.dev`)를 만들어 PR 댓글로 붙이고, 닫거나 합치면 지운다. 공개 사이트·실시간 자료 저장 공간과 따로(Cloudflare Worker Previews). 자세한 것 `docs/deploy.md`.
+
+## 중간 자료를 클라우드에서도 (2026-12-03, 사용자 "사용하지 않는건 제거하자 권장만 올려")
+- 중간 자료 11개(필지·건물통합·국가기본도 건물·OSM 건물·상가·합친 건물·건축HUB·시설·건축물대장 캐시 3개, 129MB, git 압축 약 13MB)를 `raw-data` 가지에 올렸다. 받기 `./scripts/get_raw_data.sh`, 올리기 `./scripts/publish_raw_data.sh`. `facility.json` 은 AED 관리책임자 이름·휴대폰 칸(원본에서 가려진 값)을 빼고 올린다.
+- V-World 로그인 다운로드 원본 zip(6GB, 100MB 넘는 파일 16개)은 올리지 않는다.
+- 쓰지 않는 자료(V-World API 시절 백업 2개·도로명주소건물·정사영상·출처 모를 ground.png·깨진 osm_buildings.json·수치지형도 1:1000 3개, 약 280MB)를 data/raw 에서 휴지통(`~/.Trash/cic-twin-raw-unused-20261203`)으로 옮겼다.
