@@ -1,0 +1,219 @@
+// 공개 배포용 실시간 중계 서버(Cloudflare Worker + Durable Object). 로컬 scripts/serve.py·live.py 의 /api/env·/api/live·/api/bus/* 를 같은 응답 모양으로 옮긴 것.
+// 왜: 브라우저가 공공데이터포털 키를 쓰지 않게 서버가 대신 받아 나눠 준다. 공개 서버에서는 Host 검사로 남용을 막을 수 없어(보안 진단 2026-12-03),
+//     ① 외부 API 는 방문자 요청이 아니라 서버가 정해진 주기로 한 번만 부르고(모두가 같은 값을 받음), ② 접속한 곳(IP)마다 요청 수를 제한하고,
+//     ③ 자료 종류마다 하루 호출 상한을 따로 둔다. 버스 도착은 혁신도시 정류소만, 버스 위치는 혁신도시를 지나는 노선만 받는다(사용자 2026-12-03 "권장대로 해").
+// 바뀌는 정보: 기상청 초단기실황·에어코리아(10분), 충전기 상태(3분, 한 시간마다 전체), 버스 위치(2분, 노선을 둘로 나눠 1분마다 절반씩), 버스 도착(누를 때, 30초 보관).
+// 우리 시내 충전기·혁신도시 정류소·노선 목록은 빌드 결과에서 scripts/package_web.py 가 worker/gen/meta.json 으로 만든다.
+// 키: wrangler secret DATA_GO_KR_KEY (로컬 시험은 .dev.vars). 키는 응답·로그에 남기지 않는다(오류는 종류만).
+import META from "./gen/meta.json";
+
+const KST_MS = 9 * 3600e3;
+const kstNow = () => new Date(Date.now() + KST_MS);                 // getUTC* 가 한국 시각
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+const stamp = (ms) => { const d = new Date(ms + KST_MS); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const KMA = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst";
+const AIR = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty";
+const EV_INFO = "https://apis.data.go.kr/B552584/EvCharger/getChargerInfo";
+const EV_STAT = "https://apis.data.go.kr/B552584/EvCharger/getChargerStatus";
+const TAGO = "https://apis.data.go.kr/1613000/";
+const GRADE = { 1: "좋음", 2: "보통", 3: "나쁨", 4: "매우나쁨" };
+const PTY = { 0: "없음", 1: "비", 2: "비/눈", 3: "눈", 5: "빗방울", 6: "빗방울눈날림", 7: "눈날림" };
+const EVCODE = { 2: "free", 3: "use", 4: "off", 5: "off", 1: "unk", 9: "unk" };
+
+// 주기·상한 (근거는 scripts/live.py·serve.py 와 같다. 상한은 API 마다 하루 한도의 90% 안쪽)
+const ENV_S = 600, EV_S = 180, REBASE_S = 3600, POS_S = 120, ARR_S = 30;
+const CAP = { env: 400, ev: 900, pos: 9000, arr: 9000 };              // TAGO 위치·도착은 서로 다른 API 라 한도도 따로(각 10,000)
+const WATCH_S = 600;                                                  // 마지막 요청 뒤 10분이 지나면 아무도 안 본다고 보고 외부 호출을 멈춘다
+const POS_WATCH_S = 300;                                              // 버스 위치는 '버스' 칩을 켠 사람이 5분 안에 있을 때만
+const LIMIT = { all: [120, 60], arr: [20, 60] };                      // IP 마다 [요청 수, 초]: 화면 하나가 1분에 부르는 수의 몇 배 (설계 판단)
+const RUN_BEFORE = 20, RUN_AFTER = 120;                               // 노선이 달리는 시간대 = 첫차 20분 전 ~ 막차 120분 뒤 (live.py 와 같음)
+const GAP_MS = 150;                                                   // TAGO 초당 10건 한도 아래로 호출 사이를 띄운다
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (req.method !== "GET") return json({ error: "method" }, 405);
+    const id = env.LIVE.idFromName("live");
+    return env.LIVE.get(id).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
+  },
+};
+
+function json(data, code = 200) {
+  return new Response(JSON.stringify(data), { status: code, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+}
+
+export class Live {
+  constructor(state, env) {
+    this.state = state; this.env = env;
+    this.S = { env: null, envAt: 0, ev: null, evAt: 0, ch: null, baseAt: 0, pos: null, posAt: 0, posPart: {}, arr: new Map(), seen: 0, posSeen: 0, half: 0, calls: { day: "", n: {} }, hits: new Map() };
+    this.ready = state.blockConcurrencyWhile(async () => { const c = await state.storage.get("calls"); if (c) this.S.calls = c; });
+  }
+
+  // ---- 요청 ----
+  async fetch(req) {
+    await this.ready;
+    const url = new URL(req.url), ip = req.headers.get("x-ip"), now = Date.now(), S = this.S;
+    const route = url.pathname;
+    if (!this.allow(ip, "all", now) || (route === "/api/bus/arrival" && !this.allow(ip, "arr", now))) return json({ error: "too many requests" }, 429);
+    S.seen = now;
+    await this.wake();
+    try {
+      if (route === "/api/env") {
+        if (!S.env) await this.tickEnv(now);
+        return S.env ? json(S.env) : json({ error: "no data" }, 503);
+      }
+      if (route === "/api/live") {
+        if (!S.ev) await this.tickEv(now);
+        return S.ev ? json({ ...S.ev, age_s: Math.floor((now - S.evAt) / 1000) }) : json({ error: "no data" }, 503);
+      }
+      if (route === "/api/bus/pos") {
+        S.posSeen = now;
+        if (!S.pos) await this.tickPos(now, true);
+        return S.pos ? json({ ...S.pos, age_s: Math.floor((now - S.posAt) / 1000) }) : json({ error: "no data" }, 503);
+      }
+      if (route === "/api/bus/arrival") return json(...(await this.arrival(url.searchParams.get("node") || "", now)));
+    } catch (e) {
+      console.log("[api]", route, e?.name || "Error");
+      return json({ error: "no data" }, 503);
+    }
+    return json({ error: "not found" }, 404);
+  }
+
+  allow(ip, kind, now) {                                              // 고정 창 세기: IP·종류별 [창 시작, 수]
+    const [n, sec] = LIMIT[kind], k = kind + ip, h = this.S.hits.get(k);
+    if (!h || now - h[0] > sec * 1000) { this.S.hits.set(k, [now, 1]); if (this.S.hits.size > 20000) this.S.hits.clear(); return true; }
+    return ++h[1] <= n;
+  }
+
+  async wake() {                                                      // 1분마다 깨우는 알람이 없으면 건다
+    if ((await this.state.storage.getAlarm()) == null) await this.state.storage.setAlarm(Date.now() + 60e3);
+  }
+
+  // ---- 1분마다: 볼 사람이 있을 때만 주기가 된 자료를 받는다 ----
+  async alarm() {
+    await this.ready;
+    const now = Date.now(), S = this.S;
+    if (now - S.seen > WATCH_S * 1000) return;                         // 아무도 안 보면 알람을 다시 걸지 않는다(다음 요청이 깨운다)
+    const jobs = [];
+    if (now - S.envAt >= ENV_S * 1000) jobs.push(this.tickEnv(now));
+    if (now - S.evAt >= EV_S * 1000) jobs.push(this.tickEv(now));
+    if (now - S.posSeen <= POS_WATCH_S * 1000) jobs.push(this.tickPos(now, false));
+    await Promise.allSettled(jobs);
+    await this.state.storage.put("calls", S.calls);
+    await this.state.storage.setAlarm(Date.now() + 60e3);
+  }
+
+  // ---- 외부 호출: 종류별 하루 상한, 키를 붙여 받는다 ----
+  async call(kind, base, params, tago = false) {
+    const C = this.S.calls, day = ymd(kstNow());
+    if (C.day !== day) { C.day = day; C.n = {}; }
+    if ((C.n[kind] || 0) >= CAP[kind]) throw Object.assign(new Error("cap"), { name: "DailyCap" });
+    C.n[kind] = (C.n[kind] || 0) + 1;
+    const k = this.env.DATA_GO_KR_KEY || "", key = k.includes("%") ? decodeURIComponent(k) : k;   // 포털이 주는 인코딩된 키(%2B 등)도 받는다(common.data_go_key 와 같음)
+    const q = new URLSearchParams({ ...params, serviceKey: key, ...(tago ? { _type: "json" } : {}) });
+    let r = await fetch(`${base}?${q}`, { signal: AbortSignal.timeout(20000) });
+    if (r.status === 429) { await sleep(1100); r = await fetch(`${base}?${q}`, { signal: AbortSignal.timeout(20000) }); }
+    if (!r.ok) throw Object.assign(new Error(String(r.status)), { name: "HTTP" + r.status });
+    return r.json();
+  }
+  static items(j, tago) {
+    const b = tago || j?.response ? j?.response?.body : j;
+    let it = b?.items; it = it && typeof it === "object" && !Array.isArray(it) ? it.item : it;
+    return Array.isArray(it) ? it : it ? [it] : [];
+  }
+
+  // ---- 날씨·대기 ----
+  async tickEnv(now) {
+    const S = this.S, old = S.env || {}, out = {}; let ok = false;
+    const t = new Date(now + KST_MS - (new Date(now + KST_MS).getUTCMinutes() >= 40 ? 0 : 3600e3));   // 정시 관측은 약 40분 뒤에 올라온다
+    try {
+      const j = await this.call("env", KMA, { pageNo: 1, numOfRows: 20, dataType: "JSON", base_date: ymd(t), base_time: pad(t.getUTCHours()) + "00", nx: 70, ny: 113 });
+      const v = Object.fromEntries(Live.items(j).map((i) => [i.category, i.obsrValue]));
+      out.weather = { temp: num(v.T1H), humidity: num(v.REH), wind: num(v.WSD), rain_mm: num(v.RN1), precip: PTY[v.PTY] || "없음",
+        observed: `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())} ${pad(t.getUTCHours())}:00`, source: "기상청 초단기실황" };
+      ok = true;
+    } catch (e) { console.log("[env] weather", e.name); if (old.weather) out.weather = { ...old.weather, stale: true }; }
+    try {
+      const j = await this.call("env", AIR, { returnType: "json", numOfRows: 100, pageNo: 1, sidoName: "충북", ver: "1.0" });
+      const i = Live.items(j).find((x) => x.stationName === "덕산읍");
+      if (!i) throw Object.assign(new Error(), { name: "NoStation" });
+      out.air = { pm25: num(i.pm25Value), pm10: num(i.pm10Value), grade: GRADE[i.khaiGrade] || null, pm25_grade: GRADE[i.pm25Grade] || null, observed: i.dataTime, station: "덕산읍 측정소", source: "에어코리아" };
+      ok = true;
+    } catch (e) { console.log("[env] air", e.name); if (old.air) out.air = { ...old.air, stale: true }; }
+    S.envAt = now;                                                    // 실패해도 시각을 갱신해 다음 주기까지 쉰다(실패가 계속돼도 호출이 몰리지 않게)
+    if (out.weather || out.air) S.env = { ...out, fetched: stamp(now) };
+    return ok;
+  }
+
+  // ---- 충전기 ----
+  async tickEv(now) {
+    const S = this.S, track = META.ev;                                // { "statId|chgerId": 1 }
+    try {
+      if (!S.ch || now - S.baseAt > REBASE_S * 1000) {
+        const got = {};
+        for (const zs of ["43750", "43770"]) {
+          for (let no = 1; ; no++) {
+            const it = Live.items(await this.call("ev", EV_INFO, { pageNo: no, numOfRows: 1000, zcode: "43", zscode: zs, dataType: "JSON" }));
+            for (const c of it) if (track[`${c.statId}|${c.chgerId}`]) got[`${c.statId}|${c.chgerId}`] = { s: c.stat, n: c.nowTsdt || null };
+            if (it.length < 1000) break;
+          }
+        }
+        S.ch = got; S.baseAt = now;
+      } else {
+        for (const c of Live.items(await this.call("ev", EV_STAT, { pageNo: 1, numOfRows: 9999, zcode: "43", period: 5, dataType: "JSON" })))
+          if (track[`${c.statId}|${c.chgerId}`]) S.ch[`${c.statId}|${c.chgerId}`] = { s: c.stat, n: c.nowTsdt || null };
+      }
+      const st = {};
+      for (const [k, v] of Object.entries(S.ch)) {
+        const [sid, cid] = k.split("|"), s = EVCODE[v.s] || "unk";
+        const e = (st[sid] ||= { chargers: [], free: 0, use: 0, off: 0, unk: 0 });
+        e.chargers.push({ id: cid, s, since: s === "use" ? v.n : null }); e[s]++;
+      }
+      for (const e of Object.values(st)) { e.total = e.chargers.length; e.chargers.sort((a, b) => (a.id < b.id ? -1 : 1)); }
+      S.ev = { ev: st, age_s: 0, stale: false, fetched: stamp(now) }; S.evAt = now;
+    } catch (e) {
+      console.log("[ev]", e.name); S.evAt = now - (EV_S - 30) * 1000;   // 30초 뒤 다시
+      if (S.ev) S.ev = { ...S.ev, stale: true };
+    }
+  }
+
+  // ---- 버스 위치: 혁신도시를 지나는 노선 중 지금 달리는 시간대인 것. 한 번에 다 부르면 한 번 실행의 외부 호출 수 한도를 넘을 수 있어 둘로 나눠 1분마다 절반씩 ----
+  async tickPos(now, first) {
+    const S = this.S, k = kstNow(), m = k.getUTCHours() * 60 + k.getUTCMinutes();
+    const run = META.routes.filter((r) => r.f == null || (m >= Math.min(r.f, r.l) - RUN_BEFORE && m <= Math.max(r.f, r.l) + RUN_AFTER));
+    const part = first ? run.filter((_, i) => i % 2 === 0) : run.filter((_, i) => i % 2 === S.half);
+    S.half = first ? 1 : 1 - S.half;                                  // 처음엔 짝수 번째를 받았으니 다음 1분 뒤엔 홀수 번째
+    for (const r of part) {
+      if (S.posPart[r.id] && now - S.posPart[r.id].at < (POS_S - 30) * 1000) continue;
+      try {
+        const it = Live.items(await this.call("pos", TAGO + "BusLcInfoInqireService/getRouteAcctoBusLcList", { cityCode: r.cc, routeId: r.id, numOfRows: 50, pageNo: 1 }, true), true);
+        S.posPart[r.id] = { at: now, b: it.map((b) => ({ rid: r.id, no: b.routenm, lat: b.gpslati, lng: b.gpslong, near: b.nodenm, node: b.nodeid, veh: b.vehicleno })) };
+      } catch (e) { console.log("[pos]", e.name); if (e.name === "DailyCap") break; }
+      await sleep(GAP_MS);
+    }
+    const live = run.filter((r) => S.posPart[r.id] && now - S.posPart[r.id].at < POS_S * 2 * 1000);
+    S.pos = { buses: live.flatMap((r) => S.posPart[r.id].b), routes: live.length, stale: false }; S.posAt = now;
+  }
+
+  // ---- 버스 도착: 혁신도시 정류소만, 30초 보관 ----
+  async arrival(node, now) {
+    const s = META.stops[node];
+    if (!s) return [{ error: "unknown stop" }, 404];
+    const hit = this.S.arr.get(node);
+    if (hit && now - hit.at < ARR_S * 1000) return [{ ...hit.d, age_s: Math.floor((now - hit.at) / 1000) }, 200];
+    try {
+      const it = Live.items(await this.call("arr", TAGO + "ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList", { cityCode: s, nodeId: node, numOfRows: 30, pageNo: 1 }, true), true);
+      const d = { node, items: it.map((i) => ({ rid: i.routeid, no: i.routeno, sec: i.arrtime, cnt: i.arrprevstationcnt, tp: i.vehicletp })).sort((a, b) => (a.sec ?? 1e9) - (b.sec ?? 1e9)), stale: false };
+      this.S.arr.set(node, { at: now, d });
+      return [{ ...d, age_s: 0 }, 200];
+    } catch (e) {
+      console.log("[arr]", e.name);
+      return hit ? [{ ...hit.d, stale: true, age_s: Math.floor((now - hit.at) / 1000) }, 200] : [{ error: "no data" }, 503];
+    }
+  }
+}

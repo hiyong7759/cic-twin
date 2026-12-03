@@ -39,7 +39,8 @@ export function startArrival(el, stop, routes) {
   let dead = false;
   const draw = (d, failed) => {
     if (dead) return;
-    if (failed) { el.innerHTML = '<span class="lv-tag lv-late">실시간 정보 없음</span> <span class="fx-src">서버(./serve.sh)로 열어야 보입니다</span>'; return; }
+    if (failed === 404) { el.innerHTML = '<span class="lv-tag lv-late">도착 정보 없음</span> <span class="fx-src">실시간 도착은 혁신도시 정류소만 알려 줍니다. 아래 노선표를 확인하세요</span>'; return; }
+    if (failed) { el.innerHTML = '<span class="lv-tag lv-late">실시간 정보 없음</span> <span class="fx-src">잠시 뒤 다시 받아 옵니다</span>'; return; }
     const rows = d.items.map((i) => {
       const r = routes[i.rid];
       const s = Number(i.sec);
@@ -50,11 +51,13 @@ export function startArrival(el, stop, routes) {
       || '<div class="lv-rest">지금 이 정류소로 오는 버스 정보가 없습니다. 버스가 가까이(10정류장 안) 오면 표시됩니다. 아래 노선표를 확인하세요.</div>'}</div>`;
   };
   const load = async () => {
-    try { const r = await fetch(`/api/bus/arrival?node=${encodeURIComponent(stop.id)}`, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); draw(await r.json()); }
+    // 공개 서버(worker/index.js)는 혁신도시 정류소만 도착을 받는다(하루 호출 한도를 지키려고, 사용자 2026-12-03 "권장대로 해") — 404 면 다시 묻지 않는다
+    try { const r = await fetch(`/api/bus/arrival?node=${encodeURIComponent(stop.id)}`, { cache: "no-store" }); if (r.status === 404) { draw(null, 404); clearInterval(t); return; } if (!r.ok) throw new Error(r.status); draw(await r.json()); }
     catch { draw(null, true); }
   };
+  let t;
   load();
-  const t = setInterval(() => { if (!document.hidden) load(); }, ARR_POLL_MS);
+  t = setInterval(() => { if (!document.hidden) load(); }, ARR_POLL_MS);
   return () => { dead = true; clearInterval(t); };
 }
 

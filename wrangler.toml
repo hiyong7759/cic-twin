@@ -1,0 +1,20 @@
+# 공개 배포 설정(Cloudflare Workers + 정적 파일). 지도 화면은 dist/site(scripts/package_web.py 가 만든 허용 목록 묶음),
+# /api/* 는 worker/index.js 의 실시간 중계(Durable Object 하나가 모든 방문자의 캐시·호출 상한·IP 제한을 맡는다).
+# 키: npx wrangler secret put DATA_GO_KR_KEY  (로컬 시험은 .dev.vars, git 제외)
+name = "cic-twin"
+main = "worker/index.js"
+compatibility_date = "2026-04-01"
+
+[assets]
+directory = "dist/site"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "404-page"
+
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Live"]

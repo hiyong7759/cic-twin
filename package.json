@@ -5,7 +5,10 @@
     "serve": "./serve.sh",
     "build": "./scripts/build_all.sh",
     "build:local": "./scripts/build_all.sh --local",
-    "qa": "./scripts/qa/run_all.sh"
+    "qa": "./scripts/qa/run_all.sh",
+    "package": ".venv/bin/python -W ignore scripts/package_web.py",
+    "dev:worker": "npm run package && wrangler dev --ip 127.0.0.1",
+    "deploy": "npm run package -- --url ${SITE_URL:-} && wrangler deploy"
   },
   "author": "",
   "license": "ISC",
@@ -14,7 +17,8 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
-    "gltf-validator": "^2.0.0-dev.3.10"
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "wrangler": "4.86.0"
   },
   "private": true
 }
