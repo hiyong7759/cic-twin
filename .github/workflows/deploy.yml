@@ -1,0 +1,35 @@
+# GitHub 에서 고친 코드를 로컬 컴퓨터 없이 바로 공개 사이트에 반영한다(사용자 2026-12-03 "로컬없이 작업가능하게").
+# main 에 올라오면(또는 site-data 자료가 새로 올라오면) 검사 → 자료 받기(site-data 가지) → 배포 묶음 → Cloudflare 배포.
+# 끌어오기 요청(PR)에서는 검사와 묶음 만들기까지만 하고 배포하지 않는다.
+# 필요한 저장소 설정(Settings → Secrets and variables → Actions): 비밀 CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID, 변수 SITE_URL. README '로컬 없이 작업하기' 참고.
+name: deploy
+on:
+  push:
+    branches: [main, site-data]
+    paths-ignore: ["docs/**", "**/*.md", "data/manual/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency: { group: deploy, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: 문법 검사
+        run: for f in web/*.js worker/index.js; do node --check "$f"; done
+      - name: 지도 자료 받기(site-data)
+        run: ./scripts/get_site_data.sh
+      - name: 배포 묶음
+        run: python3 scripts/package_web.py --url "${{ vars.SITE_URL }}"
+      - name: Cloudflare 배포
+        if: github.event_name != 'pull_request'
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

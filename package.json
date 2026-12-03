@@ -6,7 +6,7 @@
     "build": "./scripts/build_all.sh",
     "build:local": "./scripts/build_all.sh --local",
     "qa": "./scripts/qa/run_all.sh",
-    "package": ".venv/bin/python -W ignore scripts/package_web.py",
+    "package": "$(test -x .venv/bin/python && echo .venv/bin/python || echo python3) -W ignore scripts/package_web.py",
     "dev:worker": "npm run package && wrangler dev --ip 127.0.0.1",
     "deploy": "npm run package -- --url ${SITE_URL:-} && wrangler deploy"
   },

@@ -1,0 +1,10 @@
+{
+  // GitHub Codespaces(브라우저 안 개발 환경): 만들면 자료를 받아 배포 묶음까지 준비한다. 'npm run dev:worker' 로 8787 에서 미리 본다.
+  // 실시간 자료(날씨·충전소·버스)까지 보려면 Codespaces 비밀 DATA_GO_KR_KEY 를 등록한다(github.com/settings/codespaces). 없으면 지도만 보인다.
+  "name": "cic-twin",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-20-bookworm",
+  "features": { "ghcr.io/devcontainers/features/python:1": { "version": "3.12" } },
+  "postCreateCommand": "npm ci && ./scripts/get_site_data.sh && python3 scripts/package_web.py",
+  "postStartCommand": "[ -n \"$DATA_GO_KR_KEY\" ] && (umask 077; printf 'DATA_GO_KR_KEY=%s\\n' \"$DATA_GO_KR_KEY\" > .dev.vars) || true",
+  "forwardPorts": [8787]
+}

@@ -53,23 +53,29 @@ csp = "; ".join([
   Cache-Control: public, max-age=3600
 """)
 # 실시간 중계 서버(worker/index.js)가 쓰는 목록: 우리 시내 충전기, 혁신도시 정류소(도착 조회 허용), 혁신도시를 지나는 노선(위치 조회). 사용자 2026-12-03 "권장대로 해"
-import json, geo
-from shapely.geometry import Point
-from shapely.ops import unary_union
-from zones import local_geoms
-geo.set_size()
-core = unary_union([g for _, g in local_geoms({"core"})])
-fac = json.load(open(ROOT / "data/raw/facility.json")).get("ev", {}).get("rows", [])
-bus = json.load(open(ROOT / "data/raw/bus.json"))
-stops = {s["id"]: s["cc"] for s in bus["stops"] if core.contains(Point(*geo.to_xy(s["lng"], s["lat"])))}
-rids = {r for s in bus["stops"] if s["id"] in stops for r in s["rt"]}
-hm = lambda v: int(v[:2]) * 60 + int(v[2:]) if isinstance(v, str) and len(v) == 4 and v.isdigit() else None
-routes = [{"id": r["id"], "cc": r["cc"], "f": hm(r.get("first")), "l": hm(r.get("last"))} for r in bus["routes"] if r["id"] in rids]
-for r in routes:
-    if r["f"] is None or r["l"] is None: r["f"] = r["l"] = None
-(ROOT / "worker/gen").mkdir(parents=True, exist_ok=True)
-(ROOT / "worker/gen/meta.json").write_text(json.dumps({"ev": {f"{x['statId']}|{c['chgerId']}": 1 for x in fac for c in x["chargers"]}, "stops": stops, "routes": routes}, ensure_ascii=False))
-print("실시간 목록: 충전기", sum(len(x["chargers"]) for x in fac), "정류소", len(stops), "노선", len(routes))
+# 원본 자료(data/raw)가 없는 곳(GitHub Actions·Codespaces)에서는 자료 가지(site-data)에서 받은 worker/gen/meta.json 을 그대로 쓴다(scripts/get_site_data.sh)
+if (ROOT / "data/raw/bus.json").exists():
+    import json, geo
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    from zones import local_geoms
+    geo.set_size()
+    core = unary_union([g for _, g in local_geoms({"core"})])
+    fac = json.load(open(ROOT / "data/raw/facility.json")).get("ev", {}).get("rows", [])
+    bus = json.load(open(ROOT / "data/raw/bus.json"))
+    stops = {s["id"]: s["cc"] for s in bus["stops"] if core.contains(Point(*geo.to_xy(s["lng"], s["lat"])))}
+    rids = {r for s in bus["stops"] if s["id"] in stops for r in s["rt"]}
+    hm = lambda v: int(v[:2]) * 60 + int(v[2:]) if isinstance(v, str) and len(v) == 4 and v.isdigit() else None
+    routes = [{"id": r["id"], "cc": r["cc"], "f": hm(r.get("first")), "l": hm(r.get("last"))} for r in bus["routes"] if r["id"] in rids]
+    for r in routes:
+        if r["f"] is None or r["l"] is None: r["f"] = r["l"] = None
+    (ROOT / "worker/gen").mkdir(parents=True, exist_ok=True)
+    (ROOT / "worker/gen/meta.json").write_text(json.dumps({"ev": {f"{x['statId']}|{c['chgerId']}": 1 for x in fac for c in x["chargers"]}, "stops": stops, "routes": routes}, ensure_ascii=False))
+    print("실시간 목록: 충전기", sum(len(x["chargers"]) for x in fac), "정류소", len(stops), "노선", len(routes))
+elif not (ROOT / "worker/gen/meta.json").exists():
+    raise SystemExit("worker/gen/meta.json 이 없습니다: scripts/get_site_data.sh 로 받거나 빌드 후 다시 실행하세요")
+else:
+    print("실시간 목록: 받아 둔 worker/gen/meta.json 사용")
 
 bad = [p for p in OUT.rglob("*") if p.is_file() and (p.name == "config.json" or "write" in p.relative_to(OUT).parts or p.name.startswith("."))]
 if bad: raise SystemExit(f"담으면 안 되는 파일이 들어갔습니다: {bad[:5]}")

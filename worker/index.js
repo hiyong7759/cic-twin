@@ -51,7 +51,14 @@ export class Live {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.S = { env: null, envAt: 0, ev: null, evAt: 0, ch: null, baseAt: 0, pos: null, posAt: 0, posPart: {}, arr: new Map(), seen: 0, posSeen: 0, half: 0, calls: { day: "", n: {} }, hits: new Map() };
-    this.ready = state.blockConcurrencyWhile(async () => { const c = await state.storage.get("calls"); if (c) this.S.calls = c; });
+    // 서버(Durable Object)는 한동안 요청이 없으면 내려갔다 다시 켜져 메모리 값이 사라진다 → 마지막 값을 저장소에 두고 켜질 때 읽는다(배포 후 확인 2026-12-03)
+    this.ready = state.blockConcurrencyWhile(async () => {
+      const m = await state.storage.get(["calls", "env", "ev", "pos"]);
+      if (m.get("calls")) this.S.calls = m.get("calls");
+      if (m.get("env")) Object.assign(this.S, m.get("env"));
+      if (m.get("ev")) Object.assign(this.S, m.get("ev"));
+      if (m.get("pos")) Object.assign(this.S, m.get("pos"));
+    });
   }
 
   // ---- 요청 ----
@@ -109,6 +116,7 @@ export class Live {
   }
 
   // ---- 외부 호출: 종류별 하루 상한, 키를 붙여 받는다 ----
+  save(k, v) { this.state.storage.put(k, v).catch(() => {}); }
   async call(kind, base, params, tago = false) {
     const C = this.S.calls, day = ymd(kstNow());
     if (C.day !== day) { C.day = day; C.n = {}; }
@@ -116,8 +124,9 @@ export class Live {
     C.n[kind] = (C.n[kind] || 0) + 1;
     const k = this.env.DATA_GO_KR_KEY || "", key = k.includes("%") ? decodeURIComponent(k) : k;   // 포털이 주는 인코딩된 키(%2B 등)도 받는다(common.data_go_key 와 같음)
     const q = new URLSearchParams({ ...params, serviceKey: key, ...(tago ? { _type: "json" } : {}) });
-    let r = await fetch(`${base}?${q}`, { signal: AbortSignal.timeout(20000) });
-    if (r.status === 429) { await sleep(1100); r = await fetch(`${base}?${q}`, { signal: AbortSignal.timeout(20000) }); }
+    const ms = kind === "ev" ? 55000 : 20000;                         // 충전기는 충북 전체를 한 번에 받아 느리다(배포 후 20초 넘어 끊긴 것 확인)
+    let r = await fetch(`${base}?${q}`, { signal: AbortSignal.timeout(ms) });
+    if (r.status === 429) { await sleep(1100); r = await fetch(`${base}?${q}`, { signal: AbortSignal.timeout(ms) }); }
     if (!r.ok) throw Object.assign(new Error(String(r.status)), { name: "HTTP" + r.status });
     return r.json();
   }
@@ -147,6 +156,7 @@ export class Live {
     } catch (e) { console.log("[env] air", e.name); if (old.air) out.air = { ...old.air, stale: true }; }
     S.envAt = now;                                                    // 실패해도 시각을 갱신해 다음 주기까지 쉰다(실패가 계속돼도 호출이 몰리지 않게)
     if (out.weather || out.air) S.env = { ...out, fetched: stamp(now) };
+    this.save("env", { env: S.env, envAt: S.envAt });
     return ok;
   }
 
@@ -176,6 +186,7 @@ export class Live {
       }
       for (const e of Object.values(st)) { e.total = e.chargers.length; e.chargers.sort((a, b) => (a.id < b.id ? -1 : 1)); }
       S.ev = { ev: st, age_s: 0, stale: false, fetched: stamp(now) }; S.evAt = now;
+      this.save("ev", { ev: S.ev, evAt: S.evAt, ch: S.ch, baseAt: S.baseAt });
     } catch (e) {
       console.log("[ev]", e.name); S.evAt = now - (EV_S - 30) * 1000;   // 30초 뒤 다시
       if (S.ev) S.ev = { ...S.ev, stale: true };
@@ -198,6 +209,7 @@ export class Live {
     }
     const live = run.filter((r) => S.posPart[r.id] && now - S.posPart[r.id].at < POS_S * 2 * 1000);
     S.pos = { buses: live.flatMap((r) => S.posPart[r.id].b), routes: live.length, stale: false }; S.posAt = now;
+    this.save("pos", { pos: S.pos, posAt: S.posAt, posPart: S.posPart });
   }
 
   // ---- 버스 도착: 혁신도시 정류소만, 30초 보관 ----
