@@ -214,3 +214,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 }
 
 .lbl.t1{font-size:13px}.lbl.t1 .ic{width:20px;height:20px}
+
+/* 자료 출처 한 줄과 안내 상자(web/credits.js, 시안 docs/source-notice-sian.html). OSM 표기는 지도 위에 늘 보여야 해서 접지 않는다.
+   PC 는 오른쪽 아래, 모바일은 오른쪽 아래가 '설정' 단추 자리라 왼쪽 아래 */
+#credit{position:absolute;right:8px;bottom:6px;z-index:3;padding:3px 8px;border-radius:6px;border:0;background:rgba(13,17,23,.66);color:#adbac7;font:11px/16px inherit;font-family:inherit;cursor:pointer}
+#credit b{color:#e6edf3;font-weight:600}
+#credit:hover{color:#e6edf3}
+#credit .cr-short{display:none}
+#notice{display:none;right:10px;bottom:32px;width:340px;max-height:calc(100vh - 120px);overflow:auto;z-index:6;padding:12px 14px 10px}
+#notice h3{margin:0 24px 6px 0;font-size:14px}
+#notice .close{position:absolute;top:6px;right:8px;background:none;border:0;color:#8b949e;font-size:20px;line-height:1;cursor:pointer}
+#notice .warn{margin:0 0 10px;padding:7px 9px;border-left:3px solid #d4a72c;background:rgba(212,167,44,.1);border-radius:4px;font-size:12px;line-height:1.55}
+#notice h4{margin:10px 0 3px;font-size:11px;color:#8b949e;font-weight:600}
+#notice ul{margin:0;padding:0;list-style:none}
+#notice li{font-size:12px;line-height:1.55;padding:2px 0;border-bottom:1px solid #21262d}
+#notice li small{color:#8b949e}
+#notice .dt{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:12px}
+#notice .dt span:nth-child(odd){color:#8b949e}
+#notice a{color:#58a6ff;text-decoration:none}
+@media(min-width:601px){ #credit{left:auto} }
+@media(max-width:600px){
+  #credit{right:auto;left:6px;bottom:8px;font-size:10px;padding:2px 7px}
+  #credit .cr-long{display:none}#credit .cr-short{display:inline}
+  #notice{left:0;right:0;bottom:0;width:auto;max-height:70vh;border-radius:14px 14px 0 0}
+}

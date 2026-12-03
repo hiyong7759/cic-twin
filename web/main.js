@@ -8,6 +8,7 @@ import { makeCars, makePeople } from "./traffic.js";
 import { createFloorGuide } from "./floorguide.js";
 import { makeForest, seasonOfMonth } from "./trees.js";
 import { initEnv } from "./env.js";
+import { initCredits } from "./credits.js";
 import { createLive } from "./live.js";
 import { createFx } from "./fx.js";
 import { createTradePanel } from "./realtrade.js";
@@ -148,6 +149,7 @@ $("tBld").onchange = (e) => { bgroup.visible = e.target.checked; };
 $("tColor").onchange = (e) => { paint.colorMode = e.target.checked; repaintAll(); };
 
 initEnv($("env"));
+initCredits();
 // 충전소 실시간 상태: 값이 바뀔 때마다 열려 있는 정보창·상세와 지도 핀 숫자를 다시 그린다
 const live = createLive({ onChange: () => { live.paint(document); ctx.pins?.repaintEv(); } });
 const guide = createFloorGuide({ src: index.src, detail: $("detail") });
