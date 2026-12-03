@@ -107,6 +107,11 @@ def search_list(buildings, labels, pins=()):
     norm = lambda s: re.sub(r"\s", "", s or "").lower()
     label_keys = {norm(l["name"]) for l in labels}
     items, loc, cents = [], {}, []
+    # 이름·주소가 같은 건물 줄은 한 줄로 합쳐 가장 높은 동만 남긴다(값: (높이, 줄)).
+    # 왜: 아파트 단지 부속 건물(쓰레기장·경비실 3m)까지 단지 이름을 그대로 달고 있어 검색에 똑같이 생긴 줄이 쏟아졌다
+    #     — "LH충북혁신리슈빌" 65줄, "LH천년나무7단지" 54줄 등 건물 줄 11,326 중 6,844줄(61%)이 글자가 똑같아 고를 수 없었다(2026-12-03 측정).
+    #     남는 한 줄은 가장 높은 동이라 눌렀을 때 단지 한가운데로 간다. 지운 동도 지도에서 직접 누르면 정보창은 그대로 나온다.
+    bld_rows = {}
     for b in buildings:
         x, n = centroid(b); loc[b["id"]] = [round(x, 1), round(n, 1), b["base"]]; cents.append((x, n, b["id"]))
     for b in buildings:
@@ -116,8 +121,12 @@ def search_list(buildings, labels, pins=()):
             if norm(z["nm"]) in label_keys: continue
             items.append({"t": "fx", "key": norm(z["nm"] + FXL[z["k"]]), "name": z["nm"], "k": z["k"], "sub": f'{FXL[z["k"]]} · {b["name"] or b["addr"]}', "id": b["id"]})
         if b["name"] or b["addr"]:
-            items.append({"t": "bld", "key": norm(b["name"] + b["addr"]), "name": b["name"] or b["addr"],
-                          "sub": f'{b["addr"] + " · " if b["name"] else ""}{math.floor(b["h"] + 0.5)}m', "id": b["id"]})
+            # 주소가 없는 건물은 " · 45m" 처럼 설명이 가운뎃점으로 시작하던 것을 고친다(593줄, 2026-12-03)
+            row = {"t": "bld", "key": norm(b["name"] + b["addr"]), "name": b["name"] or b["addr"],
+                   "sub": f'{b["addr"] + " · " if b["name"] and b["addr"] else ""}{math.floor(b["h"] + 0.5)}m', "id": b["id"]}
+            k_ = (b["name"], b["addr"])
+            if k_ not in bld_rows or b["h"] > bld_rows[k_][0]: bld_rows[k_] = (b["h"], row)
+    items += [r for _, r in bld_rows.values()]
     for k, l in enumerate(labels):                          # 시설: 80m 안 가장 가까운 건물 (없으면 위치로만 이동)
         best = min(cents, key=lambda c: (c[0] - l["x"]) ** 2 + (c[1] - l["n"]) ** 2)
         d = ((best[0] - l["x"]) ** 2 + (best[1] - l["n"]) ** 2) ** 0.5
