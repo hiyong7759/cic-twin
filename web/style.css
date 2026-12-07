@@ -238,3 +238,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
   #credit .cr-long{display:none}#credit .cr-short{display:inline}
   #notice{left:0;right:0;bottom:0;width:auto;max-height:70vh;border-radius:14px 14px 0 0}
 }
+/* 손가락으로 누르는 기기: 설정 상자의 체크·글자와 출처 버튼이 13~19px 이라 누르기 어려웠다(2026-12-07 측정, 24px 미만 18곳).
+   WCAG 2.2 최소 터치 영역 24px 보다 넉넉하게 잡았다(36px·32px 자체는 근거 없음, 화면에서 보고 정함). 마우스 화면은 그대로다. */
+@media (pointer:coarse){
+  #ctl label{min-height:36px;padding:0 4px}
+  #ctl input[type=checkbox]{width:20px;height:20px}
+  #credit{min-height:32px;padding:7px 10px}
+  #sun{height:32px}
+}
