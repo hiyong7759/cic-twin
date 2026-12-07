@@ -19,8 +19,10 @@ NX, NY = 70, 113   # 기상청 격자: 영역 전체가 한 칸
 STATION = "덕산읍"
 SIDO = "충북"
 KMA = "http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst"
+KMA_F = "http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtFcst"   # 하늘상태(SKY)는 실황에 없어 초단기예보에서
 AIR = "http://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty"
 GRADE = {"1": "좋음", "2": "보통", "3": "나쁨", "4": "매우나쁨"}
+SKY = {"1": "맑음", "3": "구름많음", "4": "흐림"}
 PTY = {"0": "없음", "1": "비", "2": "비/눈", "3": "눈", "5": "빗방울", "6": "빗방울눈날림", "7": "눈날림"}
 
 _lock = threading.Lock()
@@ -58,6 +60,17 @@ def fetch_weather():
             "observed": t.strftime("%Y-%m-%d %H:00"), "source": "기상청 초단기실황"}
 
 
+def fetch_sky():
+    """초단기예보 하늘상태(장면 날씨 연출용). 매시 30분 발표가 약 45분 뒤에 올라온다. 가장 가까운 예보 시각 값"""
+    now = datetime.datetime.now(KST)
+    t = now if now.minute >= 45 else now - datetime.timedelta(hours=1)
+    j = _get(KMA_F, dict(pageNo=1, numOfRows=60, dataType="JSON",
+                         base_date=t.strftime("%Y%m%d"), base_time=t.strftime("%H30"), nx=NX, ny=NY))
+    s = sorted((i for i in j["response"]["body"]["items"]["item"] if i["category"] == "SKY"),
+               key=lambda i: i["fcstDate"] + i["fcstTime"])
+    return SKY.get(str(s[0]["fcstValue"])) if s else None
+
+
 def fetch_air():
     j = _get(AIR, dict(returnType="json", numOfRows=100, pageNo=1, sidoName=SIDO, ver="1.0"))
     for i in j["response"]["body"]["items"]:
@@ -83,6 +96,12 @@ def env_data():
                 print(f"[env] {name} 실패: {type(e).__name__}", file=sys.stderr)
                 if old.get(name):
                     out[name] = dict(old[name], stale=True)
+        if out.get("weather") and not out["weather"].get("stale"):
+            try:
+                out["weather"]["sky"] = fetch_sky()
+            except Exception as e:
+                print(f"[env] sky 실패: {type(e).__name__}", file=sys.stderr)
+                out["weather"]["sky"] = (old.get("weather") or {}).get("sky")
         if not out:
             return {"error": "no data"}, 503
         out["fetched"] = datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M")

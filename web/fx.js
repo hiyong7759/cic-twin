@@ -224,7 +224,7 @@ export async function createFx({ scene, camera, renderer, groundAt }) {
   const sparks = makeSparks(camera); scene.add(sparks.points);
   const notice = makeNotice();
   const buf = new THREE.Vector2();
-  let night = 0, hour = 14, phase = "idle", phaseT = 0, nextShot = 0, clock = 0;
+  let night = 0, hour = 14, wet = false, phase = "idle", phaseT = 0, nextShot = 0, clock = 0;
   const forced = mode === "on" || mode === "test";
 
   /** 전광판을 그 자리 땅 높이에 올린다(조각이 불러와진 뒤 한 번, 불꽃 시작 때마다 한 번) */
@@ -248,13 +248,15 @@ export async function createFx({ scene, camera, renderer, groundAt }) {
     },
     /** 지금 시각(0~24, 태양 슬라이더 값). 불꽃놀이를 저녁에만 하려고 받는다 */
     setHour(h) { hour = h; },
+    /** 비·눈이 오는지(sky.js 날씨). 오면 불꽃놀이를 하지 않는다(시안 '연출 규칙') */
+    setWet(v) { wet = v; },
     update(dt) {
       clock += dt; TIME_UNIFORM.value = clock;
       for (const h of holos) {
         h.panel.rotation.y = Math.atan2(camera.position.x - h.group.position.x, camera.position.z - h.group.position.z);
         if (h.melon) { h.melon.rotation.y += dt * 0.5; h.melon.position.y += Math.sin(clock * 1.2) * dt * 2; }
       }
-      const on = forced || (night >= sch.nightFrom && hour >= sch.eveningFrom && hour < sch.eveningTo);   // 저녁에만(새벽은 제외)
+      const on = forced || (!wet && night >= sch.nightFrom && hour >= sch.eveningFrom && hour < sch.eveningTo);   // 저녁에만(새벽은 제외)
       if (!on && phase !== "idle") { go("idle"); notice.hide(); }
       else if (on && phase === "idle") { go(mode === "on" ? "show" : "notice"); place(); }
       phaseT += dt;

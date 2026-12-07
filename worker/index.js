@@ -16,17 +16,19 @@ const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : nu
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const KMA = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst";
+const KMA_F = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtFcst";   // 하늘상태(SKY)는 실황에 없어 초단기예보에서 (장면 날씨 연출, 2026-12-07)
 const AIR = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty";
 const EV_INFO = "https://apis.data.go.kr/B552584/EvCharger/getChargerInfo";
 const EV_STAT = "https://apis.data.go.kr/B552584/EvCharger/getChargerStatus";
 const TAGO = "https://apis.data.go.kr/1613000/";
 const GRADE = { 1: "좋음", 2: "보통", 3: "나쁨", 4: "매우나쁨" };
+const SKY = { 1: "맑음", 3: "구름많음", 4: "흐림" };
 const PTY = { 0: "없음", 1: "비", 2: "비/눈", 3: "눈", 5: "빗방울", 6: "빗방울눈날림", 7: "눈날림" };
 const EVCODE = { 2: "free", 3: "use", 4: "off", 5: "off", 1: "unk", 9: "unk" };
 
 // 주기·상한 (근거는 scripts/live.py·serve.py 와 같다. 상한은 API 마다 하루 한도의 90% 안쪽)
 const ENV_S = 600, EV_S = 180, REBASE_S = 3600, POS_S = 120, ARR_S = 30;
-const CAP = { env: 400, ev: 900, pos: 9000, arr: 9000 };              // TAGO 위치·도착은 서로 다른 API 라 한도도 따로(각 10,000)
+const CAP = { env: 400, sky: 200, ev: 900, pos: 9000, arr: 9000 };              // TAGO 위치·도착은 서로 다른 API 라 한도도 따로(각 10,000)
 const WATCH_S = 600;                                                  // 마지막 요청 뒤 10분이 지나면 아무도 안 본다고 보고 외부 호출을 멈춘다
 const POS_WATCH_S = 300;                                              // 버스 위치는 '버스' 칩을 켠 사람이 5분 안에 있을 때만
 const LIMIT = { all: [120, 60], arr: [20, 60] };                      // IP 마다 [요청 수, 초]: 화면 하나가 1분에 부르는 수의 몇 배 (설계 판단)
@@ -147,6 +149,12 @@ export class Live {
         observed: `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())} ${pad(t.getUTCHours())}:00`, source: "기상청 초단기실황" };
       ok = true;
     } catch (e) { console.log("[env] weather", e.name); if (old.weather) out.weather = { ...old.weather, stale: true }; }
+    if (out.weather) try {                                            // 하늘상태: 매시 30분 발표가 약 45분 뒤에 올라온다. 가장 가까운 예보 시각 값을 쓴다
+      const f = new Date(now + KST_MS - (new Date(now + KST_MS).getUTCMinutes() >= 45 ? 0 : 3600e3));
+      const j = await this.call("sky", KMA_F, { pageNo: 1, numOfRows: 60, dataType: "JSON", base_date: ymd(f), base_time: pad(f.getUTCHours()) + "30", nx: 70, ny: 113 });
+      const s = Live.items(j).filter((i) => i.category === "SKY").sort((a, b) => `${a.fcstDate}${a.fcstTime}`.localeCompare(`${b.fcstDate}${b.fcstTime}`))[0];
+      out.weather.sky = SKY[s?.fcstValue] || null;
+    } catch (e) { console.log("[env] sky", e.name); out.weather.sky = old.weather?.sky || null; }
     try {
       const j = await this.call("env", AIR, { returnType: "json", numOfRows: 100, pageNo: 1, sidoName: "충북", ver: "1.0" });
       const i = Live.items(j).find((x) => x.stationName === "덕산읍");

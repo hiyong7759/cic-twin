@@ -66,8 +66,9 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 ### A1b. 실시간 중계 (키: `DATA_GO_KR_KEY`, 서버 `scripts/serve.py` 의 `/api/env`·`/api/live`)
 | 자료 | 호출 | 화면 | 확인일 |
 |---|---|---|---|
-| 기상청 단기예보 초단기실황 | `VilageFcstInfoService_2.0/getUltraSrtNcst` (격자 nx=70·ny=113) | 환경 위젯 날씨(기온·습도·바람·강수) | 호출 때마다 관측 시각 |
-| 에어코리아 시도별 실시간 측정 | `ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty` (충북, 덕산읍 측정소) | 환경 위젯 대기질(PM2.5·PM10·등급) | 호출 때마다 측정 시각 |
+| 기상청 단기예보 초단기실황 | `VilageFcstInfoService_2.0/getUltraSrtNcst` (격자 nx=70·ny=113) | 환경 위젯 날씨(기온·습도·바람·강수) + 장면 비·눈 연출(강수형태) | 호출 때마다 관측 시각 |
+| 기상청 단기예보 초단기예보 | `VilageFcstInfoService_2.0/getUltraSrtFcst` (같은 격자, 하늘상태 SKY 만) | 장면 맑음·구름많음·흐림 연출(2026-12-07, `web/sky.js`) | 10분마다(워커는 하루 200회 상한) |
+| 에어코리아 시도별 실시간 측정 | `ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty` (충북, 덕산읍 측정소) | 환경 위젯 대기질(PM2.5·PM10·등급) + 장면 안개(나쁨 이상) | 호출 때마다 측정 시각 |
 | 국토교통부 TAGO 버스 도착(정류소별)·위치(노선별) | `1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList`(정류소를 눌렀을 때, 30초 보관)·`BusLcInfoInqireService/getRouteAcctoBusLcList`(지도 "버스 위치"를 켠 동안 2분, 달리는 시간대 노선만) | 정류소 상세의 도착 예정·지도 버스 핀 (`/api/bus/arrival`·`/api/bus/pos`, `scripts/live.py`) | 요청 때마다 서버 수집 시각 |
 | 한국환경공단 전기차 충전소 상태 | `B552584/EvCharger/getChargerInfo`(전체 상태, 한 시간마다)·`getChargerStatus`(최근 5분 변한 것, 3분마다) `zcode=43` | 건물 정보창·지도 핀의 "사용 가능 N/전체" (`/api/live`, `scripts/live.py`) | 요청 때마다 서버 수집 시각 |
 

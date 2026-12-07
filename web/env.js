@@ -17,7 +17,8 @@ const SYM = {
   rain: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 9 3.5 3.5 0 0 1 17 16M9 19l-1 2M13 19l-1 2M17 19l-1 2"/>',
 };
 const sym = (k) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${SYM[k]}</svg>`;
-export function initEnv(el) {
+/** onData(자료|null): 새로 받을 때마다 부른다(장면 날씨 연출용, main.js) */
+export function initEnv(el, { onData } = {}) {
   let data = null, failed = false, open = false;
   const hh = (o) => (o ? `${esc(o.slice(11, 13))}시` : "");                // 분 단위는 보여 주지 않는다. 정확한 시각은 눌렀을 때 나온다
   const detail = () => {
@@ -42,7 +43,7 @@ export function initEnv(el) {
       if (!r.ok) throw new Error(r.status);
       data = await r.json(); failed = false;
     } catch { failed = true; data = data && !data.error ? data : null; }
-    draw();
+    draw(); onData?.(data);
   };
   draw(); load(); setInterval(load, 10 * 60 * 1000); initRefresh();
 }
