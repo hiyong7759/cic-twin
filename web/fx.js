@@ -240,7 +240,12 @@ export async function createFx({ scene, camera, renderer, groundAt }) {
   return {
     place, sparks,
     /** 낮밤 값(0 낮 ~ 1 밤)을 받는다. 전광판은 밤에 또렷하고 낮에는 흐리게 */
-    setNight(n) { night = n; for (const h of holos) for (const m of h.mats) m.uniforms.op.value = 0.35 + 0.65 * n; },
+    // 낮에는 보통 섞기(불투명한 판), 밤에는 빛을 더하는 섞기(빛남). 왜: 빛을 더하는 방식은 밝은 낮 바닥 위에서 묻혀 간판이 거의 안 보였다
+    // (사용자 2026-12-07 "낮에도 보이게"). 바뀌는 문턱 0.5 = 해 질 녘 한가운데(근거 없음: 보고 정함).
+    setNight(n) {
+      night = n; const day = n < 0.5;
+      for (const h of holos) for (const m of h.mats) { m.blending = day ? THREE.NormalBlending : THREE.AdditiveBlending; m.uniforms.op.value = day ? 1 : 0.35 + 0.65 * n; }
+    },
     /** 지금 시각(0~24, 태양 슬라이더 값). 불꽃놀이를 저녁에만 하려고 받는다 */
     setHour(h) { hour = h; },
     update(dt) {
