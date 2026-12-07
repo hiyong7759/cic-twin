@@ -28,8 +28,9 @@ export function createBuildings({ scene, Y }) {
     g.setAttribute("position", new THREE.BufferAttribute(cat(L.P, L.n, 3), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(cat(L.N, L.n, 3), 3));
     g.setAttribute("uv", new THREE.BufferAttribute(cat(L.U, L.n, 2), 2));
-    L.colors = new Float32Array(L.n * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(L.colors, 3));
+    // 건물 색은 0~255 한 바이트씩 둔다(부동소수 4바이트 대신). 왜: 건물마다 단색이라 8비트로 충분하고, 첫 화면 색 배열이 12MB → 3MB 로 준다(2026-12-07 측정).
+    L.colors = new Uint8Array(L.n * 3);
+    g.setAttribute("color", new THREE.BufferAttribute(L.colors, 3, true));
     const m = new THREE.Mesh(g, material);
     m.castShadow = m.receiveShadow = true;
     L.mesh = m; L.geo = g; m.userData.L = L;
@@ -135,7 +136,8 @@ export function createBuildings({ scene, Y }) {
       const c = paint.filterGroup ? (o.groups.has(paint.filterGroup) ? new THREE.Color(GROUP_COLOR[paint.filterGroup]) : DIM)
         : paint.filterFx ? (o.fxk.has(paint.filterFx) ? new THREE.Color(FXK[paint.filterFx][1]) : DIM)
         : paint.colorMode ? FLOOR_COL(o.b.h) : base;
-      for (let v = r.start; v < r.start + r.count; v++) L.colors.set([c.r, c.g, c.b], v * 3);
+      const rgb = [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+      for (let v = r.start; v < r.start + r.count; v++) L.colors.set(rgb, v * 3);
       L.geo.attributes.color.needsUpdate = true;
     }
   }
