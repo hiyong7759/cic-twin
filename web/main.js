@@ -70,9 +70,9 @@ const trees = forest.group;
 $("season").value = seasonOfMonth(new Date().getMonth() + 1);
 forest.setSeason($("season").value);
 $("season").onchange = (e) => forest.setSeason(e.target.value);
-// 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 3초)
+// 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 1.5초 — 늦으면 반영 없이 연다)
 const onsite = createOnsite();
-await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 3000))]);
+await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 1500))]);
 const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected, patch: onsite.patch });
 
 

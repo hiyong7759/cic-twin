@@ -71,7 +71,7 @@ const b64u = (x) => { x = x.replace(/-/g, "+").replace(/_/g, "/"); while (x.leng
 /** Cloudflare Access 가 붙인 서명(Cf-Access-Jwt-Assertion)을 확인하고 메일을 돌려준다. 설정이 없거나 틀리면 null(닫힘).
  *  ACCESS_TEAM·ACCESS_AUD 는 wrangler.toml vars(비밀 아님). FIELD_DEV=1(.dev.vars, 로컬 시험만)이면 확인을 건너뛴다 */
 async function accessUser(req, env) {
-  if (env.FIELD_DEV === "1") return "dev";
+  if (env.FIELD_DEV === "1" && ["localhost", "127.0.0.1"].includes(new URL(req.url).hostname)) return "dev";   // 대시보드에 잘못 넣어도 공개 주소에서는 안 통하게
   const t = req.headers.get("cf-access-jwt-assertion") || "";
   const [h, p, sg] = t.split(".");
   if (!sg || !env.ACCESS_TEAM || !env.ACCESS_AUD) return null;
@@ -79,7 +79,7 @@ async function accessUser(req, env) {
     const td = new TextDecoder(), head = JSON.parse(td.decode(b64u(h))), body = JSON.parse(td.decode(b64u(p))), now = Date.now() / 1000;
     const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
     if (head.alg !== "RS256" || !aud.includes(env.ACCESS_AUD) || body.iss !== `https://${env.ACCESS_TEAM}` || !(body.exp > now) || (body.nbf && body.nbf > now + 60)) return null;
-    if (Date.now() - JWKS.at > 3600e3 || !JWKS.keys.some((k) => k.kid === head.kid)) {
+    if (Date.now() - JWKS.at > 3600e3 || (!JWKS.keys.some((k) => k.kid === head.kid) && Date.now() - JWKS.at > 60e3)) {   // 모르는 kid 로는 1분에 한 번만 다시 받는다(바깥 호출을 떠넘기지 못하게)
       const r = await fetch(`https://${env.ACCESS_TEAM}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000) });
       JWKS = { at: Date.now(), keys: (await r.json()).keys || [] };
     }
@@ -311,35 +311,42 @@ export function cleanRec(q) {
 const recKey = (r) => (r.n ? `${r.a}|${r.n}|${r.c}` : null);
 
 export class Field {
-  constructor(state) { this.state = state; this.hits = new Map(); }
-  async recs() { return (await this.state.storage.get("recs")) || []; }
+  constructor(state) { this.state = state; this.hits = new Map(); this.pub = null; }
+  // 기록마다 키 하나(rec:<id>) — 한 값에 다 담으면 값 크기 한도(약 2MB)에 먼저 걸린다(보안 검토 2026-12-08)
+  async recs() { return [...(await this.state.storage.list({ prefix: "rec:" })).values()]; }
   async fetch(req) {
     const url = new URL(req.url), route = url.pathname;
     if (route === "/api/onsite") {
       const ip = req.headers.get("x-ip") || "", now = Date.now(), h = this.hits.get(ip);
-      if (!h || now - h[0] > 60e3) { this.hits.set(ip, [now, 1]); if (this.hits.size > 20000) this.hits.clear(); } else if (++h[1] > 30) return json({ error: "too many requests" }, 429);
-      const out = (await this.recs()).filter((r) => r.a).map(({ id, at, x, z, ...r }) => r);   // 공개 목록: 건물에 붙은 것만, 내부 번호·좌표 없이
-      return json({ items: out });
+      let over = false;
+      if (!h || now - h[0] > 60e3) { this.hits.set(ip, [now, 1]); if (this.hits.size > 20000) this.hits.clear(); } else over = ++h[1] > 120;   // 통신사 공용 IP 뒤 여러 사람을 생각해 넉넉히
+      if (over && !this.pub) return json({ error: "too many requests" }, 429);
+      if (!this.pub) {                                                // 공개 목록: 건물에 붙은 것만, 내부 번호·좌표·입력 순서 없이(주소·상호 순)
+        this.pub = (await this.recs()).filter((r) => r.a).map(({ id, at, x, z, ...r }) => r)
+          .sort((p, q) => (p.a + "|" + (p.n || p.nn)).localeCompare(q.a + "|" + (q.n || q.nn)));
+      }
+      const r = json({ items: this.pub }); r.headers.set("cache-control", "public, max-age=30"); return r;
     }
     if (route === "/api/field/me") return json({ ok: true });
-    if (route === "/api/field/records" && req.method === "GET") return json({ items: await this.recs() });
+    if (route === "/api/field/records" && req.method === "GET") return json({ items: (await this.recs()).sort((p, q) => p.at - q.at) });
     if (route === "/api/field/records" && req.method === "POST") {
       let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
       const r = cleanRec(q);
       if (!r) return json({ error: "bad record" }, 400);
       const now = Date.now();
       Object.assign(r, { id: crypto.randomUUID(), at: now, d: stamp(now).slice(0, 10) });
-      let list = await this.recs(); const k = recKey(r), rp = r.rp; delete r.rp;
-      list = list.filter((x) => (k ? recKey(x) !== k : true) && x.id !== rp);
-      if (list.length >= MAX_RECS) return json({ error: "full" }, 507);
-      list.push(r); await this.state.storage.put("recs", list);
+      const list = await this.recs(), k = recKey(r), rp = r.rp; delete r.rp;
+      const drop = list.filter((x) => (k && recKey(x) === k) || x.id === rp).map((x) => "rec:" + x.id);
+      if (list.length - drop.length >= MAX_RECS) return json({ error: "full" }, 507);
+      if (drop.length) await this.state.storage.delete(drop);
+      await this.state.storage.put("rec:" + r.id, r); this.pub = null;
       return json({ ok: true, rec: r });
     }
     if (route === "/api/field/undo" && req.method === "POST") {
       let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
-      const list = await this.recs(), left = list.filter((x) => x.id !== q?.id);
-      if (left.length === list.length) return json({ error: "no such record" }, 404);
-      await this.state.storage.put("recs", left);
+      if (typeof q?.id !== "string" || !/^[0-9a-f-]{36}$/.test(q.id)) return json({ error: "bad id" }, 400);
+      if (!(await this.state.storage.delete("rec:" + q.id))) return json({ error: "no such record" }, 404);
+      this.pub = null;
       return json({ ok: true });
     }
     return json({ error: "not found" }, 404);

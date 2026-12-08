@@ -31,6 +31,7 @@ export function createOnsite() {
   function patch(b) {
     if (!byKey.size && !adds.size) return;
     const addr = b.addr || b.id;
+    (b.biz || []).forEach((z, k) => { z._k ??= k; });            // 검색 목록(search.json)은 원래 순번으로 업장을 가리킨다 → 빼거나 더해도 찾게 원래 순번을 남긴다
     if (b.biz?.length) b.biz = b.biz.flatMap((z) => { const r = byKey.get(shopKey(addr, z.n, z.c)); return !r ? [z] : r.st === "closed" ? [] : [fix(z, r)]; });
     const more = adds.get(addr);
     if (more) b.biz = [...(b.biz || []).filter((z) => !z.os?.nn || z.os.n), ...more.filter((r) => r.st !== "closed").map((r) => fix({ n: r.nn, g: r.g || "기타", c: "", s: "u" }, r))];
