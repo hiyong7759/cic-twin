@@ -4,6 +4,8 @@
 import { esc } from "./floorguide.js";
 import { initRefresh } from "./refresh.js";
 
+// 대기 등급 신호등 점(초록·노랑·주황·빨강). 글자는 흰색 그대로, 점만 색(사용자 2026-12-08 "대기는 신호등 블릿을 넣는것으로")
+const GRADE_COLOR = { "좋음": "#3fb950", "보통": "#d4a72c", "나쁨": "#f0883e", "매우나쁨": "#f85149" };
 const num = (v, u = "") => (v == null ? "-" : `${v}${u}`);
 /** 한국시간 "26.12.8(화) 13:00" — 초는 안 보인다(사용자 2026-12-08 "26.12.8(화) 13:00 이런식으로 표현하고 초는 필요없어") */
 const KST = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -39,7 +41,7 @@ export function initEnv(el, { onData } = {}) {
     const stale = (x) => (x?.stale ? ' <span class="env-stale">(이전 값)</span>' : "");
     const wi = w && wxIcon(w);
     const wr = w ? `<div class="env-card env-w" title="${esc(wi[1])}">${sym(wi[0])}<b>${num(w.temp, "°")}</b>${stale(w)}</div>` : `<div class="env-card env-none">날씨 없음</div>`;
-    const ar = a ? `<div class="env-card env-a"><b>대기 ${esc(a.grade || "-")}</b>${stale(a)}</div>` : `<div class="env-card env-none">대기 없음</div>`;
+    const ar = a ? `<div class="env-card env-a"><i class="gd" style="background:${GRADE_COLOR[a.grade] || "#8b949e"}"></i><b>대기 ${esc(a.grade || "-")}</b>${stale(a)}</div>` : `<div class="env-card env-none">대기 없음</div>`;
     const pop = open ? `<div class="env-pop">${w ? `<div class="env-src">날씨 · ${esc(wi[1])} · 습도 ${num(w.humidity, "%")} · 바람 ${num(w.wind, "m/s")}${w.precip && w.precip !== "없음" ? ` · ${esc(w.precip)} ${num(w.rain_mm, "mm")}` : ""} · ${esc(w.source)} ${esc((w.observed || "").slice(11))} 관측</div>` : ""}${a ? `<div class="env-src">대기 · PM2.5 ${num(a.pm25)} · PM10 ${num(a.pm10)} · ${esc(a.source)} ${esc(a.station)} ${esc((a.observed || "").slice(11))} 측정</div>` : ""}</div>` : "";
     return `${wr}${ar}${pop}`;
   };

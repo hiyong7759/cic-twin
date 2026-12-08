@@ -35,7 +35,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 .env-card b{font-size:13px;font-weight:600;color:#e6edf3;font-variant-numeric:tabular-nums}
 .env-clock{font-variant-numeric:tabular-nums}
 .sym{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.env-a .gd{margin-right:0}
+.env-a .gd{margin-right:0;width:8px;height:8px}
 .ei{font-style:normal;margin-right:2px}.gd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .env-pop{position:absolute;top:calc(100% + 10px);right:0;z-index:6;background:rgba(13,17,23,.95);border:1px solid #30363d;border-radius:8px;padding:8px 12px;white-space:nowrap}
 .env-row{display:flex;gap:10px;margin:3px 0}.env-row>span:first-child{color:#8b949e;flex:none;width:28px}
@@ -200,11 +200,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
   #hint,#title{display:none}
   /* 모바일: 맨 위 한 줄에 시계·기온·대기 등급(자세한 값은 눌러서), 그 아래 검색. 칩은 업종 한 줄만 보이고 검색 패널을 누르면 전체 줄이 펼쳐진다 */
   /* 위 띠 하나에 시계·기온·대기를 같은 높이로 나란히(PC 헤더 띠와 같은 바탕). 예전엔 칸마다 따로 떠 있고 시계만 두 줄이라 높이가 달랐다(사용자 2026-12-08 "띠없이 떠있지 … 높이도 안맞고") */
-  #hdr{position:absolute;top:0;left:0;right:0;height:48px;z-index:6;display:flex;align-items:center;padding:0 6px;box-sizing:border-box;background:rgba(22,22,26,.86);border-bottom:.5px solid rgba(255,255,255,.14)}   /* 흐림(backdrop-filter)은 안 씀: 안에 든 [설정] 버튼(position:fixed)의 기준이 띠로 바뀌어 위로 올라간다 */
+  #hdr{position:absolute;top:0;left:0;right:0;height:48px;z-index:6;display:flex;align-items:center;padding:0 6px;box-sizing:border-box;border-bottom:.5px solid rgba(255,255,255,.14)}
+  /* 바탕·흐림은 PC 헤더와 같게. 흐림을 띠 자체에 주면 안에 든 [설정] 버튼(position:fixed)의 기준이 띠로 바뀌어 위로 올라가므로 뒤판(::before)에 준다 */
+  #hdr::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(22,22,26,.62);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%)}
   #env{position:static;flex:1;min-width:0;max-width:none;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
-  #env .env-body{gap:0;overflow:hidden}
-  #env .env-card{padding:0 10px;background:none;border-radius:0}
-  #env .env-card+.env-card{border-left:1px solid rgba(255,255,255,.14)}
+  #env .env-body{gap:6px;overflow:hidden}
+  #env .env-card{padding:0 10px}   /* PC 와 같은 둥근 칸(색·높이·글자 같음), 좁은 폭이라 안쪽 여백만 줄임 */
   #env .env-pop{left:6px;right:6px;white-space:normal}#env .env-src{white-space:normal}
   #search{top:56px;left:8px;right:8px;transform:none;width:auto;max-width:none;outline:none}
   #cats .catrow:not(:first-child){display:none}#search:focus-within #cats .catrow{display:flex}
