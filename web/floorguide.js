@@ -21,6 +21,8 @@ const SRC_COLOR = { s: "#4dabf7", e: "#51cf66", l: "#20c997", g: "#868e96", x: "
 
 /** 층별 안내판. src = tiles/index.json 의 출처 목록(이름·확인일), detail = 업장 상세 패널 요소. */
 export function createFloorGuide({ src, detail }) {
+  // 현장 입력(onsite.js)이 빌드 뒤에 '운영자 현장 확인'(u) 업장을 더할 수 있어, 빌드 목록에 u 가 없으면 빌드(biz_match.py)와 같은 이름으로 채운다
+  src.u ||= { n: "운영자 현장 확인 (전화·방문)", short: "확인", d: null, portal: false, varies: true, note: "업장마다 확인한 날이 다름(최근 날짜 표시)" };
   let container = null;
   let anchor = null;                                  // 왼쪽 패널 위쪽을 맞출 줄(시설 상세면 정보창의 '시설' 제목 줄). 없으면 층별 안내 구분선
   let activeFloor = null, selZ = null;               // 선택한 업장(같은 이름이 여럿일 수 있어 이름이 아니라 업장 자체로 구분)

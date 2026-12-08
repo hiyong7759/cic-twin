@@ -15,6 +15,7 @@ import { createTradePanel } from "./realtrade.js";
 import { createTerrain, addOuterTerrain } from "./terrain.js";
 import { createSky, weatherName, WX } from "./sky.js";
 import { createWeather } from "./weather.js";
+import { createOnsite } from "./onsite.js";
 import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
 import { createInfoPanel } from "./infopanel.js";
@@ -69,7 +70,10 @@ const trees = forest.group;
 $("season").value = seasonOfMonth(new Date().getMonth() + 1);
 forest.setSeason($("season").value);
 $("season").onchange = (e) => forest.setSeason(e.target.value);
-const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected });
+// 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 3초)
+const onsite = createOnsite();
+await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 3000))]);
+const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected, patch: onsite.patch });
 
 
 // ---------- 차량 · 보행자 ----------
@@ -193,6 +197,8 @@ ctx.catRow = createFilters(ctx).catRow;
 createExport(ctx);
 const pins = await createPins(ctx);
 Object.assign(ctx, { pins, showPin: pins.showPin });
+// 현장 입력 모드: /field(Access 로그인) → /?field=1 로 들어온 때만 불러온다
+if (new URLSearchParams(location.search).has("field")) import("./field-mode.js").then((m) => m.createFieldMode(ctx, onsite)).catch((e) => console.error("현장 입력", e));
 
 // 첫 화면에 필요한 조각(카메라 주변)을 다 불러온 뒤에 그리기 시작한다
 await tiles.settle();

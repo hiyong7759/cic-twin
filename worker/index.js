@@ -39,11 +39,56 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    // 현장 입력(사용자 2026-12-08, 시안 docs/field-entry-sian.html): /api/field* 는 Cloudflare Access(소유자 메일만, 계정 설정)가 앞에서 막고,
+    // 여기서 한 번 더 Access 서명(JWT)을 확인한다. /api/onsite 는 누구나 보는 반영 목록(입력한 사람 정보 없음).
+    if (url.pathname === "/api/field" || url.pathname.startsWith("/api/field/")) return fieldGate(req, env, url);
+    if (url.pathname === "/api/onsite") {
+      if (req.method !== "GET") return json({ error: "method" }, 405);
+      return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
+    }
     if (req.method !== "GET") return json({ error: "method" }, 405);
     const id = env.LIVE.idFromName("live");
     return env.LIVE.get(id).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
   },
 };
+
+// ---- 현장 입력: Access 확인 ----
+async function fieldGate(req, env, url) {
+  if (!["GET", "POST"].includes(req.method)) return json({ error: "method" }, 405);
+  if (req.method === "POST") {                                        // 다른 사이트가 로그인 쿠키를 빌려 쓰지 못하게: 같은 주소에서 온 JSON 만
+    if (req.headers.get("origin") !== url.origin || !(req.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "origin" }, 403);
+    const len = +(req.headers.get("content-length") || 0);
+    if (len > 4096) return json({ error: "too large" }, 413);
+  }
+  const user = await accessUser(req, env);
+  if (!user) return json({ error: "login" }, 401);
+  const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : undefined;
+  return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { method: req.method, body, headers: { "content-type": "application/json" } }));
+}
+
+let JWKS = { at: 0, keys: [] };
+const b64u = (x) => { x = x.replace(/-/g, "+").replace(/_/g, "/"); while (x.length % 4) x += "="; return Uint8Array.from(atob(x), (c) => c.charCodeAt(0)); };
+/** Cloudflare Access 가 붙인 서명(Cf-Access-Jwt-Assertion)을 확인하고 메일을 돌려준다. 설정이 없거나 틀리면 null(닫힘).
+ *  ACCESS_TEAM·ACCESS_AUD 는 wrangler.toml vars(비밀 아님). FIELD_DEV=1(.dev.vars, 로컬 시험만)이면 확인을 건너뛴다 */
+async function accessUser(req, env) {
+  if (env.FIELD_DEV === "1") return "dev";
+  const t = req.headers.get("cf-access-jwt-assertion") || "";
+  const [h, p, sg] = t.split(".");
+  if (!sg || !env.ACCESS_TEAM || !env.ACCESS_AUD) return null;
+  try {
+    const td = new TextDecoder(), head = JSON.parse(td.decode(b64u(h))), body = JSON.parse(td.decode(b64u(p))), now = Date.now() / 1000;
+    const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
+    if (head.alg !== "RS256" || !aud.includes(env.ACCESS_AUD) || body.iss !== `https://${env.ACCESS_TEAM}` || !(body.exp > now) || (body.nbf && body.nbf > now + 60)) return null;
+    if (Date.now() - JWKS.at > 3600e3 || !JWKS.keys.some((k) => k.kid === head.kid)) {
+      const r = await fetch(`https://${env.ACCESS_TEAM}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000) });
+      JWKS = { at: Date.now(), keys: (await r.json()).keys || [] };
+    }
+    const jwk = JWKS.keys.find((k) => k.kid === head.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    return (await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(sg), new TextEncoder().encode(`${h}.${p}`))) ? body.email || "user" : null;
+  } catch (e) { console.log("[field] jwt", e?.name); return null; }
+}
 
 function json(data, code = 200) {
   return new Response(JSON.stringify(data), { status: code, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -235,5 +280,68 @@ export class Live {
       console.log("[arr]", e.name);
       return hit ? [{ ...hit.d, stale: true, age_s: Math.floor((now - hit.at) / 1000) }, 200] : [{ error: "no data" }, 503];
     }
+  }
+}
+
+// ---- 현장 입력 기록(Durable Object 하나). 기록: 업장(건물 주소·원래 상호·업종) 또는 새 업장(상호·업종·건물 주소 또는 지도 좌표)의 영업 상태·층·호·확인일.
+// 입력한 사람·위치 기록·전화는 두지 않는다. 같은 업장은 마지막 입력만 남긴다. 값은 형식 검사 후에만 저장(아래 clean).
+const ST = ["open", "paused", "closed", "renamed"];
+const GROUPS = ["음식", "카페", "의료", "교육", "생활", "운동", "쇼핑", "부동산·금융", "기타"];
+const MAX_RECS = 5000;
+const txt = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n) : "");
+export function cleanRec(q) {
+  if (!q || typeof q !== "object") return null;
+  const r = { st: q.st };
+  if (!ST.includes(r.st)) return null;
+  if (q.f != null) { if (!Number.isInteger(q.f) || q.f < -9 || q.f > 60 || q.f === 0) return null; r.f = q.f; }
+  if (q.ho != null && q.ho !== "") { if (typeof q.ho !== "string" || !/^[0-9A-Za-z가-힣-]{1,8}$/.test(q.ho)) return null; r.ho = q.ho; }
+  r.a = txt(q.a, 120);                                                // 건물 주소(없으면 좌표)
+  if (q.n != null) { r.n = txt(q.n, 80); r.c = txt(q.c, 80); if (!r.n) return null; }   // 원래 상호·업종(지도에 있던 업장을 고칠 때)
+  if (q.nn != null) { r.nn = txt(q.nn, 40); if (!r.nn) return null; }                   // 새 상호(새 업장·이름 바뀜)
+  if (q.g != null) { if (!GROUPS.includes(q.g)) return null; r.g = q.g; }
+  if (q.rp != null) { if (typeof q.rp !== "string" || !/^[0-9a-f-]{36}$/.test(q.rp)) return null; r.rp = q.rp; }   // 바꿀 이전 기록(새로 더한 업장을 고칠 때)
+  if (!r.n && !r.nn) return null;                                     // 고칠 업장도, 새 상호도 없으면 거절
+  if (r.st === "renamed" && !r.nn) return null;
+  if (!r.a) {
+    if (!Number.isFinite(q.x) || !Number.isFinite(q.z) || Math.abs(q.x) > 6000 || Math.abs(q.z) > 6000) return null;
+    r.x = Math.round(q.x * 10) / 10; r.z = Math.round(q.z * 10) / 10;
+  }
+  return r;
+}
+const recKey = (r) => (r.n ? `${r.a}|${r.n}|${r.c}` : null);
+
+export class Field {
+  constructor(state) { this.state = state; this.hits = new Map(); }
+  async recs() { return (await this.state.storage.get("recs")) || []; }
+  async fetch(req) {
+    const url = new URL(req.url), route = url.pathname;
+    if (route === "/api/onsite") {
+      const ip = req.headers.get("x-ip") || "", now = Date.now(), h = this.hits.get(ip);
+      if (!h || now - h[0] > 60e3) { this.hits.set(ip, [now, 1]); if (this.hits.size > 20000) this.hits.clear(); } else if (++h[1] > 30) return json({ error: "too many requests" }, 429);
+      const out = (await this.recs()).filter((r) => r.a).map(({ id, at, x, z, ...r }) => r);   // 공개 목록: 건물에 붙은 것만, 내부 번호·좌표 없이
+      return json({ items: out });
+    }
+    if (route === "/api/field/me") return json({ ok: true });
+    if (route === "/api/field/records" && req.method === "GET") return json({ items: await this.recs() });
+    if (route === "/api/field/records" && req.method === "POST") {
+      let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
+      const r = cleanRec(q);
+      if (!r) return json({ error: "bad record" }, 400);
+      const now = Date.now();
+      Object.assign(r, { id: crypto.randomUUID(), at: now, d: stamp(now).slice(0, 10) });
+      let list = await this.recs(); const k = recKey(r), rp = r.rp; delete r.rp;
+      list = list.filter((x) => (k ? recKey(x) !== k : true) && x.id !== rp);
+      if (list.length >= MAX_RECS) return json({ error: "full" }, 507);
+      list.push(r); await this.state.storage.put("recs", list);
+      return json({ ok: true, rec: r });
+    }
+    if (route === "/api/field/undo" && req.method === "POST") {
+      let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
+      const list = await this.recs(), left = list.filter((x) => x.id !== q?.id);
+      if (left.length === list.length) return json({ error: "no such record" }, 404);
+      await this.state.storage.put("recs", left);
+      return json({ ok: true });
+    }
+    return json({ error: "not found" }, 404);
   }
 }

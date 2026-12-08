@@ -12,7 +12,7 @@ from common import *
 WEB = ROOT / "web"
 OUT = ROOT / "dist/site"
 TOP = re.compile(r"^[\w.-]+\.(html|js|css)$|^fx-config\.json$|^og\.jpg$")   # web/ 바로 아래에서 담는 것
-DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}}               # 하위 폴더와 담는 확장자
+DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"}}   # field/ = 현장 입력 들어가는 곳(Access 로 막힘)               # 하위 폴더와 담는 확장자
 
 ap = argparse.ArgumentParser(); ap.add_argument("--url", default=""); a = ap.parse_args()
 if OUT.exists(): shutil.rmtree(OUT)
@@ -48,7 +48,7 @@ csp = "; ".join([
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self)
 /data/*
   Cache-Control: public, max-age=3600
 """)

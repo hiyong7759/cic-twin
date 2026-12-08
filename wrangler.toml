@@ -15,9 +15,23 @@ not_found_handling = "404-page"
 name = "LIVE"
 class_name = "Live"
 
+[[durable_objects.bindings]]
+name = "FIELD"
+class_name = "Field"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Live"]
+
+# 현장 입력 기록(사용자 2026-12-08, docs/field-entry-sian.html). /field·/api/field 는 Cloudflare Access 앱 "cic-twin 현장 입력"이 앞에서 막는다.
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Field"]
+
+# Access 서명 확인용(비밀 아님: 팀 주소와 앱 audience 값). 바꾸면 Zero Trust > Access > Applications 의 값과 맞춘다
+[vars]
+ACCESS_TEAM = "shrill-heart-1b99.cloudflareaccess.com"
+ACCESS_AUD = "1035b078faae8df98ad4ea7fa111fa8e11e9d8a54d5a6c0ce2aa9501a5496a90"
 
 # PR 미리 보기(Worker Previews): PR 마다 따로 된 주소(pr-번호-cic-twin.…workers.dev)와 따로 된 Durable Object 저장 공간을 만든다.
 # 공개 사이트·공개 사이트의 호출 기록은 건드리지 않는다(사용자 2026-12-03 "만들어"). 미리 보기는 공개 설정을 물려받지 않아 쓰는 묶음을 여기 다시 적는다.
@@ -25,3 +39,12 @@ new_sqlite_classes = ["Live"]
 [[previews.durable_objects.bindings]]
 name = "LIVE"
 class_name = "Live"
+
+[[previews.durable_objects.bindings]]
+name = "FIELD"
+class_name = "Field"
+
+# 미리 보기에서도 현장 입력을 시험할 수 있게 같은 Access 값(Access 앱에 미리 보기 주소도 넣어 둠)
+[previews.vars]
+ACCESS_TEAM = "shrill-heart-1b99.cloudflareaccess.com"
+ACCESS_AUD = "1035b078faae8df98ad4ea7fa111fa8e11e9d8a54d5a6c0ce2aa9501a5496a90"
