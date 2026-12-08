@@ -5,6 +5,7 @@
 // 화면은 글자(esc)로만 그린다. 쓰는 곳: main.js(주소에 ?field 가 있을 때만 불러옴).
 import * as THREE from "three";
 import { esc, GROUP_COLOR } from "./floorguide.js";
+import { toPublic } from "./onsite.js";
 
 const ST = [["open", "영업중"], ["paused", "휴업·공사"], ["closed", "폐업·없음"], ["renamed", "이름 바뀜"]];
 const GROUPS = Object.keys(GROUP_COLOR);
@@ -30,10 +31,11 @@ export async function createFieldMode(ctx, onsite) {
     bar.innerHTML = `<b>현장 입력</b><span>로그인이 필요합니다</span><a class="fbtn" href="/field">로그인</a>`;
     return null;
   }
+  const myNo = (await me.json().catch(() => ({}))).by;
   let recs = [];
   async function reload() {
     const r = await api("/api/field/records").catch(() => null);
-    if (r?.ok) { recs = (await r.json()).items || []; onsite.set(recs.filter((x) => x.a)); }
+    if (r?.ok) { recs = (await r.json()).items || []; onsite.set(toPublic(recs)); }
     drawBar();
   }
 
@@ -70,37 +72,42 @@ export async function createFieldMode(ctx, onsite) {
   function drawBar() {
     const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const n = recs.filter((r) => r.d === today).length;
-    bar.innerHTML = `<b>현장 입력</b><button class="fbtn g" id="fRecent">오늘 ${n}건</button><span class="sp"></span>
+    bar.innerHTML = `<b>관리자${myNo ? " " + esc(myNo) : ""}</b><button class="fbtn g" id="fRecent">오늘 ${n}건</button><span class="sp"></span>
       <button class="fbtn g" id="fMe" title="내 위치로">◎ 내 위치</button><button class="fbtn" id="fAdd" title="내 위치(없으면 화면 가운데)에 새 업장">＋ 새 업장</button>`;
     $("fRecent").onclick = showRecent;
     $("fMe").onclick = () => { if (mePos) goTo(mePos.x, mePos.n); else { follow = true; say(navigator.geolocation ? "위치를 찾는 중… (위치 권한 허용 필요)" : "이 브라우저는 위치를 주지 않습니다", true); } };
     $("fAdd").onclick = addHere;
   }
 
-  // ---- 건물을 누르면: 정보창 대신 현장 시트 ----
+  // ---- 건물을 누르면: 원래 정보창·층별 안내를 그대로 보여 주고, 관리자 칸만 더한다(사용자 2026-12-08 "기존 화면에 관리자 세팅영역") ----
   let cur = null;                                               // { b, i }
+  ctx.guide.setAdmin({                                          // 업장 상세(층별 안내에서 업장을 누르면 열림) 아래에 [수정]
+    extra: () => `<div class="fadm"><div class="flbl">관리자</div><button class="fbtn sm" data-fedit>수정 (영업·층·호)</button></div>`,
+    bind: (el, z) => { el.querySelector("[data-fedit]").onclick = () => form({ z }); },
+  });
   ctx.onSelect = (b, i) => {
     if (!b) { cur = null; sheet.style.display = "none"; return; }
-    cur = { b, i };
-    $("info").style.display = "none"; ctx.guide?.hide?.(); ctx.updateViewOffset();
-    showBuilding();
+    cur = { b, i }; sheet.style.display = "none";
+    drawAdmin();
   };
-  const stTag = (z) => z.os ? `<span class="fst ok">확인 ${esc(mmdd(z.os.d))}</span>` : z.f == null ? `<span class="fst q">층 모름</span>` : "";
-  function showBuilding() {
-    const { b } = cur, biz = b.biz || [];
-    const gone = recs.filter((r) => r.st === "closed" && r.a === (b.addr || b.id));
-    sheet.classList.remove("form");
-    sheet.innerHTML = `<button class="fx" title="닫기">×</button><h3>${esc(b.name || b.addr || "건물")}</h3>
-      <div class="fsub">${esc(b.addr || "")}${b.floors ? ` · 지상 ${b.floors}층` : ""}${b.under ? ` · 지하 ${b.under}층` : ""}</div>
-      ${biz.map((z, k) => `<div class="frow" data-k="${k}"><div class="fn">${esc(z.n)}<small>${esc(z.g || "")}${z.f != null ? ` · ${fl(z.f)}` : ""}${z.ho?.length ? ` · ${esc(z.ho.join("·"))}호` : ""}</small></div>${stTag(z)}</div>`).join("")
-        || `<div class="fsub">등록된 업장 없음</div>`}
-      ${gone.map((r) => `<div class="frow off"><div class="fn">${esc(r.n || r.nn)}<small>폐업·없음 ${esc(mmdd(r.d))}</small></div><button class="fbtn g sm" data-undo="${esc(r.id)}">되돌리기</button></div>`).join("")}
-      <button class="fbtn wide" id="fNew">＋ 이 건물에 업장 추가</button>`;
-    sheet.style.display = "block";
-    sheet.querySelector(".fx").onclick = () => ctx.select(null);
-    sheet.querySelectorAll(".frow[data-k]").forEach((el) => { el.onclick = () => form({ z: biz[+el.dataset.k] }); });
-    sheet.querySelectorAll("[data-undo]").forEach((el) => { el.onclick = () => undo(el.dataset.undo); });
-    $("fNew").onclick = () => form({});
+  /** 정보창 아래 관리자 칸: 업장 추가, 이 건물에서 폐업 처리한 업장(되돌리기) */
+  function drawAdmin() {
+    const info = $("info"); if (!cur || !info) return;
+    info.querySelector(".fadm.bld")?.remove();
+    const addr = cur.b.addr || cur.b.id;
+    const gone = toPublic(recs).filter((r) => r.a === addr && r.st === "closed");
+    const box = Object.assign(document.createElement("div"), { className: "fadm bld" });
+    box.innerHTML = `<div class="flbl">관리자 · 층별 안내에서 업장을 누르면 [수정]</div><button class="fbtn sm" data-fadd>＋ 이 건물에 업장 추가</button>
+      ${gone.map((r) => `<div class="frow off"><div class="fn">${esc(r.n || r.nn)}<small>폐업·없음 ${esc(mmdd(r.d))}${r.by != null ? ` · 관리자 ${esc(r.by)}` : ""}</small></div><button class="fbtn g sm" data-undo="${esc(r.id)}">되돌리기</button></div>`).join("")}`;
+    info.appendChild(box);
+    box.querySelector("[data-fadd]").onclick = () => form({});
+    box.querySelectorAll("[data-undo]").forEach((el) => { el.onclick = () => undo(el.dataset.undo); });
+  }
+  /** 저장·되돌리기 뒤: 업장 목록을 다시 고치고 정보창을 새로 그린다(고친 업장 상세는 계속 열어 둠) */
+  function redraw(z) {
+    if (!cur) return;
+    onsite.patch(cur.b); ctx.select(cur.i);
+    if (z && (cur.b.biz || []).includes(z)) ctx.guide.refresh(z);
   }
 
   // ---- 입력: 거의 누르기만. 글자는 새 상호뿐 ----
@@ -113,6 +120,7 @@ export async function createFieldMode(ctx, onsite) {
     const chips = (name, items, val) => `<div class="fchips" data-g="${name}">${items.map(([v, t]) => `<span class="fchip${String(v) === String(val) ? " on" : ""}${v === "closed" ? " red" : ""}" data-v="${esc(v)}">${esc(t)}</span>`).join("")}</div>`;
     const hoItems = () => S.f == null ? [] : Array.from({ length: 6 }, (_, k) => { const h = S.f < 0 ? `B${-S.f}0${k + 1}` : `${S.f}0${k + 1}`; return [h, h]; });
     sheet.classList.add("form");                                  // 입력 칸은 위에서 굴리고 [저장]은 아래에 늘 보이게
+    sheet.style.display = "block";
     sheet.innerHTML = `<button class="fx" title="취소">×</button><div class="fbody"><h3>${isNew ? "새 업장" : esc(z.n)}</h3>
       <div class="fsub">${esc(b?.name || b?.addr || (at ? "지도에서 찍은 자리" : ""))}${z?.g ? ` · ${esc(z.g)}` : ""}</div>
       ${isNew ? "" : `<div class="flbl">영업</div>${chips("st", ST, S.st)}`}
@@ -142,15 +150,15 @@ export async function createFieldMode(ctx, onsite) {
         if (k === "st") nmShow();
       };
     });
-    sheet.querySelector(".fx").onclick = () => (cur ? showBuilding() : (sheet.style.display = "none"));
+    sheet.querySelector(".fx").onclick = () => { sheet.style.display = "none"; };
     $("fSave").onclick = async () => {
       const nn = $("fNm").value.trim();
       if ((isNew || S.st === "renamed") && !nn) return say("상호를 적어 주세요", true);
       if (S.ho && !/^[0-9A-Za-z가-힣-]{1,8}$/.test(S.ho)) return say("호는 글자·숫자·- 8자까지", true);
       const rec = { st: isNew ? "open" : S.st, f: S.f, ho: S.ho || null, g: S.g || undefined };
       if (b) rec.a = b.addr || b.id; else { rec.x = at.x; rec.z = at.n; }
-      const added = z?.os && !z.os.n;                             // 지도에 없던, 현장에서 더한 업장 → 그 기록을 바꾼다
-      if (added) Object.assign(rec, { st: S.st === "renamed" ? "open" : S.st, nn: S.st === "renamed" ? nn : z.os.nn, g: S.g || z.os.g, rp: z.os.id });
+      const added = z?.os && !z.os.n;                             // 지도에 없던, 현장에서 더한 업장 → 그 업장 번호(ak)로 이어 적는다(이력)
+      if (added) Object.assign(rec, { st: S.st === "renamed" ? "open" : S.st, nn: S.st === "renamed" ? nn : z.os.nn, g: S.g || z.os.g, ak: z.os.k });
       else {
         if (!isNew) { rec.n = z.os?.n || z.n.replace(/ \(휴업·공사\)$/, ""); rec.c = z.os?.c ?? z.c ?? ""; }
         if (nn) rec.nn = nn;
@@ -162,7 +170,8 @@ export async function createFieldMode(ctx, onsite) {
       if (!r?.ok) return say(r?.status === 400 ? "입력값을 확인해 주세요" : r?.type === "opaqueredirect" || r?.status === 401 ? "로그인이 풀렸습니다 — /field 로 다시 들어오세요" : "저장 실패 — 다시 눌러 주세요", true);
       await reload();
       say("저장됨 · 지도에 반영");
-      if (b) { onsite.patch(b); showBuilding(); } else sheet.style.display = "none";
+      sheet.style.display = "none";
+      if (b) redraw(z);
     };
   }
 
@@ -193,7 +202,7 @@ export async function createFieldMode(ctx, onsite) {
     const r = await api("/api/field/undo", { id }).catch(() => null);
     if (!r?.ok) return say("되돌리기 실패", true);
     await reload(); say("되돌림 · 새로 고치면 원래대로");
-    if (cur) showBuilding(); else showRecent();
+    if (cur) redraw(); else showRecent();
   }
 
   await reload();

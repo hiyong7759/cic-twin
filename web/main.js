@@ -185,6 +185,7 @@ initCredits();
 // 충전소 실시간 상태: 값이 바뀔 때마다 열려 있는 정보창·상세와 지도 핀 숫자를 다시 그린다
 const live = createLive({ onChange: () => { live.paint(document); ctx.pins?.repaintEv(); } });
 const guide = createFloorGuide({ src: index.src, detail: $("detail") });
+if (onsite.lastD && index.src.u && !(index.src.u.d > onsite.lastD)) index.src.u.d = onsite.lastD;   // 출처 설명의 '운영자 현장 확인' 최근 날짜에 현장 입력도 넣는다
 const trade = createTradePanel({ detail: $("detail"), info: $("info") });
 
 Object.assign(ctx, { scene, camera, controls, canvas, index, search, Y, minH, B, bgroup, pickables, paintBuilding, repaintAll, paint,

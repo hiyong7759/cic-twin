@@ -6,6 +6,7 @@
 // 우리 시내 충전기·혁신도시 정류소·노선 목록은 빌드 결과에서 scripts/package_web.py 가 worker/gen/meta.json 으로 만든다.
 // 키: wrangler secret DATA_GO_KR_KEY (로컬 시험은 .dev.vars). 키는 응답·로그에 남기지 않는다(오류는 종류만).
 import META from "./gen/meta.json";
+import { toPublic, recKey } from "../web/onsite.js";   // 업장마다 마지막 입력 + 이력: 공개 지도와 같은 규칙
 
 const KST_MS = 9 * 3600e3;
 const kstNow = () => new Date(Date.now() + KST_MS);                 // getUTC* 가 한국 시각
@@ -63,7 +64,7 @@ async function fieldGate(req, env, url) {
   const user = await accessUser(req, env);
   if (!user) return json({ error: "login" }, 401);
   const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : undefined;
-  return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { method: req.method, body, headers: { "content-type": "application/json" } }));
+  return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { method: req.method, body, headers: { "content-type": "application/json", "x-user": user } }));
 }
 
 let JWKS = { at: 0, keys: [] };
@@ -287,7 +288,7 @@ export class Live {
 // 입력한 사람·위치 기록·전화는 두지 않는다. 같은 업장은 마지막 입력만 남긴다. 값은 형식 검사 후에만 저장(아래 clean).
 const ST = ["open", "paused", "closed", "renamed"];
 const GROUPS = ["음식", "카페", "의료", "교육", "생활", "운동", "쇼핑", "부동산·금융", "기타"];
-const MAX_RECS = 5000;
+const MAX_RECS = 20000;                                              // 같은 업장 이력도 쌓이므로 넉넉히(기록마다 키라 값 크기 한도와 무관)
 const txt = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n) : "");
 export function cleanRec(q) {
   if (!q || typeof q !== "object") return null;
@@ -299,7 +300,7 @@ export function cleanRec(q) {
   if (q.n != null) { r.n = txt(q.n, 80); r.c = txt(q.c, 80); if (!r.n) return null; }   // 원래 상호·업종(지도에 있던 업장을 고칠 때)
   if (q.nn != null) { r.nn = txt(q.nn, 40); if (!r.nn) return null; }                   // 새 상호(새 업장·이름 바뀜)
   if (q.g != null) { if (!GROUPS.includes(q.g)) return null; r.g = q.g; }
-  if (q.rp != null) { if (typeof q.rp !== "string" || !/^[0-9a-f-]{36}$/.test(q.rp)) return null; r.rp = q.rp; }   // 바꿀 이전 기록(새로 더한 업장을 고칠 때)
+  if (q.ak != null) { if (typeof q.ak !== "string" || !/^add:[0-9a-f-]{36}$/.test(q.ak)) return null; r.ak = q.ak; }   // 현장에서 더한 업장을 고칠 때 그 업장 번호
   if (!r.n && !r.nn) return null;                                     // 고칠 업장도, 새 상호도 없으면 거절
   if (r.st === "renamed" && !r.nn) return null;
   if (!r.a) {
@@ -308,12 +309,19 @@ export function cleanRec(q) {
   }
   return r;
 }
-const recKey = (r) => (r.n ? `${r.a}|${r.n}|${r.c}` : null);
 
 export class Field {
   constructor(state) { this.state = state; this.hits = new Map(); this.pub = null; }
-  // 기록마다 키 하나(rec:<id>) — 한 값에 다 담으면 값 크기 한도(약 2MB)에 먼저 걸린다(보안 검토 2026-12-08)
+  // 기록마다 키 하나(rec:<id>) — 한 값에 다 담으면 값 크기 한도(약 2MB)에 먼저 걸린다(보안 검토 2026-12-08). 같은 업장 기록도 지우지 않고 쌓아 이력으로 보인다
   async recs() { return [...(await this.state.storage.list({ prefix: "rec:" })).values()]; }
+  /** 로그인한 메일 → 관리자 번호(1, 2, …). 메일은 이 저장소 안에만 두고 기록·공개 목록에는 번호만 쓴다 */
+  async adminNo(email) {
+    const k = "admin:" + String(email).toLowerCase(), got = await this.state.storage.get(k);
+    if (got) return got;
+    const n = ((await this.state.storage.get("adminN")) || 0) + 1;
+    await this.state.storage.put({ [k]: n, adminN: n });
+    return n;
+  }
   async fetch(req) {
     const url = new URL(req.url), route = url.pathname;
     if (route === "/api/onsite") {
@@ -322,23 +330,22 @@ export class Field {
       if (!h || now - h[0] > 60e3) { this.hits.set(ip, [now, 1]); if (this.hits.size > 20000) this.hits.clear(); } else over = ++h[1] > 120;   // 통신사 공용 IP 뒤 여러 사람을 생각해 넉넉히
       if (over && !this.pub) return json({ error: "too many requests" }, 429);
       if (!this.pub) {                                                // 공개 목록: 건물에 붙은 것만, 내부 번호·좌표·입력 순서 없이(주소·상호 순)
-        this.pub = (await this.recs()).filter((r) => r.a).map(({ id, at, x, z, ...r }) => r)
+        this.pub = toPublic(await this.recs()).filter((r) => r.a).map(({ id, at, x, z, k, ak, ...r }) => r)
           .sort((p, q) => (p.a + "|" + (p.n || p.nn)).localeCompare(q.a + "|" + (q.n || q.nn)));
       }
       const r = json({ items: this.pub }); r.headers.set("cache-control", "public, max-age=30"); return r;
     }
-    if (route === "/api/field/me") return json({ ok: true });
+    if (route === "/api/field/me") return json({ ok: true, by: await this.adminNo(req.headers.get("x-user")) });
     if (route === "/api/field/records" && req.method === "GET") return json({ items: (await this.recs()).sort((p, q) => p.at - q.at) });
     if (route === "/api/field/records" && req.method === "POST") {
       let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
       const r = cleanRec(q);
       if (!r) return json({ error: "bad record" }, 400);
+      const list = await this.recs();
+      if (list.length >= MAX_RECS) return json({ error: "full" }, 507);
+      if (r.ak && !list.some((x) => recKey(x) === r.ak)) return json({ error: "no such shop" }, 404);
       const now = Date.now();
-      Object.assign(r, { id: crypto.randomUUID(), at: now, d: stamp(now).slice(0, 10) });
-      const list = await this.recs(), k = recKey(r), rp = r.rp; delete r.rp;
-      const drop = list.filter((x) => (k && recKey(x) === k) || x.id === rp).map((x) => "rec:" + x.id);
-      if (list.length - drop.length >= MAX_RECS) return json({ error: "full" }, 507);
-      if (drop.length) await this.state.storage.delete(drop);
+      Object.assign(r, { id: crypto.randomUUID(), at: now, d: stamp(now).slice(0, 10), by: await this.adminNo(req.headers.get("x-user")) });
       await this.state.storage.put("rec:" + r.id, r); this.pub = null;
       return json({ ok: true, rec: r });
     }
