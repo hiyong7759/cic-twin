@@ -23,6 +23,7 @@ export async function createFieldMode(ctx, onsite) {
   const toast = Object.assign(document.createElement("div"), { id: "ftoast" });
   document.body.append(bar, sheet, toast);
   document.body.classList.add("field");
+  document.documentElement.style.setProperty("--fbar", "56px");   // 아래 관리자 띠 높이: 업장 상세가 그 밑으로 들어가지 않게(floorguide.js)
   const say = (t, bad) => { toast.textContent = t; toast.className = bad ? "bad on" : "on"; clearTimeout(say.t); say.t = setTimeout(() => (toast.className = ""), 2200); };
 
   // 로그인 확인: Access 를 거치지 않았으면 302(로그인 화면)로 가므로 opaqueredirect 가 된다
@@ -68,7 +69,7 @@ export async function createFieldMode(ctx, onsite) {
     t.set(x, y, -n); camera.position.copy(t).add(off); controls.update();
   }
 
-  // ---- 위쪽 띠 ----
+  // ---- 아래쪽 관리자 띠(사용자 2026-12-08 "관리자 버튼은 하단으로 배치해") ----
   function drawBar() {
     const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const n = recs.filter((r) => r.d === today).length;
@@ -97,7 +98,7 @@ export async function createFieldMode(ctx, onsite) {
     const addr = cur.b.addr || cur.b.id;
     const gone = toPublic(recs).filter((r) => r.a === addr && r.st === "closed");
     const box = Object.assign(document.createElement("div"), { className: "fadm bld" });
-    box.innerHTML = `<div class="flbl">관리자 · 층별 안내에서 업장을 누르면 [수정]</div><button class="fbtn sm" data-fadd>＋ 이 건물에 업장 추가</button>
+    box.innerHTML = `<div class="flbl">관리자 · 층별 안내에서 업장이나 '미확인' 호수를 누르면 입력</div><button class="fbtn sm" data-fadd>＋ 이 건물에 업장 추가</button>
       ${gone.map((r) => `<div class="frow off"><div class="fn">${esc(r.n || r.nn)}<small>폐업·없음 ${esc(mmdd(r.d))}${r.by != null ? ` · 관리자 ${esc(r.by)}` : ""}</small></div><button class="fbtn g sm" data-undo="${esc(r.id)}">되돌리기</button></div>`).join("")}`;
     info.appendChild(box);
     box.querySelector("[data-fadd]").onclick = () => form({});
@@ -110,18 +111,36 @@ export async function createFieldMode(ctx, onsite) {
     if (z && (cur.b.biz || []).includes(z)) ctx.guide.refresh(z);
   }
 
+  // 입력 칸 자리. 큰 화면: 열린 업장 상세(없으면 정보창) 바로 오른쪽 빈 곳에 같은 높이로(사용자 2026-12-08 "그 오른쪽에 공간 남잖아 왜 오른쪽 끝에 붙이냐고").
+  // 휴대폰: CSS 가 화면 전체를 덮는 층으로 띄운다("모바일은 전체 꽉찬 레이어").
+  function place() {
+    const S = sheet.style;
+    if (innerWidth <= 600) { S.left = S.top = S.maxHeight = ""; return; }
+    const d = $("detail"), i = $("info");
+    const ref = d && d.style.display === "block" && d.offsetParent ? d : i && i.offsetParent ? i : null;
+    const r = ref?.getBoundingClientRect(), bot = innerHeight - ($("fbar")?.offsetHeight || 0) - 12;
+    const left = r ? Math.min(r.right + 8, innerWidth - sheet.offsetWidth - 12) : 362, top = r ? Math.max(66, Math.min(r.top, bot - 320)) : 66;
+    S.left = left + "px"; S.top = top + "px"; S.maxHeight = Math.max(240, bot - top) + "px";
+  }
+  addEventListener("resize", () => { if (sheet.style.display === "block") place(); });
+  // 층별 안내의 '미확인' 호수(대장에는 있으나 업장을 모름)를 누르면 그 층·호로 새 업장 입력(사용자 2026-12-08 "미확인 블럭도 추가나 수정가능하게")
+  $("info")?.addEventListener("click", (e) => {
+    const v = e.target.closest(".ho.vac[data-vho]"); if (!v || !cur) return;
+    e.stopPropagation(); form({ pre: { f: +v.dataset.vf, ho: v.dataset.vho } });
+  }, true);
+
   // ---- 입력: 거의 누르기만. 글자는 새 상호뿐 ----
-  function form({ z, at }) {
+  function form({ z, at, pre }) {
     const b = cur?.b, isNew = !z;
-    const st0 = "open", f0 = z?.f ?? null, ho0 = z?.ho?.[0] || "", g0 = z?.g || null;
+    const st0 = "open", f0 = z?.f ?? pre?.f ?? null, ho0 = z?.ho?.[0] || pre?.ho || "", g0 = z?.g || null;
     const top = Math.min(Math.max(b?.floors || 5, f0 || 1, 3), 40), und = Math.max(b?.under || 0, f0 < 0 ? -f0 : 0);
     const floors = [...Array.from({ length: und }, (_, k) => -(und - k)), ...Array.from({ length: top }, (_, k) => k + 1)];
     const S = { st: st0, f: f0, ho: ho0, g: g0 };
     const chips = (name, items, val) => `<div class="fchips" data-g="${name}">${items.map(([v, t]) => `<span class="fchip${String(v) === String(val) ? " on" : ""}${v === "closed" ? " red" : ""}" data-v="${esc(v)}">${esc(t)}</span>`).join("")}</div>`;
     const hoItems = () => S.f == null ? [] : Array.from({ length: 6 }, (_, k) => { const h = S.f < 0 ? `B${-S.f}0${k + 1}` : `${S.f}0${k + 1}`; return [h, h]; });
     sheet.classList.add("form");                                  // 입력 칸은 위에서 굴리고 [저장]은 아래에 늘 보이게
-    sheet.style.display = "block";
-    sheet.innerHTML = `<button class="fx" title="취소">×</button><div class="fbody"><h3>${isNew ? "새 업장" : esc(z.n)}</h3>
+    sheet.style.display = "block"; place();
+    sheet.innerHTML = `<button class="fx" title="취소">×</button><div class="fbody"><h3>${isNew ? (pre ? `새 업장 · ${esc(fl(pre.f))} ${esc(pre.ho)}호` : "새 업장") : esc(z.n)}</h3>
       <div class="fsub">${esc(b?.name || b?.addr || (at ? "지도에서 찍은 자리" : ""))}${z?.g ? ` · ${esc(z.g)}` : ""}</div>
       ${isNew ? "" : `<div class="flbl">영업</div>${chips("st", ST, S.st)}`}
       <div class="flbl">층</div>${chips("f", floors.map((f) => [f, fl(f)]), S.f)}
@@ -181,7 +200,7 @@ export async function createFieldMode(ctx, onsite) {
     let hit = null;
     for (let i = 0; i < B.length && !hit; i++) { const b = B[i]?.b; if (b?.polys && b.polys.some((poly) => inside(poly[0], p.x, p.n))) hit = i; }
     if (hit != null) { ctx.select(hit); form({}); return; }
-    cur = null; form({ at: p }); sheet.style.display = "block";
+    cur = null; form({ at: p });
   }
   const inside = (rg, x, n) => { let c = false; for (let a = 0, b = rg.length - 1; a < rg.length; b = a++) { const [xa, na] = rg[a], [xb, nb] = rg[b]; if ((na > n) !== (nb > n) && x < (xb - xa) * (n - na) / (nb - na) + xa) c = !c; } return c; };
 
@@ -194,7 +213,7 @@ export async function createFieldMode(ctx, onsite) {
     sheet.innerHTML = `<button class="fx" title="닫기">×</button><h3>입력 기록 <small>${recs.length}건</small></h3>
       ${last.map((r) => `<div class="frow off"><div class="fn">${esc(r.nn && r.n ? `${r.n} → ${r.nn}` : r.n || r.nn)}<small>${esc(mmdd(r.d))} · ${esc(stT[r.st] || "")}${r.f != null ? ` · ${fl(r.f)}` : ""}${r.ho ? ` · ${esc(r.ho)}호` : ""}${r.a ? ` · ${esc(r.a)}` : " · 지도 좌표"}</small></div><button class="fbtn g sm" data-undo="${esc(r.id)}">되돌리기</button></div>`).join("") || `<div class="fsub">아직 없음</div>`}
       <div class="fsub">되돌린 것은 지도를 새로 고치면 원래대로 보입니다.</div>`;
-    sheet.style.display = "block";
+    sheet.style.display = "block"; place();
     sheet.querySelector(".fx").onclick = () => (sheet.style.display = "none");
     sheet.querySelectorAll("[data-undo]").forEach((el) => { el.onclick = () => undo(el.dataset.undo); });
   }

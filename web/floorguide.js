@@ -71,7 +71,7 @@ export function createFloorGuide({ src, detail }) {
     const info = container?.closest("#info");
     const target = anchor?.isConnected ? anchor : container?.querySelector(".chip.sel") || container?.querySelector(".fg-head");
     if (!info || !target || innerWidth <= 600) { detail.style.top = ""; detail.style.maxHeight = ""; return; }
-    const ir = info.getBoundingClientRect(), limit = innerHeight - 20;               // 정보창 아래끝과 같은 선
+    const ir = info.getBoundingClientRect(), limit = innerHeight - 20 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fbar")) || 0);   // 정보창 아래끝과 같은 선(현장 입력 모드는 아래 관리자 띠 높이만큼 위)
     let top = Math.min(Math.max(target.getBoundingClientRect().top, ir.top), Math.max(ir.top, ir.bottom - 40));
     const need = Math.min(detail.scrollHeight, 460);                                // 패널이 이만큼은 보여야 하므로 아래로 넘치면 위로 올림
     if (top + need > limit) top = Math.max(ir.top, limit - need);
@@ -111,7 +111,7 @@ export function createFloorGuide({ src, detail }) {
       const list = (byFloor.get(f) || []).sort((a, c) => (+(a.ho?.[0] ?? 1e9) - +(c.ho?.[0] ?? 1e9)) || a.n.localeCompare(c.n)), ho = hos[f] || [];   // 호수 있는 업장은 호수 순
       const vac = hubHo.filter((r) => r[0] === f && !taken.has(r[1]));
       const items = list.map(chip).join("") + ho.map((x) => `<span class="ho">${esc(x)}호</span>`).join("") +
-        vac.map((r) => `<span class="ho vac" title="건축물대장에 있는 호수. 어떤 업장이 있는지, 비었는지는 자료로 알 수 없음">${dotted("h", false)}${esc(r[1])}호 <small>미확인</small></span>`).join("");
+        vac.map((r) => `<span class="ho vac" data-vf="${f}" data-vho="${esc(r[1])}" title="건축물대장에 있는 호수. 어떤 업장이 있는지, 비었는지는 자료로 알 수 없음">${dotted("h", false)}${esc(r[1])}호 <small>미확인</small></span>`).join("");
       return `<div class="fg-row${f === activeFloor ? " on" : ""}" data-f="${f}"><span class="fg-f">${floorName(f)}</span>
         <span class="fg-l">${items || '<i class="fg-empty">-</i>'}</span>${ho.length ? `<span class="fg-n">${ho.length}세대</span>` : ""}</div>`;
     }).join("") + `</div>`;

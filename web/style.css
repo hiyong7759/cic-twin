@@ -254,7 +254,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 .wxchip:empty{display:none}
 @media (pointer:coarse){ #sunLive{min-height:30px;padding:0 12px} }
 /* 현장 입력 모드 (web/field-mode.js, 시안 docs/field-entry-sian.html) */
-#fbar{box-sizing:border-box;position:fixed;left:0;right:0;top:0;z-index:60;display:flex;gap:6px;align-items:center;padding:8px 10px;background:rgba(13,17,23,.94);color:#e6edf3;font-size:13px;border-bottom:1px solid #30363d}
+#fbar{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:6px;align-items:center;padding:8px 10px;background:rgba(13,17,23,.94);color:#e6edf3;font-size:13px;border-top:1px solid #30363d;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 #fbar .sp{flex:1}
 .fbtn{border:0;border-radius:18px;padding:8px 12px;white-space:nowrap;font-size:13px;font-weight:600;background:#1f6feb;color:#fff;cursor:pointer;min-height:36px;text-decoration:none;display:inline-flex;align-items:center}
 .fbtn.g{background:#30363d;color:#e6edf3}.fbtn.sm{min-height:30px;padding:4px 10px;font-size:12px}
@@ -262,7 +262,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 .fbtn.save{width:100%;justify-content:center;margin-top:14px;background:#238636;font-size:15px;min-height:46px;border-radius:10px}
 .fbtn:disabled{opacity:.5}
 #fsheet{box-sizing:border-box;display:none;position:fixed;z-index:61;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;background:#161b22;color:#e6edf3;border-radius:16px 16px 0 0;padding:14px 14px 22px;box-shadow:0 -4px 16px rgba(0,0,0,.5);font-size:14px}
-@media (min-width:700px){#fsheet{left:auto;right:12px;bottom:12px;width:380px;border-radius:14px;max-height:80vh}}
+@media (min-width:601px){#fsheet{left:362px;right:auto;top:66px;bottom:auto;width:360px;border-radius:14px;max-height:80vh}}
+@media (max-width:600px){#fsheet.form{top:0;bottom:0;max-height:none;height:100%;border-radius:0;z-index:70;padding-top:16px}#fsheet{bottom:60px}}
 #fsheet h3{margin:0 30px 2px 0;font-size:16px}#fsheet h3 small{color:#8b949e;font-weight:400}
 #fsheet .fx{position:absolute;right:10px;top:8px;background:none;border:0;color:#8b949e;font-size:24px;cursor:pointer;min-width:36px;min-height:36px}
 .fsub{color:#8b949e;font-size:12px;margin-bottom:6px}
@@ -278,7 +279,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 #ftoast{position:fixed;z-index:62;left:50%;top:60px;transform:translateX(-50%);background:#238636;color:#fff;border-radius:16px;padding:6px 14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
 #ftoast.on{opacity:1}#ftoast.bad{background:#da3633}
 .fme{position:absolute;left:0;top:0;z-index:55;width:18px;height:18px;border-radius:50%;background:#1f6feb;border:3px solid #fff;box-shadow:0 0 0 8px rgba(31,111,235,.25);pointer-events:none;box-sizing:border-box}
-body.field #hdr{display:none}
+/* 관리자 띠가 아래에 있으므로 아래에 붙던 칸들을 그만큼 올린다 */
+body.field #side{bottom:70px}
+@media(max-width:600px){body.field #info{bottom:56px;max-height:calc(46vh - 56px)}body.field #detail{bottom:calc(46vh + 8px)}body.field #ctlBtn{bottom:68px}}
+body.field .ho.vac[data-vho]{cursor:pointer;outline:1px dashed #1f6feb;outline-offset:1px}
 #fbar{min-height:56px;box-sizing:border-box}
 body.field{overflow:hidden}
 @media (max-width:420px){#fbar>b{display:none}}
@@ -290,3 +294,6 @@ body.field{overflow:hidden}
 .fg-ohr{font-size:12px;color:#c9d1d9;padding:2px 0}.fg-ohr b{color:#ffd43b;font-weight:600}
 .fadm{margin-top:10px;padding:10px;border:1px dashed #1f6feb;border-radius:10px;background:rgba(31,111,235,.08)}
 .fadm .flbl{margin-top:0}.fadm .fbtn{margin:4px 4px 0 0}
+/* 현장 입력 모드: 업장 상세 높이 계산(floorguide placeDetail)이 안쪽 여백까지 포함하게 — 아래 관리자 띠 밑으로 들어가지 않게 */
+body.field #detail{box-sizing:border-box;width:330px}
+@media(max-width:600px){body.field #detail{width:auto}#env .env-none{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
