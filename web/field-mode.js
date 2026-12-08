@@ -84,7 +84,12 @@ export async function createFieldMode(ctx, onsite) {
   let cur = null;                                               // { b, i }
   ctx.guide.setAdmin({                                          // 업장 상세(층별 안내에서 업장을 누르면 열림) 아래에 [수정]
     extra: () => `<div class="fadm"><div class="flbl">관리자</div><button class="fbtn sm" data-fedit>수정 (영업·층·호)</button></div>`,
-    bind: (el, z) => { el.querySelector("[data-fedit]").onclick = () => form({ z }); },
+    // 입력 칸은 업장 상세와 한 묶음: 다른 업장 상세가 열리거나 상세를 닫으면 입력 칸도 닫는다(사용자 2026-12-08 "세트로 움직여야")
+    bind: (el, z) => {
+      if (sheet.style.display === "block" && sheet.classList.contains("form")) sheet.style.display = "none";
+      el.querySelector("[data-fedit]").onclick = () => form({ z });
+      el.querySelector(".close")?.addEventListener("click", () => { if (sheet.classList.contains("form")) sheet.style.display = "none"; });
+    },
   });
   ctx.onSelect = (b, i) => {
     if (!b) { cur = null; sheet.style.display = "none"; return; }
@@ -126,7 +131,9 @@ export async function createFieldMode(ctx, onsite) {
   // 층별 안내의 '미확인' 호수(대장에는 있으나 업장을 모름)를 누르면 그 층·호로 새 업장 입력(사용자 2026-12-08 "미확인 블럭도 추가나 수정가능하게")
   $("info")?.addEventListener("click", (e) => {
     const v = e.target.closest(".ho.vac[data-vho]"); if (!v || !cur) return;
-    e.stopPropagation(); form({ pre: { f: +v.dataset.vf, ho: v.dataset.vho } });
+    e.stopPropagation();
+    const d = $("detail"); if (d?.style.display === "block") d.querySelector(".close")?.click();   // 열려 있던 다른 업장 상세는 닫고, 입력 칸이 그 자리(정보창 바로 옆)에 뜬다
+    form({ pre: { f: +v.dataset.vf, ho: v.dataset.vho } });
   }, true);
 
   // ---- 입력: 거의 누르기만. 글자는 새 상호뿐 ----
