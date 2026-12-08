@@ -11,13 +11,16 @@ const num = (v, u = "") => (v == null ? "-" : `${v}${u}`);
 const KST = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const kstText = (d) => { const p = Object.fromEntries(KST.formatToParts(d).map((x) => [x.type, x.value])); return `${p.year}.${p.month}.${p.day}(${p.weekday}) ${p.hour}:${p.minute}`; };
 /** 날씨 상태 기호만 쓴다(해·달·구름·우산·눈). 온도계·습도 같은 늘 같은 기호는 구분이 안 되어 뺐다(사용자 2026-12-08 "아이콘으로 구분을 할수 있는것들만", "우산,해,구름 같은거만") */
+// 기호마다 색: 해 노랑, 달 연한 노랑, 구름 회색, 우산(비) 파랑, 눈 하늘색 — 한눈에 구분되게(사용자 2026-12-08 "날씨도 색넣자 해랑 구름 비 같은게 구분되게")
+const C = { sun: "#f5c542", moon: "#e8d9a0", cloud: "#b4bcc6", rain: "#58a6ff", snow: "#a5d8ff" };
+const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
 const SYM = {
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-  cloudsun: '<path d="M8 3v1.5M3.6 4.6l1 1M2 9h1.5M12.4 4.6l-1 1M5.3 11a4 4 0 0 1 6.9-3.3"/><path d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.6 1A3 3 0 0 0 8 20z"/>',
-  cloud: '<path d="M7 19h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 19z"/>',
-  umbrella: '<path d="M3 12a9 9 0 0 1 18 0zM12 12v7a2 2 0 0 1-4 0M12 3v0"/>',
-  snow: '<path d="M12 2v20M4 7l16 10M20 7L4 17M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/>',
+  sun: `<g stroke="${C.sun}">${SUN}</g>`,
+  moon: `<path stroke="${C.moon}" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>`,
+  cloudsun: `<path stroke="${C.sun}" d="M8 3v1.5M3.6 4.6l1 1M2 9h1.5M12.4 4.6l-1 1M5.3 11a4 4 0 0 1 6.9-3.3"/><path stroke="${C.cloud}" d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.6 1A3 3 0 0 0 8 20z"/>`,
+  cloud: `<path stroke="${C.cloud}" d="M6.5 20h11a4.5 4.5 0 0 0 .7-9A7 7 0 0 0 4.7 12.4 3.9 3.9 0 0 0 6.5 20z"/>`,
+  umbrella: `<path stroke="${C.rain}" d="M2 12.5a10 10 0 0 1 20 0zM12 12.5V20a2 2 0 0 1-4 0M12 2.5V2"/>`,
+  snow: `<path stroke="${C.snow}" d="M12 2v20M4 7l16 10M20 7L4 17M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/>`,
 };
 const sym = (k) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${SYM[k]}</svg>`;
 /** 지금 날씨 → 기호. 비·눈이 먼저, 그다음 하늘상태(맑음·구름많음·흐림). 맑은 밤은 달 */
