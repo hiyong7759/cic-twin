@@ -26,16 +26,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 .hist h4 small{color:#8b949e;font-weight:400}
 #env{top:78px;left:14px;max-width:260px;padding:6px 12px;font-size:12px;cursor:pointer}
 .env-head{cursor:pointer;display:flex;gap:10px;align-items:center;justify-content:space-between;user-select:none}
-.env-none{color:#8b949e}.env-stale{color:#d4a72c}
+.env-none{color:#8b949e}.env-stale{color:#8b949e}
 .env-arrow{color:#8b949e}
 /* 상단 바 카드(시계·날씨·대기): 반투명 유리 위의 둥근 카드, 큰 글자는 굵게·보조 글자는 연하게 (사용자 요청 2026-11-25 "애플 감성") */
 .env-body{display:flex;align-items:center;gap:8px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",sans-serif}
-.env-card{display:flex;align-items:center;gap:12px;min-height:38px;padding:4px 14px;border-radius:14px;background:rgba(255,255,255,.07);white-space:nowrap;font-size:12px;color:#aeb4bd;box-sizing:border-box}
-.env-card b{font-size:15px;font-weight:600;color:#f5f5f7;letter-spacing:-.2px;display:inline-flex;align-items:center;gap:4px}
-.env-card small{font-size:11px;color:#8b919a}
-.env-card>span{display:inline-flex;align-items:center;gap:4px}
-.env-clock{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;line-height:1.2}.env-clock small{font-size:11px}.env-clock b{font-variant-numeric:tabular-nums;font-size:15px}
-.sym{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.85}.env-card b .sym{opacity:1}
+/* 위 띠 칸: 모두 같은 높이·같은 글자 크기·같은 색(사용자 2026-12-08 "높이랑 사이즈랑 좀 일관성있게", "색은 빼") */
+.env-card{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.07);white-space:nowrap;font-size:13px;color:#e6edf3;box-sizing:border-box}
+.env-card b{font-size:13px;font-weight:600;color:#e6edf3;font-variant-numeric:tabular-nums}
+.env-clock{font-variant-numeric:tabular-nums}
+.sym{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .env-a .gd{margin-right:0}
 .ei{font-style:normal;margin-right:2px}.gd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .env-pop{position:absolute;top:calc(100% + 10px);right:0;z-index:6;background:rgba(13,17,23,.95);border:1px solid #30363d;border-radius:8px;padding:8px 12px;white-space:nowrap}
@@ -204,10 +203,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
   #hdr{position:absolute;top:0;left:0;right:0;height:48px;z-index:6;display:flex;align-items:center;padding:0 6px;box-sizing:border-box;background:rgba(22,22,26,.86);border-bottom:.5px solid rgba(255,255,255,.14)}   /* 흐림(backdrop-filter)은 안 씀: 안에 든 [설정] 버튼(position:fixed)의 기준이 띠로 바뀌어 위로 올라간다 */
   #env{position:static;flex:1;min-width:0;max-width:none;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
   #env .env-body{gap:0;overflow:hidden}
-  #env .env-card{min-height:32px;padding:0 10px;gap:8px;background:none;border-radius:0}
+  #env .env-card{padding:0 10px;background:none;border-radius:0}
   #env .env-card+.env-card{border-left:1px solid rgba(255,255,255,.14)}
-  #env .env-clock{flex-direction:row;align-items:baseline;gap:6px}
-  #env .env-w>span,#env .env-a>span,#env .env-w>small,#env .env-a>small{display:none}   /* 관측 시각·습도 등은 눌러서 보는 상세에 */
+  #env .env-pop{left:6px;right:6px;white-space:normal}#env .env-src{white-space:normal}
   #search{top:56px;left:8px;right:8px;transform:none;width:auto;max-width:none;outline:none}
   #cats .catrow:not(:first-child){display:none}#search:focus-within #cats .catrow{display:flex}
   .catchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
