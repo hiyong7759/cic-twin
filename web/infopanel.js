@@ -40,10 +40,10 @@ export function createInfoPanel(ctx) {
     const prev = ctx.selected; ctx.selected = i; trade.close(); setSelPin(i);
     if (i != null) { const pb = $("pinbox"); if (pb.style.display === "block") pb.querySelector(".close").click(); }   // 건물 정보와 같은 칸을 쓰므로 먼저 닫는다
     if (prev != null) paintBuilding(prev);
-    if (i == null) { guide.hide(); $("info").style.display = "none"; history.replaceState(null, "", location.pathname); ctx.updateViewOffset(); return; }
+    if (i == null) { guide.hide(); $("info").style.display = "none"; history.replaceState(null, "", location.pathname + location.search); ctx.updateViewOffset(); ctx.onSelect?.(null); return; }
     paintBuilding(i);
     const b = B[i].b;
-    history.replaceState(null, "", `#b=${encodeURIComponent(b.id)}`);
+    history.replaceState(null, "", `${location.search}#b=${encodeURIComponent(b.id)}`);
     $("info").innerHTML = `<button class="close" title="닫기">×</button><h3>${esc(b.name || b.addr || "건물")}</h3><dl>
       <dt>주소</dt><dd>${esc(b.addr || "-")}</dd>
       ${b.reg ? `<dt>용도</dt><dd>${esc(b.reg.detail && b.reg.detail !== b.reg.main ? `${b.reg.main} · ${b.reg.detail}` : b.reg.main)}</dd>`
@@ -64,6 +64,7 @@ export function createInfoPanel(ctx) {
     guide.show(b, i, $("fg"));
     $("info").querySelector(".close").onclick = () => select(null);
     ctx.updateViewOffset();
+    ctx.onSelect?.(b, i);                                         // 현장 입력 모드(field-mode.js)가 정보창 대신 입력 시트를 연다
   }
   // 충전소는 정보창에 한 줄 요약만 두고, 누르면 업장 상세와 같은 왼쪽 공통 패널에 충전기별 상태를 연다
   const fxItem = (z, k) => z.k === "ev" && z.id

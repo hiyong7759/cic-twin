@@ -26,17 +26,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 .hist h4 small{color:#8b949e;font-weight:400}
 #env{top:78px;left:14px;max-width:260px;padding:6px 12px;font-size:12px;cursor:pointer}
 .env-head{cursor:pointer;display:flex;gap:10px;align-items:center;justify-content:space-between;user-select:none}
-.env-none{color:#8b949e}.env-stale{color:#d4a72c}
+.env-none{color:#8b949e}.env-stale{color:#8b949e}
 .env-arrow{color:#8b949e}
 /* 상단 바 카드(시계·날씨·대기): 반투명 유리 위의 둥근 카드, 큰 글자는 굵게·보조 글자는 연하게 (사용자 요청 2026-11-25 "애플 감성") */
 .env-body{display:flex;align-items:center;gap:8px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",sans-serif}
-.env-card{display:flex;align-items:center;gap:12px;min-height:38px;padding:4px 14px;border-radius:14px;background:rgba(255,255,255,.07);white-space:nowrap;font-size:12px;color:#aeb4bd;box-sizing:border-box}
-.env-card b{font-size:15px;font-weight:600;color:#f5f5f7;letter-spacing:-.2px;display:inline-flex;align-items:center;gap:4px}
-.env-card small{font-size:11px;color:#8b919a}
-.env-card>span{display:inline-flex;align-items:center;gap:4px}
-.env-clock{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;line-height:1.2}.env-clock small{font-size:11px}.env-clock b{font-variant-numeric:tabular-nums;font-size:15px}
-.sym{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.85}.env-card b .sym{opacity:1}
-.env-a .gd{margin-right:0}
+/* 위 띠 칸: 모두 같은 높이·같은 글자 크기·같은 색(사용자 2026-12-08 "높이랑 사이즈랑 좀 일관성있게", "색은 빼") */
+.env-card{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.07);white-space:nowrap;font-size:13px;color:#e6edf3;box-sizing:border-box}
+.env-card b{font-size:13px;font-weight:600;color:#e6edf3;font-variant-numeric:tabular-nums}
+.env-clock{font-variant-numeric:tabular-nums}
+.sym{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.env-a .gd{margin-right:0;width:8px;height:8px}
 .ei{font-style:normal;margin-right:2px}.gd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .env-pop{position:absolute;top:calc(100% + 10px);right:0;z-index:6;background:rgba(13,17,23,.95);border:1px solid #30363d;border-radius:8px;padding:8px 12px;white-space:nowrap}
 .env-row{display:flex;gap:10px;margin:3px 0}.env-row>span:first-child{color:#8b949e;flex:none;width:28px}
@@ -200,16 +199,26 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 @media(max-width:600px){
   #hint,#title{display:none}
   /* 모바일: 맨 위 한 줄에 시계·기온·대기 등급(자세한 값은 눌러서), 그 아래 검색. 칩은 업종 한 줄만 보이고 검색 패널을 누르면 전체 줄이 펼쳐진다 */
-  #env{top:8px;left:8px;right:8px;max-width:none;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
-  #env .env-body{gap:6px}#env .env-card{min-height:36px;padding:4px 10px;gap:8px;background:rgba(18,22,34,.8);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}#env .env-w>span,#env .env-a>span{display:none}
-  #search{top:52px;left:8px;right:8px;transform:none;width:auto;max-width:none;outline:none}
+  /* 위 띠 하나에 시계·기온·대기를 같은 높이로 나란히(PC 헤더 띠와 같은 바탕). 예전엔 칸마다 따로 떠 있고 시계만 두 줄이라 높이가 달랐다(사용자 2026-12-08 "띠없이 떠있지 … 높이도 안맞고") */
+  #hdr{position:absolute;top:0;left:0;right:0;height:48px;z-index:6;display:flex;align-items:center;padding:0 6px;box-sizing:border-box;border-bottom:.5px solid rgba(255,255,255,.14)}
+  /* 바탕·흐림은 PC 헤더와 같게. 흐림을 띠 자체에 주면 안에 든 [설정] 버튼(position:fixed)의 기준이 띠로 바뀌어 위로 올라가므로 뒤판(::before)에 준다 */
+  #hdr::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(22,22,26,.62);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%)}
+  #env{position:static;flex:1;min-width:0;max-width:none;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
+  #env .env-body{gap:6px;overflow:hidden}
+  #env .env-card{padding:0 10px}   /* PC 와 같은 둥근 칸(색·높이·글자 같음), 좁은 폭이라 안쪽 여백만 줄임 */
+  #env .env-pop{left:6px;right:6px;white-space:normal}#env .env-src{white-space:normal}
+  #search{top:56px;left:8px;right:8px;transform:none;width:auto;max-width:none;outline:none}
   #cats .catrow:not(:first-child){display:none}#search:focus-within #cats .catrow{display:flex}
   .catchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .cat{flex:none}
   #info{top:auto;left:0;right:0;bottom:0;width:auto;max-height:46vh;border-radius:14px 14px 0 0;z-index:4}
-  #detail{top:auto;left:8px;right:8px;bottom:calc(46vh + 8px);width:auto;max-height:38vh;z-index:5}
-  #ctlBtn{display:block;position:absolute;right:10px;bottom:12px;z-index:3;background:rgba(13,17,23,.85);color:#e6edf3;border:1px solid #30363d;border-radius:18px;padding:8px 14px;font-size:13px}
-  #ctl{display:none;bottom:58px;left:8px;right:8px}
+  #detail{top:auto;left:0;right:0;bottom:0;width:auto;max-height:60vh;z-index:5;border-radius:14px 14px 0 0;box-sizing:border-box}
+  body.dopen #info{visibility:hidden}
+  .fg-back{display:block;background:none;border:0;color:#58a6ff;font-size:14px;padding:2px 0 8px;cursor:pointer;min-height:32px}
+  /* [설정]은 위 띠 오른쪽 끝에 기호만(☰) — 아래에 떠 있으면 건물·업장 시트 내용을 가렸다(사용자 2026-12-09 "설정 버튼 겹치는 것도 고쳐"). 칸 모양은 시계·날씨 칸과 같게 */
+  #ctlBtn{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:32px;margin-left:6px;padding:0;border:0;border-radius:10px;background:rgba(255,255,255,.07);color:#e6edf3;font-size:0;cursor:pointer}
+  #ctlBtn::before{content:"☰";font-size:16px}
+  #ctl{display:none;top:56px;bottom:auto;left:8px;right:8px;max-height:calc(100vh - 70px);overflow:auto;z-index:7}
   #ctl.open{display:flex}
 }
 
@@ -238,3 +247,63 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
   #credit .cr-long{display:none}#credit .cr-short{display:inline}
   #notice{left:0;right:0;bottom:0;width:auto;max-height:70vh;border-radius:14px 14px 0 0}
 }
+/* 손가락으로 누르는 기기: 설정 상자의 체크·글자와 출처 버튼이 13~19px 이라 누르기 어려웠다(2026-12-07 측정, 24px 미만 18곳).
+   WCAG 2.2 최소 터치 영역 24px 보다 넉넉하게 잡았다(36px·32px 자체는 근거 없음, 화면에서 보고 정함). 마우스 화면은 그대로다. */
+@media (pointer:coarse){
+  #ctl label{min-height:36px;padding:0 4px}
+  #ctl input[type=checkbox]{width:20px;height:20px}
+  #credit{min-height:32px;padding:7px 10px}
+  #sun{height:32px}
+}
+/* 태양 줄: 실시간 버튼·날씨 칩 (시안 docs/realtime-sky-sian.html) */
+.sunrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#sunLive{background:#30363d;color:#8b949e;border:0;border-radius:12px;padding:2px 10px;font-size:12px;cursor:pointer}
+#sunLive.on{background:#1f6feb;color:#fff}
+.wxchip{background:#30363d;border-radius:10px;padding:1px 8px;font-size:12px;color:#e6edf3}
+.wxchip:empty{display:none}
+@media (pointer:coarse){ #sunLive{min-height:30px;padding:0 12px} }
+/* 현장 입력 모드 (web/field-mode.js, 시안 docs/field-entry-sian.html) */
+#fbar{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:6px;align-items:center;padding:8px 10px;background:rgba(13,17,23,.94);color:#e6edf3;font-size:13px;border-top:1px solid #30363d;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#fbar .sp{flex:1}
+.fbtn{border:0;border-radius:18px;padding:8px 12px;white-space:nowrap;font-size:13px;font-weight:600;background:#1f6feb;color:#fff;cursor:pointer;min-height:36px;text-decoration:none;display:inline-flex;align-items:center}
+.fbtn.g{background:#30363d;color:#e6edf3}.fbtn.sm{min-height:30px;padding:4px 10px;font-size:12px}
+.fbtn.wide{width:100%;justify-content:center;margin-top:10px;background:transparent;border:1px solid #30363d;color:#58a6ff}
+.fbtn.save{width:100%;justify-content:center;margin-top:14px;background:#238636;font-size:15px;min-height:46px;border-radius:10px}
+.fbtn:disabled{opacity:.5}
+#fsheet{box-sizing:border-box;display:none;position:fixed;z-index:61;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;background:#161b22;color:#e6edf3;border-radius:16px 16px 0 0;padding:14px 14px 22px;box-shadow:0 -4px 16px rgba(0,0,0,.5);font-size:14px}
+@media (min-width:601px){#fsheet{left:362px;right:auto;top:66px;bottom:auto;width:360px;border-radius:14px;max-height:80vh}}
+@media (max-width:600px){#fsheet.form{top:0;bottom:0;max-height:none;height:100%;border-radius:0;z-index:70;padding-top:16px}#fsheet{bottom:60px}}
+#fsheet h3{margin:0 30px 2px 0;font-size:16px}#fsheet h3 small{color:#8b949e;font-weight:400}
+#fsheet .fx{position:absolute;right:10px;top:8px;background:none;border:0;color:#8b949e;font-size:24px;cursor:pointer;min-width:36px;min-height:36px}
+.fsub{color:#8b949e;font-size:12px;margin-bottom:6px}
+.frow{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #30363d;cursor:pointer}
+.frow.off{cursor:default}.frow .fn{flex:1;min-width:0}.frow .fn small{display:block;color:#8b949e;font-size:12px}
+.fst{font-size:11px;border-radius:8px;padding:2px 7px;white-space:nowrap}.fst.ok{background:#1a3d24;color:#3fb950}.fst.q{background:#3d2e00;color:#d4a72c}
+.flbl{color:#8b949e;font-size:12px;margin:10px 0 5px}
+.fchips{display:flex;flex-wrap:wrap;gap:6px}
+.fchip{border:1px solid #30363d;background:#0d1117;border-radius:16px;padding:6px 12px;font-size:13px;cursor:pointer;min-height:34px;display:inline-flex;align-items:center;user-select:none}
+.fchip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}.fchip.on.red{background:#da3633;border-color:#da3633}
+.ft{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;color:#e6edf3;border-radius:8px;padding:9px;font-size:16px}
+.ft.sm{margin-top:6px;font-size:15px;padding:7px}
+#ftoast{position:fixed;z-index:62;left:50%;top:60px;transform:translateX(-50%);background:#238636;color:#fff;border-radius:16px;padding:6px 14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+#ftoast.on{opacity:1}#ftoast.bad{background:#da3633}
+.fme{position:absolute;left:0;top:0;z-index:55;width:18px;height:18px;border-radius:50%;background:#1f6feb;border:3px solid #fff;box-shadow:0 0 0 8px rgba(31,111,235,.25);pointer-events:none;box-sizing:border-box}
+/* 관리자 띠가 아래에 있으므로 아래에 붙던 칸들을 그만큼 올린다 */
+body.field #side{bottom:70px}
+@media(max-width:600px){body.field #info{bottom:56px;max-height:calc(46vh - 56px)}body.field #detail{bottom:56px;max-height:calc(60vh - 56px)}}
+body.field .ho.vac[data-vho]{cursor:pointer;outline:1px dashed #1f6feb;outline-offset:1px}
+#fbar{min-height:56px;box-sizing:border-box}
+body.field{overflow:hidden}
+@media (max-width:420px){#fbar>b{display:none}}
+#fsheet.form[style*=block]{display:flex!important;flex-direction:column;overflow:hidden}
+#fsheet.form .fbody{overflow:auto;min-height:0;flex:1}
+#fsheet.form .fbtn.save{flex:none}
+:root:has(body.field){overflow:hidden}
+.fg-oh{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.12)}
+.fg-ohr{font-size:12px;color:#c9d1d9;padding:2px 0}.fg-ohr b{color:#ffd43b;font-weight:600}
+.fadm{margin-top:10px;padding:10px;border:1px dashed #1f6feb;border-radius:10px;background:rgba(31,111,235,.08)}
+.fadm .flbl{margin-top:0}.fadm .fbtn{margin:4px 4px 0 0}
+/* 현장 입력 모드: 업장 상세 높이 계산(floorguide placeDetail)이 안쪽 여백까지 포함하게 — 아래 관리자 띠 밑으로 들어가지 않게 */
+body.field #detail{box-sizing:border-box;width:330px}
+@media(max-width:600px){body.field #detail{width:auto}#env .env-none{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+@media(min-width:601px){.fg-back{display:none!important}}

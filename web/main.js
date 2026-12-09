@@ -13,7 +13,9 @@ import { createLive } from "./live.js";
 import { createFx } from "./fx.js";
 import { createTradePanel } from "./realtrade.js";
 import { createTerrain, addOuterTerrain } from "./terrain.js";
-import { createSky } from "./sky.js";
+import { createSky, weatherName, WX } from "./sky.js";
+import { createWeather } from "./weather.js";
+import { createOnsite } from "./onsite.js";
 import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
 import { createInfoPanel } from "./infopanel.js";
@@ -54,7 +56,9 @@ const Y = (h) => h - minH;
 // ---------- 장면 재료: 바닥·수면·공사 필지 → 하늘 → 원경 → 건물 → 나무 → 조각 관리 ----------
 const terrain = createTerrain({ scene, renderer, index, Y });
 const { terrainGroup, waterGroup, waterNormal } = terrain;
-const { setSun, skyDome, sunOff } = createSky({ scene, sun, hemi, ctx, label: $("sunT") });
+const sky = createSky({ scene, sun, hemi, ctx, label: $("sunT") });
+const { skyDome, sunOff } = sky;
+const weather = createWeather({ scene, camera });
 await addOuterTerrain({ scene, Y, minH });
 const bld = createBuildings({ scene, Y });
 const { B, pickables, bgroup, nightMats, paintBuilding, repaintAll, paint } = bld;
@@ -66,7 +70,10 @@ const trees = forest.group;
 $("season").value = seasonOfMonth(new Date().getMonth() + 1);
 forest.setSeason($("season").value);
 $("season").onchange = (e) => forest.setSeason(e.target.value);
-const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected });
+// 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 1.5초 — 늦으면 반영 없이 연다)
+const onsite = createOnsite();
+await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 1500))]);
+const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected, patch: onsite.patch });
 
 
 // ---------- 차량 · 보행자 ----------
@@ -90,7 +97,7 @@ function startTraffic() {
   trafficAt = c.clone();
   ctx.cars = cars;
   window.__v && Object.assign(window.__v, { cars, people });
-  setSun(+$("sun").value);
+  setSun(curH);
 }
 {
   const S = index.sites;                                   // 범례: 시안 W2 — 공사 중 / 허가만 / 미연결 + 자료 생성일
@@ -138,8 +145,33 @@ addEventListener("resize", resize); resize();
 const fx = await createFx({ scene, camera, renderer, groundAt: (x, z) => groundAt(x, z) });
 
 ctx.fx = fx; ctx.roadGlow = terrain.roadGlow;
-$("sun").oninput = (e) => setSun(+e.target.value);
-setSun(+$("sun").value);
+// 실시간 시각·날씨 (사용자 2026-12-07, 시안 docs/realtime-sky-sian.html). 처음엔 실시간: 한국 시각으로 1분마다 태양을 맞추고, /api/env 날씨로 하늘·비·눈을 연출한다.
+// 슬라이더를 움직이면 실시간이 꺼지고(날씨 연출은 그대로), '실시간'을 누르면 다시 켜진다.
+// 자동 검사(브라우저 자동화, navigator.webdriver)에서는 화면이 실행 시각마다 달라지지 않게 14시·맑음으로 시작한다. 주소 ?wx=비|눈|흐림|구름많음|안개|맑음 은 날씨를 고정(확인용)
+const wxFixed = new URLSearchParams(location.search).get("wx");
+const auto = navigator.webdriver;
+let liveSky = !auto, envW = null, curH = +$("sun").value;
+const kstHour = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value])); return +p.hour + +p.minute / 60; };
+function setSun(h) {
+  curH = h; sky.setSun(h);
+  const w = sky.weather(); weather.setNight(+(h < sky.sunTimes.rise || h > sky.sunTimes.set + 0.5));
+  ctx.fx?.setWet?.(!!w.p);
+}
+function applyWeather() {
+  const name = wxFixed && WX[wxFixed] ? wxFixed : auto ? "맑음" : weatherName(envW?.weather);
+  sky.setWeather(name, wxFixed || auto ? null : envW?.air?.grade);
+  weather.set(WX[name].p); $("wxT").textContent = envW?.weather || wxFixed ? name : "";
+  setSun(curH);
+}
+function setLive(on) {
+  liveSky = on; $("sunLive").classList.toggle("on", on);
+  if (on) { const h = kstHour(); $("sun").value = h; setSun(h); applyWeather(); }
+}
+$("sun").oninput = (e) => { if (liveSky) setLive(false); setSun(+e.target.value); };
+$("sunLive").onclick = () => setLive(true);
+setInterval(() => { if (liveSky) { const h = kstHour(); $("sun").value = h; setSun(h); } }, 60e3);
+setLive(liveSky); if (!liveSky) setSun(+$("sun").value);
+applyWeather();
 
 // ---------- UI ----------
 $("boot")?.remove();
@@ -148,11 +180,12 @@ $("tTree").onchange = (e) => { forest.group.visible = e.target.checked; };
 $("tBld").onchange = (e) => { bgroup.visible = e.target.checked; };
 $("tColor").onchange = (e) => { paint.colorMode = e.target.checked; repaintAll(); };
 
-initEnv($("env"));
+initEnv($("env"), { onData: (d) => { envW = d && !d.error ? d : null; applyWeather(); } });
 initCredits();
 // 충전소 실시간 상태: 값이 바뀔 때마다 열려 있는 정보창·상세와 지도 핀 숫자를 다시 그린다
 const live = createLive({ onChange: () => { live.paint(document); ctx.pins?.repaintEv(); } });
 const guide = createFloorGuide({ src: index.src, detail: $("detail") });
+if (onsite.lastD && index.src.u && !(index.src.u.d > onsite.lastD)) index.src.u.d = onsite.lastD;   // 출처 설명의 '운영자 현장 확인' 최근 날짜에 현장 입력도 넣는다
 const trade = createTradePanel({ detail: $("detail"), info: $("info") });
 
 Object.assign(ctx, { scene, camera, controls, canvas, index, search, Y, minH, B, bgroup, pickables, paintBuilding, repaintAll, paint,
@@ -165,6 +198,8 @@ ctx.catRow = createFilters(ctx).catRow;
 createExport(ctx);
 const pins = await createPins(ctx);
 Object.assign(ctx, { pins, showPin: pins.showPin });
+// 현장 입력 모드: /field(Access 로그인) → /?field=1 로 들어온 때만 불러온다
+if (new URLSearchParams(location.search).has("field")) import("./field-mode.js").then((m) => m.createFieldMode(ctx, onsite)).catch((e) => console.error("현장 입력", e));
 
 // 첫 화면에 필요한 조각(카메라 주변)을 다 불러온 뒤에 그리기 시작한다
 await tiles.settle();
@@ -184,7 +219,7 @@ renderer.setAnimationLoop(() => {
     Object.assign(shCam, { left: -ext, right: ext, top: ext, bottom: -ext }); shCam.updateProjectionMatrix();
     sun.shadow.normalBias = Math.max(0.15, ext / 1900 * 1.5);
   }
-  perf(dt); fx?.update(dt);
+  perf(dt); fx?.update(dt); weather.update(dt);
   waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
   skyDome.position.copy(camera.position);
   controls.update(); renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
@@ -193,7 +228,8 @@ renderer.setAnimationLoop(() => {
 const groundRay = new THREE.Raycaster();
 const groundAt = (x, z) => { groundRay.set(new THREE.Vector3(x, 5000, z), new THREE.Vector3(0, -1, 0)); return groundRay.intersectObject(terrainGroup, true)[0]?.point.y ?? 0; };
 fx?.place();
-window.__v = { fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, setSun, renderer, tiles, idle: tiles.idle };
+window.__v = { fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, renderer, tiles, idle: tiles.idle,
+  setSun: (h) => { setLive(false); $("sun").value = h; setSun(h); }, setWeather: (name) => { liveSky = false; $("sunLive").classList.remove("on"); sky.setWeather(name); weather.set(WX[name]?.p); $("wxT").textContent = name; setSun(curH); }, sky, weather };
 // 모바일: 레이어 패널 접기/펼치기
 $("ctlBtn").onclick = () => $("ctl").classList.toggle("open");
 

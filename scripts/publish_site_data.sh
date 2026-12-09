@@ -1,14 +1,17 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # 빌드한 지도 자료(web/data)와 실시간 서버 목록(worker/gen/meta.json)을 GitHub 의 site-data 가지에 올린다.
 # 왜: 원본 수집(V-World 다운로드 파일·API 키·하루 한도)은 이 컴퓨터에서만 되지만, 화면 코드는 GitHub(웹 편집·Codespaces·Claude Code 웹)에서
 #     고쳐도 바로 배포되게 하려고 — GitHub Actions 가 이 가지의 자료와 main 의 코드를 합쳐 배포한다(.github/workflows/deploy.yml).
 # 자료는 모두 허용 라이선스(CC BY·공공누리·제한 없음·ODbL)라 공개 저장소에 둘 수 있다(V-World 오픈API 자료는 2026-12-03 부터 없음).
 # 사용: ./scripts/build_all.sh 뒤에 ./scripts/publish_site_data.sh  (강제 덮어쓰기 없이 새 커밋을 쌓는다)
 set -e
-cd "${0:A:h}/.."
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+. "$ROOT/scripts/lib.sh"
+cd "$ROOT"
 MAIN=$PWD
-[[ -f web/data/tiles/index.json || -f web/data/index.json ]] || { echo "web/data 가 없습니다: ./scripts/build_all.sh 먼저"; exit 1; }
-.venv/bin/python -W ignore scripts/package_web.py >/dev/null      # worker/gen/meta.json 을 최신으로
+PY=$(pick_python)
+[ -f web/data/tiles/index.json ] || [ -f web/data/index.json ] || { echo "web/data 가 없습니다: ./scripts/build_all.sh 먼저"; exit 1; }
+"$PY" -W ignore scripts/package_web.py >/dev/null      # worker/gen/meta.json 을 최신으로
 WT=$(mktemp -d)
 trap 'git worktree remove --force "$WT" 2>/dev/null; rm -rf "$WT"' EXIT
 if git ls-remote --exit-code --heads origin site-data >/dev/null; then

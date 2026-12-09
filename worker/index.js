@@ -6,6 +6,7 @@
 // 우리 시내 충전기·혁신도시 정류소·노선 목록은 빌드 결과에서 scripts/package_web.py 가 worker/gen/meta.json 으로 만든다.
 // 키: wrangler secret DATA_GO_KR_KEY (로컬 시험은 .dev.vars). 키는 응답·로그에 남기지 않는다(오류는 종류만).
 import META from "./gen/meta.json";
+import { toPublic, recKey } from "../web/onsite.js";   // 업장마다 마지막 입력 + 이력: 공개 지도와 같은 규칙
 
 const KST_MS = 9 * 3600e3;
 const kstNow = () => new Date(Date.now() + KST_MS);                 // getUTC* 가 한국 시각
@@ -16,17 +17,19 @@ const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : nu
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const KMA = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst";
+const KMA_F = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtFcst";   // 하늘상태(SKY)는 실황에 없어 초단기예보에서 (장면 날씨 연출, 2026-12-07)
 const AIR = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty";
 const EV_INFO = "https://apis.data.go.kr/B552584/EvCharger/getChargerInfo";
 const EV_STAT = "https://apis.data.go.kr/B552584/EvCharger/getChargerStatus";
 const TAGO = "https://apis.data.go.kr/1613000/";
 const GRADE = { 1: "좋음", 2: "보통", 3: "나쁨", 4: "매우나쁨" };
+const SKY = { 1: "맑음", 3: "구름많음", 4: "흐림" };
 const PTY = { 0: "없음", 1: "비", 2: "비/눈", 3: "눈", 5: "빗방울", 6: "빗방울눈날림", 7: "눈날림" };
 const EVCODE = { 2: "free", 3: "use", 4: "off", 5: "off", 1: "unk", 9: "unk" };
 
 // 주기·상한 (근거는 scripts/live.py·serve.py 와 같다. 상한은 API 마다 하루 한도의 90% 안쪽)
 const ENV_S = 600, EV_S = 180, REBASE_S = 3600, POS_S = 120, ARR_S = 30;
-const CAP = { env: 400, ev: 900, pos: 9000, arr: 9000 };              // TAGO 위치·도착은 서로 다른 API 라 한도도 따로(각 10,000)
+const CAP = { env: 400, sky: 200, ev: 900, pos: 9000, arr: 9000 };              // TAGO 위치·도착은 서로 다른 API 라 한도도 따로(각 10,000)
 const WATCH_S = 600;                                                  // 마지막 요청 뒤 10분이 지나면 아무도 안 본다고 보고 외부 호출을 멈춘다
 const POS_WATCH_S = 300;                                              // 버스 위치는 '버스' 칩을 켠 사람이 5분 안에 있을 때만
 const LIMIT = { all: [120, 60], arr: [20, 60] };                      // IP 마다 [요청 수, 초]: 화면 하나가 1분에 부르는 수의 몇 배 (설계 판단)
@@ -37,11 +40,56 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    // 현장 입력(사용자 2026-12-08, 시안 docs/field-entry-sian.html): /api/field* 는 Cloudflare Access(소유자 메일만, 계정 설정)가 앞에서 막고,
+    // 여기서 한 번 더 Access 서명(JWT)을 확인한다. /api/onsite 는 누구나 보는 반영 목록(입력한 사람 정보 없음).
+    if (url.pathname === "/api/field" || url.pathname.startsWith("/api/field/")) return fieldGate(req, env, url);
+    if (url.pathname === "/api/onsite") {
+      if (req.method !== "GET") return json({ error: "method" }, 405);
+      return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
+    }
     if (req.method !== "GET") return json({ error: "method" }, 405);
     const id = env.LIVE.idFromName("live");
     return env.LIVE.get(id).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
   },
 };
+
+// ---- 현장 입력: Access 확인 ----
+async function fieldGate(req, env, url) {
+  if (!["GET", "POST"].includes(req.method)) return json({ error: "method" }, 405);
+  if (req.method === "POST") {                                        // 다른 사이트가 로그인 쿠키를 빌려 쓰지 못하게: 같은 주소에서 온 JSON 만
+    if (req.headers.get("origin") !== url.origin || !(req.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "origin" }, 403);
+    const len = +(req.headers.get("content-length") || 0);
+    if (len > 4096) return json({ error: "too large" }, 413);
+  }
+  const user = await accessUser(req, env);
+  if (!user) return json({ error: "login" }, 401);
+  const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : undefined;
+  return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { method: req.method, body, headers: { "content-type": "application/json", "x-user": user } }));
+}
+
+let JWKS = { at: 0, keys: [] };
+const b64u = (x) => { x = x.replace(/-/g, "+").replace(/_/g, "/"); while (x.length % 4) x += "="; return Uint8Array.from(atob(x), (c) => c.charCodeAt(0)); };
+/** Cloudflare Access 가 붙인 서명(Cf-Access-Jwt-Assertion)을 확인하고 메일을 돌려준다. 설정이 없거나 틀리면 null(닫힘).
+ *  ACCESS_TEAM·ACCESS_AUD 는 wrangler.toml vars(비밀 아님). FIELD_DEV=1(.dev.vars, 로컬 시험만)이면 확인을 건너뛴다 */
+async function accessUser(req, env) {
+  if (env.FIELD_DEV === "1" && ["localhost", "127.0.0.1"].includes(new URL(req.url).hostname)) return "dev";   // 대시보드에 잘못 넣어도 공개 주소에서는 안 통하게
+  const t = req.headers.get("cf-access-jwt-assertion") || "";
+  const [h, p, sg] = t.split(".");
+  if (!sg || !env.ACCESS_TEAM || !env.ACCESS_AUD) return null;
+  try {
+    const td = new TextDecoder(), head = JSON.parse(td.decode(b64u(h))), body = JSON.parse(td.decode(b64u(p))), now = Date.now() / 1000;
+    const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
+    if (head.alg !== "RS256" || !aud.includes(env.ACCESS_AUD) || body.iss !== `https://${env.ACCESS_TEAM}` || !(body.exp > now) || (body.nbf && body.nbf > now + 60)) return null;
+    if (Date.now() - JWKS.at > 3600e3 || (!JWKS.keys.some((k) => k.kid === head.kid) && Date.now() - JWKS.at > 60e3)) {   // 모르는 kid 로는 1분에 한 번만 다시 받는다(바깥 호출을 떠넘기지 못하게)
+      const r = await fetch(`https://${env.ACCESS_TEAM}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000) });
+      JWKS = { at: Date.now(), keys: (await r.json()).keys || [] };
+    }
+    const jwk = JWKS.keys.find((k) => k.kid === head.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    return (await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(sg), new TextEncoder().encode(`${h}.${p}`))) ? body.email || "user" : null;
+  } catch (e) { console.log("[field] jwt", e?.name); return null; }
+}
 
 function json(data, code = 200) {
   return new Response(JSON.stringify(data), { status: code, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -147,6 +195,12 @@ export class Live {
         observed: `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())} ${pad(t.getUTCHours())}:00`, source: "기상청 초단기실황" };
       ok = true;
     } catch (e) { console.log("[env] weather", e.name); if (old.weather) out.weather = { ...old.weather, stale: true }; }
+    if (out.weather) try {                                            // 하늘상태: 매시 30분 발표가 약 45분 뒤에 올라온다. 가장 가까운 예보 시각 값을 쓴다
+      const f = new Date(now + KST_MS - (new Date(now + KST_MS).getUTCMinutes() >= 45 ? 0 : 3600e3));
+      const j = await this.call("sky", KMA_F, { pageNo: 1, numOfRows: 60, dataType: "JSON", base_date: ymd(f), base_time: pad(f.getUTCHours()) + "30", nx: 70, ny: 113 });
+      const s = Live.items(j).filter((i) => i.category === "SKY").sort((a, b) => `${a.fcstDate}${a.fcstTime}`.localeCompare(`${b.fcstDate}${b.fcstTime}`))[0];
+      out.weather.sky = SKY[s?.fcstValue] || null;
+    } catch (e) { console.log("[env] sky", e.name); out.weather.sky = old.weather?.sky || null; }
     try {
       const j = await this.call("env", AIR, { returnType: "json", numOfRows: 100, pageNo: 1, sidoName: "충북", ver: "1.0" });
       const i = Live.items(j).find((x) => x.stationName === "덕산읍");
@@ -227,5 +281,81 @@ export class Live {
       console.log("[arr]", e.name);
       return hit ? [{ ...hit.d, stale: true, age_s: Math.floor((now - hit.at) / 1000) }, 200] : [{ error: "no data" }, 503];
     }
+  }
+}
+
+// ---- 현장 입력 기록(Durable Object 하나). 기록: 업장(건물 주소·원래 상호·업종) 또는 새 업장(상호·업종·건물 주소 또는 지도 좌표)의 영업 상태·층·호·확인일.
+// 입력한 사람·위치 기록·전화는 두지 않는다. 같은 업장은 마지막 입력만 남긴다. 값은 형식 검사 후에만 저장(아래 clean).
+const ST = ["open", "paused", "closed", "renamed"];
+const GROUPS = ["음식", "카페", "의료", "교육", "생활", "운동", "쇼핑", "부동산·금융", "기타"];
+const MAX_RECS = 20000;                                              // 같은 업장 이력도 쌓이므로 넉넉히(기록마다 키라 값 크기 한도와 무관)
+const txt = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n) : "");
+export function cleanRec(q) {
+  if (!q || typeof q !== "object") return null;
+  const r = { st: q.st };
+  if (!ST.includes(r.st)) return null;
+  if (q.f != null) { if (!Number.isInteger(q.f) || q.f < -9 || q.f > 60 || q.f === 0) return null; r.f = q.f; }
+  if (q.ho != null && q.ho !== "") { if (typeof q.ho !== "string" || !/^[0-9A-Za-z가-힣-]{1,8}$/.test(q.ho)) return null; r.ho = q.ho; }
+  r.a = txt(q.a, 120);                                                // 건물 주소(없으면 좌표)
+  if (q.n != null) { r.n = txt(q.n, 80); r.c = txt(q.c, 80); if (!r.n) return null; }   // 원래 상호·업종(지도에 있던 업장을 고칠 때)
+  if (q.nn != null) { r.nn = txt(q.nn, 40); if (!r.nn) return null; }                   // 새 상호(새 업장·이름 바뀜)
+  if (q.g != null) { if (!GROUPS.includes(q.g)) return null; r.g = q.g; }
+  if (q.ak != null) { if (typeof q.ak !== "string" || !/^add:[0-9a-f-]{36}$/.test(q.ak)) return null; r.ak = q.ak; }   // 현장에서 더한 업장을 고칠 때 그 업장 번호
+  if (!r.n && !r.nn) return null;                                     // 고칠 업장도, 새 상호도 없으면 거절
+  if (r.st === "renamed" && !r.nn) return null;
+  if (!r.a) {
+    if (!Number.isFinite(q.x) || !Number.isFinite(q.z) || Math.abs(q.x) > 6000 || Math.abs(q.z) > 6000) return null;
+    r.x = Math.round(q.x * 10) / 10; r.z = Math.round(q.z * 10) / 10;
+  }
+  return r;
+}
+
+export class Field {
+  constructor(state) { this.state = state; this.hits = new Map(); this.pub = null; }
+  // 기록마다 키 하나(rec:<id>) — 한 값에 다 담으면 값 크기 한도(약 2MB)에 먼저 걸린다(보안 검토 2026-12-08). 같은 업장 기록도 지우지 않고 쌓아 이력으로 보인다
+  async recs() { return [...(await this.state.storage.list({ prefix: "rec:" })).values()]; }
+  /** 로그인한 메일 → 관리자 번호(1, 2, …). 메일은 이 저장소 안에만 두고 기록·공개 목록에는 번호만 쓴다 */
+  async adminNo(email) {
+    const k = "admin:" + String(email).toLowerCase(), got = await this.state.storage.get(k);
+    if (got) return got;
+    const n = ((await this.state.storage.get("adminN")) || 0) + 1;
+    await this.state.storage.put({ [k]: n, adminN: n });
+    return n;
+  }
+  async fetch(req) {
+    const url = new URL(req.url), route = url.pathname;
+    if (route === "/api/onsite") {
+      const ip = req.headers.get("x-ip") || "", now = Date.now(), h = this.hits.get(ip);
+      let over = false;
+      if (!h || now - h[0] > 60e3) { this.hits.set(ip, [now, 1]); if (this.hits.size > 20000) this.hits.clear(); } else over = ++h[1] > 120;   // 통신사 공용 IP 뒤 여러 사람을 생각해 넉넉히
+      if (over && !this.pub) return json({ error: "too many requests" }, 429);
+      if (!this.pub) {                                                // 공개 목록: 건물에 붙은 것만, 내부 번호·좌표·입력 순서 없이(주소·상호 순)
+        this.pub = toPublic(await this.recs()).filter((r) => r.a).map(({ id, at, x, z, k, ak, ...r }) => r)
+          .sort((p, q) => (p.a + "|" + (p.n || p.nn)).localeCompare(q.a + "|" + (q.n || q.nn)));
+      }
+      const r = json({ items: this.pub }); r.headers.set("cache-control", "public, max-age=30"); return r;
+    }
+    if (route === "/api/field/me") return json({ ok: true, by: await this.adminNo(req.headers.get("x-user")) });
+    if (route === "/api/field/records" && req.method === "GET") return json({ items: (await this.recs()).sort((p, q) => p.at - q.at) });
+    if (route === "/api/field/records" && req.method === "POST") {
+      let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
+      const r = cleanRec(q);
+      if (!r) return json({ error: "bad record" }, 400);
+      const list = await this.recs();
+      if (list.length >= MAX_RECS) return json({ error: "full" }, 507);
+      if (r.ak && !list.some((x) => recKey(x) === r.ak)) return json({ error: "no such shop" }, 404);
+      const now = Date.now();
+      Object.assign(r, { id: crypto.randomUUID(), at: now, d: stamp(now).slice(0, 10), by: await this.adminNo(req.headers.get("x-user")) });
+      await this.state.storage.put("rec:" + r.id, r); this.pub = null;
+      return json({ ok: true, rec: r });
+    }
+    if (route === "/api/field/undo" && req.method === "POST") {
+      let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
+      if (typeof q?.id !== "string" || !/^[0-9a-f-]{36}$/.test(q.id)) return json({ error: "bad id" }, 400);
+      if (!(await this.state.storage.delete("rec:" + q.id))) return json({ error: "no such record" }, 404);
+      this.pub = null;
+      return json({ ok: true });
+    }
+    return json({ error: "not found" }, 404);
   }
 }

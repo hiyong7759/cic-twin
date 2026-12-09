@@ -21,6 +21,8 @@ const SRC_COLOR = { s: "#4dabf7", e: "#51cf66", l: "#20c997", g: "#868e96", x: "
 
 /** 층별 안내판. src = tiles/index.json 의 출처 목록(이름·확인일), detail = 업장 상세 패널 요소. */
 export function createFloorGuide({ src, detail }) {
+  // 현장 입력(onsite.js)이 빌드 뒤에 '운영자 현장 확인'(u) 업장을 더할 수 있어, 빌드 목록에 u 가 없으면 빌드(biz_match.py)와 같은 이름으로 채운다
+  src.u ||= { n: "운영자 현장 확인 (전화·방문)", short: "확인", d: null, portal: false, varies: true, note: "업장마다 확인한 날이 다름(최근 날짜 표시)" };
   let container = null;
   let anchor = null;                                  // 왼쪽 패널 위쪽을 맞출 줄(시설 상세면 정보창의 '시설' 제목 줄). 없으면 층별 안내 구분선
   let activeFloor = null, selZ = null;               // 선택한 업장(같은 이름이 여럿일 수 있어 이름이 아니라 업장 자체로 구분)
@@ -31,7 +33,7 @@ export function createFloorGuide({ src, detail }) {
   const dateText = (k) => (src[k].d ? `${src[k].d}${src[k].partial ? " (일부 확인일 없음)" : ""}${src[k].varies ? " (최근·업장마다 다름)" : ""}` : "확인일 없음");
   // 운영자가 현장에서 확인한 층(u)은 업장마다 확인한 날(z.fd)이 달라, 라벨에 그 업장의 날짜를 붙이고 점에 올리면 전체 날짜를 보여 준다.
   const fsTag = (z, e, ek) => (z.fs === "u" && z.fd
-    ? `<span class="stag" title="${esc(src.u.n)} · 확인일 ${esc(z.fd)}">${dotted("u", true)}${esc(src.u.short)} ${esc(z.fd.slice(5).replace("-", "."))}</span>`
+    ? `<span class="stag" title="${esc(src.u.n)} · 확인일 ${esc(z.fd)}${z.fb ? ` · 관리자 ${+z.fb}` : ""}">${dotted("u", true)}${esc(src.u.short)} ${esc(z.fd.slice(5).replace("-", "."))}${z.fb ? ` · 관리자${+z.fb}` : ""}</span>`
     : tag(z.fs, z.fs === ek ? !!e?.d : false));
   function legendHTML(keys) {
     const row = (k) => `<div class="fg-lr">${dotted(k, !!src[k].d)}${esc(src[k].n)}<span class="sd">${dateText(k)}</span></div>${src[k].note && !src[k].d ? `<div class="fg-note">${esc(src[k].note)}</div>` : ""}`;
@@ -53,25 +55,45 @@ export function createFloorGuide({ src, detail }) {
          : kv("영업 정보", null)) +
       kv("주소", z.a ? esc(z.a) + (z.ho?.length ? `, ${z.ho.map((h) => esc(h)).join(", ")}호` : "") : null, own) + (z.tel && !e?.tel ? kv("전화", esc(z.tel), z.ts ? tag(z.ts) : tag("m", false)) : "") +
       (z.hr ? `<div class="hr-live" data-hr="${esc(z.hr.join("|"))}"></div>` : "") +        // 영업시간표(약국·병의원): 지금 시각으로 영업 여부를 계산해 채움(hours.js)
+      ohHTML(z) +
       legendHTML([z.s, ...(e ? [ek] : []), ...(z.fs ? [z.fs] : []), ...(z.hr ? ["m"] : [])].filter((k, j, a) => a.indexOf(k) === j));
   }
+  // 현장 확인 이력(onsite.js 가 붙임): 누가(관리자 번호)·언제·무엇을 확인했는지. 누구나 본다(사용자 2026-12-08 "출처는 관리자 번호같은거를 같이 이력 남겨서 사용자들이 볼수 있게")
+  const OH_ST = { open: "영업중 확인", paused: "휴업·공사", closed: "폐업·없음", renamed: "이름 바뀜" };
+  function ohHTML(z) {
+    if (!z.oh?.length) return "";
+    return `<div class="fg-oh"><div class="fg-lg">현장 확인 이력</div>${z.oh.map((h) => `<div class="fg-ohr"><b>${esc(h.d || "")}</b> ${h.by != null ? `관리자 ${+h.by}` : "관리자"} · ${esc(OH_ST[h.st] || "")}${h.f != null ? ` · ${floorName(h.f)}` : ""}${h.ho ? ` · ${esc(h.ho)}호` : ""}${h.nn && h.st === "renamed" ? ` · → ${esc(h.nn)}` : ""}</div>`).join("")}</div>`;
+  }
+  let admin = null;                                // 현장 입력 모드(field-mode.js)가 넣는 관리자 칸: { extra(z, b) → html, bind(el, z, b) }
   // 상세 패널을 사용자가 누른 것(업장 칩, 시설 줄)의 바로 왼쪽 같은 높이에 띄운다. 높은 건물·층 정보 없는 업장도 누른 곳 옆에서 열리게 하려는 것이다.
   // 정보창이 스크롤되면 따라 움직이되 정보창 눈에 보이는 범위 안에 두고, 화면 아래 가장자리(20px)를 넘지 않게 올려 맞춘다. 모바일은 CSS 배치를 쓴다.
   function placeDetail() {
     const info = container?.closest("#info");
     const target = anchor?.isConnected ? anchor : container?.querySelector(".chip.sel") || container?.querySelector(".fg-head");
     if (!info || !target || innerWidth <= 600) { detail.style.top = ""; detail.style.maxHeight = ""; return; }
-    const ir = info.getBoundingClientRect(), limit = innerHeight - 20;               // 정보창 아래끝과 같은 선
+    const ir = info.getBoundingClientRect(), limit = innerHeight - 20 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fbar")) || 0);   // 정보창 아래끝과 같은 선(현장 입력 모드는 아래 관리자 띠 높이만큼 위)
     let top = Math.min(Math.max(target.getBoundingClientRect().top, ir.top), Math.max(ir.top, ir.bottom - 40));
     const need = Math.min(detail.scrollHeight, 460);                                // 패널이 이만큼은 보여야 하므로 아래로 넘치면 위로 올림
     if (top + need > limit) top = Math.max(ir.top, limit - need);
     detail.style.top = top + "px"; detail.style.maxHeight = Math.max(160, limit - top) + "px";
   }
+  // 휴대폰: 업장 상세를 건물 정보 시트와 같은 자리에 띄우고(건물 정보는 잠시 가림) 위에 [← 건물 정보]로 돌아간다.
+  // 예전엔 건물 시트 위에 상세 상자가 따로 떠서 겹쳐 보였다(사용자 2026-12-09 "모바일에서 화면이 막 겹쳐 보이는데", "말한데로 진행").
+  new MutationObserver(() => {
+    const on = detail.style.display === "block";
+    document.body.classList.toggle("dopen", on);
+    if (on && !detail.querySelector(".fg-back")) {
+      const bk = Object.assign(document.createElement("button"), { className: "fg-back", textContent: "← 건물 정보" });
+      bk.onclick = () => detail.querySelector(".close")?.click();
+      detail.prepend(bk);
+    }
+  }).observe(detail, { attributes: true, attributeFilter: ["style"], childList: true });
   function showDetail(z) {
     anchor = null;
     if (!z) { detail.style.display = "none"; detail.innerHTML = ""; return; }
     detail.style.setProperty("--c", GROUP_COLOR[z.g]);
-    detail.innerHTML = detailHTML(z, cur.b); detail.style.display = "block"; placeDetail(); renderHours(detail);
+    detail.innerHTML = detailHTML(z, cur.b) + (admin ? admin.extra(z, cur.b) : ""); detail.style.display = "block"; placeDetail(); renderHours(detail);
+    admin?.bind(detail, z, cur.b);
     detail.querySelector(".close").onclick = () => { selZ = null; render(cur.b, cur.i); };
   }
   function facHTML(fac) {
@@ -100,7 +122,7 @@ export function createFloorGuide({ src, detail }) {
       const list = (byFloor.get(f) || []).sort((a, c) => (+(a.ho?.[0] ?? 1e9) - +(c.ho?.[0] ?? 1e9)) || a.n.localeCompare(c.n)), ho = hos[f] || [];   // 호수 있는 업장은 호수 순
       const vac = hubHo.filter((r) => r[0] === f && !taken.has(r[1]));
       const items = list.map(chip).join("") + ho.map((x) => `<span class="ho">${esc(x)}호</span>`).join("") +
-        vac.map((r) => `<span class="ho vac" title="건축물대장에 있는 호수. 어떤 업장이 있는지, 비었는지는 자료로 알 수 없음">${dotted("h", false)}${esc(r[1])}호 <small>미확인</small></span>`).join("");
+        vac.map((r) => `<span class="ho vac" data-vf="${f}" data-vho="${esc(r[1])}" title="건축물대장에 있는 호수. 어떤 업장이 있는지, 비었는지는 자료로 알 수 없음">${dotted("h", false)}${esc(r[1])}호 <small>미확인</small></span>`).join("");
       return `<div class="fg-row${f === activeFloor ? " on" : ""}" data-f="${f}"><span class="fg-f">${floorName(f)}</span>
         <span class="fg-l">${items || '<i class="fg-empty">-</i>'}</span>${ho.length ? `<span class="fg-n">${ho.length}세대</span>` : ""}</div>`;
     }).join("") + `</div>`;
@@ -146,5 +168,9 @@ export function createFloorGuide({ src, detail }) {
       detail.querySelector(".close").onclick = () => { detail.style.display = "none"; detail.innerHTML = ""; };
     },
     hide() { selZ = null; showDetail(null); if (container) container.innerHTML = ""; },
+    /** 관리자 칸 켜기(현장 입력 모드만) */
+    setAdmin(a) { admin = a; },
+    /** 지금 건물을 다시 그린다(저장 직후). 같은 업장 상세를 계속 연다 */
+    refresh(z) { if (!cur || !container) return; selZ = z && (cur.b.biz || []).includes(z) ? z : null; render(cur.b, cur.i); },
   };
 }

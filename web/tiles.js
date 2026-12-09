@@ -9,9 +9,11 @@ import { STRIDE } from "./terrain.js";
 // ② 생활권·③ 연결부는 구역(조각) 목록만 늘어나고 이 코드는 그대로다.
 const GROUND_R = 7500, DATA_R = 3200, UNLOAD_R = 3900, LOD_T = [700, 1500, 3000], FRONT_R = 1300, MAX_PENDING = 6;
 const FIRST_G = 4500, FIRST_D = 2600;   // 첫 화면은 이 안의 조각만 기다린다 (나머지는 그린 뒤 이어서 불러옴)
+// 시야 판정에 쓰는 조각 상자의 높이 범위(m, 최저고도 기준). 산·고층 건물이 잘려 '안 보임'으로 빠지지 않게 넉넉히 잡았다(근거 없음, 넉넉할수록 안전 쪽)
+const VIEW_Y0 = -50, VIEW_Y1 = 600;
 
 /** 조각 목록(index.tiles)을 읽어 관리자를 만든다. getSelected: 지금 선택한 건물 번호(없으면 null) */
-export function createTiles({ index, camera, forest, terrain, bld, getSelected }) {
+export function createTiles({ index, camera, forest, terrain, bld, getSelected, patch }) {
   const { terrainGroup, waterGroup, siteGroup, bridgeGroup, loadGroundTex, groundMaterial, terrainGeometry, addWater, addSites, addBridges } = terrain;
   const { B, idToB, pickables, bgroup, addBuildings } = bld;
 
@@ -50,6 +52,7 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected }
     T.dataP = Promise.all([fetch(`./data/tiles/t_${T.key}.json`).then((r) => r.json()), bin(`./data/tiles/r_${T.key}.bin`),
         T.m.ntl ? bin(`./data/tiles/rl_${T.key}.bin`) : null])
       .then(([d, tb, tl]) => {
+        if (patch) for (const b of d.buildings) patch(b);                // 현장 입력 반영(onsite.js): 그리기 전에 업장 목록을 고친다
         T.bg = addBuildings(d.buildings.filter((b) => !b.lk)); T.bgL = addBuildings(d.buildings.filter((b) => b.lk));   // 연결부(나들목 주변) 전용 건물은 따로 묶어 둔다 — 범위를 줄이면 이 묶음을 빼면 된다
         T.site = addSites(d.sites || []); T.bridge = addBridges(d.bridges || []); T.water = addWater(d.water); T.roads = d.roads; T.walks = d.walks; T.roadsL = d.roadsL; T.walksL = d.walksL;
         forest.addTile(T.key, new Float32Array(tb));
@@ -75,12 +78,21 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected }
     T.bg = T.bgL = T.water = null; T.roads = []; T.walks = []; T.roadsL = []; T.walksL = []; T.data = 0; T.dataP = null;
   }
   const holdsSelected = (T) => getSelected() != null && (T.bg?.idxs.includes(getSelected()) || T.bgL?.idxs.includes(getSelected()));
-  // 카메라 가까운 조각부터 필요한 것을 시작한다. 시작한 일의 수를 돌려줌
-  function tick(rg = GROUND_R, rd = DATA_R) {
-    const c = camera.position, now = performance.now();
+  // 화면(시야) 안에 드는 조각인가. 왜: 첫 화면이 기다리던 조각의 60~75%가 카메라 뒤·옆이라 화면에 안 보였다
+  // (PC 바닥 57개 중 23개·건물 24개 중 9개, 휴대폰 13개·6개 — 2026-12-07 측정). 보이는 것부터 받게 한다.
+  const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), box = new THREE.Box3();
+  function viewTest() {
+    camera.updateMatrixWorld(); pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pv);
+    return (T) => fr.intersectsBox(box.set(box.min.set(T.x0, VIEW_Y0, T.z0), box.max.set(T.x1, VIEW_Y1, T.z1)));
+  }
+  // 필요한 조각을 시작한다 — 화면 안 조각을 먼저, 그다음 가까운 순. 시작한 일의 수를 돌려줌.
+  // onlyView: 화면 안 조각만 시작(첫 화면 기다릴 때). 내리는 기준은 거리 그대로다.
+  function tick(rg = GROUND_R, rd = DATA_R, onlyView = false) {
+    const c = camera.position, now = performance.now(), inView = viewTest();
     let started = 0;
-    for (const T of [...all].sort((a, b) => near(a, c) - near(b, c))) {
-      const d = near(T, c);
+    const order = all.map((T) => ({ T, d: near(T, c), v: inView(T) })).sort((a, b) => (b.v - a.v) || (a.d - b.d));
+    for (const { T, d, v } of order) {
+      if (onlyView && !v) continue;
       if (d < rg) {
         const want = wantLod(d, T.gl);
         if (!T.gLoading && T.gl !== want && pending < MAX_PENDING && now - T.gFail > 3000) { loadGround(T, want); started++; }
@@ -96,7 +108,7 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected }
     for (const T of all) if (T.data === 2) { const vis = near(T, c, 0.7) < FRONT_R; for (const m of [...T.bg.lod, ...T.bgL.lod]) m.visible = vis; }
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function settle() { for (;;) { const n = tick(FIRST_G, FIRST_D); if (!n && !pending) return; await sleep(20); } }
+  async function settle() { for (;;) { const n = tick(FIRST_G, FIRST_D, true); if (!n && !pending) return; await sleep(20); } }
   const tileAt = (x, n) => all.reduce((a, T) => (near(T, { x, z: -n, y: 0 }) < near(a, { x, z: -n, y: 0 }) ? T : a));
   // 건물 id 의 조각을 (멀어서 안 불러와 있어도) 불러와 B 번호를 돌려준다. 검색·주소 링크로 먼 건물에 갈 때 쓴다
   async function whenBuilding(id, x, n) { await loadData(tileAt(x, n)); return idToB.get(id) ?? null; }

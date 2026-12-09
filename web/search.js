@@ -47,7 +47,10 @@ export function createSearch(ctx) {
     const i = await goToBuilding(e.id);
     if (i == null || my !== ctx.nav.seq) return;
     ctx.select(i);
-    if (e.t === "biz") guide.focus(B[i].b, i, $("fg"), B[i].b.biz[e.k]);
+    if (e.t === "biz") {                                     // 현장 입력(onsite.js)이 목록을 고쳤으면 원래 순번(_k)으로 찾는다. 폐업으로 빠졌으면 건물만 연다
+      const list = B[i].b.biz || [], z = list.some((x) => x._k != null) ? list.find((x) => x._k === e.k) : list[e.k];
+      if (z) guide.focus(B[i].b, i, $("fg"), z);
+    }
   }
   let hits = [];
   $("q").oninput = (e) => {

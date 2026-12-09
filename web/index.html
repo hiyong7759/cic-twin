@@ -36,7 +36,7 @@
   <label><input type="checkbox" id="tBld" checked> 건물</label>
   <label title="공사 필지"><input type="checkbox" id="tSite" checked> 공사 필지 <small id="siteLg"></small></label>
   <label><input type="checkbox" id="tColor"> 높이 색상</label>
-  <label>태양 <input type="range" id="sun" min="0" max="24" step="0.25" value="14" style="width:110px"> <span id="sunT">14:00</span></label>
+  <div class="sunrow"><label>태양 <input type="range" id="sun" min="0" max="24" step="0.25" value="14" style="width:110px"> <span id="sunT">14:00</span></label><button id="sunLive" class="now" title="켜짐: 지금 진천 시각·날씨대로 보여 줌. 슬라이더를 움직이면 꺼짐">실시간</button><span id="wxT" class="wxchip" title="지금 장면에 연출 중인 날씨"></span></div>
   <button id="exp" title="지형+건물을 GLB 로 저장 (언리얼·블렌더·Cesium 에서 열기)">GLB 내보내기</button>
   <div class="meta" id="stat"></div><div class="meta" id="fps"></div>
   <div class="meta" id="hint">드래그 회전 · 우클릭 이동 · 휠 확대 · 건물 클릭</div>
