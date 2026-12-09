@@ -826,7 +826,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         
         <div class="term"><b>사업</b><span>카드를 내면 생기는 공사. 여러 달 진행되고 매달 돈이 나간다</span></div>
         <div class="term"><b>차질</b><span>돈이 모자라 사업이 멈추거나 깨지는 것</span></div>
-        <div class="term"><b>기본점수</b><span>완공된 것들의 점수를 <strong>더한</strong> 값</span></div>
+        <div class="term"><b>기본점수</b><span><strong>그 해에 완공된 것들</strong>의 점수를 더한 값. 누적이 아니다</span></div>
         <div class="term"><b>연차 배수</b><span>그 해 안에서 판정되어 <strong>연간 결산에 확정</strong></span></div>
         <div class="term"><b>임기 배수</b><span>판 전체를 봐야 아는, <strong>최종에 한 번</strong> 붙는 배수</span></div>
         <div class="term"><b>예상 배수</b><span>지금 조건대로면 붙을 배수. 설계하는 동안 보인다</span></div>
@@ -946,7 +946,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
           <span class="chip2 wait">임기 ⏳ 주력산업 — 기반 미달</span>
           <span class="chip2">임기 ✓ 공약이행률 91% ×2.8</span>
         </div>
-        <div class="now"><span>올해 결산하면 <b style="font-size:16px">×3.0</b></span><b>지금 끝나면 ×4.5</b></div>
+        <div class="now"><span>올해 결산하면 <b style="font-size:16px">×3.0</b></span><b>지금 끝나면 ×8.4</b></div>
       </div>
 
       <div class="rfoot"><span class="w">⚠ 경고 2건</span><span class="r">▸ 권고 3건</span></div>
@@ -1195,7 +1195,13 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <span>기술</span><div class="track"><b style="width:16%;background:var(--gold)"></b></div><span class="v">4</span>
         <span>문화관광</span><div class="track"><b style="width:8%;background:var(--gold)"></b></div><span class="v">2</span>
       </div>
-      <p class="note">역풍인 쪽을 포기할지 메울지를 여기서 정한다.
+      <div class="form" style="font-size:13.5px;margin-top:var(--s3);text-align:left;line-height:2">
+        25점 준 부문 → <em>카드가 싸고 공사가 빠르다</em><br>
+        &nbsp;2점 준 부문 → 비싸고 느리다
+      </div>
+      <p class="note"><strong>배분은 채점 기준이자 실제 조건이다.</strong>
+        계획을 세우면 그 방향이 실제로 수월해지고, 계획과 무관하게 지으면 비싸고 느리고 점수도 안 나온다.<br>
+        역풍인 쪽을 포기할지 메울지를 여기서 정한다.
         <strong>정주와 경제의 배분비가 플레이 성향을 가른다</strong> — 정주에 몰면 안정, 경제에 몰면 주력산업 노림.
         <strong>[계획 확정]</strong>을 눌러야 덱 화면이 열린다.</p>
     </div>
@@ -1330,14 +1336,22 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 
     <h3 style="font-size:16px;margin-top:var(--s5)">③ 뚫으면 주력산업 — 집적의 끝</h3>
     <div class="form" style="font-size:14px;margin-top:var(--s3)">
-      적정 ×1.0 → 과잉 ×0.5 → 심각 <span style="color:var(--alert);font-weight:700">×0.2</span>
-      → [임계 돌파] → <em>주력산업 ×5.0</em>
+      적정 → 과잉 → <span style="color:var(--alert);font-weight:700">심각</span>
+      → [임계 돌파] → <em>🏆 주력산업</em>
     </div>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>아홉 부문 어디로든 「○○도시」가 될 수 있다</th></tr>
+      <tr><td><strong>경제</strong> — 반도체 특별시 · 물류 거점 · 관광도시 · 상업 중심</td></tr>
+      <tr><td><strong>정주</strong> — 교육도시 · 의료도시 · 전원도시 · 교통 요충 · 주거 중심</td></tr>
+    </table></div>
+    <p class="note"><strong>승리 경로가 아홉 개다.</strong> 덱 20종류를 어디로 미느냐가 진짜 선택이 된다.
+      <strong>과잉은 점수를 깎지 않는다</strong> — 사람이 안 차고 공실이 늘어 그 자체로 아프다.
+      점수까지 깎으면 버틴 해가 이미 확정되어 날아가서 「역전」이 성립하지 않는다.</p>
     <div class="gates" style="margin-top:var(--s4)">
-      <div class="gate"><h4>집중 — 경제 부문</h4>
-        <ul><li>같은 계열 시설이 기준 수 이상</li><li>전국 비중 1위</li><li>관련 유치 1건</li></ul></div>
-      <div class="gate key"><h4>기반 — 정주 부문 ← 몰빵을 막는 벽</h4>
-        <ul><li>정주 5부문에 ‘심각’ 0개</li><li>재정 흑자</li><li>인구 증가 중</li><li>공실률 기준 이하</li></ul></div>
+      <div class="gate"><h4>집중 — 아홉 부문 중 하나</h4>
+        <ul><li>같은 계열 시설이 기준 수 이상</li><li>관련 유치 1건</li></ul></div>
+      <div class="gate key"><h4>기반 — 나머지 여덟 ← 몰빵을 막는 벽</h4>
+        <ul><li>나머지 여덟 부문에 ‘심각’ 0개</li><li>재정 흑자</li><li>인구 증가 중</li><li>공실률 기준 이하</li></ul></div>
       <div class="gate"><h4>지속</h4>
         <ul><li>위 전부를 몇 달 연속 유지</li><li>한 달이라도 깨지면 처음부터</li></ul></div>
     </div>
@@ -1349,20 +1363,20 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <span>지속</span><div class="ptrack"><b style="width:0%"></b></div><span class="pn">기반 미달로 미시작</span>
       </div>
     </div>
-    <div class="stairs" style="margin-top:var(--s4)">
-      <div class="stair wait"><div class="sh"><b>버티는 구간</b><span>집중을 쌓는 동안</span></div>
-        <ul style="list-style:none"><li style="padding-left:0">과잉 ×0.2. 점수가 깎이는 걸 보면서 계속 지어야 한다</li></ul></div>
-      <div class="stair win"><div class="sh"><b>🏆 특화</b><span>집중 + 기반 + 지속</span></div>
-        <ul><li>그 계열 <strong>×0.2 → ×5.0 — 25배 역전</strong></li>
-          <li>기본점수 전체 <strong>+50%</strong></li>
-          <li><strong>외부 수요 해금 — 도시 규모 상한이 사라진다</strong></li>
-          <li>전용 전설 카드가 덱에 들어온다</li></ul></div>
-      <div class="stair win2"><div class="sh"><b>🏅 클러스터</b><span>주력산업을 오래 유지하면</span></div>
-        <ul><li>그 계열 <strong>×10</strong></li><li>관련 전설 카드 등장률 상승</li><li>도시 이름이 바뀐다</li></ul></div>
+    <div class="form" style="font-size:13.5px;margin-top:var(--s4);text-align:left;line-height:2">
+      🏆 주력산업 선포<br>
+      &nbsp;├─ <em>외부 수요 해금</em> ─▶ 인구 상한이 사라진다. 전국이 배후가 된다<br>
+      &nbsp;├─ 인구 폭증 ─▶ 수입 폭증 ─▶ 더 큰 사업을 벌일 수 있다<br>
+      &nbsp;├─ 관련 집적이 연쇄로 터진다<br>
+      &nbsp;├─ 전용 전설 카드가 열린다<br>
+      &nbsp;└─ 그 계열 ×5.0 · 기본점수 +50%<br>
+      <em>결과 — 남은 기간의 점수가 자릿수가 달라진다</em>
     </div>
-    <p class="note"><strong>실패하면 「소멸위험」</strong> — 집중만 채우고 기반을 놓치면 과잉 ×0.2 만 계속되고 텅 빈 건물만 남는다.
-      성공하면 몇 배, 실패하면 최하위. 중간이 없어야 건다.
-      특구는 경제 부문에 대응한다 — 산업(반도체·물류) / 기술(연구·창업) / 문화관광(관광도시) / 상권(상업 중심).</p>
+    <p class="note"><strong>배수 하나가 아니라 엔진이 바뀐다.</strong>
+      보통은 인구 4,000 도시에 인구 20,000짜리 시설을 지으면 과잉투자로 망하는데,
+      주력산업이 되면 전국이 수요가 되므로 그 제한이 통째로 사라진다.<br>
+      그래서 <strong>일찍 뚫을수록 엄청나고 늦게 뚫으면 시간이 모자란다.</strong>
+      버티는 동안의 손실은 그래야 도박이 된다 — 날아간 시간이 아까워야 뚫었을 때 크다.</p>
 
     <h3 style="font-size:16px;margin-top:var(--s5)">④ 사건이 낀다</h3>
     <div class="tw" style="margin-top:var(--s3)"><table>
@@ -1394,7 +1408,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <div class="yrow"><span>공급 조절</span><span></span><b>×1.5 ✓</b></div>
         <div class="yrow miss"><span>부족한 걸 채움</span><span class="m">녹지 2칸 모자람</span><b>— ✗</b></div>
       </div>
-      <div class="ytot"><span>올해 기본점수 2,900 × 연차 배수 4.5</span><b>13,050</b></div>
+      <div class="ytot"><span>올해 기본점수 6,000 × 연차 배수 3.0</span><b>18,000</b></div>
       <div class="yrew">보상 — <b>금고 +1,200</b> · 카드 2종 업그레이드 · 새 카드 1종<br>
         내년 여건 — 긴축 → <b>균형발전 드라이브</b> 순풍으로 전환</div>
     </div>
@@ -1406,11 +1420,11 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
     <div style="border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:var(--s3)">
       <div class="finalhead"><b>최종 도시 현황 보고</b><span>2035년 3월 · 48/48개월</span></div>
       <div class="years">
-        <span>1년차</span><span>8,200</span>
-        <span>2년차</span><span>13,050</span>
-        <span>3년차</span><span>18,400</span>
-        <span>4년차</span><span>21,500</span>
-        <span class="tot">연간 점수 합</span><span class="tot">61,150</span>
+        <span>1년차</span><span>1,500</span>
+        <span>2년차</span><span>7,000</span>
+        <span>3년차</span><span>18,000</span>
+        <span>4년차</span><span>35,000</span>
+        <span class="tot">연간 점수 합</span><span class="tot">61,500</span>
       </div>
       <div class="chain" style="border:0;border-radius:0">
         <div class="kicker">임기 배수가 하나씩 켜진다</div>
@@ -1418,8 +1432,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <div class="mult"><span>✓</span><div>공약이행률<em>재정비 1회 · 구간 가중 평균 91%</em></div><b>×2.8</b></div>
         <div class="mult"><span>✗</span><div style="color:var(--faint)">무철거<em>중간에 4동 철거</em></div><b style="color:var(--faint)">—</b></div>
         <div class="mult"><span>✓</span><div>균형<em>전 부문 기준 이상</em></div><b>×1.3</b></div>
-        <div class="total"><span class="lab">61,150 × 임기 배수 18.2</span>
-          <span><span class="big num">1,113,000</span><span class="grade">S</span></span></div>
+        <div class="total"><span class="lab">61,500 × 임기 배수 18.2</span>
+          <span><span class="big num">1,119,000</span><span class="grade">S</span></span></div>
         <div class="vs"><span><b>🏆 최고 기록 경신</b></span>
           <span>해금 — 자유 판 열림 · 레어 카드 1장 · 판 번호 공유</span></div>
       </div>
@@ -1445,29 +1459,50 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
   </div>
 </section>
 
-<div class="phase"><b>5 · 다음</b><span>설계 단계에서 정할 것은 다 정했다</span></div>
+<div class="phase"><b>5 · 밸런스 기준</b><span>숫자가 아니라 만족해야 할 조건</span></div>
 
 <section>
-  <div class="head"><div class="idx">5</div><h2>만들 때 못 미루는 것 둘</h2></div>
-  <p class="lead">남은 수치는 전부 출발값이고 돌려 보며 맞춘다. 구조 결정만 지금 해야 한다.</p>
+  <div class="head"><div class="idx">5</div><h2>여덟 가지 기준과 돌릴 레버</h2></div>
+  <p class="lead">숫자를 찍는 게 아니라 조건을 정한다. 실행기가 이걸 재고 어긋나면 레버를 돌린다.</p>
+  <div class="body">
+    <div class="tw"><table>
+      <tr><th></th><th>기준</th><th>어긋나면 돌릴 레버</th></tr>
+      <tr><td><strong>①</strong></td><td>아무것도 못 하는 달이 <strong>전체의 20% 이하</strong></td><td>수입 계수 ↑ · 소형 카드 비용 ↓</td></tr>
+      <tr><td><strong>②</strong></td><td>임기 총예산으로 덱 20종류를 <strong>평균 3회 이상</strong> 지을 수 있다</td><td>수입 계수 ↑ · 카드 비용 ↓</td></tr>
+      <tr><td><strong>③</strong></td><td><strong>아홉 부문 어느 쪽으로 밀어도</strong> 주력산업이 30~36개월차에 닿는다</td><td>집중 기준 수 ↓ · 수입 ↑ · 공사 기간 ↓</td></tr>
+      <tr><td><strong>④</strong></td><td>가장 센 경로와 약한 경로의 최종 점수 차 <strong>3배 이내</strong></td><td>센 쪽 기준 수 ↑ · 약한 쪽 배수 ↑</td></tr>
+      <tr><td><strong>⑤</strong></td><td>4년차 점수가 1년차의 <strong>10~30배</strong></td><td>복리 계수 · 유지비</td></tr>
+      <tr><td><strong>⑥</strong></td><td>보통 플레이의 실패율 <strong>10~25%</strong></td><td>하한선 · 유지비 · 역풍 확률</td></tr>
+      <tr><td><strong>⑦</strong></td><td>돌발 한 번으로 점수가 <strong>30% 넘게 안 날아간다.</strong> 대응 잘하면 20% 이상 이득</td><td>피해 규모 · 대응 보상</td></tr>
+      <tr><td><strong>⑧</strong></td><td>매달 <strong>쓸 만한 선택지 3개 이상</strong></td><td>카드 비용 분포 · 수입</td></tr>
+    </table></div>
+    <div class="rule" style="margin-top:var(--s3)">
+      「게임이 안 끝나면 예산을 더 준다」가 ①②③이고, 「너무 쉬우면 조인다」가 ⑥이다
+    </div>
+    <p class="note">문서에 적힌 수치는 전부 이 기준을 만족하도록 맞춘 <strong>출발값</strong>이다.
+      실행기가 수천 판 돌려 재고 레버를 돌리면 숫자 맞추기가 기계적인 작업이 된다.</p>
+  </div>
+</section>
+
+<div class="phase"><b>6 · 만들 때</b><span>못 미루는 구조 결정 둘</span></div>
+
+<section>
+  <div class="head"><div class="idx">6</div><h2>나중에 못 바꾸는 것 둘</h2></div>
   <div class="body">
     <div class="layers">
       <div class="lyr"><b>①</b><em>성능</em>
         <span>지금 지도가 건물 <strong>14,809동 · 619ms/프레임 · 10fps</strong>다(perf-baseline.md).
-          여기에 매달 전 건물 재계산이 얹히면 안 된다 —
-          <strong>/sim은 블록 단위로 돌린다.</strong> 인구·충족률은 블록에 붙이고 건물에는 색만 입힌다.
-          /sim에서는 나무·차량·보행자를 끄고 들어간다</span></div>
+          매달 전 건물 재계산이 얹히면 안 된다 — <strong>/sim은 블록 단위로 돌린다.</strong>
+          인구·충족률은 블록에 붙이고 건물에는 색만 입힌다. 나무·차량·보행자는 끄고 들어간다</span></div>
       <div class="lyr"><b>②</b><em>밸런싱 실행기</em>
-        <span>맞출 것이 9부문 충족률 + 인구 3식 + 카드 20여 종 + 집적 8종 + 배수 10여 종이다.
-          화면으로 한 판씩 돌려서는 못 맞춘다 —
-          <strong>게임 로직을 순수 함수로 짜고 화면 없이 수천 판 돌리는 실행기</strong>를 처음부터 같이 만든다.
+        <span>5장의 기준 여덟 가지를 재려면 화면 없이 수천 판을 돌려야 한다 —
+          <strong>게임 로직을 순수 함수로 짜고 헤드리스 실행기를 처음부터 같이 만든다.</strong>
           나중에 못 바꾸는 구조 결정이다</span></div>
     </div>
-    <p class="note">블록·시작 상태는 <strong>한 번 뽑아 고정 파일로</strong> 만들고, 밸런싱은 그 파일 + 계수(JSON)만으로 돌게 경계를 긋는다.
-      자료 생성이 사용자 Mac에서만 되기 때문이다.</p>
+    <p class="note">블록·시작 상태는 <strong>한 번 뽑아 고정 파일로</strong> 만들고, 밸런싱은 그 파일 + 계수(JSON)만으로 돌게 경계를 긋는다.</p>
     <div class="rule" style="margin-top:var(--s3)">
-      만들기 전에 한 번 세어 볼 것 — parcels.geojson + ngii_roads.geojson 로 블록을 뽑아
-      면적대별·지목별 개수를 센다. <strong>단지를 놓을 수 있는 블록이 몇 개인지에 따라 카드 체계의 절반이 성립하거나 안 한다.</strong>
+      만들기 전에 한 번 세어 볼 것 — 블록을 뽑아 면적대별·지목별 개수를 센다.
+      <strong>단지를 놓을 수 있는 블록이 몇 개인지에 따라 카드 체계의 절반이 성립하거나 안 한다.</strong>
     </div>
   </div>
 </section>
