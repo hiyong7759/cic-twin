@@ -77,6 +77,17 @@ export function createFloorGuide({ src, detail }) {
     if (top + need > limit) top = Math.max(ir.top, limit - need);
     detail.style.top = top + "px"; detail.style.maxHeight = Math.max(160, limit - top) + "px";
   }
+  // 휴대폰: 업장 상세를 건물 정보 시트와 같은 자리에 띄우고(건물 정보는 잠시 가림) 위에 [← 건물 정보]로 돌아간다.
+  // 예전엔 건물 시트 위에 상세 상자가 따로 떠서 겹쳐 보였다(사용자 2026-12-09 "모바일에서 화면이 막 겹쳐 보이는데", "말한데로 진행").
+  new MutationObserver(() => {
+    const on = detail.style.display === "block";
+    document.body.classList.toggle("dopen", on);
+    if (on && !detail.querySelector(".fg-back")) {
+      const bk = Object.assign(document.createElement("button"), { className: "fg-back", textContent: "← 건물 정보" });
+      bk.onclick = () => detail.querySelector(".close")?.click();
+      detail.prepend(bk);
+    }
+  }).observe(detail, { attributes: true, attributeFilter: ["style"], childList: true });
   function showDetail(z) {
     anchor = null;
     if (!z) { detail.style.display = "none"; detail.innerHTML = ""; return; }

@@ -212,7 +212,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
   .catchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .cat{flex:none}
   #info{top:auto;left:0;right:0;bottom:0;width:auto;max-height:46vh;border-radius:14px 14px 0 0;z-index:4}
-  #detail{top:auto;left:8px;right:8px;bottom:calc(46vh + 8px);width:auto;max-height:38vh;z-index:5}
+  #detail{top:auto;left:0;right:0;bottom:0;width:auto;max-height:60vh;z-index:5;border-radius:14px 14px 0 0;box-sizing:border-box}
+  body.dopen #info{visibility:hidden}
+  .fg-back{display:block;background:none;border:0;color:#58a6ff;font-size:14px;padding:2px 0 8px;cursor:pointer;min-height:32px}
   #ctlBtn{display:block;position:fixed;right:10px;bottom:12px;z-index:3;background:rgba(13,17,23,.85);color:#e6edf3;border:1px solid #30363d;border-radius:18px;padding:8px 14px;font-size:13px}
   #ctl{display:none;bottom:58px;left:8px;right:8px}
   #ctl.open{display:flex}
@@ -286,7 +288,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 .fme{position:absolute;left:0;top:0;z-index:55;width:18px;height:18px;border-radius:50%;background:#1f6feb;border:3px solid #fff;box-shadow:0 0 0 8px rgba(31,111,235,.25);pointer-events:none;box-sizing:border-box}
 /* 관리자 띠가 아래에 있으므로 아래에 붙던 칸들을 그만큼 올린다 */
 body.field #side{bottom:70px}
-@media(max-width:600px){body.field #info{bottom:56px;max-height:calc(46vh - 56px)}body.field #detail{bottom:calc(46vh + 8px)}body.field #ctlBtn{bottom:68px}}
+@media(max-width:600px){body.field #info{bottom:56px;max-height:calc(46vh - 56px)}body.field #detail{bottom:56px;max-height:calc(60vh - 56px)}body.field #ctlBtn{bottom:68px}}
 body.field .ho.vac[data-vho]{cursor:pointer;outline:1px dashed #1f6feb;outline-offset:1px}
 #fbar{min-height:56px;box-sizing:border-box}
 body.field{overflow:hidden}
@@ -302,3 +304,4 @@ body.field{overflow:hidden}
 /* 현장 입력 모드: 업장 상세 높이 계산(floorguide placeDetail)이 안쪽 여백까지 포함하게 — 아래 관리자 띠 밑으로 들어가지 않게 */
 body.field #detail{box-sizing:border-box;width:330px}
 @media(max-width:600px){body.field #detail{width:auto}#env .env-none{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+@media(min-width:601px){.fg-back{display:none!important}}
