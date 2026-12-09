@@ -67,10 +67,10 @@ header p{margin-top:var(--s3);font-size:17px;line-height:1.7;color:var(--muted);
 section{margin-top:var(--s7)}
 .head{display:flex;gap:var(--s3);align-items:baseline;margin-bottom:var(--s2)}
 .idx{font-family:var(--display);font-size:15px;font-weight:700;color:var(--accent);
-  flex:none;min-width:2.1em;letter-spacing:.02em}
+  flex:none;min-width:2.9em;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 h2{font-size:clamp(21px,3.6vw,26px);line-height:1.35;letter-spacing:-.02em}
-.lead{margin-left:calc(2.1em + var(--s3));color:var(--muted);font-size:15px;max-width:62ch}
-.body{margin-top:var(--s4);margin-left:calc(2.1em + var(--s3))}
+.lead{margin-left:calc(2.9em + var(--s3));color:var(--muted);font-size:15px;max-width:62ch}
+.body{margin-top:var(--s4);margin-left:calc(2.9em + var(--s3))}
 @media (max-width:620px){ .lead,.body{margin-left:0} .head{gap:var(--s2)} }
 
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s5)}
@@ -332,6 +332,52 @@ td.up{color:var(--accent);font-weight:700} td.dn{color:var(--alert);font-weight:
 .opt.plus{background:var(--gold-soft);border-top:1px dashed var(--gold)}
 .opt.plus b{color:var(--gold)}
 
+
+/* 단계 묶음 머리 */
+.phase{margin-top:var(--s7);padding:var(--s4) var(--s5);border-radius:var(--r);
+  background:var(--ink);color:var(--paper);display:flex;flex-wrap:wrap;
+  justify-content:space-between;align-items:baseline;gap:var(--s3)}
+.phase b{font-family:var(--display);font-size:20px}
+.phase span{font-size:13.5px;opacity:.8}
+.phase + section{margin-top:var(--s5)}
+
+/* 판 흐름 세 묶음 */
+.loop{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:var(--s3);align-items:stretch}
+@media (max-width:760px){ .loop{grid-template-columns:1fr} }
+.lbox{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.lbox.mid{border-color:var(--accent)}
+.lbox h4{font-size:13px;letter-spacing:.03em;padding:9px var(--s4);background:var(--sunk);color:var(--muted)}
+.lbox.mid h4{background:var(--accent-soft);color:var(--accent)}
+.lbox ol{list-style:none;margin:0;padding:var(--s3) var(--s4);font-size:13.5px;line-height:1.8}
+.lbox li{display:grid;grid-template-columns:2.6em 1fr;gap:var(--s2)}
+.lbox li b{color:var(--accent);font-size:12.5px;font-variant-numeric:tabular-nums}
+.lbox .ax{padding:0 var(--s4) var(--s3);font-size:12.5px;color:var(--faint)}
+
+/* 진행 중 사업 */
+.works{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.work{display:grid;grid-template-columns:1fr 110px 5.5em 4.5em;gap:var(--s3);align-items:center;
+  padding:11px var(--s4);border-bottom:1px solid var(--line);font-size:14px}
+.work:last-child{border-bottom:0}
+.wbar{height:11px;border-radius:4px;background:var(--sunk);overflow:hidden}
+.wbar b{display:block;height:100%;background:var(--accent)}
+.wbar b.risk{background:var(--alert)}
+.work .when{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.work .cost{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:var(--alert);white-space:nowrap}
+.work.warn{background:var(--alert-soft)}
+@media (max-width:620px){
+  .work{grid-template-columns:1fr 4.5em;grid-auto-rows:auto;row-gap:6px}
+  .wbar{grid-column:1 / -1} .work .when{grid-column:1} .work .cost{grid-column:2}
+}
+
+/* 차질 체인 */
+.fallchain{list-style:none;padding:0;margin:0}
+.fallchain li{position:relative;padding:11px var(--s4) 11px 42px;font-size:14px;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);margin-bottom:6px}
+.fallchain li::before{content:"↓";position:absolute;left:16px;top:11px;color:var(--alert);font-weight:700}
+.fallchain li:first-child::before{content:"●";font-size:9px;top:14px}
+.fallchain li:last-child{background:var(--alert-soft);border-color:var(--alert)}
+.fallchain b{font-weight:700}
+
 footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--line);
   font-size:13px;color:var(--faint);line-height:1.8}
 </style>
@@ -352,85 +398,9 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 </header>
 
 <section>
-  <div class="head"><div class="idx">00</div><h2>이 문서에서 쓰는 말</h2></div>
-  <p class="lead">새 말을 쓸 때는 여기에 더한다.</p>
-  <div class="body">
-    <div class="card">
-      <div class="terms">
-        <div class="term"><b>기초점수</b><span>지어 놓은 것들의 점수를 <strong>더한</strong> 값</span></div>
-        <div class="term"><b>배수</b><span>조건을 채우면 붙는 <strong>곱하기</strong> 값</span></div>
-        <div class="term"><b>덱</b><span>이번 판에 쓸 수 있는 카드 묶음</span></div>
-        <div class="term"><b>손패</b><span>덱에서 뽑혀 지금 쓸 수 있는 카드</span></div>
-        <div class="term"><b>상황표</b><span>판이 시작될 때 주어지는 조건. 내가 고르지 않는다</span></div>
-        <div class="term"><b>발현</b><span>내가 지은 것이 쌓여서 도시에 성격이 생기는 것</span></div>
-        <div class="term"><b>충족도</b><span>그 부문이 지금 얼마나 채워져 있나</span></div>
-        <div class="term"><b>공실률</b><span>지어는 놨는데 비어 있는 비율</span></div>
-        <div class="term"><b>차는 속도</b><span>한 달에 실제로 사람·가게가 들어차는 양</span></div>
-        <div class="term"><b>빈 곳 해소 기간</b><span>지금 비어 있는 것이 다 차는 데 걸릴 달 수</span></div>
-        <div class="term"><b>과열도</b><span>짓는 속도 ÷ 차는 속도. <strong>1이면 딱 맞다</strong></span></div>
-        <div class="term"><b>공사 기간</b><span>착공해서 완공까지. 건물 규모에 따라 다르다</span></div>
-        <div class="term"><b>특화 전환</b><span>한 분야를 과잉을 넘어 밀어붙여 도시의 정체성이 되는 것</span></div>
-        <div class="term"><b>공동화</b><span>특화에 실패해 빈 건물만 남은 상태</span></div>
-        <div class="term"><b>씨앗</b><span>이 판의 모든 무작위를 정하는 번호. 같은 씨앗이면 같은 판</span></div>
-        <div class="term"><b>과제 판</b><span>목표가 주어지는 판</span></div>
-        <div class="term"><b>자유 판</b><span>목표를 내가 정하는 판</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="head"><div class="idx">01</div><h2>한 판의 흐름</h2></div>
-  <p class="lead">1턴은 한 달이다. 건물은 착공하고 공사 기간이 지나야 서므로,
-     지금 내린 결정이 몇 달 뒤에 돌아온다.</p>
-  <div class="body">
-    <div class="flow">
-      <div class="step"><i>⓪</i><b>부임</b><span>이번 판의 상황표를 받는다</span></div>
-      <div class="step"><i>①</i><b>진단</b><span>월간 현황 보고서가 자동으로 채워진다</span></div>
-      <div class="step hot"><i>②</i><b>종합계획</b><span>100점을 부문에 나눠 담는다</span></div>
-      <div class="step hot"><i>③</i><b>덱 구성</b><span>점수를 어떻게 낼지 고른다</span></div>
-      <div class="step hot"><i>④</i><b>턴 진행</b><span>짓고 부수고 유치한다. 성격이 발현되고 사건이 낀다</span></div>
-    </div>
-    <p class="note">끝나면 <strong>⑤ 정산</strong> — 기초점수 × 겹겹의 배수.
-      색이 들어간 세 칸이 고민하는 자리다.
-      <strong>공사 기간도 한 판의 길이도 고정값을 두지 않는다</strong> — 건물 규모와 과제 크기에 맞춘다.</p>
-  </div>
-</section>
-
-<section>
-  <div class="head"><div class="idx">02</div><h2>⓪ 판이 시작되면 상황이 주어진다</h2></div>
-  <p class="lead">내가 고르지 않는다. 받아든 패를 읽고 어떻게 할지 정하는 것이 이 게임이다.
-     도시 자체(땅·도로·건물 배치)는 고정이고, 변하는 것은 상황이지 땅이 아니다.</p>
-  <div class="body">
-    <div class="brief">
-      <div class="btop"><b>부임 통지</b><span>2031년 3월</span></div>
-      <div class="brow"><span class="lbl">시대</span><span>📉 불황 · 긴축 재정</span><span class="wind bad">역풍</span></div>
-      <div class="brow"><span class="lbl">도시 사정</span><span>💰 금고 여유 · 공실 12%</span><span class="wind good">순풍</span></div>
-      <div class="brow"><span class="lbl">당면</span><span>— 특이사항 없음</span><span class="wind mid">평범</span></div>
-      <div class="brow"><span class="lbl">외부</span><span>🏭 인근 시 물류단지 조성 중 — 기업을 뺏기는 중</span><span class="wind bad">역풍</span></div>
-      <div class="diff">난이도 <span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
-    </div>
-
-    <h3 style="font-size:16px;margin-top:var(--s5)">네 칸은 항상 다 채운다. 강도로 조절한다</h3>
-    <p class="note" style="margin-top:var(--s2)">“특이사항 없음”도 비어 있는 게 아니라 <strong>평온하다는 정보</strong>다.
-      각 칸이 순풍 · 평범 · 역풍 중 하나를 뽑는다.</p>
-    <div class="tw" style="margin-top:var(--s3)"><table>
-      <tr><th>칸</th><th>뽑히는 것</th></tr>
-      <tr><td><strong>시대</strong></td><td>호황/불황 · 균형발전 드라이브/긴축 · 특정 산업 호황 · 인구절벽</td></tr>
-      <tr><td><strong>도시 사정</strong></td><td>시작 시점 · 재정 · 공실 · 인구 추세 · 부채</td></tr>
-      <tr><td><strong>당면</strong></td><td>미매각 부지 · 노후 시설 · 민원 · 공사 중단 현장</td></tr>
-      <tr><td><strong>외부</strong></td><td>인근 시의 움직임 · 광역 교통 계획 · 상위 기관 방침</td></tr>
-    </table></div>
-    <p class="note">전부 역풍이면 지옥판, 전부 순풍이면 꿀판 — <strong>드물게 나온다.</strong>
-      보통은 섞여서 난이도가 저절로 분포한다.
-      <strong>역풍 개수로 난이도를 미리 보여주므로</strong> 받아들고 시작할지 다시 돌릴지 고를 수 있다.
-      전부 실제 지자체가 받아드는 조건이라 현실성이 안 깨진다.</p>
-  </div>
-</section>
-
-<section>
-  <div class="head"><div class="idx">03</div><h2>두 노선은 섞지 않는다</h2></div>
-  <p class="lead">무대는 현실, 내용물은 전부 가상.</p>
+  <div class="head"><div class="idx">●</div><h2>두 노선은 섞지 않는다</h2></div>
+  <p class="lead">무대는 현실, 내용물은 전부 가상.
+     비교 대상은 현실이 아니라 가상 마을 자신이므로 “현실이 이렇다”는 어디서도 주장하지 않는다.</p>
   <div class="body">
     <div class="split">
       <div class="side">
@@ -450,8 +420,221 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 </section>
 
 <section>
-  <div class="head"><div class="idx">04</div><h2>① 진단 — 쌓인 양과 속도를 같이 본다</h2></div>
-  <p class="lead">충족도는 지금 몇 개 있나다. 과잉은 얼마나 빨리 짓느냐에서 터지므로
+  <div class="head"><div class="idx">●</div><h2>판은 두 가지</h2></div>
+  <p class="lead">엔진은 하나다. 차이는 목표가 어디서 오느냐뿐이다. 과제 판을 풀면 자유 판이 열린다.</p>
+  <div class="body">
+    <div class="modes">
+      <div class="mode">
+        <div class="k">목표가 주어진다</div><h4>과제 판</h4>
+        <p><strong>퍼즐.</strong> 정답이 있어서 맞췄을 때 터진다. 대신 수명이 짧다.</p>
+        <ul class="ladder">
+          <li><b>과제</b><span>빈 상가를 채워라 → 수급을 배운다</span></li>
+          <li><b>과제</b><span>기업을 유치하라 → 협상을 배운다</span></li>
+          <li><b>과제</b><span>인구를 두 배로 → 정주여건 연쇄를 배운다</span></li>
+          <li><b>과제</b><span>녹지 도시를 만들어라 → 정책 가중을 배운다</span></li>
+        </ul>
+      </div>
+      <div class="mode">
+        <div class="k">목표를 내가 정한다</div><h4>자유 판</h4>
+        <p><strong>설계.</strong> 정답이 없어서 내 색깔이 나오고 수명이 길다.</p>
+        <ul class="ladder">
+          <li><b>🥉</b><span>기본 목표 달성</span></li>
+          <li><b>🥈</b><span>+ 조건 하나 더</span></li>
+          <li><b>🥇</b><span>+ 점수 기준 — 레어 카드 해금</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">같은 과제라도 상황표가 매번 다르므로 열 번 하면 열 번 다른 판이 된다.
+      판의 길이는 과제 크기에 맞춘다.</p>
+  </div>
+</section>
+
+<section>
+  <div class="head"><div class="idx">●</div><h2>쓰는 말</h2></div>
+  <p class="lead">새 말을 쓸 때는 여기에 더한다.</p>
+  <div class="body">
+    <div class="card">
+      <div class="terms">
+        <div class="term"><b>턴</b><span>의사결정 주기. <strong>1턴 = 한 달</strong></span></div>
+        <div class="term"><b>사업</b><span>카드를 내면 생기는 공사. 여러 턴에 걸쳐 진행되고 매달 돈이 나간다</span></div>
+        <div class="term"><b>차질</b><span>돈이 모자라 사업이 멈추거나 깨지는 것</span></div>
+        <div class="term"><b>기초점수</b><span>지어 놓은 것들의 점수를 <strong>더한</strong> 값</span></div>
+        <div class="term"><b>배수</b><span>조건을 채우면 붙는 <strong>곱하기</strong> 값</span></div>
+        <div class="term"><b>덱</b><span>이번 판에 쓸 수 있는 카드 묶음</span></div>
+        <div class="term"><b>손패</b><span>덱에서 뽑혀 지금 쓸 수 있는 카드</span></div>
+        <div class="term"><b>상황표</b><span>판이 시작될 때 <strong>한 번</strong> 주어지는 조건</span></div>
+        <div class="term"><b>발현</b><span>내가 지은 것이 쌓여서 도시에 성격이 생기는 것</span></div>
+        <div class="term"><b>충족도</b><span>그 부문이 지금 얼마나 채워져 있나</span></div>
+        <div class="term"><b>공실률</b><span>지어는 놨는데 비어 있는 비율</span></div>
+        <div class="term"><b>차는 속도</b><span>한 달에 실제로 사람·가게가 들어차는 양</span></div>
+        <div class="term"><b>빈 곳 해소 기간</b><span>지금 비어 있는 것이 다 차는 데 걸릴 달 수</span></div>
+        <div class="term"><b>과열도</b><span>짓는 속도 ÷ 차는 속도. <strong>1이면 딱 맞다</strong></span></div>
+        <div class="term"><b>특화 전환</b><span>한 분야를 과잉을 넘어 밀어붙여 도시의 정체성이 되는 것</span></div>
+        <div class="term"><b>공동화</b><span>특화에 실패해 빈 건물만 남은 상태</span></div>
+        <div class="term"><b>씨앗</b><span>이 판의 모든 무작위를 정하는 번호</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head"><div class="idx">●</div><h2>판은 이렇게 돈다</h2></div>
+  <p class="lead">한 번만 하는 것과 매달 되풀이하는 것을 갈랐다.
+     부임은 판마다 한 번이고, 현황 보고는 매달 갱신된다.</p>
+  <div class="body">
+    <div class="loop">
+      <div class="lbox">
+        <h4>판이 시작될 때 — 한 번만</h4>
+        <ol>
+          <li><b>1-1</b><span>부임 통지 — 이번 판의 상황을 받는다</span></li>
+          <li><b>1-2</b><span>종합계획 — 어디에 힘을 줄지</span></li>
+          <li><b>1-3</b><span>덱과 배수 — 무엇으로, 무엇을 노릴지</span></li>
+        </ol>
+        <div class="ax">장기 축</div>
+      </div>
+      <div class="lbox mid">
+        <h4>매달 되풀이 — 1턴 = 한 달</h4>
+        <ol>
+          <li><b>2-1</b><span>현황 보고 — 지금 상태를 읽는다</span></li>
+          <li><b>2-2</b><span>결정 — 손패에서 낸다</span></li>
+          <li><b>2-3</b><span>진행 — 사업이 굴러가고 돈이 나간다</span></li>
+          <li><b>2-4</b><span>발현 — 쌓이면 터진다</span></li>
+          <li><b>2-5</b><span>사건 — 끼어든다</span></li>
+        </ol>
+        <div class="ax">단기 축</div>
+      </div>
+      <div class="lbox">
+        <h4>판이 끝날 때 — 한 번만</h4>
+        <ol>
+          <li><b>3-1</b><span>정산 — 기초점수 × 배수</span></li>
+        </ol>
+      </div>
+    </div>
+    <p class="note"><strong>1-2 종합계획은 판 내내 안 바뀌는 장기 축이고, 2-1 현황 보고는 매달 급한 걸 들이미는 단기 축이다.
+      둘이 충돌하는 것이 이 게임이다.</strong></p>
+  </div>
+</section>
+
+<div class="phase"><b>1 · 판이 시작될 때</b><span>한 번만 한다</span></div>
+
+<section>
+  <div class="head"><div class="idx">1-1</div><h2>부임 통지 — 이번 판의 상황</h2></div>
+  <p class="lead">내가 고르지 않는다. 도시 자체(땅·도로·건물 배치)는 고정이고,
+     변하는 것은 상황이지 땅이 아니다.</p>
+  <div class="body">
+    <div class="brief">
+      <div class="btop"><b>부임 통지</b><span>2031년 3월</span></div>
+      <div class="brow"><span class="lbl">시대</span><span>📉 불황 · 긴축 재정</span><span class="wind bad">역풍</span></div>
+      <div class="brow"><span class="lbl">도시 사정</span><span>💰 금고 여유 · 공실 12%</span><span class="wind good">순풍</span></div>
+      <div class="brow"><span class="lbl">당면</span><span>— 특이사항 없음</span><span class="wind mid">평범</span></div>
+      <div class="brow"><span class="lbl">외부</span><span>🏭 인근 시 물류단지 조성 중 — 기업을 뺏기는 중</span><span class="wind bad">역풍</span></div>
+      <div class="diff">난이도 <span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
+    </div>
+    <div class="tw" style="margin-top:var(--s4)"><table>
+      <tr><th>칸</th><th>뽑히는 것</th></tr>
+      <tr><td><strong>시대</strong></td><td>호황/불황 · 균형발전 드라이브/긴축 · 특정 산업 호황 · 인구절벽</td></tr>
+      <tr><td><strong>도시 사정</strong></td><td>시작 시점 · 재정 · 공실 · 인구 추세 · 부채</td></tr>
+      <tr><td><strong>당면</strong></td><td>미매각 부지 · 노후 시설 · 민원 · 공사 중단 현장</td></tr>
+      <tr><td><strong>외부</strong></td><td>인근 시의 움직임 · 광역 교통 계획 · 상위 기관 방침</td></tr>
+    </table></div>
+    <p class="note"><strong>네 칸은 항상 다 채우고 강도로 조절한다.</strong>
+      “특이사항 없음”도 비어 있는 게 아니라 평온하다는 정보다.
+      전부 역풍이면 지옥판, 전부 순풍이면 꿀판 — 드물게 나온다.
+      <strong>역풍 개수로 난이도를 미리 보여주므로</strong> 받아들고 시작할지 다시 돌릴지 고를 수 있다.</p>
+  </div>
+</section>
+
+<section>
+  <div class="head"><div class="idx">1-2</div><h2>종합계획 — 어디에 힘을 줄지</h2></div>
+  <p class="lead">100점을 부문에 나눠 담는다. 이 배분이 그대로 정책가중이 되고, 판 내내 안 바뀐다.</p>
+  <div class="body">
+    <div class="card">
+      <div class="alloc">
+        <span>인구 유입</span><div class="track"><b style="width:100%"></b></div><span class="v">30</span>
+        <span>교육 환경</span><div class="track"><b style="width:83%"></b></div><span class="v">25</span>
+        <span>녹지 개선</span><div class="track"><b style="width:67%"></b></div><span class="v">20</span>
+        <span>상권 활성</span><div class="track"><b style="width:50%"></b></div><span class="v">15</span>
+        <span>교통 개선</span><div class="track"><b style="width:33%"></b></div><span class="v">10</span>
+      </div>
+      <p class="note">고르게 분산하면 아무것도 안 터지고, 한 곳에 몰면 그 부문만 폭발하고 나머지가 무너진다.
+        그리고 <strong>끝까지 이 비율을 지켜야</strong> 정산에서 「계획 정합도」 배수가 붙는다.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head"><div class="idx">1-3</div><h2>덱과 배수 — 무엇으로, 무엇을 노릴지</h2></div>
+  <p class="lead">카드 네 종류는 점수 식의 서로 다른 자리에 붙는다.
+     그래서 덱을 짜는 것이 곧 점수 내는 방법을 고르는 것이다.</p>
+  <div class="body">
+    <div class="form">
+      점수 = <em>기초점수</em> <span style="color:var(--muted);font-size:13px">더한 것</span>
+      × <em>배수</em> <span style="color:var(--muted);font-size:13px">곱한 것</span>
+    </div>
+
+    <div class="slots" style="margin-top:var(--s3)">
+      <div class="slot4"><div class="pos">기초점수에 더한다</div><b>🏗 짓는다</b>
+        <span>사업 기간이 걸린다 (→ 2-3)</span></div>
+      <div class="slot4 s2"><div class="pos">기초점수에 크게 더한다</div><b>🎯 데려온다</b>
+        <span>협상 + 이전 준비 기간</span></div>
+      <div class="slot4 s3"><div class="pos mul">배수를 건드린다</div><b>📜 건다</b>
+        <span>즉시 발효</span></div>
+      <div class="slot4 s4"><div class="pos mul">한 턴만 크게</div><b>⚡ 터뜨린다</b>
+        <span>즉시, 한 번</span></div>
+    </div>
+    <p class="note">덱 종류는 <strong>일단 넷으로 시작하고 필요에 따라 더하거나 뺀다.</strong></p>
+
+    <div class="tw" style="margin-top:var(--s4)"><table>
+      <tr><th>짜는 법</th><th>어떻게 되나</th></tr>
+      <tr><td><strong>더하기 덱</strong> · 건물·유치 위주</td><td>기초점수가 꾸준히 크다. 배수가 작아 상한이 낮다</td></tr>
+      <tr><td><strong>곱하기 덱</strong> · 제도 위주</td><td>기초는 작지만 배수로 뒤집는다. 조건이 안 맞으면 폭망</td></tr>
+      <tr><td><strong>섞는다</strong></td><td>안전하지만 최고점은 안 나온다</td></tr>
+    </table></div>
+    <p class="note"><strong>손패는 무작위로 뽑힌다.</strong> 덱은 내가 짜되 순서는 운이다.
+      모든 수를 다 따지면 머리가 아프니까 손패가 선택지를 좁혀 준다.</p>
+
+    <div class="card" style="margin-top:var(--s3)">
+      <div class="kicker">제도 카드가 배수를 직접 건드린다 — 덱빌딩의 알맹이</div>
+      <div class="tw"><table>
+        <tr><td>📜 녹지 조례</td><td>녹지 시너지 발동 시마다 추가 ×0.5</td></tr>
+        <tr><td>📜 긴축 재정</td><td>아무것도 안 지은 턴마다 ×0.2 누적</td></tr>
+        <tr><td>📜 재개발 촉진</td><td>철거할 때마다 기초점수 +10</td></tr>
+        <tr><td>📜 선택과 집중</td><td>1순위 부문 ×2, 나머지 전부 ×0.7</td></tr>
+      </table></div>
+    </div>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">노릴 배수를 정해야 덱이 정해진다</h3>
+    <div class="cols" style="margin-top:var(--s3)">
+      <div class="lay"><h4>계획을 지켰나</h4>
+        <ol>
+          <li>정합 — 1·2순위 부문 둘 다에 기여</li>
+          <li>계획 정합도 — 배분 비율 ≈ 실제 투자</li>
+          <li>결핍 해소 — 부족하던 부문이 기준 돌파</li>
+          <li>역전 — ‘심각’이던 부문을 ‘양호’까지</li>
+          <li>균형 — 전 부문이 기준 이상</li>
+          <li>조기 달성 — 기한보다 일찍</li>
+          <li>무결점 — 한 번도 과잉을 안 만듦</li>
+        </ol></div>
+      <div class="lay"><h4>어떻게 지었나</h4>
+        <ol>
+          <li>구역 시너지 — 교육타운·번화가·숲길</li>
+          <li>속도 조절 — 과열도가 기준을 안 넘김</li>
+          <li>특화 전환 — 특구 선포 (→ 2-4)</li>
+          <li>협상왕 — 제안한 유치가 전부 성사</li>
+          <li>무철거 — 한 채도 안 부수고 달성</li>
+          <li>대개조 — 반대로 여러 채를 갈아엎고</li>
+          <li>연쇄 — 한 턴에 시너지 여럿이 동시 발동</li>
+        </ol></div>
+    </div>
+    <p class="note"><strong>무철거와 대개조는 서로 배타적이다.</strong> 배수 종류는 밸런스를 보며 더하거나 뺀다.</p>
+  </div>
+</section>
+
+<div class="phase"><b>2 · 매달 되풀이</b><span>1턴 = 한 달</span></div>
+
+<section>
+  <div class="head"><div class="idx">2-1</div><h2>현황 보고 — 지금 상태</h2></div>
+  <p class="lead">턴마다 갱신된다. 충족도는 지금 몇 개 있나고, 과잉은 얼마나 빨리 짓느냐에서 터지므로
      속도 지표가 같이 있어야 브레이크를 밟을 수 있다.</p>
   <div class="body">
     <div class="report">
@@ -479,131 +662,27 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <div class="rfoot"><span class="w">⚠ 경고 2건</span><span class="r">▸ 권고 3건</span></div>
     </div>
     <p class="note"><strong>과열도 1이 적정이다.</strong> 2.4면 지금 멈추라는 뜻이다.
-      <strong>공사 중인 것</strong>이 같이 보여야 “지금은 괜찮은데 이미 늦었다”를 알 수 있다.
-      <strong>권고 3건</strong>이 자유 판의 “뭘 해야 할지 모름”을 푼다.</p>
+      여기서 급한 것이 보이는데 <strong>그게 1-2에서 세운 장기 계획과 충돌한다.</strong>
+      그 선택이 매달의 고민이다.</p>
   </div>
 </section>
 
 <section>
-  <div class="head"><div class="idx">05</div><h2>② 종합계획 — 우선순위 배분</h2></div>
-  <p class="lead">100점을 부문에 나눠 담는다. 이 배분이 그대로 점수 가중치가 된다.</p>
-  <div class="body">
-    <div class="card">
-      <div class="alloc">
-        <span>인구 유입</span><div class="track"><b style="width:100%"></b></div><span class="v">30</span>
-        <span>교육 환경</span><div class="track"><b style="width:83%"></b></div><span class="v">25</span>
-        <span>녹지 개선</span><div class="track"><b style="width:67%"></b></div><span class="v">20</span>
-        <span>상권 활성</span><div class="track"><b style="width:50%"></b></div><span class="v">15</span>
-        <span>교통 개선</span><div class="track"><b style="width:33%"></b></div><span class="v">10</span>
-      </div>
-      <p class="note">고르게 분산하면 아무것도 안 터지고, 한 곳에 몰면 그 부문만 폭발하고 나머지가 무너진다.</p>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="head"><div class="idx">06</div><h2>③ 점수와 덱은 같은 것이다</h2></div>
-  <p class="lead">카드 네 종류는 점수 식의 서로 다른 자리에 붙는다.
-     그래서 덱을 짜는 것이 곧 점수 내는 방법을 고르는 것이다.</p>
-  <div class="body">
-    <div class="form">
-      점수 = <em>기초점수</em> <span style="color:var(--muted);font-size:13px">더한 것</span>
-      × <em>배수</em> <span style="color:var(--muted);font-size:13px">곱한 것</span>
-    </div>
-
-    <div class="slots" style="margin-top:var(--s3)">
-      <div class="slot4"><div class="pos">기초점수에 더한다</div><b>🏗 짓는다</b>
-        <span>지도에 놓는다. 자리가 값을 좌우한다</span></div>
-      <div class="slot4 s2"><div class="pos">기초점수에 크게 더한다</div><b>🎯 데려온다</b>
-        <span>대가를 치르는 협상. 조건도 연다</span></div>
-      <div class="slot4 s3"><div class="pos mul">배수를 건드린다</div><b>📜 건다</b>
-        <span>도시 전체에 계속 적용된다</span></div>
-      <div class="slot4 s4"><div class="pos mul">한 턴만 크게</div><b>⚡ 터뜨린다</b>
-        <span>콤보 터지는 턴에 맞춰 쓴다</span></div>
-    </div>
-    <p class="note">덱 종류는 <strong>일단 넷으로 시작하고 필요에 따라 더하거나 뺀다.</strong></p>
-
-    <div class="tw" style="margin-top:var(--s4)"><table>
-      <tr><th>덱을 짠다 = 점수 공식을 고른다</th><th>어떻게 되나</th></tr>
-      <tr><td><strong>더하기 덱</strong> · 건물·유치 위주</td><td>기초점수가 꾸준히 크다. 배수가 작아 상한이 낮다</td></tr>
-      <tr><td><strong>곱하기 덱</strong> · 제도 위주</td><td>기초는 작지만 배수로 뒤집는다. 조건이 안 맞으면 폭망</td></tr>
-      <tr><td><strong>섞는다</strong></td><td>안전하지만 최고점은 안 나온다</td></tr>
-    </table></div>
-
-    <p class="note"><strong>손패는 무작위로 뽑힌다.</strong> 덱은 내가 짜되 순서는 운이다.
-      모든 수를 다 따지면 머리가 아프니까 손패가 선택지를 좁혀 주고,
-      그래서 덱을 짜는 일이 “잘 뽑힐 확률”을 설계하는 일이 된다.</p>
-
-    <div class="card" style="margin-top:var(--s3)">
-      <div class="kicker">제도 카드가 배수를 직접 건드린다 — 덱빌딩의 알맹이</div>
-      <div class="tw"><table>
-        <tr><td>📜 녹지 조례</td><td>녹지 시너지 발동 시마다 추가 ×0.5</td></tr>
-        <tr><td>📜 긴축 재정</td><td>아무것도 안 지은 턴마다 ×0.2 누적</td></tr>
-        <tr><td>📜 재개발 촉진</td><td>철거할 때마다 기초점수 +10</td></tr>
-        <tr><td>📜 선택과 집중</td><td>1순위 부문 ×2, 나머지 전부 ×0.7</td></tr>
-      </table></div>
-    </div>
-
-    <h3 style="font-size:16px;margin-top:var(--s5)">배수가 붙는 조건</h3>
-    <div class="cols" style="margin-top:var(--s3)">
-      <div class="lay"><h4>계획을 지켰나</h4>
-        <ol>
-          <li>정합 — 1·2순위 부문 둘 다에 기여</li>
-          <li>계획 정합도 — 배분 비율 ≈ 실제 투자</li>
-          <li>결핍 해소 — 부족하던 부문이 기준 돌파</li>
-          <li>역전 — ‘심각’이던 부문을 ‘양호’까지</li>
-          <li>균형 — 전 부문이 기준 이상</li>
-          <li>조기 달성 — 기한보다 일찍</li>
-          <li>무결점 — 한 번도 과잉을 안 만듦</li>
-        </ol></div>
-      <div class="lay"><h4>어떻게 지었나</h4>
-        <ol>
-          <li>구역 시너지 — 교육타운·번화가·숲길</li>
-          <li>속도 조절 — 과열도가 기준을 안 넘김</li>
-          <li>특화 전환 — 특구 선포</li>
-          <li>협상왕 — 제안한 유치가 전부 성사</li>
-          <li>무철거 — 한 채도 안 부수고 달성</li>
-          <li>대개조 — 반대로 여러 채를 갈아엎고</li>
-          <li>연쇄 — 한 턴에 시너지 여럿이 동시 발동</li>
-        </ol></div>
-    </div>
-    <p class="note"><strong>무철거와 대개조는 서로 배타적이다.</strong> 배수 종류는 밸런스를 보며 더하거나 뺀다.</p>
-
-    <div class="chain" style="margin-top:var(--s3)">
-      <div class="kicker">정산은 이렇게 겹친다</div>
-      <div class="mult"><span>·</span><div>정합<em>1·2순위 부문 둘 다에 기여</em></div><b>×1.5</b></div>
-      <div class="mult"><span>·</span><div>구역 시너지<em>「교육타운」 발동</em></div><b>×2.0</b></div>
-      <div class="mult"><span>·</span><div>결핍 해소<em>녹지가 기준 돌파</em></div><b>×2.0</b></div>
-      <div class="mult"><span>·</span><div>속도 조절<em>과열도가 끝까지 기준 아래</em></div><b>×1.5</b></div>
-      <div class="mult"><span>·</span><div>특화 전환<em>「반도체 특별시」 선포</em></div><b>×5.0</b></div>
-      <div class="mult"><span>·</span><div>계획 정합도<em>배분과 실제 투자가 96% 일치</em></div><b>×3.0</b></div>
-      <div class="total"><span class="lab">종합계획 완수</span>
-        <span><span class="big num">184,000</span><span class="grade">S</span></span></div>
-      <div class="vs">
-        <span>아무 생각 없이 지으면 <b class="num">3,000</b>점</span>
-        <span>겹을 다 맞추면 <b class="num">184,000</b>점</span>
-        <span><b>이 정도 차이가 나야 어려운 길을 고른다</b></span>
-      </div>
-    </div>
-    <p class="note"><strong>터뜨리는 건 아껴야 한다.</strong> 화면이 크게 터지는 건
-      등급이 오를 때와 최고 기록을 깰 때 두 번뿐이다.</p>
-  </div>
-</section>
-
-<section>
-  <div class="head"><div class="idx">07</div><h2>④ 값은 상황 함수 — 전부 공개한다</h2></div>
-  <p class="lead">숨겨진 수치는 없다. 올리기 전에 식이 통째로 보인다.</p>
+  <div class="head"><div class="idx">2-2</div><h2>결정 — 손패에서 낸다</h2></div>
+  <p class="lead">숨겨진 수치는 없다. 내기 전에 식이 통째로 보인다.
+     예측이 돼야 고민이 성립하고, 안 보이면 찍기가 된다.</p>
   <div class="body">
     <div class="form">건물 가치 = 기본값 × <em>정책가중</em> × <em>입지</em> × <em>수급</em> × <em>도시단계</em></div>
     <div class="calc" style="margin-top:var(--s3)">
       <div class="kicker">근린공원 — 여기 놓으면</div>
       <div class="cr"><span>기본값</span><em></em><b>40</b></div>
-      <div class="cr"><span>× 정책가중</span><em>녹지 20순위</em><b>×1.20</b></div>
+      <div class="cr"><span>× 정책가중</span><em>녹지 20순위 — 1-2에서 내가 정한 값</em><b>×1.20</b></div>
       <div class="cr"><span>× 입지</span><em>학교 인접</em><b>×1.40</b></div>
       <div class="cr"><span>× 수급</span><em>3번째 공원</em><b>×0.90</b></div>
       <div class="cr"><span>× 단계</span><em>인구 4,200</em><b>×1.10</b></div>
-      <div class="sumline"><span>적정 자리 ⭐</span><b>66.5</b></div>
+      <div class="sumline"><span>공사 3개월 · 월 −20</span><b>66.5</b></div>
     </div>
+
     <div class="card" style="margin-top:var(--s3)">
       <div class="kicker">수치판 — 모든 배수표를 언제든 펴 본다</div>
       <div class="tw"><table>
@@ -624,15 +703,9 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <p class="note">그래서 좋은 자리를 차지한 쓸모없는 건물을 부수게 된다.
         철거가 리셋 버튼이 아니라 수가 되는 지점이다.</p>
     </div>
-  </div>
-</section>
 
-<section>
-  <div class="head"><div class="idx">08</div><h2>유치는 카드를 내는 게 아니라 협상이다</h2></div>
-  <p class="lead">무조건 오지 않는다. 대기업은 교통·시설보다 세금이 크고, 사람은 정착지원금과 개런티가 든다.
-     이번 판에 누가 이전을 검토하는지도 무작위다.</p>
-  <div class="body">
-    <div class="deal">
+    <h3 style="font-size:16px;margin-top:var(--s5)">유치는 카드를 내는 게 아니라 협상이다</h3>
+    <div class="deal" style="margin-top:var(--s3)">
       <div class="top">🏢 ○○전자 지방사업장 — 이전 검토 중</div>
       <div class="rows">
         <div class="row"><span>법인세 감면</span><span class="ask">요구 5년</span><span class="offer">3년</span></div>
@@ -642,11 +715,10 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       </div>
       <div class="foot"><span>성사 가능성 <span class="num">38%</span></span><span class="cost">연간 비용 −<span class="num">1,200</span></span></div>
     </div>
-    <p class="note"><strong>계약은 끝난다.</strong> 감면이 끝나는 해에 재협상 또는 철수.
-      전설급이 아예 안 나오는 판도 있어야 “이번엔 운이 좋다”가 성립한다.</p>
+    <p class="note">대기업은 교통·시설보다 <strong>세금</strong>이 크다. <strong>계약은 끝난다</strong> — 감면이 끝나는 해에 재협상 또는 철수.
+      이번 판에 누가 이전을 검토하는지는 무작위라, 전설급이 아예 안 나오는 판도 있다.</p>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">와도 안 좋을 수 있다</h3>
-    <div class="fails" style="margin-top:var(--s3)">
+    <div class="fails" style="margin-top:var(--s4)">
       <div class="fail"><h4>오버스펙 — 작은 도시에 너무 큰 것</h4>
         <ol><li>인구에 비해 큰 시설을 유치 성공</li><li>주변 상권 전멸</li>
           <li>그것도 적자</li><li>철수. 거대한 빈 건물이 매 턴 감점</li></ol></div>
@@ -659,8 +731,49 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 </section>
 
 <section>
-  <div class="head"><div class="idx">09</div><h2>발현 — 도시의 성격은 내가 만든다</h2></div>
-  <p class="lead">시작할 때 주어지는 것이 아니라, 지은 것이 쌓이다가 터진다.
+  <div class="head"><div class="idx">2-3</div><h2>진행 — 사업은 한 달에 안 끝난다</h2></div>
+  <p class="lead">턴 길이와 사업 기간은 다른 축이다.
+     턴은 의사결정 주기(한 달)고, 사업 기간은 몇 턴이 걸리나다.</p>
+  <div class="body">
+    <div class="form" style="font-size:14px">
+      카드를 낸다 → <em>사업이 된다</em> → 매달 공사비가 나간다 → 완공
+    </div>
+
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>규모</th><th>기간</th><th>성격</th></tr>
+      <tr><td><strong>단기</strong></td><td>몇 달</td><td>공원·편의점. 당장의 지표를 메운다</td></tr>
+      <tr><td><strong>중기</strong></td><td>1~2년</td><td>학교·도로</td></tr>
+      <tr><td><strong>장기</strong></td><td>3~5년</td><td>산업단지·역. <strong>끝까지 가야 값이 나온다</strong></td></tr>
+    </table></div>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">진행 중 목록</h3>
+    <div class="works" style="margin-top:var(--s3)">
+      <div class="work"><span>🏫 중학교 신설</span>
+        <div class="wbar"><b style="width:80%"></b></div><span class="when">8/10개월</span><span class="cost">월 −120</span></div>
+      <div class="work"><span>🌳 근린공원</span>
+        <div class="wbar"><b style="width:100%"></b></div><span class="when">다음 달 완공</span><span class="cost">월 −20</span></div>
+      <div class="work warn"><span>🏭 산업단지 1공구 <span style="color:var(--alert);font-weight:700">⚠ 금고 부족</span></span>
+        <div class="wbar"><b class="risk" style="width:17%"></b></div><span class="when">6/36개월</span><span class="cost">월 −400</span></div>
+    </div>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">차질이 나면</h3>
+    <ul class="fallchain" style="margin-top:var(--s3)">
+      <li>금고가 비어 <b>공사비를 못 낸다</b></li>
+      <li><b>공정 중단</b> — 기간이 늘어난다</li>
+      <li><b>위약금</b> — 돈이 더 나간다</li>
+      <li><b>계약 해지</b> — 투입한 돈은 날아가고 공사 중단 현장만 남는다 (매 턴 감점)</li>
+    </ul>
+    <p class="note">중단된 현장은 <strong>다음 판의 상황표 ‘당면’에 올라올 수도 있다.</strong></p>
+    <p class="note"><strong>동시에 몇 개를 벌일지가 이 게임의 긴장이다.</strong> 과열도와도 맞물린다.
+      그리고 <strong>장기 사업에 돈이 묶이면 단기 대응을 못 한다</strong> — 1-2(장기)와 2-1(단기)의 충돌이 실제로 아픈 지점이 여기다.</p>
+    <p class="note"><strong>그래서 턴이 한 달인 게 맞다.</strong> 월간 현황 보고가 자연스럽고,
+      예산 집행과 공사 진척이 월 단위고, 사건 대응이 “이번 달 안에”라는 긴박감이 된다.</p>
+  </div>
+</section>
+
+<section>
+  <div class="head"><div class="idx">2-4</div><h2>발현 — 쌓이면 터진다</h2></div>
+  <p class="lead">도시의 성격은 시작할 때 주어지는 것이 아니라 지은 것이 쌓이다가 터진다.
      임계를 넘는 즉시 선언한다.</p>
   <div class="body">
     <div class="pop">
@@ -679,29 +792,19 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <tr><td>🚌 교통 결절</td><td>정류장·노선</td><td>외부 접근 ↑</td></tr>
       <tr><td>🏥 의료 거점</td><td>병의원 밀집</td><td>고령층 유입</td></tr>
     </table></div>
-    <p class="note"><strong>발현은 세 가지를 준다</strong> — 즉시 보상(금고·카드), 지속 효과,
-      그리고 <strong>그 방향이 더 싸진다.</strong>
-      한 번 발현되면 그 길로 더 가고 싶어진다. 빌드를 억지로 정해 주지 않고 굴러가면서 성격이 생긴다.</p>
+    <p class="note"><strong>발현은 세 가지를 준다</strong> — 즉시 보상, 지속 효과,
+      그리고 <strong>그 방향이 더 싸진다.</strong> 빌드를 억지로 정해 주지 않고 굴러가면서 성격이 생긴다.</p>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">주어진 상황과 만나는 데가 매판의 고민이다</h3>
-    <div class="tw" style="margin-top:var(--s3)"><table>
-      <tr><th>상황 + 발현</th><th>결과</th></tr>
+    <div class="tw" style="margin-top:var(--s4)"><table>
+      <tr><th>1-1에서 받은 상황 + 발현</th><th>결과</th></tr>
       <tr><td>「특정 산업 호황」 + 「산업단지」</td><td class="up">대박 각</td></tr>
       <tr><td>「상가 공실 31%」 + 「먹자골목」</td><td class="up">빈 상가를 채우는 정답</td></tr>
       <tr><td>「긴축」 + 「학군 형성」</td><td class="dn">돈이 없어 교육시설을 못 깐다</td></tr>
       <tr><td>「인구절벽」 + 「전원도시」</td><td class="dn">유입이 더 느려져 망함</td></tr>
     </table></div>
-    <p class="note">상황을 못 고르니까, <strong>받아든 패를 읽고 어느 성격으로 키울지 정하는 것</strong>이 매판의 핵심이 된다.
-      같은 도시인데 매번 다른 도시가 된다.</p>
-  </div>
-</section>
 
-<section>
-  <div class="head"><div class="idx">10</div><h2>🏆 특화 전환 — 발현의 끝</h2></div>
-  <p class="lead">작은 발현이 겹치다 임계를 뚫으면 과잉 벌점이 걷히고 도시에 정체성이 생긴다.
-     단, 몰빵으로는 안 된다.</p>
-  <div class="body">
-    <div class="form" style="font-size:14px">
+    <h3 style="font-size:16px;margin-top:var(--s5)">🏆 뚫으면 특화 전환 — 발현의 끝</h3>
+    <div class="form" style="font-size:14px;margin-top:var(--s3)">
       건물이 쌓인다 → 작은 발현 → 발현이 겹친다 → <em>🏆 특화 전환</em>
     </div>
     <div class="form" style="font-size:14px;margin-top:var(--s2)">
@@ -709,8 +812,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       → [임계 돌파] → <em>특화 ×5.0</em>
     </div>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">세 관문을 동시에 만족해야 한다</h3>
-    <div class="gates" style="margin-top:var(--s3)">
+    <div class="gates" style="margin-top:var(--s4)">
       <div class="gate"><h4>집중</h4>
         <ul><li>같은 계열 시설이 기준 수 이상</li><li>전국 비중 1위</li><li>관련 유치 1건</li></ul></div>
       <div class="gate key"><h4>기반 ← 몰빵을 막는 벽</h4>
@@ -719,7 +821,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <ul><li>위 전부를 몇 달 연속 유지</li><li>한 달이라도 깨지면 처음부터</li></ul></div>
     </div>
 
-    <div class="card" style="margin-top:var(--s4)">
+    <div class="card" style="margin-top:var(--s3)">
       <div class="kicker">🏆 반도체 특구 추진 현황 — 걸림돌이 실시간으로 보인다</div>
       <div class="prog">
         <span>집중</span><div class="ptrack"><b style="width:80%"></b></div><span class="pn">12/15개 · 전국 2위</span>
@@ -728,8 +830,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       </div>
     </div>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">어려운 만큼 보상은 규칙 자체를 바꾼다</h3>
-    <div class="stairs" style="margin-top:var(--s3)">
+    <div class="stairs" style="margin-top:var(--s4)">
       <div class="stair wait"><div class="sh"><b>버티는 구간</b><span>집중을 쌓는 동안</span></div>
         <ul style="list-style:none"><li style="padding-left:0">과잉 ×0.2. 점수가 깎이는 걸 보면서 계속 지어야 한다</li></ul></div>
       <div class="stair win"><div class="sh"><b>🏆 특화</b><span>집중 + 기반 + 지속</span></div>
@@ -742,26 +843,13 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
     </div>
     <p class="note"><strong>외부 수요 해금이 제일 크다.</strong> 보통은 인구 4,000 도시에 인구 20,000짜리 시설을 지으면
       오버스펙으로 망하는데, 특화하면 전국이 수요가 되므로 그 제한이 통째로 사라진다.
-      <strong>복리로도 쌓이므로</strong> 언제 뚫느냐가 새 고민이 된다.</p>
-
-    <div class="fails" style="margin-top:var(--s4)">
-      <div class="fail"><h4>실패하면 「공동화」</h4>
-        <ol><li>같은 계열은 기준 수를 채움</li><li>녹지·의료가 ‘심각’으로 떨어짐</li>
-          <li>특화 선포 불가. 과잉 ×0.2 만 계속</li><li>남은 건 텅 빈 건물들</li></ol></div>
-      <div class="card" style="background:var(--surface)">
-        <div class="kicker">기대값이 맞아야 도박이 성립한다</div>
-        <p style="font-size:14.5px;line-height:1.9">
-          성공 → 최종 점수가 <strong>몇 배</strong><br>
-          실패 → 「공동화」. <strong>최하위</strong></p>
-        <p class="note">중간이 없어야 한다. 조금 좋고 조금 나쁘면 아무도 걸지 않는다.</p>
-      </div>
-    </div>
-    <p class="note">특구 후보 — 반도체 / 교육 / 의료관광 / 물류거점 / 문화예술 / 바이오.</p>
+      <strong>실패하면 「공동화」</strong> — 집중만 채우고 기반을 놓치면 과잉 ×0.2 만 계속되고 텅 빈 건물만 남는다.
+      성공하면 몇 배, 실패하면 최하위. 중간이 없어야 건다.</p>
   </div>
 </section>
 
 <section>
-  <div class="head"><div class="idx">11</div><h2>판을 흔드는 사건은 성격이 셋이다</h2></div>
+  <div class="head"><div class="idx">2-5</div><h2>사건 — 성격이 셋이다</h2></div>
   <p class="lead">종류마다 미리 알려 주는 방식이 다르다. 공고는 날짜가 뜨고,
      누적 결과는 경고로 보이고, 돌발은 아무 예고가 없다.</p>
   <div class="body">
@@ -771,10 +859,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <tr><td>📉 <strong>누적 결과</strong></td><td>내가 만든 원인이 쌓이면</td><td>경고로</td><td>보고서가 악화를 먼저 알려 준다</td></tr>
       <tr><td>⚡ <strong>돌발</strong></td><td>예고 없음</td><td class="dn">없음</td><td>대응이 결과를 가른다</td></tr>
     </table></div>
-    <p class="note"><strong>📋 공고</strong> — 국비 공모, 기관 이전 공모. 실제로도 일정이 미리 공고된다.
-      “6턴 뒤 생활SOC 국비 공모 — 녹지·체육 충족도 상위 지자체 선정”.<br>
-      <strong>📉 누적 결과</strong> — 인구 유출, 상권 붕괴, 재정 위기. 갑자기 안 터진다.
-      “주거 만족 3개월 연속 하락 — 이대로면 유출이 시작됩니다”.
+    <p class="note"><strong>📋 공고</strong> — “6턴 뒤 생활SOC 국비 공모 — 녹지·체육 충족도 상위 지자체 선정”.<br>
+      <strong>📉 누적 결과</strong> — “주거 만족 3개월 연속 하락 — 이대로면 유출이 시작됩니다”.
       예고가 아니라 <strong>내가 만든 결과를 읽는 것</strong>이다.<br>
       <strong>⚡ 돌발</strong> — 자연재해·사고·기업의 갑작스러운 철수. 미리 알려 주면 안 된다.</p>
 
@@ -789,60 +875,58 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <span class="res">국비 지원 · 인프라 교체</span></div>
     </div>
     <p class="note"><strong>A를 고르고 특별재난지역까지 따내면 침수 전보다 좋아진다.</strong>
-      그리고 여기서 평소에 금고를 비워 두면 안 되는 이유가 생긴다 — 재정이 빠듯하면 C밖에 못 고른다.
-      <strong>돌발 사고의 진짜 조건은 그때 내 대응 여력이 얼마나 있나다.</strong></p>
+      그리고 여기서 평소에 금고를 비워 두면 안 되는 이유가 생긴다 — <strong>장기 사업에 돈이 다 묶여 있으면 C밖에 못 고른다.</strong>
+      돌발 사고의 진짜 조건은 그때 내 대응 여력이 얼마나 있나다.</p>
   </div>
 </section>
 
+<div class="phase"><b>3 · 판이 끝날 때</b><span>한 번만 한다</span></div>
+
 <section>
-  <div class="head"><div class="idx">12</div><h2>판은 두 가지</h2></div>
-  <p class="lead">엔진은 하나다. 차이는 목표가 어디서 오느냐뿐이다.</p>
+  <div class="head"><div class="idx">3-1</div><h2>정산 — 기초점수 × 배수</h2></div>
+  <p class="lead">2단계 내내 쌓은 기초점수에, 1-3에서 노린 배수가 한 번에 겹친다.</p>
   <div class="body">
-    <div class="modes">
-      <div class="mode">
-        <div class="k">목표가 주어진다</div><h4>과제 판</h4>
-        <p><strong>퍼즐.</strong> 정답이 있어서 맞췄을 때 터진다. 대신 수명이 짧다.</p>
-        <ul class="ladder">
-          <li><b>과제</b><span>빈 상가를 채워라 → 수급을 배운다</span></li>
-          <li><b>과제</b><span>기업을 유치하라 → 협상을 배운다</span></li>
-          <li><b>과제</b><span>인구를 두 배로 → 정주여건 연쇄를 배운다</span></li>
-          <li><b>과제</b><span>녹지 도시를 만들어라 → 정책 가중을 배운다</span></li>
-        </ul>
-      </div>
-      <div class="mode">
-        <div class="k">목표를 내가 정한다</div><h4>자유 판</h4>
-        <p><strong>설계.</strong> 정답이 없어서 내 색깔이 나오고 수명이 길다. 과제를 풀면 해금된다.</p>
-        <ul class="ladder">
-          <li><b>🥉</b><span>기본 목표 달성</span></li>
-          <li><b>🥈</b><span>+ 조건 하나 더</span></li>
-          <li><b>🥇</b><span>+ 점수 기준 — 레어 카드 해금</span></li>
-        </ul>
+    <div class="chain">
+      <div class="mult"><span>·</span><div>정합<em>1·2순위 부문 둘 다에 기여</em></div><b>×1.5</b></div>
+      <div class="mult"><span>·</span><div>구역 시너지<em>「교육타운」 발동</em></div><b>×2.0</b></div>
+      <div class="mult"><span>·</span><div>결핍 해소<em>녹지가 기준 돌파</em></div><b>×2.0</b></div>
+      <div class="mult"><span>·</span><div>속도 조절<em>과열도가 끝까지 기준 아래</em></div><b>×1.5</b></div>
+      <div class="mult"><span>·</span><div>특화 전환<em>「반도체 특별시」 선포</em></div><b>×5.0</b></div>
+      <div class="mult"><span>·</span><div>계획 정합도<em>배분과 실제 투자가 96% 일치</em></div><b>×3.0</b></div>
+      <div class="total"><span class="lab">종합계획 완수</span>
+        <span><span class="big num">184,000</span><span class="grade">S</span></span></div>
+      <div class="vs">
+        <span>아무 생각 없이 지으면 <b class="num">3,000</b>점</span>
+        <span>겹을 다 맞추면 <b class="num">184,000</b>점</span>
+        <span><b>이 정도 차이가 나야 어려운 길을 고른다</b></span>
       </div>
     </div>
-    <p class="note">같은 과제라도 <strong>상황표가 매번 다르므로</strong> 열 번 하면 열 번 다른 판이 된다.
-      판의 길이는 과제 크기에 맞춘다.</p>
+    <p class="note">큰 숫자 하나로 수렴하고 부문별 숫자는 작게 아래에만.
+      건물에 커서를 올리면 “부수면 +8”이 미리 뜬다.
+      <strong>화면이 크게 터지는 건 등급이 오를 때와 최고 기록을 깰 때 두 번뿐이다.</strong></p>
   </div>
 </section>
 
+<div class="phase"><b>규칙</b><span>판 전체에 걸린다</span></div>
+
 <section>
-  <div class="head"><div class="idx">13</div><h2>무작위는 어디까지인가</h2></div>
-  <p class="lead">출발과 기회에만. 판정에는 없다.
-     점수 쪽이 흔들리면 “고민한 만큼”이 깨진다.</p>
+  <div class="head"><div class="idx">●</div><h2>무작위는 어디까지인가</h2></div>
+  <p class="lead">출발과 기회에만. 판정에는 없다. 점수 쪽이 흔들리면 “고민한 만큼”이 깨진다.</p>
   <div class="body">
     <div class="cols">
       <div class="lay"><h4>무작위 ○ — 출발과 기회</h4>
         <ol>
-          <li>상황표 — 시대·도시 사정·당면·외부</li>
-          <li>손패로 뽑히는 카드</li>
-          <li>이번 판의 유치 후보</li>
-          <li>돌발 사고</li>
+          <li>상황표 (1-1)</li>
+          <li>손패로 뽑히는 카드 (1-3)</li>
+          <li>이번 판의 유치 후보 (2-2)</li>
+          <li>돌발 사고 (2-5)</li>
         </ol></div>
       <div class="lay"><h4>무작위 ✗ — 판정</h4>
         <ol>
-          <li>건물 점수 계산</li>
-          <li>배수 조건 판정</li>
-          <li>발현 임계</li>
-          <li>유치 협상의 성사 확률 계산식</li>
+          <li>건물 점수 계산 (2-2)</li>
+          <li>배수 조건 판정 (1-3)</li>
+          <li>발현 임계 (2-4)</li>
+          <li>유치 협상의 성사 확률 계산식 (2-2)</li>
         </ol></div>
     </div>
     <div class="rule" style="margin-top:var(--s3)">
@@ -853,7 +937,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 </section>
 
 <section>
-  <div class="head"><div class="idx">14</div><h2>아직 안 정한 것</h2></div>
+  <div class="head"><div class="idx">●</div><h2>아직 안 정한 것</h2></div>
   <p class="lead">밸런스 수치는 만들면서 맞춘다. 지금 적힌 배수·점수는 전부 출발값이고 근거 없음.</p>
   <div class="body">
     <ul class="todo">
@@ -861,8 +945,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <li>덱 장수 · 손패 장수</li>
       <li>상황표 각 칸의 값 목록</li>
       <li>발현 종류와 임계</li>
+      <li>사업 기간·비용의 규모별 구간</li>
       <li>특구 종류</li>
-      <li>진단표를 실제 데이터로 한번 뽑아볼지</li>
     </ul>
   </div>
 </section>
