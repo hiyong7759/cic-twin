@@ -378,6 +378,17 @@ td.up{color:var(--accent);font-weight:700} td.dn{color:var(--alert);font-weight:
 .fallchain li:last-child{background:var(--alert-soft);border-color:var(--alert)}
 .fallchain b{font-weight:700}
 
+
+/* 구간별 정합도 */
+.spans{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.span{display:grid;grid-template-columns:8.5em 1fr auto;gap:var(--s3);align-items:center;
+  padding:11px var(--s4);border-bottom:1px solid var(--line);font-size:14px}
+.span .per{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.span .pct{font-weight:700;font-variant-numeric:tabular-nums}
+.spans .avg{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);
+  padding:var(--s3) var(--s4);background:var(--sunk);font-weight:700;font-size:14.5px}
+.spans .avg b{color:var(--accent);font-size:17px;font-variant-numeric:tabular-nums}
+
 footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--line);
   font-size:13px;color:var(--faint);line-height:1.8}
 </style>
@@ -458,6 +469,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <div class="term"><b>턴</b><span>의사결정 주기. <strong>1턴 = 한 달</strong></span></div>
         <div class="term"><b>사업</b><span>카드를 내면 생기는 공사. 여러 턴에 걸쳐 진행되고 매달 돈이 나간다</span></div>
         <div class="term"><b>차질</b><span>돈이 모자라 사업이 멈추거나 깨지는 것</span></div>
+        <div class="term"><b>재정비</b><span>종합계획을 판 도중에 바꾸는 것. 심의 기간과 용역비가 든다</span></div>
         <div class="term"><b>기초점수</b><span>지어 놓은 것들의 점수를 <strong>더한</strong> 값</span></div>
         <div class="term"><b>배수</b><span>조건을 채우면 붙는 <strong>곱하기</strong> 값</span></div>
         <div class="term"><b>덱</b><span>이번 판에 쓸 수 있는 카드 묶음</span></div>
@@ -510,8 +522,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         </ol>
       </div>
     </div>
-    <p class="note"><strong>1-2 종합계획은 판 내내 안 바뀌는 장기 축이고, 2-1 현황 보고는 매달 급한 걸 들이미는 단기 축이다.
-      둘이 충돌하는 것이 이 게임이다.</strong></p>
+    <p class="note"><strong>1-2 종합계획이 장기 축이고, 2-1 현황 보고는 매달 급한 걸 들이미는 단기 축이다.
+      둘이 충돌하는 것이 이 게임이다.</strong> 종합계획은 판 도중에 재정비할 수 있다 — 대가를 치르고.</p>
   </div>
 </section>
 
@@ -546,7 +558,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 
 <section>
   <div class="head"><div class="idx">1-2</div><h2>종합계획 — 어디에 힘을 줄지</h2></div>
-  <p class="lead">100점을 부문에 나눠 담는다. 이 배분이 그대로 정책가중이 되고, 판 내내 안 바뀐다.</p>
+  <p class="lead">100점을 부문에 나눠 담는다. 이 배분이 그대로 정책가중이 된다.</p>
   <div class="body">
     <div class="card">
       <div class="alloc">
@@ -557,8 +569,31 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <span>교통 개선</span><div class="track"><b style="width:33%"></b></div><span class="v">10</span>
       </div>
       <p class="note">고르게 분산하면 아무것도 안 터지고, 한 곳에 몰면 그 부문만 폭발하고 나머지가 무너진다.
-        그리고 <strong>끝까지 이 비율을 지켜야</strong> 정산에서 「계획 정합도」 배수가 붙는다.</p>
+        그리고 <strong>이 비율을 지켜야</strong> 정산에서 「계획 정합도」 배수가 붙는다.</p>
     </div>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">재정비 — 바꿀 수 있다. 대가를 치르고</h3>
+    <p class="note" style="margin-top:var(--s2)">현실에서도 도시기본계획은 재정비된다.
+      상황이 격변했는데 못 바꾸면 망한 판을 끝까지 끌어야 한다.
+      다만 그냥 바꾸게 두면 막판에 실제 투자 비율에 맞춰 고쳐 버리면 그만이라 배수가 무의미해진다.</p>
+
+    <div class="spans" style="margin-top:var(--s3)">
+      <div class="span"><span class="per">1~18개월</span><span>계획 A 로 평가</span><span class="pct">94%</span></div>
+      <div class="span"><span class="per">19~36개월</span><span>계획 B 로 평가</span><span class="pct">88%</span></div>
+      <div class="avg"><span>기간 가중 평균 91% → 계획 정합도 배수</span><b>×2.8</b></div>
+    </div>
+    <p class="note"><strong>앞 구간은 앞 계획으로 평가되므로 막판에 바꿔도 소용없다.</strong> 바꾼 뒤부터만 새 기준이다.</p>
+
+    <div class="opts" style="margin-top:var(--s3)">
+      <div class="otop" style="background:var(--gold)">📋 종합계획 재정비</div>
+      <div class="opt"><b>·</b><span>심의 기간 — 그동안 신규 착공 불가</span><span class="res">몇 달</span></div>
+      <div class="opt"><b>·</b><span>용역비</span><span class="res">−○○○</span></div>
+      <div class="opt"><b>·</b><span>기록 — 정합도 계산이 구간으로 쪼개진다</span><span class="res">구간 분할</span></div>
+      <div class="opt plus"><b>+</b><span>돌발 사태 직후 몇 달 안이면 무상 (→ 2-5)</span><span class="res">비용 0</span></div>
+    </div>
+    <p class="note"><strong>횟수가 늘수록 불리해진다</strong> — 1회는 그대로, 2회부터 정합도 배수의 상한이 깎인다. 갈팡질팡한 값이다.
+      반대로 <strong>한 번도 재정비 없이 정합도가 높으면 「초지일관」 배수</strong>가 붙는다 (→ 1-3).<br>
+      바꿀 수 있게 하되 <strong>안 바꾸는 것이 가장 비싼 선택</strong>이 되는 구조다.</p>
   </div>
 </section>
 
@@ -614,6 +649,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
           <li>균형 — 전 부문이 기준 이상</li>
           <li>조기 달성 — 기한보다 일찍</li>
           <li>무결점 — 한 번도 과잉을 안 만듦</li>
+          <li><strong>초지일관 — 재정비 없이 정합도가 높음</strong></li>
         </ol></div>
       <div class="lay"><h4>어떻게 지었나</h4>
         <ol>
@@ -877,6 +913,9 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
     <p class="note"><strong>A를 고르고 특별재난지역까지 따내면 침수 전보다 좋아진다.</strong>
       그리고 여기서 평소에 금고를 비워 두면 안 되는 이유가 생긴다 — <strong>장기 사업에 돈이 다 묶여 있으면 C밖에 못 고른다.</strong>
       돌발 사고의 진짜 조건은 그때 내 대응 여력이 얼마나 있나다.</p>
+    <p class="note"><strong>그리고 돌발 직후 몇 달은 종합계획을 공짜로 재정비할 수 있는 창이 열린다</strong> (→ 1-2).
+      저지대가 날아갔으면 복구 국비를 받으면서 계획 자체를 갈아엎을 수 있다.
+      돌발이 재앙이자 기회가 되는 또 하나의 길이다.</p>
   </div>
 </section>
 
@@ -892,12 +931,12 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <div class="mult"><span>·</span><div>결핍 해소<em>녹지가 기준 돌파</em></div><b>×2.0</b></div>
       <div class="mult"><span>·</span><div>속도 조절<em>과열도가 끝까지 기준 아래</em></div><b>×1.5</b></div>
       <div class="mult"><span>·</span><div>특화 전환<em>「반도체 특별시」 선포</em></div><b>×5.0</b></div>
-      <div class="mult"><span>·</span><div>계획 정합도<em>배분과 실제 투자가 96% 일치</em></div><b>×3.0</b></div>
+      <div class="mult"><span>·</span><div>계획 정합도<em>재정비 1회 · 구간 가중 평균 91%</em></div><b>×2.8</b></div>
       <div class="total"><span class="lab">종합계획 완수</span>
-        <span><span class="big num">184,000</span><span class="grade">S</span></span></div>
+        <span><span class="big num">172,000</span><span class="grade">S</span></span></div>
       <div class="vs">
         <span>아무 생각 없이 지으면 <b class="num">3,000</b>점</span>
-        <span>겹을 다 맞추면 <b class="num">184,000</b>점</span>
+        <span>겹을 다 맞추면 <b class="num">172,000</b>점</span>
         <span><b>이 정도 차이가 나야 어려운 길을 고른다</b></span>
       </div>
     </div>
