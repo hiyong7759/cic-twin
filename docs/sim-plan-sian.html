@@ -644,7 +644,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       </div>
       <div class="mode">
         <div class="k">목표를 내가 정한다</div><h4>자유 판</h4>
-        <p><strong>설계.</strong> 정답이 없어서 내 색깔이 나오고 수명이 길다.</p>
+        <p><strong>설계.</strong> 정답이 없어서 내 색깔이 나온다. <strong>48개월이 끝나면 연임으로 이어서</strong> 할 수 있어 수명이 길다.</p>
         <p style="margin-top:var(--s2);font-size:13.5px"><strong>종합계획이 곧 목표다.</strong>
           따로 목표를 세우지 않는다. 계획을 세우고 그대로 해내면 「공약이행률」 배수가 크게 붙는다.
           <strong>목표 달성 보너스를 따로 두지 않는다</strong> — 같은 것을 두 번 세는 일이다.</p>
@@ -678,6 +678,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <div><b>확정선</b><span>확정 전에는 되돌릴 수 있고, 확정 후에는 못 되돌린다</span></div>
       <div><b>무작위</b><span>출발과 기회에만. 판정에는 없다</span></div>
       <div><b>판 번호</b><span>이 판의 모든 무작위를 정하는 번호. 재도전·겨루기가 된다</span></div>
+      <div><b>구역</b><span><strong>블록과 같은 말.</strong> 새 개념을 만들지 않는다</span></div>
+      <div><b>이번 달 소식</b><span>매달 뜨는 한두 줄의 기회·조건 변동</span></div>
       <div><b>성능</b><span>유일한 제약. 이것 말고는 막지 않는다</span></div>
     </div>
 
@@ -689,7 +691,9 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <ol><li>건물 점수 계산</li><li>배수 조건 판정</li>
           <li>집적 임계</li><li>유치 협상의 성사 확률 계산식</li></ol></div>
     </div>
-    <p class="note">점수 쪽이 흔들리면 “고민한 만큼”이 깨진다.</p>
+    <p class="note">점수 쪽이 흔들리면 “고민한 만큼”이 깨진다.<br>
+      <strong>확률은 공개하되 굴림은 판 번호로 미리 정해져 있다</strong> — 유치의 「성사 가능성 38%」는 확률을 보여줄 뿐 결과는 이미 정해져 있어, 재도전하면 같은 결과라 결정론과 안 싸운다.<br>
+      <strong>배수는 전부 곱하기다.</strong> <code>+×0.5</code> 같은 표기는 쓰지 않고 <code>×1.5</code>로 적는다.</p>
   </div>
 </section>
 
@@ -717,7 +721,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <strong>배속은 연출 속도로만.</strong> 지나가는 애니메이션을 빠르게 보는 것이지 게임 시간이 아니라 대가가 없다.</p>
     <p class="note"><strong>허가 절차는 공사 기간에 녹인다.</strong> “심의 2개월 + 공사 8개월”을 따로 보여줄 이유가 없다.
       예외는 <strong>종합계획 재정비</strong> 하나 — 심의 동안 신규 착공이 막히는 것이 재정비의 대가라 게임적으로 의미가 있다.<br>
-      <strong>자동 저장 · 이어하기.</strong> 세이브 슬롯은 두지 않는다.</p>
+      <strong>자동 저장 · 이어하기.</strong> 세이브 슬롯은 두지 않고 <strong>브라우저 안에만</strong> 둔다.
+      겨루기가 필요하면 「판 번호 + 행동 목록」을 서버에서 재생해 검증한다.</p>
 
     <h3 style="font-size:16px;margin-top:var(--s5)">판의 길이 — 임기가 한 판이다</h3>
     <div class="tw" style="margin-top:var(--s3)"><table>
@@ -731,7 +736,22 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 </section>
 
 <section>
-  <div class="head"><div class="idx">2-3</div><h2>부문 — 아홉, 두 묶음</h2></div>
+  <div class="head"><div class="idx">2-3</div><h2>흔들림은 세 층이다</h2></div>
+  <p class="lead">48개월을 통째로 미리 풀 수 없어야 매 턴에 긴장이 생긴다.</p>
+  <div class="body">
+    <div class="tw"><table>
+      <tr><th>층</th><th>무엇</th><th>언제</th></tr>
+      <tr><td><strong>판 단위</strong></td><td>여건 2칸 (시대·외부)</td><td>판 시작 · 연말</td></tr>
+      <tr><td><strong>턴 단위</strong></td><td class="up"><strong>이번 달 소식</strong></td><td>매달</td></tr>
+      <tr><td><strong>누적</strong></td><td>덱 업그레이드 (지을수록 카드가 커진다)</td><td>지은 횟수로</td></tr>
+    </table></div>
+    <p class="note">판 단위만 있으면 한 번 보고 계획하면 끝이다.
+      <strong>턴 단위가 매달 계획을 흔들고</strong>, 누적이 그 결과를 쌓는다.</p>
+  </div>
+</section>
+
+<section>
+  <div class="head"><div class="idx">2-4</div><h2>부문 — 아홉, 두 묶음</h2></div>
   <p class="lead">종합계획에서 100점을 나눠 담는 칸이고, 보고서·집적·주력산업이 전부 이 부문을 쓴다.</p>
   <div class="body">
     <div class="sect">
@@ -759,6 +779,38 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       이 두 묶음이 주력산업의 두 관문과 그대로 맞물린다 —
       집중 = 경제 부문 하나를 밀어붙인다 · 기반 = 정주 부문이 무너지지 않는다
     </div>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">시작 상태는 지금 지도에서 그대로 나온다</h3>
+    <p class="note" style="margin-top:var(--s2)">건물 용도는 <strong>이미 지도에 있다</strong>(건축물대장). 매핑표 하나만 있으면 된다.</p>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>건물 용도</th><th>부문</th></tr>
+      <tr><td>단독·공동주택</td><td>주거</td></tr>
+      <tr><td>학교·학원·도서관</td><td>교육</td></tr>
+      <tr><td>의원·병원·노유자시설</td><td>의료복지</td></tr>
+      <tr><td>근린생활·판매시설</td><td>상권</td></tr>
+      <tr><td>공장·창고</td><td>산업</td></tr>
+      <tr><td>업무시설·연구소</td><td>기술</td></tr>
+      <tr><td>문화및집회·관광휴게·숙박</td><td>문화관광</td></tr>
+      <tr><td>공원·녹지 (지목)</td><td>녹지환경</td></tr>
+      <tr><td>도로·주차장 (지목)</td><td>교통</td></tr>
+    </table></div>
+    <p class="note"><strong>이게 곧 시작 충족률이다.</strong> 새로 모을 자료가 없다.
+      업종은 건물 용도에 맞는 것 중에서 <strong>무작위로 배정</strong>한다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">부문의 숫자 셋이 어떻게 이어지나</h3>
+    <p class="note" style="margin-top:var(--s2)">한 부문에 숫자가 셋 붙는데 셋이 독립이 아니다 — <strong>입력 · 상태 · 출력</strong>이다.</p>
+    <div class="calc" style="margin-top:var(--s3)">
+      <div class="cr"><span>① 계획 배분점</span><em>종합계획에서 “교육 18점”</em><b>입력</b></div>
+      <div class="cr"><span>② 충족률</span><em>“교육 ■■□□□”</em><b>상태</b></div>
+      <div class="cr"><span>③ 점수 기여</span><em>학교를 지으면 “교육 +85”</em><b>출력</b></div>
+      <div class="sumline"><span>③ = 기본값 × (① ÷ 10) × ② 보정 × 입지 × 도시단계</span><b></b></div>
+    </div>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>충족률</th><th>0.4</th><th>0.7</th><th>1.0</th><th>1.6</th><th>2.0+</th></tr>
+      <tr><td></td><td class="dn">심각</td><td>부족</td><td class="up">적정</td><td>과잉</td><td class="dn">심각</td></tr>
+      <tr><td>보정</td><td class="n">×1.5</td><td class="n">×1.3</td><td class="n">×1.0</td><td class="n">×0.5</td><td class="n">×0.2</td></tr>
+    </table></div>
+    <p class="note"><strong>충족률 눈금 하나에 전부 올린다</strong> — 적정·과잉·심각·하한선(F등급 판정)·보정이 같은 눈금에서 읽힌다. 변환표가 따로 필요 없다.</p>
 
     <h3 style="font-size:16px;margin-top:var(--s5)">인구는 부문이 아니라 결과 지표</h3>
     <p class="note" style="margin-top:var(--s2)">인구는 수단이 아니라 다른 부문의 결과다.
@@ -868,6 +920,10 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
   <div class="body">
     <div class="report">
       <div class="rtop"><b>월간 도시 현황 보고</b><span>2033년 6월 · 28/48개월 · 남은 20개월</span></div>
+      <div class="rsum" style="background:var(--gold-soft)"><b style="color:var(--gold)">이번 달 소식</b>
+        📉 자재비 하락 — 이번 달 착공하는 사업 비용 −15%<br>
+        🏗 ○○건설 제안 — 교육시설 한 건을 20% 싸게<br>
+        💰 국비 공모 공고 — 녹지 충족률 상위면 신청 (3개월 뒤 마감)</div>
       <div class="rsum"><b>요약</b>
         주거 공급이 3개월째 과열입니다. 지난 분기 착공 4건이 겹쳐 공급과잉이 2.4까지 올랐고, 앞으로 나갈 돈이 금고보다 많습니다.</div>
 
@@ -1303,7 +1359,7 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <li><b>위약금</b> — 돈이 더 나간다</li>
       <li><b>계약 해지</b> — 투입한 돈은 날아가고 공사 중단 현장만 남는다 (매달 감점)</li>
     </ul>
-    <p class="note">중단된 현장은 <strong>다음 판의 여건에 올라올 수도 있다.</strong>
+    <p class="note"><strong>임기 끝에 미완공이면 투입한 돈은 날아가고 점수 0이다.</strong> 다음 임기의 여건에 「공사 중단 현장」으로 올라온다 — 그래서 24개월 상한이 늦게 시작하면 손해라는 압박이 된다.<br>중단된 현장은 <strong>다음 판의 여건에 올라올 수도 있다.</strong>
       <strong>동시에 몇 개를 벌일지가 이 게임의 긴장이다.</strong>
       장기 사업에 돈이 묶이면 단기 대응도 돌발 대응도 못 한다.</p>
 
@@ -1500,6 +1556,11 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
           나중에 못 바꾸는 구조 결정이다</span></div>
     </div>
     <p class="note">블록·시작 상태는 <strong>한 번 뽑아 고정 파일로</strong> 만들고, 밸런싱은 그 파일 + 계수(JSON)만으로 돌게 경계를 긋는다.</p>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>화면과 외형</th><th></th></tr>
+      <tr><td><strong>휴대폰</strong></td><td>보고서를 <strong>아래 시트로 접는다.</strong> 지금 지도 뷰어가 이미 그 방식이다</td></tr>
+      <tr><td><strong>새로 짓는 건물</strong></td><td><strong>자리 모양에서 밀어 올린 덩어리 + 용도별 텍스처.</strong> 기존 뷰어가 이미 그렇게 그리므로 모델을 따로 만들지 않는다</td></tr>
+    </table></div>
     <div class="rule" style="margin-top:var(--s3)">
       만들기 전에 한 번 세어 볼 것 — 블록을 뽑아 면적대별·지목별 개수를 센다.
       <strong>단지를 놓을 수 있는 블록이 몇 개인지에 따라 카드 체계의 절반이 성립하거나 안 한다.</strong>
