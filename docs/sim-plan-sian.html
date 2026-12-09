@@ -518,6 +518,74 @@ td.up{color:var(--accent);font-weight:700} td.dn{color:var(--alert);font-weight:
 .rt span{color:var(--muted);font-size:13.5px}
 @media (max-width:560px){ .rt div{grid-template-columns:1fr;gap:2px} }
 
+
+/* 세 켜 */
+.layers{display:flex;flex-direction:column;gap:6px}
+.lyr{display:grid;grid-template-columns:3.2em 7em 1fr;gap:var(--s3);align-items:baseline;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);
+  padding:11px var(--s4);font-size:14px}
+.lyr b{color:var(--accent);font-size:13px;font-weight:700}
+.lyr em{font-style:normal;font-weight:700}
+.lyr span{color:var(--muted);font-size:13.5px}
+.lyr.l2{margin-left:var(--s4)} .lyr.l3{margin-left:calc(var(--s4) * 2)}
+@media (max-width:620px){
+  .lyr{grid-template-columns:3.2em 1fr} .lyr span{grid-column:1 / -1}
+  .lyr.l2,.lyr.l3{margin-left:0}
+}
+
+/* 설계 패널 */
+.panel{border:1px solid var(--accent);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.panel .ph{padding:var(--s3) var(--s4);background:var(--accent);color:#fff;font-weight:700;font-size:15px;
+  display:flex;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.panel .pb{padding:var(--s3) var(--s4)}
+.sld{display:grid;grid-template-columns:5.5em 1fr 9em;gap:var(--s3);align-items:center;
+  padding:7px 0;font-size:13.5px}
+.sld .lab{color:var(--muted);font-size:12.5px}
+.sld .trk{height:6px;border-radius:3px;background:var(--sunk);position:relative}
+.sld .trk i{position:absolute;top:-5px;width:16px;height:16px;border-radius:50%;
+  background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sld .out{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+@media (max-width:560px){ .sld{grid-template-columns:5em 1fr;row-gap:2px} .sld .out{grid-column:2;text-align:left} }
+.auto-inc{font-size:12.5px;color:var(--faint);padding:4px 0 var(--s2)}
+.pres{background:var(--sunk);padding:var(--s3) var(--s4);border-top:1px solid var(--line)}
+.pline{display:grid;grid-template-columns:4em 1fr;gap:var(--s3);font-size:13.5px;padding:3px 0;align-items:center}
+.pline .k{color:var(--muted);font-size:12.5px}
+.bgt{display:block;height:12px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px}
+.bgt i{display:block;height:100%;background:var(--alert);width:100%}
+
+/* 덱 뷰 */
+.dv{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.dv .dh{padding:var(--s3) var(--s4);background:var(--sunk);display:flex;justify-content:space-between;
+  gap:var(--s3);flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--muted)}
+.dv .ds{padding:var(--s3) var(--s4);font-size:13.5px;line-height:1.8;border-bottom:1px solid var(--line)}
+.dv .ds b{font-weight:700}
+.dv .ds .wn{color:var(--alert);font-weight:700}
+.dv .df{display:flex;flex-wrap:wrap;gap:5px;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}
+.dv .df span{font-size:12px;padding:2px 10px;border-radius:var(--r-pill);background:var(--sunk);color:var(--muted)}
+.dv .df span.on{background:var(--ink);color:var(--paper);font-weight:700}
+
+/* 화면 와이어 */
+.wire{border:2px solid var(--ink);border-radius:var(--r);overflow:hidden;background:var(--surface);font-size:13px}
+.wire .wtop{padding:9px var(--s4);border-bottom:1px solid var(--line);display:flex;
+  justify-content:space-between;gap:var(--s3);flex-wrap:wrap;font-weight:700}
+.wire .wmid{display:grid;grid-template-columns:1fr 240px;min-height:190px;border-bottom:1px solid var(--line)}
+.wire .wmap{padding:var(--s4);border-right:1px solid var(--line);background:var(--sunk);
+  display:flex;flex-direction:column;justify-content:center;gap:5px}
+.wire .wmap b{font-family:var(--display);font-size:17px}
+.wire .wmap span{color:var(--muted);font-size:12.5px}
+.wire .wside{padding:var(--s3) var(--s4)}
+.wire .wside b{font-size:12px;letter-spacing:.04em;color:var(--faint);display:block;margin-bottom:5px}
+.wire .wside span{display:block;font-size:12.5px;line-height:1.75}
+.wire .wbot{padding:var(--s3) var(--s4);display:flex;flex-wrap:wrap;gap:var(--s3);
+  justify-content:space-between;align-items:center}
+.hand{display:flex;flex-wrap:wrap;gap:5px}
+.hand span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 9px;background:var(--sunk)}
+.btns{display:flex;gap:6px}
+.btns b{font-size:12.5px;font-weight:700;padding:4px 14px;border-radius:6px;
+  background:var(--ink);color:var(--paper)}
+.btns b.o{background:none;border:1px solid var(--ink);color:var(--ink)}
+@media (max-width:620px){ .wire .wmid{grid-template-columns:1fr} .wire .wmap{border-right:0;border-bottom:1px solid var(--line)} }
+
 footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--line);
   font-size:13px;color:var(--faint);line-height:1.8}
 </style>
@@ -621,20 +689,30 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 </section>
 
 <section>
-  <div class="head"><div class="idx">2-2</div><h2>시간은 흐른다</h2></div>
-  <p class="lead">턴 넘기기 버튼이 없다. “확정”만 있다.</p>
+  <div class="head"><div class="idx">2-2</div><h2>버튼은 둘뿐이다</h2></div>
+  <p class="lead">턴제도 실시간도 아니다. 확정과 진행이 따로 있다.</p>
   <div class="body">
-    <div class="rt">
-      <div><b>시간이 흐른다</b><span>배속 조절 · 일시정지</span></div>
-      <div><b>달이 바뀌면</b><span>보고서가 갱신된다. 멈추지 않고 알림만</span></div>
-      <div><b>설계를 열면</b><span>자동 일시정지</span></div>
-      <div><b>확정하면</b><span>즉시 집행 — 맵에서 공사가 시작된다</span></div>
-      <div><b>자동 정지</b><span>연말 결산 · 돌발 · 발현</span></div>
-      <div><b>저장</b><span>자동 저장 · 이어하기. 세이브 슬롯은 두지 않는다</span></div>
+    <div class="layers">
+      <div class="lyr"><b>설계</b><em>놓아 본다</em><span>값 보고, 빼고, 바꾼다 — 되돌릴 수 있다</span></div>
+      <div class="lyr"><b>[확정]</b><em>집행한다</em><span>돈이 나가고 공사가 시작된다 — 되돌릴 수 없다</span></div>
+      <div class="lyr"><b>[진행 ▸]</b><em>시간을 넘긴다</em><span>확정과 별개다. 얼마나 넘길지 내가 고른다</span></div>
     </div>
-    <p class="note">그래서 <strong>분석·설계·결정은 단계가 아니라 언제든 오가는 세 가지 일</strong>이다.
-      “한 달”은 그대로 남는다 — 보고서 주기, 공사 진척 단위, 돈 집행 단위.
-      내가 넘기는 게 아니라 흐를 뿐이다.</p>
+    <p class="note"><strong>확정은 건마다 해도 되고 묶어도 된다.</strong>
+      하나 놓고 바로 확정해도 되고, 여러 개 놓아 보고 시너지를 비교한 뒤 한 번에 해도 된다. 달에 묶이지 않는다.</p>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>[진행 ▸] 기간</th><th>언제</th></tr>
+      <tr><td>1개월</td><td>긴박할 때</td></tr>
+      <tr><td>3개월</td><td>잠깐 지켜볼 때</td></tr>
+      <tr><td>완공까지</td><td>기다리는 게 전부일 때</td></tr>
+      <tr><td>다음 사건까지</td><td>할 게 없을 때 — 길게 넘긴다</td></tr>
+    </table></div>
+    <p class="note"><strong>중간에 뭔가 터지면 거기서 멈춘다.</strong>
+      3개월 넘기려 했는데 2개월째에 터지는 것이 긴장이다 —
+      <em>「2개월 지남 · 근린공원 완공 · ⛈ 집중호우 발생」</em><br>
+      <strong>배속은 연출 속도로만.</strong> 지나가는 애니메이션을 빠르게 보는 것이지 게임 시간이 아니라 대가가 없다.</p>
+    <p class="note"><strong>허가 절차는 공사 기간에 녹인다.</strong> “심의 2개월 + 공사 8개월”을 따로 보여줄 이유가 없다.
+      예외는 <strong>종합계획 재정비</strong> 하나 — 심의 동안 신규 착공이 막히는 것이 재정비의 대가라 게임적으로 의미가 있다.<br>
+      <strong>자동 저장 · 이어하기.</strong> 세이브 슬롯은 두지 않는다.</p>
   </div>
 </section>
 
@@ -864,93 +942,153 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
 
 <section>
   <div class="head"><div class="idx">4-2</div><h2>설계한다 — 계획과 덱</h2></div>
-  <p class="lead">확정 전까지는 되돌릴 수 있다. 값과 예약 배수가 다 보이는 구간이다.</p>
+  <p class="lead">설계는 세 켜로 내려온다. 위가 아래를 제약하고, 순서를 게임이 강제한다 —
+     계획을 확정하기 전엔 덱 화면이 안 열린다.</p>
   <div class="body">
-    <div class="pipe">
-      <div class="pp"><b>덱</b><em>판을 짤 때 고른다</em><span>20장. 발현·결산 보상으로 늘어난다</span></div>
-      <div class="pp on"><b>손패</b><em>지금 올릴 수 있는 카드</em><span>상한 7장. <strong>안 내면 남는다</strong></span></div>
-      <div class="pp"><b>사업</b><em>여러 달 진행</em><span>매달 공사비가 나간다</span></div>
-      <div class="pp"><b>도시</b><em>완공되어 선다</em><span>기초점수가 된다</span></div>
-    </div>
-    <p class="note"><strong>안 낸 카드는 손패에 남는다.</strong> 좋은 카드를 아껴뒀다 타이밍에 쓸 수 있다.
-      상한이 있어 쟁여두기만은 못 하고, 한 달에 1장은 버리고 다시 뽑을 수 있다.
-      <strong>손패가 무작위인 이유</strong> — 모든 수를 다 따지면 머리가 아프다. 손패가 선택지를 좁혀 준다.</p>
-
-    <h3 style="font-size:16px;margin-top:var(--s5)">맵에서 이어서 짠다</h3>
-    <div class="can" style="margin-top:var(--s3)">
-      <div><b>카드를 집는다</b><span>놓을 수 있는 자리가 맵에 켜진다</span></div>
-      <div><b>놓아 본다</b><span>값과 영향권이 뜬다</span></div>
-      <div><b>다음 카드를 집는다</b><span>앞에 놓은 것과의 시너지가 미리 보인다</span></div>
-      <div><b>확정 전까지</b><span>계속 바꿀 수 있다</span></div>
-    </div>
-
-    <div class="calc" style="margin-top:var(--s4)">
-      <div class="kicker">근린공원 — 여기 놓으면</div>
-      <div class="cr"><span>기본값</span><em></em><b>40</b></div>
-      <div class="cr"><span>× 정책가중</span><em>녹지환경 20순위</em><b>×1.20</b></div>
-      <div class="cr"><span>× 입지</span><em>학교 인접</em><b>×1.40</b></div>
-      <div class="cr"><span>× 수급</span><em>3번째 공원</em><b>×0.90</b></div>
-      <div class="cr"><span>× 단계</span><em>인구 4,200</em><b>×1.10</b></div>
-      <div class="sumline"><span>공사 3개월 · 월 −20</span><b>66.5</b></div>
-    </div>
-
-    <div class="card" style="margin-top:var(--s3)">
-      <div class="kicker">수치판 — 모든 배수표를 언제든 펴 본다</div>
-      <div class="tw"><table>
-        <tr><th>수급 · 편의점</th><th class="n" style="text-align:right">1호</th><th class="n" style="text-align:right">3호</th><th class="n" style="text-align:right">7호</th><th class="n" style="text-align:right">10호</th></tr>
-        <tr><td>배수</td><td class="n up">×1.8</td><td class="n">×1.0</td><td class="n dn">×0.5</td><td class="n dn">×0.2</td></tr>
-      </table></div>
-      <div class="tw" style="margin-top:var(--s3)"><table>
-        <tr><th>단계 · 대형마트</th><th class="n" style="text-align:right">인구 2,000</th><th class="n" style="text-align:right">인구 8,000</th><th class="n" style="text-align:right">인구 20,000</th></tr>
-        <tr><td>배수</td><td class="n dn">×0.3</td><td class="n up">×1.6</td><td class="n">×0.9</td></tr>
-      </table></div>
-      <div class="tw" style="margin-top:var(--s3)"><table>
-        <tr><th>입지</th><th class="n" style="text-align:right">배수</th></tr>
-        <tr><td>정류장 옆 상가</td><td class="n up">×1.3</td></tr>
-        <tr><td>학교 옆 공원</td><td class="n up">×1.4</td></tr>
-        <tr><td>카페 옆 카페</td><td class="n dn">×0.6</td></tr>
-        <tr><td>아파트 옆 공장</td><td class="n dn">×0.5</td></tr>
-      </table></div>
-    </div>
-
-    <h3 style="font-size:16px;margin-top:var(--s5)">카드 네 종류는 점수 식의 서로 다른 자리에 붙는다</h3>
-    <div class="slots" style="margin-top:var(--s3)">
-      <div class="slot4"><div class="pos">기초점수에 더한다</div><b>🏗 짓는다</b><span>사업이 된다</span></div>
-      <div class="slot4 s2"><div class="pos">기초점수에 크게 더한다</div><b>🎯 데려온다</b><span>협상 → 계약 → 이전</span></div>
-      <div class="slot4 s3"><div class="pos mul">배수를 건드린다</div><b>📜 건다</b><span>즉시 발효</span></div>
-      <div class="slot4 s4"><div class="pos mul">한 번만 크게</div><b>⚡ 터뜨린다</b><span>즉시, 한 번</span></div>
+    <div class="layers">
+      <div class="lyr"><b>1켜</b><em>계획</em><span>무엇을 중시할 것인가 — 판 시작 · 연말에만</span></div>
+      <div class="lyr l2"><b>2켜</b><em>방향</em><span>이번 달 어디에 쓸 것인가 — 매달</span></div>
+      <div class="lyr l3"><b>3켜</b><em>배치</em><span>무엇을 · 어디에 · 몇 개 — 매달</span></div>
     </div>
     <div class="tw" style="margin-top:var(--s3)"><table>
-      <tr><th>짜는 법</th><th>어떻게 되나</th></tr>
-      <tr><td><strong>더하기 덱</strong> · 건물·유치 위주</td><td>기초점수가 꾸준히 크다. 배수가 작아 상한이 낮다</td></tr>
-      <tr><td><strong>곱하기 덱</strong> · 제도 위주</td><td>기초는 작지만 배수로 뒤집는다. 조건이 안 맞으면 폭망</td></tr>
-      <tr><td><strong>섞는다</strong></td><td>안전하지만 최고점은 안 나온다</td></tr>
+      <tr><th>확정</th><th>되돌리려면</th></tr>
+      <tr><td><strong>계획 확정</strong></td><td>재정비 — 심의 기간 + 용역비 + 정합도 구간 분할</td></tr>
+      <tr><td><strong>덱 확정</strong></td><td>못 되돌린다. 보상으로만 늘어난다</td></tr>
+      <tr><td><strong>배치 확정</strong></td><td>철거 — 비용 + 기간 + 잔존가치 손실</td></tr>
     </table></div>
-    <div class="card" style="margin-top:var(--s3)">
-      <div class="kicker">제도 카드가 배수를 직접 건드린다 — 덱빌딩의 알맹이</div>
-      <div class="tw"><table>
-        <tr><td>📜 녹지 조례</td><td>녹지 시너지 발동 시마다 추가 ×0.5</td></tr>
-        <tr><td>📜 긴축 재정</td><td>아무것도 안 지은 달마다 ×0.2 누적</td></tr>
-        <tr><td>📜 재개발 촉진</td><td>철거할 때마다 기초점수 +10</td></tr>
-        <tr><td>📜 선택과 집중</td><td>1순위 부문 ×2, 나머지 전부 ×0.7</td></tr>
+    <p class="note"><strong>되돌림의 대가가 켜마다 다르다.</strong> 위로 갈수록 비싸서, 위를 먼저 신중하게 정하게 된다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s6)">카드는 「건물」이 아니라 「개발 사업」이다</h3>
+    <p class="note" style="margin-top:var(--s2)">도시는 건물을 하나씩 허가해서 만들지 않는다.
+      <strong>구역 단위로 개발한다.</strong> 아파트만 짓는 게 아니라 도로·상가·공원이 한 세트로 들어간다.
+      그래서 카드가 두 급이다.</p>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th></th><th>🟦 지구 카드 (면)</th><th>🟨 거점 카드 (점)</th></tr>
+      <tr><td>무엇</td><td>구역을 개발한다. <strong>여러 부문이 한 번에</strong></td><td>하나를 콕 놓는다</td></tr>
+      <tr><td>카드</td><td>주거지구 · 상업지구 · 산업지구<br>복합지구 · 재개발지구 · 관광지구</td>
+          <td>학교 · 병원 · 연구소 · 공원 · 환승센터<br>문화시설 · 유치 · 제도 · 행사</td></tr>
+      <tr><td>돈</td><td class="dn">크게 묶인다</td><td class="up">유연하다</td></tr>
+      <tr><td>기간</td><td class="dn">길다</td><td class="up">짧다</td></tr>
+      <tr><td>과열도</td><td class="dn">크게 뛴다</td><td class="up">조절된다</td></tr>
+      <tr><td>시너지</td><td class="up">저절로 생긴다</td><td class="dn">내가 맞춰야 한다</td></tr>
+      <tr><td>인프라</td><td class="up"><strong>도로·주차 자동 포함</strong></td><td class="dn">진입도로 없으면 비용이 더해진다</td></tr>
+      <tr><td>약점</td><td>돌발에 취약</td><td>큰 시너지를 만들기 어렵다</td></tr>
+    </table></div>
+    <p class="note"><strong>지구 덱이냐 거점 덱이냐가 더하기/곱하기와 다른 축의 선택</strong>이 된다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">구역은 블록에서 고른다 — 자유 드래그는 안 한다</h3>
+    <p class="note" style="margin-top:var(--s2)">
+      <strong>도로로 둘러싸인 영역이 곧 블록(가구)이고, 도로망 자료가 이미 있어 자동으로 추출된다.</strong></p>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>블록 상태</th><th>쓸 수 있는 카드</th></tr>
+      <tr><td>논밭 · 나대지</td><td class="up">신규 지구 전부</td></tr>
+      <tr><td>대지 + 건물 있음</td><td><strong>재개발지구만</strong> — 철거가 그 안에 포함된다</td></tr>
+      <tr><td>공원 · 도로 · 하천</td><td class="dn">선택 불가</td></tr>
+    </table></div>
+    <p class="note">블록이 크면 지구도 커지고 비싸진다. 그게 자연스러운 제약이 된다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">카드를 내면 무엇이 일어나나</h3>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>카드</th><th>맵 선택</th><th>내면</th></tr>
+      <tr><td>🟦 <strong>지구</strong></td><td><strong>블록</strong></td><td>표준 배치안이 깔린다 → 비율 조정 → 사업이 된다</td></tr>
+      <tr><td>🟨 거점 · 짓는다</td><td><strong>자리</strong></td><td>형태·동수를 고른다 → 사업이 된다</td></tr>
+      <tr><td>🟨 거점 · 유치</td><td>나중에</td><td>협상 화면 → 성사되면 자리를 고른다 → 이전 기간</td></tr>
+      <tr><td>🟨 거점 · 제도</td><td class="dn">없음</td><td>즉시 발효. 도시 전체에 계속 적용</td></tr>
+      <tr><td>🟨 거점 · 행사</td><td>있을 때만</td><td>규모를 고른다. 한 번 쓰고 사라진다</td></tr>
+    </table></div>
+    <p class="note"><strong>맵 선택이 필요한지가 갈리는 지점이다.</strong>
+      그리고 <strong>맵 선택은 양방향</strong> — 손패에서 집으면 놓을 자리가 켜지고,
+      맵에서 빈 블록을 누르면 거기 놓을 수 있는 카드가 손패에서 켜진다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">값은 통째로 보인다 — 별도 화면 없음</h3>
+    <p class="note" style="margin-top:var(--s2)">식의 한 줄을 누르면 <strong>그 배수표가 그 자리에서 펼쳐진다.</strong></p>
+    <div class="panel" style="margin-top:var(--s3)">
+      <div class="ph"><span>🟦 주거지구 개발 — 블록 선택 완료 (4.2ha)</span><span>가용 1,800</span></div>
+      <div class="pb">
+        <div class="sld"><span class="lab">밀도</span>
+          <div class="trk"><i style="left:62%"></i></div><span class="out">아파트 15층 ×3동</span></div>
+        <div class="sld"><span class="lab">상업 비중</span>
+          <div class="trk"><i style="left:26%"></i></div><span class="out">근린상가 2</span></div>
+        <div class="sld"><span class="lab">녹지 비중</span>
+          <div class="trk"><i style="left:44%"></i></div><span class="out">쌈지공원 1</span></div>
+        <div class="auto-inc">진입도로 · 주차는 자동 포함</div>
+      </div>
+      <div class="pres">
+        <div class="pline"><span class="k">비용</span>
+          <span><strong>−2,100</strong> · 가용 1,800 <span class="warnline">⚠ 초과 117%</span>
+            <span class="bgt"><i></i></span></span></div>
+        <div class="pline"><span class="k">기간</span><span>20개월</span></div>
+        <div class="pline"><span class="k">수용</span><span>거주 520명 · 상주 40명</span></div>
+        <div class="pline"><span class="k">기여</span><span>주거 +180 · 상권 +45 · 녹지환경 +30 · 교통 +20</span></div>
+        <div class="pline"><span class="k">과열</span><span class="warnline">1.2 → 3.1 ⚠</span></div>
+        <div class="pline"><span class="k">시너지</span><span style="color:var(--accent);font-weight:700">「번화가」 사정권 ✓</span></div>
+      </div>
+    </div>
+    <p class="note"><strong>예산선이 실시간으로 차고, 넘으면 빨개진다.</strong>
+      “돈이 얼마나 있고 뭘 할 수 있나”가 이 한 화면에서 끝난다.
+      거점 카드도 같다 — 형태와 동수를 고르면 같은 자리에서 같은 값이 뜨고,
+      진입도로가 없으면 <em>「도로 신설 포함 +180 · +3개월」</em>이 자동으로 붙는다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">덱 빌딩 뷰 — 내가 어떤 덱을 짜고 있나</h3>
+    <div class="dv" style="margin-top:var(--s3)">
+      <div class="dh"><span>덱 빌딩</span><span>20 / 20장</span></div>
+      <div class="ds">
+        지구 <b>6장</b> · 거점 <b>14장</b><br>
+        더하기 <b>70%</b> · 곱하기 <b>30%</b> &nbsp;·&nbsp; 정주 <b>12장</b> · 경제 <b>8장</b><br>
+        평균 공사 4.2개월 · 평균 비용 180<br>
+        노리는 배수 — 결핍 해소 · 속도 조절 · 특화(산업)<br>
+        <span class="wn">⚠ 기술 0장 — 연구 클러스터는 못 간다</span>
+      </div>
+      <div class="df"><span class="on">전체</span><span>🟦 지구</span><span>🟨 거점</span>
+        <span>부문 ▾</span><span>희귀도 ▾</span><span>내 덱만</span></div>
+      <div class="tw" style="border:0"><table>
+        <tr><th>카드</th><th>급</th><th>부문</th><th>기여</th><th>비용</th><th>기간</th><th>희귀</th><th></th></tr>
+        <tr><td>주거지구</td><td>🟦</td><td>복합</td><td>주거+상권+녹지</td><td>대</td><td>길다</td><td>흔함</td><td class="up">✓×2</td></tr>
+        <tr><td>산업지구</td><td>🟦</td><td>산업</td><td>산업+교통</td><td>대</td><td>길다</td><td>희귀</td><td class="up">✓</td></tr>
+        <tr><td>학교</td><td>🟨</td><td>교육</td><td>기초 +85</td><td class="n">600</td><td>10개월</td><td>흔함</td><td class="up">✓</td></tr>
+        <tr><td>연구소</td><td>🟨</td><td>기술</td><td>기초 +120</td><td class="n">900</td><td>18개월</td><td>희귀</td><td></td></tr>
+        <tr><td>대기업 사업장</td><td>🟨</td><td>산업</td><td>기초 +300</td><td>협상</td><td>24개월</td><td>전설</td><td></td></tr>
+        <tr><td>녹지 조례</td><td>🟨</td><td>녹지환경</td><td>배수 +×0.5</td><td class="n">80</td><td>즉시</td><td>희귀</td><td class="up">✓</td></tr>
       </table></div>
     </div>
+    <p class="note"><strong>쏠림 · 빈 곳 · 노리는 배수 · 못 가는 길</strong>이 한 화면에서 보인다.
+      같은 카드를 <strong>종류당 3장까지</strong> 넣을 수 있어서 20장 배분이 진짜 선택이 된다.</p>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">노릴 배수를 정해야 덱이 정해진다</h3>
-    <div class="cols" style="margin-top:var(--s3)">
-      <div class="lay"><h4>구간 배수 — 매년 확정</h4>
-        <ol><li>정합 — 1·2순위 부문 둘 다에 기여</li><li>구역 시너지 — 교육타운·번화가·숲길</li>
-          <li>결핍 해소 — 그 해 부족 부문이 기준 돌파</li><li>속도 조절 — 그 해 과열도가 기준 아래</li>
-          <li>연쇄 — 한 달에 시너지 여럿이 동시 발동</li></ol></div>
-      <div class="lay"><h4>판 배수 — 최종에 한 번</h4>
-        <ol><li>계획 정합도 — 구간 가중 평균</li><li>특화 전환 — 특구 선포</li>
-          <li>초지일관 — 재정비 없이 정합도가 높음</li><li>무철거 / 대개조 (서로 배타적)</li>
-          <li>무결점 — 한 번도 과잉을 안 만듦</li><li>균형 — 전 부문이 기준 이상</li>
-          <li>역전 — ‘심각’을 ‘양호’까지</li><li>협상왕 — 제안한 유치가 전부 성사</li>
-          <li>조기 달성 — 기한보다 일찍</li></ol></div>
+    <h3 style="font-size:16px;margin-top:var(--s5)">한 달이 어떻게 흘러가나</h3>
+    <div class="wire" style="margin-top:var(--s3)">
+      <div class="wtop"><span>2031년 6월 · 남은 20개월</span><span>금고 4,200 (가용 1,800)</span></div>
+      <div class="wmid">
+        <div class="wmap"><b>맵 (본체)</b>
+          <span>· 보고서 블록 누르면 레이어로 칠해진다</span>
+          <span>· 카드 집으면 블록·자리가 켜진다</span>
+          <span>· 놓으면 값·영향권이 뜬다</span></div>
+        <div class="wside"><b>월간 보고서</b>
+          <span>수급 ⚠</span><span>속도 ⚠</span><span>재정</span>
+          <span>인구 · 사업</span><span>유치 · 덱</span><span>발현</span></div>
+      </div>
+      <div class="wbot">
+        <div>
+          <div class="hand"><span>🟦 주거지구</span><span>🟨 학교</span><span>🟨 연구원</span><span>📜 조례</span><span>⚡ 축제</span></div>
+          <div style="margin-top:6px;font-size:12.5px;color:var(--muted)">이번 계획 — 2건 · −340 · 예약 ×4.5</div>
+        </div>
+        <div class="btns"><b class="o">확정</b><b>진행 ▸</b></div>
+      </div>
     </div>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th></th><th>무엇을 한다</th><th>단계</th></tr>
+      <tr><td>①</td><td>보고서가 갱신되어 뜬다</td><td>분석</td></tr>
+      <tr><td>②</td><td>블록을 누르면 맵이 그 지표로 칠해진다</td><td>분석</td></tr>
+      <tr><td>③</td><td>손패에서 집는다 ↔ 맵에서 자리를 누른다</td><td>설계 3켜</td></tr>
+      <tr><td>④</td><td>놓아 보면 값·영향권이 뜨고 아래 띠가 갱신된다</td><td>설계</td></tr>
+      <tr><td>⑤</td><td>여러 장 놓아 보면 시너지가 미리 보인다</td><td>설계</td></tr>
+      <tr><td>⑥</td><td>뺐다 넣었다 — 확정 전까지 자유</td><td>설계</td></tr>
+      <tr><td>⑦</td><td><strong>[확정]</strong> 돈이 나가고 공사가 시작된다</td><td class="up">결정</td></tr>
+      <tr><td>⑧</td><td><strong>[진행 ▸]</strong> 얼마나 넘길지 고른다 → 흘러간다 → 다시 ①</td><td class="up">결정</td></tr>
+    </table></div>
+    <p class="note"><strong>아래 띠의 「이번 계획」이 설계의 전부다</strong> —
+      뭘 놓았고 얼마 쓰고 배수가 어떻게 되는지가 한 줄로 계속 보인다.</p>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">시작 — 종합계획과 시작 덱</h3>
+    <h3 style="font-size:16px;margin-top:var(--s6)">시작 — 1켜 계획, 그 다음 덱</h3>
     <div class="card" style="margin-top:var(--s3)">
       <div class="kicker">정주</div>
       <div class="alloc">
@@ -967,18 +1105,19 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <span>기술</span><div class="track"><b style="width:16%;background:var(--gold)"></b></div><span class="v">4</span>
         <span>문화관광</span><div class="track"><b style="width:8%;background:var(--gold)"></b></div><span class="v">2</span>
       </div>
-      <p class="note">고르게 분산하면 아무것도 안 터지고, 한 곳에 몰면 그 부문만 폭발하고 나머지가 무너진다.
-        <strong>정주와 경제의 배분비가 플레이 성향을 가른다</strong> — 정주에 몰면 안정, 경제에 몰면 특화 노림.</p>
+      <p class="note">역풍인 쪽을 포기할지 메울지를 여기서 정한다.
+        <strong>정주와 경제의 배분비가 플레이 성향을 가른다</strong> — 정주에 몰면 안정, 경제에 몰면 특화 노림.
+        <strong>[계획 확정]</strong>을 눌러야 덱 화면이 열린다.</p>
     </div>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">매달 — 배치 · 철거 · 협상</h3>
+    <h3 style="font-size:16px;margin-top:var(--s5)">매달 — 2켜 방향, 3켜 배치</h3>
     <div class="can" style="margin-top:var(--s3)">
-      <div><b>손패에서 카드를 낸다</b><span>예산이 허락하는 만큼. 안 내도 된다</span></div>
-      <div><b>철거한다</b><span>좋은 자리를 차지한 쓸모없는 건물</span></div>
-      <div><b>협상한다</b><span>유치 제안을 넣거나 조건을 바꾼다</span></div>
-      <div><b>사건에 대응한다</b><span>돌발이 떠 있으면</span></div>
-      <div><b>손패를 1장 버리고 다시 뽑는다</b><span>한 달에 한 번</span></div>
+      <div><b>2켜 ① 급한 것</b><span>돌발 대응 · 감면 만료 임박 · 공고 마감</span></div>
+      <div><b>2켜 ② 계획 대비</b><span>보고서 권고가 알려준다 — 「교육 배분 18인데 투자 9」</span></div>
+      <div><b>2켜 ③ 쓸 수 있는 돈</b><span>가용 금고 1,800 — 지구 카드는 못 벌인다</span></div>
+      <div><b>3켜 배치</b><span>지구면 블록과 비율, 거점이면 자리와 형태·동수</span></div>
     </div>
+    <p class="note">할 수 있는 것 — 카드 내기 · 철거 · 협상 · 사건 대응 · 손패 1장 교체(한 달에 한 번).</p>
 
     <div class="tw" style="margin-top:var(--s4)"><table>
       <tr><th>철거도 사업이다</th><th>기간</th><th>비용</th></tr>
@@ -986,7 +1125,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <tr><td>중형 (상가·학교)</td><td>2~3개월</td><td>15% 안팎</td></tr>
       <tr><td>대형 (아파트·공장)</td><td>4~6개월</td><td>20% 안팎</td></tr>
     </table></div>
-    <p class="note">철거 중에는 그 자리를 못 쓴다. <strong>새 건물일수록 아깝다</strong> — 잔존가치 손실이 따로 붙는다.</p>
+    <p class="note">철거 중에는 그 자리를 못 쓰고, <strong>새 건물일수록 아깝다</strong>(잔존가치 손실).
+      블록 통째로 갈아엎는 건 <strong>🟦 재개발지구</strong> 카드가 맡는다 — 철거가 그 안에 포함된다.</p>
 
     <div class="deal" style="margin-top:var(--s4)">
       <div class="top">🏢 ○○전자 지방사업장 — 이전 검토 중</div>
@@ -1009,9 +1149,9 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
         <ol><li>기관 이전 성공</li><li>주거·교육이 없어 가족이 안 따라옴</li>
           <li><strong>주간만 늘고 야간은 그대로</strong></li><li>세금 감면만 날림</li></ol></div>
     </div>
-    <p class="note">이 게임의 핵심 동사는 “크게 키우기”가 아니라 <strong>“맞추기”</strong>다.</p>
+    <p class="note">핵심 동사는 “크게 키우기”가 아니라 <strong>“맞추기”</strong>다.</p>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">연말 — 재정비와 덱 보강</h3>
+    <h3 style="font-size:16px;margin-top:var(--s5)">연말 — 1켜로 되돌아간다</h3>
     <div class="spans" style="margin-top:var(--s3)">
       <div class="span"><span class="per">1~18개월</span><span>계획 A 로 평가</span><span class="pct">94%</span></div>
       <div class="span"><span class="per">19~36개월</span><span>계획 B 로 평가</span><span class="pct">88%</span></div>
@@ -1026,8 +1166,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <div class="opt plus"><b>+</b><span>돌발 사태 직후 몇 달 안이면 무상</span><span class="res">비용 0</span></div>
     </div>
     <p class="note"><strong>2회부터 정합도 배수의 상한이 깎인다.</strong> 반대로 한 번도 안 바꾸고 정합도가 높으면
-      <strong>「초지일관」</strong> 판 배수가 붙는다. 바꿀 수 있게 하되 <strong>안 바꾸는 것이 가장 비싼 선택</strong>이 되는 구조다.
-      <strong>내년 여건이 분석에 떴기 때문에</strong> 재정비할 이유가 그 자리에서 생긴다.</p>
+      <strong>「초지일관」</strong> 판 배수가 붙는다. <strong>내년 여건이 분석에 떴기 때문에</strong>
+      재정비할 이유가 그 자리에서 생긴다. 보상으로 받은 카드를 덱에 넣는 것도 여기서 한다.</p>
 
     <p class="note"><strong>이 단계의 도파민</strong> — 예약 배수가 올라가는 미리보기.
       완성은 아직인데 눈앞에 보인다. 나올랑말랑.</p>
@@ -1228,7 +1368,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <li>사업 기간·비용의 규모별 구간</li>
       <li>특구 종류 <span>경제 4부문 대응</span></li>
       <li>과락·파탄·공동화의 기준값</li>
-      <li>실시간 배속 단계</li>
+      <li>블록 추출 기준 <span>도로로 둘러싸인 영역</span></li>
+      <li>지구 카드의 표준 배치안 구성</li>
     </ul>
   </div>
 </section>
