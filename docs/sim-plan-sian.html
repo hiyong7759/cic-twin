@@ -644,19 +644,21 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       </div>
       <div class="mode">
         <div class="k">목표를 내가 정한다</div><h4>자유 판</h4>
-        <p><strong>설계.</strong> 정답이 없어서 내 색깔이 나오고 수명이 길다. <strong>지는 법은 없다</strong> — 점수와 기록만.</p>
+        <p><strong>설계.</strong> 정답이 없어서 내 색깔이 나오고 수명이 길다.</p>
+        <p style="margin-top:var(--s2);font-size:13.5px"><strong>종합계획이 곧 목표다.</strong>
+          따로 목표를 세우지 않는다. 계획을 세우고 그대로 해내면 「계획 정합도」 배수가 크게 붙는다.
+          <strong>목표 달성 보너스를 따로 두지 않는다</strong> — 같은 것을 두 번 세는 일이다.</p>
       </div>
     </div>
 
     <h3 style="font-size:16px;margin-top:var(--s5)">지는 법</h3>
     <div class="lose" style="margin-top:var(--s3)">
-      <div class="lo"><b>과락</b><span>항목이 여럿인데 <strong>그중 하나라도 하한선 아래</strong>면 탈락. 총점이 높아도 소용없다</span></div>
+      <div class="lo"><b>과락</b><span><strong>아홉 부문 중 3개 이상이 하한선 아래</strong>면 탈락. 총점이 높아도 소용없다</span></div>
       <div class="lo"><b>재정 파탄</b><span>부채가 연 수입의 3배를 넘은 채 6개월 연속</span></div>
       <div class="lo"><b>공동화</b><span>야간 인구가 시작 대비 70% 아래로 3개월 연속</span></div>
     </div>
     <p class="note"><strong>과락이 총점과 다른 이유</strong> — 총점만 보면 한 부문에 몰아서 다른 걸 다 버려도 통과한다.
-      과락은 그걸 막는다. 다만 <strong>하한을 어디에 두느냐가 구조를 바꾼다</strong>(5장 미결 ③).
-      파탄·공동화 수치는 출발값이고 돌려 보며 조절한다.</p>
+      과락은 그걸 막는다. 하한선·개수와 파탄·공동화 수치는 출발값이고 돌려 보며 조절한다.</p>
     <p class="note"><strong>지고도 남는 게 있어야 한다.</strong>
       남은 개월을 보고서에 상시 띄워 기한을 압박하고,
       <strong>같은 씨앗으로 재도전</strong>할 수 있게 하고,
@@ -769,8 +771,28 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       <tr><td>상가</td><td>상주 + 방문 인원</td></tr>
       <tr><td>숙박·관광</td><td>비상주 인원</td></tr>
     </table></div>
-    <p class="note"><strong>시간대는 주간·야간 둘.</strong> 이걸로 언더스펙이 숫자로 설명된다 —
-      <strong>주간은 있는데 야간이 비는 도시.</strong> 맵에는 인구 밀도로 칠한다.</p>
+    <p class="note"><strong>시간대는 주간·야간 둘.</strong> 맵에는 인구 밀도로 칠한다.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">인구가 어떻게 늘고 주나 — 세 줄</h3>
+    <div class="form" style="font-size:14px;margin-top:var(--s3);text-align:left;line-height:2.1">
+      사람이 온다 &nbsp;&nbsp;= <em>일자리 여유</em> × <em>정주 매력</em> × 시대 보정<br>
+      사람이 나간다 = 현재 인구 × 이탈률<br>
+      가게가 찬다 &nbsp;&nbsp;= <em>배후 인구</em> ÷ 점포 하나에 필요한 배후
+    </div>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th></th><th>무엇으로 정해지나</th></tr>
+      <tr><td><strong>일자리 여유</strong></td><td>산업·기술·상권·업무 건물이 받을 상주 인원 − 지금 일하는 사람. <strong>남으면 사람이 온다</strong></td></tr>
+      <tr><td><strong>정주 매력</strong></td><td>주거·교육·의료 충족도의 평균. <strong>낮으면 안 오고, 있던 사람도 나간다</strong></td></tr>
+      <tr><td><strong>시대 보정</strong></td><td>인구절벽이면 ×0.5, 유입기면 ×1.5</td></tr>
+      <tr><td><strong>배후 인구</strong></td><td>주간 + 야간. <strong>사람이 있어야 가게가 찬다</strong></td></tr>
+    </table></div>
+    <p class="note"><strong>「차는 속도」가 여기서 나온다</strong> — 지었다고 바로 차지 않는다.
+      아파트 100호를 지어도 한 달에 15호씩 찬다. 공실률·빈 곳 해소 기간·과열도가 전부 이 값에서 파생된다.</p>
+    <div class="form" style="font-size:13.5px;margin-top:var(--s2)">
+      일자리가 생긴다 → 사람이 온다 → 배후가 커진다 → 가게가 찬다 → <em>가게가 일자리를 만든다</em> ↻
+    </div>
+    <p class="note"><strong>언더스펙이 이 공식으로 설명된다</strong> — 기관이 와서 일자리는 늘었는데
+      주거·교육이 없어 정주 매력이 낮으면 주간만 늘고 야간은 안 는다. 계수는 전부 출발값이다.</p>
   </div>
 </section>
 
@@ -976,8 +998,8 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
       그래서 카드가 두 급이다.</p>
     <div class="tw" style="margin-top:var(--s3)"><table>
       <tr><th></th><th>🟦 지구 카드 (면)</th><th>🟨 거점 카드 (점)</th></tr>
-      <tr><td>무엇</td><td>구역을 개발한다. <strong>여러 부문이 한 번에</strong></td><td>하나를 콕 놓는다</td></tr>
-      <tr><td>카드</td><td>주거지구 · 상업지구 · 산업지구<br>복합지구 · 재개발지구 · 관광지구</td>
+      <tr><td>무엇</td><td>블록 하나를 통째로 쓰는<br><strong>랜드마크급 건물 1~3동</strong></td><td>하나를 콕 놓는다</td></tr>
+      <tr><td>카드</td><td>산업단지 · 대학 캠퍼스 · 복합단지<br>대형 상업 · 연구단지 · 문화체육단지<br>도시공원 · 역세권 개발</td>
           <td>학교 · 병원 · 연구소 · 공원 · 환승센터<br>문화시설 · 유치 · 제도 · 행사</td></tr>
       <tr><td>돈</td><td class="dn">크게 묶인다</td><td class="up">유연하다</td></tr>
       <tr><td>기간</td><td class="dn">길다</td><td class="up">짧다</td></tr>
@@ -988,16 +1010,35 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
     </table></div>
     <p class="note"><strong>지구 덱이냐 거점 덱이냐가 더하기/곱하기와 다른 축의 선택</strong>이 된다.</p>
 
-    <h3 style="font-size:16px;margin-top:var(--s5)">구역은 블록에서 고른다 — 자유 드래그는 안 한다</h3>
+    <h3 style="font-size:16px;margin-top:var(--s5)">지구는 랜드마크 하나다 — 자동 배치를 하지 않는다</h3>
+    <p class="note" style="margin-top:var(--s2)">작은 건물 여러 동을 알고리즘으로 깔면 격자처럼 되어 허접해진다.
+      <strong>블록 모양에 맞춰 큰 덩어리를 앉히는 것</strong>이고, 실제로도 그렇게 생겼다.</p>
+    <div class="tw" style="margin-top:var(--s3)"><table>
+      <tr><th>지구 카드</th><th>서는 것</th><th>기여</th></tr>
+      <tr><td>🏭 산업단지</td><td>큰 공장동 2~3 + 주차</td><td>산업 + 인구(일자리)</td></tr>
+      <tr><td>🎓 대학 캠퍼스</td><td>큰 건물 몇 동</td><td>교육 + 기술 + 인구</td></tr>
+      <tr><td>🏙 복합단지</td><td>타워 1 + 저층부</td><td>주거 + 상권</td></tr>
+      <tr><td>🏬 대형 상업</td><td>박스형 1 + 주차</td><td>상권</td></tr>
+      <tr><td>🔬 연구단지</td><td>연구동 2~3</td><td>기술 + 인구</td></tr>
+      <tr><td>🏟 문화체육단지</td><td>공연장 · 경기장</td><td>문화관광</td></tr>
+      <tr><td>🌳 도시공원</td><td>대규모 공원</td><td>녹지환경</td></tr>
+      <tr><td>🚉 역세권 개발</td><td>환승센터 + 상업동</td><td>교통 + 상권</td></tr>
+    </table></div>
+    <p class="note"><strong>랜드마크 자체가 여러 부문에 기여한다.</strong> 진입도로는 포함된다.
+      일반 주거·상가처럼 잘게 깔리는 것은 전부 🟨 거점 카드가 맡는다 — 기존 레이아웃대로 한 동씩.</p>
+
+    <h3 style="font-size:16px;margin-top:var(--s5)">블록은 어떻게 고르나 — 자유 드래그는 안 한다</h3>
     <p class="note" style="margin-top:var(--s2)">
       <strong>도로로 둘러싸인 영역이 곧 블록(가구)이고, 도로망 자료가 이미 있어 자동으로 추출된다.</strong></p>
     <div class="tw" style="margin-top:var(--s3)"><table>
       <tr><th>블록 상태</th><th>쓸 수 있는 카드</th></tr>
-      <tr><td>논밭 · 나대지</td><td class="up">신규 지구 전부</td></tr>
-      <tr><td>대지 + 건물 있음</td><td><strong>재개발지구만</strong> — 철거가 그 안에 포함된다</td></tr>
+      <tr><td><strong>면적이 크고 도로에 접함</strong> · 논밭·나대지</td><td class="up">🟦 지구 전부</td></tr>
+      <tr><td>면적이 작거나 접도가 나쁨</td><td>🟨 거점만</td></tr>
+      <tr><td>대지 + 건물 있음</td><td>철거하고 나서</td></tr>
       <tr><td>공원 · 도로 · 하천</td><td class="dn">선택 불가</td></tr>
     </table></div>
-    <p class="note">블록이 크면 지구도 커지고 비싸진다. 그게 자연스러운 제약이 된다.</p>
+    <p class="note"><strong>용적률이 나오는 블록만 지구를 받는다.</strong> 작은 블록에 랜드마크를 억지로 앉히지 않는다.
+      블록이 크면 지구도 커지고 비싸진다.</p>
 
     <h3 style="font-size:16px;margin-top:var(--s5)">카드를 내면 무엇이 일어나나</h3>
     <div class="tw" style="margin-top:var(--s3)"><table>
@@ -1015,25 +1056,21 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
     <h3 style="font-size:16px;margin-top:var(--s5)">값은 통째로 보인다 — 별도 화면 없음</h3>
     <p class="note" style="margin-top:var(--s2)">식의 한 줄을 누르면 <strong>그 배수표가 그 자리에서 펼쳐진다.</strong></p>
     <div class="panel" style="margin-top:var(--s3)">
-      <div class="ph"><span>🟦 주거지구 개발 — 블록 선택 완료 (4.2ha)</span><span>가용 1,800</span></div>
+      <div class="ph"><span>🟦 산업단지 — 블록 선택 완료 (6.8ha)</span><span>가용 1,800</span></div>
       <div class="pb">
-        <div class="sld"><span class="lab">밀도</span>
-          <div class="trk"><i style="left:62%"></i></div><span class="out">아파트 15층 ×3동</span></div>
-        <div class="sld"><span class="lab">상업 비중</span>
-          <div class="trk"><i style="left:26%"></i></div><span class="out">근린상가 2</span></div>
-        <div class="sld"><span class="lab">녹지 비중</span>
-          <div class="trk"><i style="left:44%"></i></div><span class="out">쌈지공원 1</span></div>
-        <div class="auto-inc">진입도로 · 주차는 자동 포함</div>
+        <div class="sld"><span class="lab">규모</span>
+          <div class="trk"><i style="left:50%"></i></div><span class="out">대형 — 공장동 3</span></div>
+        <div class="auto-inc">중형(공장동 2) · 대형(3) · 특대(3 + 물류동) · 진입도로와 주차는 자동 포함</div>
       </div>
       <div class="pres">
         <div class="pline"><span class="k">비용</span>
           <span><strong>−2,100</strong> · 가용 1,800 <span class="warnline">⚠ 초과 117%</span>
             <span class="bgt"><i></i></span></span></div>
         <div class="pline"><span class="k">기간</span><span>20개월</span></div>
-        <div class="pline"><span class="k">수용</span><span>거주 520명 · 상주 40명</span></div>
-        <div class="pline"><span class="k">기여</span><span>주거 +180 · 상권 +45 · 녹지환경 +30 · 교통 +20</span></div>
+        <div class="pline"><span class="k">일자리</span><span>+420명</span></div>
+        <div class="pline"><span class="k">기여</span><span>산업 +180 · 교통 +20 · 녹지환경 −15</span></div>
         <div class="pline"><span class="k">과열</span><span class="warnline">1.2 → 3.1 ⚠</span></div>
-        <div class="pline"><span class="k">시너지</span><span style="color:var(--accent);font-weight:700">「번화가」 사정권 ✓</span></div>
+        <div class="pline"><span class="k">특화</span><span style="color:var(--accent);font-weight:700">「반도체 특구」 집중 12 → 15 ✓</span></div>
       </div>
     </div>
     <p class="note"><strong>예산선이 실시간으로 차고, 넘으면 빨개진다.</strong>
@@ -1367,34 +1404,15 @@ footer{margin-top:var(--s7);padding-top:var(--s4);border-top:1px solid var(--lin
   </div>
 </section>
 
-<div class="phase"><b>5 · 미결</b><span>안 정하면 못 만드는 것만</span></div>
+<div class="phase"><b>5 · 다음</b><span>설계 단계에서 정할 것은 다 정했다</span></div>
 
 <section>
-  <div class="head"><div class="idx">5</div><h2>브레이커 다섯</h2></div>
-  <p class="lead">수치는 미결이 아니다. 지금 적힌 값은 전부 출발값이고 변수로 바꾼다.
-     여기 남긴 건 <strong>정하지 않으면 엔진을 못 짜는 것</strong>들이다.</p>
+  <div class="head"><div class="idx">5</div><h2>다음은 검토다 — 구현이 아니다</h2></div>
+  <p class="lead">남은 수치는 전부 출발값이고 돌려 보며 맞춘다.</p>
   <div class="body">
-    <div class="layers">
-      <div class="lyr"><b>①</b><em>인구·수요 모델</em>
-        <span>“차는 속도 15호/월”의 <strong>15가 어디서 나오는지가 없다.</strong>
-          충족도·공실률·과열도·점수가 전부 여기서 파생되므로 이게 없으면 아무것도 안 돌아간다.
-          유입이 무엇에 끌리나(일자리·주거·교육), 유출 조건, 주간/야간이 어떻게 갈리나</span></div>
-      <div class="lyr"><b>②</b><em>출발 상태</em>
-        <span>실제 건물 2,500여 동이 서 있는 지도를 쓰는데
-          <strong>그게 다 차 있는 채로 시작하는지 비어 있는 채로 시작하는지</strong>가 안 정해졌다.
-          가상 업종 배정 규칙도 없다. 이게 정해져야 첫 화면이 나온다</span></div>
-      <div class="lyr"><b>③</b><em>과락의 하한선</em>
-        <span>총점이 아니라 항목별 하한이라는 건 정했다. 그런데
-          정주 5부문 각각인지, 정주 묶음 하나인지, 인구·재정 같은 결과 지표인지에 따라
-          <strong>판정 엔진 구조가 달라진다.</strong> 값만 조절해서 되는 종류가 아니다</span></div>
-      <div class="lyr"><b>④</b><em>지구 자동 배치</em>
-        <span>블록 안에 건물을 <strong>어떤 규칙으로 놓나.</strong>
-          비율은 정했지만 배치 알고리즘이 없다. 이게 없으면 지구 카드가 작동하지 않는다</span></div>
-      <div class="lyr"><b>⑤</b><em>자유 판의 목표</em>
-        <span>종합계획이 곧 목표인지 따로 세우는지가 안 정해졌다.
-          <strong>종합계획이 목표면 「계획 정합도」 배수와 목표가 같은 것이 되어 배수가 중복</strong>된다</span></div>
-    </div>
-    <p class="note">이 다섯을 정하면 만들기 시작할 수 있다. 나머지는 돌리면서 맞춘다.</p>
+    <div class="rule">이 설계로 만들기 시작하면 어디서 막히는지, 빠진 게 무엇인지,
+      서로 부딪히는 게 있는지를 밖에서 한 번 때려 본 뒤에 시작한다</div>
+    <p class="note">검토에서 나온 것은 여기에 「고칠 것」으로 적는다.</p>
   </div>
 </section>
 
