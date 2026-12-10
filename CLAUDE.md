@@ -29,4 +29,5 @@
 
 # 기록
 
+- 충북혁신도시 키우기(`/sim`) 설계는 `docs/sim/` 에 모듈별로 있다(입구 `docs/sim/README.md`). 규칙 하나는 한 곳에만, 모듈 사이 값은 `docs/sim/links.md` 에만 적는다. 고친 뒤 `python3 scripts/docs/build_sim_docs.py` 로 생성 구역·`sian.html` 을 다시 만든다(`--check` 가 검수에서 돈다). 생성 구역과 `sian.html` 은 직접 고치지 않는다.
 - 의미 있는 변경 후에는 `PROGRESS.md` 에 버전 항목을 추가한다.
