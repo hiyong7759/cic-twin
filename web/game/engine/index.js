@@ -4,3 +4,5 @@ export { makeCoef, withLevers } from "./coef.js";
 export { rng } from "./rng.js";
 export { stateHash } from "./hash.js";
 export { validate } from "./validate.js";
+export { advance } from "./advance.js";
+export { yearEnd } from "./settle.js";
