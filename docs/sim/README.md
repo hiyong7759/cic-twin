@@ -29,6 +29,7 @@
 - 시험(`tests/game`)은 규칙 번호를 이름에 붙인다(`FIN-04 예약은 남은 총액의 절반`). 구현을 끝냈다고 하려면 모든 규칙 번호에 시험이 있어야 한다.
 - `python3 scripts/docs/build_sim_docs.py --check` 가 위를 전부 검사한다. 어긋나면 검수(`scripts/qa/run_all.sh`)가 실패한다.
 - 생성 구역(`<!-- gen:… -->`)과 `sian.html` 은 직접 고치지 않는다.
+- **구현 뒤에도 규칙의 원본은 이 폴더다.** 소스에는 존재 이유와 규칙 번호만 적고 규칙 내용을 되풀이하지 않는다. 화면 시안은 `docs/sim-screen-sian.html`.
 
 ## 공통 원칙
 

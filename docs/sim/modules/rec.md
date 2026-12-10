@@ -106,8 +106,8 @@ p = 기본(흔함 0.6 · 희귀 0.45 · 전설 0.3)
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
 | `recruit.base` | `{common:0.6,rare:0.45,legend:0.3}` | ✓ 각 ±0.15 | REC-03 |
-| `recruit.candidates` | `[0.6,0.4]` | ✗ | REC-01 |
-| `recruit.taxPerM2Year` | 0.015 | ✗ | REC-04 |
-| `recruit.landPerHa` | 150 | ✗ | REC-04 |
-| `recruit.leaveBase` | 0.6 | ✗ | REC-06 |
-| `recruit.demands` | `{taxYears:[1,5],landRequired:0.5,roadNeeded:0.5,laborShare:0.6}` | ✗ | REC-02 |
+| `recruit.candidates` | `[0.6,0.4]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | REC-01 |
+| `recruit.taxPerM2Year` | 0.015 | ✓ 각 ×0.5~×2(범위 근거 없음) | REC-04 |
+| `recruit.landPerHa` | 150 | ✓ 각 ×0.5~×2(범위 근거 없음) | REC-04 |
+| `recruit.leaveBase` | 0.6 | ✓ 각 ×0.5~×2(범위 근거 없음) | REC-06 |
+| `recruit.demands` | `{taxYears:[1,5],landRequired:0.5,roadNeeded:0.5,laborShare:0.6}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 순서 유지 | REC-02 |

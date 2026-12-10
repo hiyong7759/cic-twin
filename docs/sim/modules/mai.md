@@ -100,10 +100,10 @@
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
 | `main.fill.<부문>` | 각 1.5 | ✓ 1.3~1.8 | 집중 기준 |
-| `main.sustain` | 6 | ✗ | 지속 관문 |
+| `main.sustain` | 6 | ✓ 각 ×0.5~×2(범위 근거 없음) | 지속 관문 |
 | `main.termMult.<부문>` | 각 5.0 | ✓ 4.0~8.0 | 임기 배수 주력산업 |
-| `main.scoreBonus` | 1.5 | ✗ | 기본점수 +50% |
+| `main.scoreBonus` | 1.5 | ✓ 각 ×0.5~×2(범위 근거 없음) | 기본점수 +50% |
 | `main.extDemand` | 5 | ✓ 3~10 | 외부 수요 배율 |
 | `main.inflowBoost` | 2.0 | ✓ 1.5~4 | 선포 후 유입 배율 |
-| `main.popClamp` | 0.08 | ✗ | 선포 후 월 인구 변화 상한 |
-| `main.aggThresholdMult` | 0.7 | ✗ | 연쇄 |
+| `main.popClamp` | 0.08 | ✓ 각 ×0.5~×2(범위 근거 없음) | 선포 후 월 인구 변화 상한 |
+| `main.aggThresholdMult` | 0.7 | ✓ 각 ×0.5~×2(범위 근거 없음) | 연쇄 |
