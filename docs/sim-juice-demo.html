@@ -517,11 +517,15 @@ async function sceneBall(id) {
         for (let s = 0; s < 2; s++) { // 반 걸음씩 두 번 — 핀을 뚫고 지나가지 않게
           b.vy += .14; b.x += b.vx / 2; b.y += b.vy / 2;
           if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; } if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; }
-          for (const p of pegs) { const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy), m = b.r + p.r;
+          for (const p of pegs) { if (b.cool.get(p) === Infinity) continue; const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy), m = b.r + p.r;
             if (d < m && d > 0) { const nx = dx / d, ny = dy / d; b.x = p.x + nx * m; b.y = p.y + ny * m; const vn = b.vx * nx + b.vy * ny;
               if (vn < 0) { const e = p.kind === "lm" ? 1.25 : .62; b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; b.vx += (Math.random() - .5) * 1.2; }
               const c = b.cool.get(p) ?? 0; if (now - c > 260) { b.cool.set(p, now); onHit(p, b); } } }
         }
+        // 걸림 방지: 거의 안 움직이면 옆으로 툭 치고, 오래 머물면 바로 아래로 떨어뜨린다
+        b.age = (b.age ?? 0) + 1; b.still = Math.hypot(b.vx, b.vy) < .8 ? (b.still ?? 0) + 1 : 0;
+        if (b.still > 40) { b.vx = (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 2); b.vy = -2; b.still = 0; }
+        if (b.age > 60 * 12) { b.cool = new Map(pegs.map((p) => [p, Infinity])); b.vy = Math.max(b.vy, 6); }
         b.trail.push([b.x, b.y]); if (b.trail.length > 10) b.trail.shift();
         b.trail.forEach(([x, y], k) => { g.globalAlpha = k / 20; g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, b.r * k / 10, 0, 7); g.fill(); });
         g.globalAlpha = 1; const gr = g.createRadialGradient(b.x - 3, b.y - 3, 1, b.x, b.y, b.r); gr.addColorStop(0, "#fff"); gr.addColorStop(1, "#9fb4d0"); g.fillStyle = gr; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill();
