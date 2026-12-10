@@ -76,6 +76,16 @@
   .bal .total { font-size:66px; font-weight:900; letter-spacing:-2px; margin-top:8px; font-variant-numeric:tabular-nums; }
   .bal .log { color:var(--dim); font-size:13px; min-height:20px; }
   .bal .term { font-size:13px; letter-spacing:4px; color:var(--gold); font-weight:800; }
+  .wheelBox { position:relative; width:300px; height:300px; margin:6px auto; }
+  .wheelBox canvas { position:absolute; inset:0; width:300px; height:300px; }
+  .wheelBox .ptr { position:absolute; left:50%; top:-8px; transform:translateX(-50%); width:0; height:0; border-left:14px solid transparent; border-right:14px solid transparent; border-top:26px solid #fff; filter:drop-shadow(0 3px 6px #000a); z-index:2; }
+  .cards { display:flex; gap:8px; justify-content:center; margin:12px 0 4px; flex-wrap:wrap; }
+  .mcard { width:84px; padding:10px 6px; border-radius:10px; background:#1f2a40; border:1px solid #34476b; font-size:12px; color:var(--dim); transition:transform .1s, background .1s, box-shadow .1s; }
+  .mcard b { display:block; font-size:20px; color:var(--ink); margin-top:2px; }
+  .mcard.lit { transform:translateY(-10px) scale(1.08); background:#3a2a0c; border-color:var(--gold); box-shadow:0 0 24px #ffcf4a88; color:var(--gold); }
+  .expect { color:var(--dim); font-size:14px; } .expect s { opacity:.7; }
+  .callout { position:absolute; left:50%; top:30%; transform:translate(-50%,-50%); font-size:64px; font-weight:900; letter-spacing:-1px; pointer-events:none; text-shadow:0 6px 30px #000c; animation:callout 1s cubic-bezier(.2,1.6,.4,1) forwards; white-space:nowrap; }
+  @keyframes callout { 0%{opacity:0; transform:translate(-50%,-50%) scale(3) rotate(-6deg)} 25%{opacity:1; transform:translate(-50%,-50%) scale(1) rotate(-3deg)} 75%{opacity:1} 100%{opacity:0; transform:translate(-50%,-70%) scale(.9)} }
 </style>
 </head>
 <body>
@@ -89,6 +99,7 @@
   <button data-s="month">📅 월 정산</button>
   <button data-s="event">🎰 유치·소식 터짐</button>
   <button data-s="years">📈 연간 결산 1→4년</button>
+  <button data-s="jackpot">🃏 잭팟 결산(쌓아서 터짐)</button>
   <button data-s="endless">♾ 자유 판 연임 연쇄(제안)</button>
   <button id="snd">🔇 소리</button>
   <span class="note">버튼을 누를 때마다 다시 재생 · 화면 시안 · 게임 규칙·숫자 원본은 docs/sim</span>
@@ -283,8 +294,11 @@ async function sceneEvent(id) {
   await spin(id, ["🏢", "🏢", "🏢"]); if (id !== run) return;
   const et = document.getElementById("et"); et.textContent = "대기업 투자 유치 성사!"; et.style.color = "#ffcf4a"; et.classList.add("in");
   boom(.6); shake(true); coins(160); show(4, 1.1); tone(523, .15); setTimeout(() => tone(784, .3), 150);
-  await reward(id, [["💰 금고 <b>+1,500억</b>", ""], ["🏭 일자리 <b>+2,000</b>", "hot"], ["📈 산업 충족 <b>+15%p</b>", "cool"]]);
-  await wait(1800); if (id !== run) return;
+  await reward(id, [["💰 금고 <b id=rc>+1,500억</b>", ""], ["👥 인구 <b id=rp>+0</b>", "cool"], ["🏭 일자리 <b>+2,000</b>", "hot"]]);
+  const tally = { cash: 1500, pop: 0, render() { const c = document.getElementById("rc"), p = document.getElementById("rp"); if (c) { c.textContent = `+${fmt(this.cash)}억`; c.parentNode.classList.remove("chip"); void c.offsetWidth; c.parentNode.classList.add("chip"); } if (p) p.textContent = `+${fmt(this.pop)}`; } };
+  await wait(600); if (id !== run) return;
+  await bonusWheel(id, tally);
+  await wait(1500); if (id !== run) return;
   await spin(id, ["👥", "🎓", "👥"]); if (id !== run) return;
   const et2 = document.getElementById("et"); et2.textContent = "외부 인재 대거 유입!"; et2.style.color = "#6ee7a0"; et2.classList.add("in");
   // 사람들이 화면 끝에서 도시로 몰려든다
@@ -348,6 +362,101 @@ async function sceneEndless(id) {
   }
 }
 
+
+// ---------- 룰렛 휠 ----------
+const SEG = [
+  { t: "재발동", c: "#3a7bff" }, { t: "×2 따블", c: "#ff3d6e" }, { t: "+보너스", c: "#21c06b" }, { t: "×3", c: "#ff9f1c" },
+  { t: "재발동", c: "#3a7bff" }, { t: "×2 따블", c: "#ff3d6e" }, { t: "+보너스", c: "#21c06b" }, { t: "🎰 잭팟 ×5", c: "#8a4dff" },
+];
+function drawWheel(c, ang, segs = SEG) {
+  const g = c.getContext("2d"), r = 150; c.width = 600; c.height = 600; g.setTransform(2, 0, 0, 2, 0, 0);
+  const n = segs.length;
+  for (let i = 0; i < n; i++) { const a0 = ang + i * 2 * Math.PI / n - Math.PI / 2, a1 = a0 + 2 * Math.PI / n;
+    g.fillStyle = segs[i].c; g.beginPath(); g.moveTo(r, r); g.arc(r, r, r - 4, a0, a1); g.fill(); g.strokeStyle = "#0008"; g.lineWidth = 2; g.stroke();
+    g.save(); g.translate(r, r); g.rotate((a0 + a1) / 2); g.fillStyle = "#fff"; g.font = "bold 15px sans-serif"; g.textAlign = "right"; g.fillText(segs[i].t, r - 16, 5); g.restore(); }
+  g.fillStyle = "#151d2c"; g.beginPath(); g.arc(r, r, 26, 0, 7); g.fill(); g.strokeStyle = "#ffcf4a"; g.lineWidth = 3; g.stroke();
+}
+// 휠을 돌려 i 칸에 멈춘다. 멈추기 직전 한두 칸을 아슬아슬하게 넘긴다(나올랑말랑)
+function spinWheel(id, c, target, segs = SEG) {
+  return new Promise((res) => { const n = segs.length, seg = 2 * Math.PI / n;
+    const end = -(target * seg + seg / 2) + Math.PI * 2 * (5 + Math.floor(Math.random() * 2)) - (Math.random() - .5) * seg * .5;
+    const t0 = performance.now(), dur = 2600 + Math.random() * 600; let last = -1;
+    (function g() { if (id !== run) return res(); const t = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - t, 4), a = end * e; drawWheel(c, a, segs);
+      const k = Math.floor(a / seg); if (k !== last) { last = k; tone(900 - t * 500, .03, "square", .05); }
+      if (t < 1) requestAnimationFrame(g); else res(); })(); });
+}
+function callout(text, color) { const d = document.createElement("div"); d.className = "callout"; d.textContent = text; d.style.color = color; ui.appendChild(d); setTimeout(() => d.remove(), 1100); boom(.4); shake(true); }
+
+// ---------- 장면: 잭팟 결산 — 예상을 먼저 보이고, 재발동·따블·잭팟으로 예상을 넘긴다 ----------
+async function sceneJackpot(id) {
+  lm.on = false;
+  const CARDS = [["📦 공급 조절", 1.5], ["🧩 채움", 1.5], ["🏭 집적", 2], ["🏚 무철거", 1.2], ["⚖ 균형", 1.3]];
+  const base = 18400, expect = base * CARDS.reduce((a, c) => a * c[1], 1);
+  ui.innerHTML = `<div class="settle bal"><div class="term">연말 결산</div>
+    <div class="expect" id="ex">예상 점수 <b>${won(expect)}</b></div>
+    <div class="cards" id="cd">${CARDS.map(([n, v]) => `<div class="mcard">${n}<b>×${v}</b></div>`).join("")}</div>
+    <div class="row"><div class="box chipsBox" id="cp">${fmt(base)}</div><div class="x">×</div><div class="box multBox" id="mb">×1</div></div>
+    <div class="log" id="lg">기본점수 ${fmt(base)}</div>
+    <div class="wheelBox" id="wb" style="display:none"><div class="ptr"></div><canvas id="wh"></canvas></div>
+    <div class="total" id="tt"></div>
+    <div class="sub">시연 — 재발동·따블·잭팟 칸과 확률은 아직 규칙에 없다(제안). 돌릴 때마다 결과가 다르다</div></div>`;
+  const mb = document.getElementById("mb"), lg = document.getElementById("lg"), cards = [...document.querySelectorAll(".mcard")], wb = document.getElementById("wb"), wh = document.getElementById("wh"), tt = document.getElementById("tt");
+  drawWheel(wh, 0);
+  let mult = 1, speed = 520, note = 0;
+  const showMult = () => { mb.textContent = "×" + (mult >= 100 ? Math.round(mult).toLocaleString() : mult.toFixed(2)); mb.style.transform = "scale(1.2)"; setTimeout(() => (mb.style.transform = ""), 100);
+    const heat = Math.min(1, Math.log10(mult) / 3); mb.style.boxShadow = `0 0 ${30 + heat * 100}px #ff3d3d${heat > .5 ? "dd" : "77"}`; flame(mb, Math.round(8 + 50 * heat)); };
+  const hit = (v, why) => { mult *= v; showMult(); tone(220 * Math.pow(2, note++ / 12 * 2), .16, "sawtooth", .07, 1.3); boom(.08 + Math.min(.4, Math.log10(mult) * .12)); lg.textContent = `${why} ×${v}`; };
+  async function pass(label) { // 카드를 처음부터 하나씩 다시 발동 — 갈수록 빨라진다
+    for (const [i, [n, v]] of CARDS.entries()) { if (id !== run) return; cards[i].classList.add("lit"); hit(v, `${label}${n}`); const r = cards[i].getBoundingClientRect(); sparkle(r.left + r.width / 2, r.top, "#ffcf4a", 10);
+      await wait(speed); cards[i].classList.remove("lit"); speed = Math.max(90, speed * .85); }
+  }
+  await wait(700); await pass(""); if (id !== run) return;
+  await wait(400); lg.textContent = `예상대로 ${won(base * mult)} … 그런데`; await wait(900); if (id !== run) return;
+  // 룰렛: 첫 판은 재발동, 그다음은 무작위(꽝 없음 — 언제나 더 커진다)
+  wb.style.display = "block";
+  const plan = [0, [1, 3, 5][(Math.random() * 3) | 0], Math.random() < .5 ? 7 : [1, 2, 4][(Math.random() * 3) | 0]];
+  for (const [k, target] of plan.entries()) {
+    if (id !== run) return;
+    lg.textContent = `보너스 룰렛 ${k + 1}/3`; await spinWheel(id, wh, target); if (id !== run) return;
+    const s = SEG[target];
+    if (s.t === "재발동") { callout("재발동! 처음부터 다시!", "#4ad6ff"); await wait(700); speed = 260; await pass("재발동 "); }
+    else if (s.t.startsWith("×2")) { callout("따블!", "#ff6b9d"); await wait(500); const n = 2 + ((Math.random() * 3) | 0); for (let d = 0; d < n; d++) { if (id !== run) return; hit(2, `따블 ${d + 1}연속`); await wait(Math.max(120, 380 - d * 90)); } if (n >= 3) callout(`따블 ${n}연속!!`, "#ff3d6e"); }
+    else if (s.t === "×3") { callout("×3!", "#ffcf4a"); await wait(400); hit(3, "룰렛"); }
+    else if (s.t === "+보너스") { callout("보너스 카드 추가!", "#6ee7a0"); await wait(500); CARDS.push(["🎁 보너스", 1.8]); const el = document.createElement("div"); el.className = "mcard"; el.innerHTML = `🎁 보너스<b>×1.8</b>`; document.getElementById("cd").appendChild(el); cards.push(el); speed = 200; await pass("보너스 포함 "); }
+    else { callout("🎰 JACKPOT ×5", "#c08bff"); await wait(600); hit(5, "잭팟"); show(4, 1.3); }
+    await wait(600);
+  }
+  if (id !== run) return;
+  wb.style.display = "none";
+  const total = base * mult;
+  await countUp(tt, 0, total, 1600, won, () => { if (Math.random() < .35) tone(500 + Math.random() * 700, .03, "square", .03); });
+  tt.style.color = "#ff6b3d"; tt.classList.remove("pop"); void tt.offsetWidth; tt.classList.add("pop");
+  document.getElementById("ex").innerHTML = `예상 <s>${won(expect)}</s> → <b style="color:#ff6b3d">${(total / expect).toFixed(1)}배 터짐!</b>`;
+  callout(`예상의 ${(total / expect).toFixed(1)}배!!`, "#ffcf4a");
+  show(Math.min(16, 6 + Math.round(Math.log2(total / expect) * 2)), 1.6); confetti(360);
+}
+
+// ---------- 유치 뒤 보너스 룰렛: 보상이 한 번 더, 또 한 번 더 ----------
+const BSEG = [
+  { t: "금고 +300", c: "#ff9f1c" }, { t: "인구 +600", c: "#21c06b" }, { t: "보상 ×2", c: "#ff3d6e" }, { t: "한 번 더", c: "#3a7bff" },
+  { t: "금고 +500", c: "#ff9f1c" }, { t: "인구 +900", c: "#21c06b" }, { t: "보상 ×2", c: "#ff3d6e" }, { t: "한 번 더", c: "#3a7bff" },
+];
+async function bonusWheel(id, tally) {
+  const box = document.createElement("div"); box.className = "wheelBox"; box.style.cssText = "position:absolute;right:4%;top:50%;transform:translateY(-50%) scale(.85)"; box.innerHTML = `<div class="ptr"></div><canvas></canvas>`; ui.appendChild(box);
+  const c = box.querySelector("canvas"); drawWheel(c, 0, BSEG);
+  let spins = 1;
+  for (let k = 0; k < spins && k < 5; k++) {
+    if (id !== run) return;
+    const target = k === 0 ? 3 : (Math.random() * 8) | 0; await spinWheel(id, c, target, BSEG); if (id !== run) return;
+    const s = BSEG[target];
+    if (s.t === "한 번 더") { spins++; callout("한 번 더!", "#4ad6ff"); }
+    else if (s.t === "보상 ×2") { tally.cash *= 2; tally.pop *= 2; callout("보상 따블!", "#ff6b9d"); coins(120); }
+    else { const v = +s.t.split("+")[1]; if (s.t.startsWith("금고")) tally.cash += v; else tally.pop += v; callout(s.t + "!", s.c); sparkle(W * .8, H * .5, s.c, 30); }
+    tally.render(); await wait(700);
+  }
+  box.remove();
+}
+
 // ---------- 도움 ----------
 const fmt = (v) => Math.round(v).toLocaleString("ko-KR");
 function countUp(el, a, b, ms, f, onTick) { return new Promise((res) => { const t0 = performance.now(); (function g() { const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - t, 3), v = a + (b - a) * e; el.textContent = f(v); onTick?.(v); if (t < 1) requestAnimationFrame(g); else res(); })(); }); }
@@ -358,7 +467,7 @@ const REAL = { title: "첫 임기 결산 — 축소판 실제 판(시드 2)", ba
 // 표준판 예시: 설계에 있는 배수들이 한 판에 다 성립했을 때(문서 SCR-04·06 의 배수 값)
 const BIG = { title: "4년 임기 결산 — 표준판 예시", base: 18400, mults: [{ name: "📦 공급 조절", v: 1.5 }, { name: "🧩 부족한 걸 채움", v: 1.5 }, { name: "🏭 집적효과", v: 2 }, { name: "🏚 무철거", v: 1.2 }, { name: "⚖ 균형", v: 1.3 }, { name: "🎯 주력산업", v: 1.5 }], grade: "SA", note: "배수 값은 설계 문서 값 · 기본점수는 예시" };
 
-const scenes = { land: sceneLand, month: sceneMonth, event: sceneEvent, years: sceneYears, endless: sceneEndless };
+const scenes = { land: sceneLand, month: sceneMonth, event: sceneEvent, years: sceneYears, jackpot: sceneJackpot, endless: sceneEndless };
 document.querySelectorAll("header button[data-s]").forEach((b) => b.onclick = () => { document.querySelectorAll("header button[data-s]").forEach((x) => x.classList.toggle("on", x === b)); P.length = 0; const id = ++run; scenes[b.dataset.s](id); });
 setTimeout(() => sceneLand(++run), 300);
 </script>
