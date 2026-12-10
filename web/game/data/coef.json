@@ -109,10 +109,10 @@
    "why": "modules/blk.md · 주간에 남는 거주민"
   },
   "cost.repeatStep": {
-   "value": 0.15,
+   "value": 0.09375,
    "lever": true,
-   "min": 0.075,
-   "max": 0.3,
+   "min": 0.046875,
+   "max": 0.1875,
    "why": "modules/dck.md · DCK-06"
   },
   "cost.lvCost": {
@@ -159,17 +159,17 @@
   },
   "cost.road": {
    "value": {
-    "cost": 180,
-    "months": 3
+    "cost": 112.5,
+    "months": 2
    },
    "lever": true,
    "min": {
-    "cost": 90,
-    "months": 1.5
+    "cost": 56.25,
+    "months": 1
    },
    "max": {
-    "cost": 360,
-    "months": 6
+    "cost": 225,
+    "months": 4
    },
    "why": "modules/dck.md · DCK-09"
   },

@@ -159,18 +159,18 @@ test("DCK-05 기간 = round(기준 기간 × 배분 배율 × monthsMult), 1~24�
   assert.equal(preview(s2, { type: "build", cardId: "apt", blockId: w.blockId, parcelId: w.parcelId }).months, Math.round(20 * (1.3 - 0.02 * 49)));
 });
 
-test("DCK-09 진입도로가 없으면 비용 +180 · 기간 +3개월", () => {
+test("DCK-09 진입도로가 없으면 비용 +cost.road.cost · 기간 +cost.road.months", () => {
   const s = ready();
   const yes = findParcel(s, { minArea: 5000, road: true });
   const no = findParcel(s, { minArea: 5000, road: false });
   const a = preview(s, { type: "build", cardId: "store", blockId: yes.blockId, parcelId: yes.parcelId });
   const b = preview(s, { type: "build", cardId: "store", blockId: no.blockId, parcelId: no.parcelId });
-  near(b.cost - a.cost, 180);
-  assert.equal(b.months - a.months, 3);
+  near(b.cost - a.cost, coef.get("cost.road").cost);
+  assert.equal(b.months - a.months, coef.get("cost.road").months);
   assert.ok(b.warnings.some((x) => x.includes("진입도로")));
 });
 
-test("DCK-06 같은 카드를 거듭 지으면 비싸진다 — n번째 배율 1 + 0.15 × (n−1), 업그레이드하면 처음으로", () => {
+test("DCK-06 같은 카드를 거듭 지으면 비싸진다 — n번째 배율 1 + cost.repeatStep × (n−1), 업그레이드하면 처음으로", () => {
   let s = ready();
   const used = new Set();
   const costs = [];
@@ -183,17 +183,17 @@ test("DCK-06 같은 카드를 거듭 지으면 비싸진다 — n번째 배율 1
     while (s.projects.some((p) => !p.done)) s = advance(s, 1).state;
     s.cash = 5000; s.debt = 0;
   }
-  near(costs[1] / costs[0], 1.15);
-  near(costs[2] / costs[0], 1.3);
+  near(costs[1] / costs[0], 1 + coef.get("cost.repeatStep"));
+  near(costs[2] / costs[0], 1 + 2 * coef.get("cost.repeatStep"));
   // 3번째 완공으로 Lv2: 반복 횟수가 처음으로 돌아가고 Lv 배율 ×1.5
   assert.equal(s.built.store.lv, 2);
   assert.equal(s.built.store.sinceLv, 0);
   const w = findParcel(s, { minArea: 5000, road: true, skip: used });
   s.events.mods = {};
-  near(preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId }).cost / costs[0], 1.5);
+  near(preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId }).cost / costs[0], coef.get("cost.lvCost")[1]);
   // 동수 여럿: 한 번에 두 동이면 n 이 하나씩 늘어난 것으로 센다
   const p2 = preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId, count: 2 });
-  near(p2.cost / costs[0], 1.5 * (1 + 1.15));
+  near(p2.cost / costs[0], coef.get("cost.lvCost")[1] * (2 + coef.get("cost.repeatStep")));
 });
 
 test("DCK-07 많이 지으면 Lv 이 오르고, 충족률·점수 기본값은 Lv 만큼 늘어난다(Lv3 = 셋 몫)", () => {

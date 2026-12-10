@@ -1,18 +1,26 @@
-# 밸런스 실행 결과 — 축소판(BAL-16)
+# 밸런스 실행 결과 — 과제 t1(BAL-14·16)
 
-생성: `node scripts/game/balance.mjs` (실행기, 50시드 × normal 세 부문 = 150판, 합성 자료 BLK-09). 이 파일은 실행기가 쓴다.
+생성: `node scripts/game/balance.mjs` — 이 파일은 실행기가 쓴다. 합성 자료(BLK-09). 탐색 15시드, 확인 50시드 × normal(켜진 부문마다) = 150판. 잰 조합 528개.
 
-| 기준 | 범위 | 처음 | 조정 뒤 | |
+| 기준 | 범위 | 처음 | 찾은 값 | |
 |---|---|---|---|---|
-| 🥉 달성률 | 60.0%~85.0% | 100.0% | 100.0% | 어긋남 |
+| 🥉 달성률 | 85.0%~100.0% | 100.0% | 100.0% | 통과 |
+| 🥈 달성률 | 30.0%~60.0% | 37.8% | 36.0% | 통과 |
 | 🥇 달성률 | 10.0%~30.0% | 20.0% | 20.0% | 통과 |
-| 실패율(패배로 끝난 판) | 10.0%~25.0% | 0.0% | 0.0% | 어긋남 |
-| 할 일 없는 달 | 0.0%~20.0% | 9.2% | 9.2% | 통과 |
+| 실패율(패배로 끝난 판) | 0.0%~10.0% | 0.0% | 0.0% | 통과 |
+| 할 일 없는 달 | 0.0%~20.0% | 10.9% | 9.2% | 통과 |
 
-- 결과: **구조 문제 — 사용자에게 보고하고 멈춘다. 모듈 표는 바꾸지 않았다**
-- 🥈 달성률 36.0% (🥇 은 🥈 에 닿은 판 안의 점수라서 🥈 이 0 이면 정할 수 없다) · 인구 최대 100.9% (🥈 조건 105%)
-- 부문별(처음 값 기준 아님, 조정 뒤): housing 🥉 100.0% · 일찍 끝남 0.0% · 인구 100.6% / shop 🥉 100.0% · 일찍 끝남 0.0% · 인구 100.4% / traffic 🥉 100.0% · 일찍 끝남 0.0% · 인구 100.4%
-- 바뀐 레버(가장 가까이 간 값): 없음
+- 결과: **통과** · 🥇 문턱 점수 5969
+- 부문별: housing 🥉 100.0% · 패배 0.0% · 인구 100.6% / shop 🥉 100.0% · 패배 0.0% · 인구 100.4% / traffic 🥉 100.0% · 패배 0.0% · 인구 100.4%
+- 살아 있는 레버 35개 · 이 과제에서 기준을 안 움직이는 레버 107개
 
-## 시도 기록
-- 1회 `money.perPop` 안 됨 (어긋남 1.267)
+## 바뀐 값
+
+| 키 | 처음 | 찾은 값 |
+|---|---|---|
+| `cost.repeatStep` | 0.15 | 0.09375 |
+| `cost.road` | `{"cost":180,"months":3}` | `{"cost":112.5,"months":2}` |
+
+## 살아 있는 레버
+
+`cost.repeatStep` · `cost.lvCost` · `cost.lvAt` · `cost.maxMonths` · `cost.road` · `cost.cardMult.housing` · `cost.cardMult.traffic` · `cost.cardMult.shop` · `cost.monthsMult` · `news.count` · `news.material` · `news.offer` · `news.notice` · `crisis.popRatio` · `money.startCash` · `money.perPop` · `money.perM2` · `money.upkeepRate` · `money.reserveRatio` · `money.stallPenalty` · `money.cancelAfter` · `cost.planA` · `cost.planB` · `plan.maxSmall` · `pop.outflowRate` · `absorb.housingPeople` · `absorb.shopStores` · `absorb.industryM2` · `shop.m2PerStore` · `parcelMin` · `goal.t1.bronzeFill` · `goal.t1.silverPop` · `fill.gainPerCost.housing` · `fill.gainPerCost.traffic` · `fill.gainPerCost.shop`

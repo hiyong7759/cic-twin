@@ -89,7 +89,7 @@ export function params(data) {
 
 function roundKey(data, k, v) {
   const r = data.balance["tune.round"]?.[k];
-  if (r) return Math.round(v / r) * r;
+  if (r) return Number((Math.round(v / r) * r).toPrecision(10));
   if (data.balance["tune.int"].includes(k)) return Math.round(v);
   return Number(v.toPrecision(4));
 }
