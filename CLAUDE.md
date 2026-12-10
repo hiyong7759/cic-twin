@@ -29,5 +29,5 @@
 
 # 기록
 
-- `docs/sim-plan-sian.html` 은 `docs/sim-plan.md` 에서 `python3 scripts/docs/build_sian.py` 로 만든다. 시안을 직접 고치지 않고, 설계안을 고쳤으면 다시 만든다(`--check` 가 검수에서 돈다).
+- 시뮬레이터 설계는 `docs/sim/` 에 모듈별로 있다(입구 `docs/sim/README.md`). 규칙 하나는 한 곳에만, 모듈 사이 값은 `docs/sim/links.md` 에만 적는다. 고친 뒤 `python3 scripts/docs/build_sim_docs.py` 로 생성 구역·`sian.html` 을 다시 만든다(`--check` 가 검수에서 돈다). 생성 구역과 `sian.html` 은 직접 고치지 않는다.
 - 의미 있는 변경 후에는 `PROGRESS.md` 에 버전 항목을 추가한다.
