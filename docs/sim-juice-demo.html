@@ -86,6 +86,15 @@
   .expect { color:var(--dim); font-size:14px; } .expect s { opacity:.7; }
   .callout { position:absolute; left:50%; top:30%; transform:translate(-50%,-50%); font-size:64px; font-weight:900; letter-spacing:-1px; pointer-events:none; text-shadow:0 6px 30px #000c; animation:callout 1s cubic-bezier(.2,1.6,.4,1) forwards; white-space:nowrap; }
   @keyframes callout { 0%{opacity:0; transform:translate(-50%,-50%) scale(3) rotate(-6deg)} 25%{opacity:1; transform:translate(-50%,-50%) scale(1) rotate(-3deg)} 75%{opacity:1} 100%{opacity:0; transform:translate(-50%,-70%) scale(.9)} }
+  #pb { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .hud { position:absolute; top:84px; left:50%; transform:translateX(-50%); text-align:center; pointer-events:none; }
+  .hud .row { display:flex; align-items:center; gap:12px; justify-content:center; }
+  .hud .box { min-width:170px; padding:10px 16px; border-radius:12px; font-size:32px; font-weight:900; font-variant-numeric:tabular-nums; transition:transform .08s; }
+  .hud .chipsBox { background:#123a6bdd; color:#bfe0ff; box-shadow:0 0 24px #3a7bff55; }
+  .hud .multBox { background:#6b1212dd; color:#ffd2c4; box-shadow:0 0 24px #ff3d3d55; }
+  .hud .x { font-size:28px; font-weight:900; color:var(--dim); }
+  .hud .info { color:var(--dim); font-size:13px; margin-top:6px; }
+  .hud .total { font-size:60px; font-weight:900; letter-spacing:-2px; margin-top:4px; font-variant-numeric:tabular-nums; min-height:70px; text-shadow:0 6px 30px #000c; }
 </style>
 </head>
 <body>
@@ -99,7 +108,8 @@
   <button data-s="month">📅 월 정산</button>
   <button data-s="event">🎰 유치·소식 터짐</button>
   <button data-s="years">📈 연간 결산 1→4년</button>
-  <button data-s="jackpot">🃏 잭팟 결산(쌓아서 터짐)</button>
+  <button data-s="ball">⚪ 핀볼 결산(도시 위로)</button>
+  <button data-s="jackpot">🃏 잭팟 결산(룰렛판)</button>
   <button data-s="endless">♾ 자유 판 연임 연쇄(제안)</button>
   <button id="snd">🔇 소리</button>
   <span class="note">버튼을 누를 때마다 다시 재생 · 화면 시안 · 게임 규칙·숫자 원본은 docs/sim</span>
@@ -457,6 +467,85 @@ async function bonusWheel(id, tally) {
   box.remove();
 }
 
+
+// ---------- 장면: 핀볼 결산 — 공이 내 도시 위로 떨어지며 건물에 부딪힐 때마다 쌓인다 ----------
+async function sceneBall(id) {
+  lm = { prog: 1, on: true };
+  ui.innerHTML = `<canvas id="pb"></canvas><div class="hud"><div class="row"><div class="box chipsBox" id="cp">0</div><div class="x">×</div><div class="box multBox" id="mb">×1.00</div></div>
+    <div class="info" id="inf"></div><div class="total" id="tt"></div></div>`;
+  const pb = document.getElementById("pb"), g = pb.getContext("2d"); pb.width = W * DPR; pb.height = H * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const cp = document.getElementById("cp"), mb = document.getElementById("mb"), inf = document.getElementById("inf"), tt = document.getElementById("tt");
+  const ox = W / 2, oy = H * .56;
+  // 핀 = 내가 지은 건물 지붕. 종류마다 주는 것이 다르다(주거 = 점수, 상권 = 작은 배수, 랜드마크 = 큰 범퍼)
+  const KIND = { "#9fb4d0": ["🏠", "chips", 60], "#c9b59a": ["🏪", "mult", 1.08], "#a8c2a0": ["🌳", "chips", 40], "#d0a7a0": ["🏫", "mult", 1.12] };
+  const pegs = town.map((b) => { const [x, y] = iso(b.gx + .4, b.gy + .4, ox, oy); const k = KIND[b.col]; return { x, y: y - b.h - 4, r: 10, icon: k[0], kind: k[1], v: k[2], glow: 0 }; });
+  { const [x, y] = iso(.2, .1, ox, oy); pegs.push({ x, y: y - 120, r: 34, icon: "🏛", kind: "lm", v: 1.5, glow: 0 }); }
+  // 바닥 칸: 가장자리일수록 크다(어렵다)
+  const SL = [5, 2, 1.5, 1, 1.2, 1, 1.5, 2, 5], sw = W / SL.length, floorY = H - 46;
+  let chips = 0, mult = 1, hits = 0, combo = 0, lastHit = 0;
+  const balls = []; let toDrop = 5, landed = 0, extra = 0;
+  const expect = 5 * 6 * 60 * 1.6; // 공 5개가 보통 맞히는 만큼(시연용 어림)
+  inf.textContent = `공 ${toDrop}개 · 예상 약 ${won(expect)}`;
+  const pop = (el) => { el.style.transform = "scale(1.18)"; setTimeout(() => (el.style.transform = ""), 90); };
+  const drop = () => { balls.push({ x: W / 2 + (Math.random() - .5) * W * .25, y: 70, vx: (Math.random() - .5) * 2, vy: 0, r: 8, cool: new Map(), trail: [] }); toDrop--; tone(880, .08, "sine", .06); };
+  function onHit(p, b) {
+    hits++; const now = performance.now(); combo = now - lastHit < 700 ? combo + 1 : 1; lastHit = now; p.glow = 1;
+    const pitch = 330 * Math.pow(2, Math.min(24, combo) / 12);
+    if (p.kind === "chips") { chips += p.v * (1 + combo * .1); cp.textContent = fmt(chips); pop(cp); floaty(`+${Math.round(p.v * (1 + combo * .1))}`, p.x, p.y - 10, "#bfe0ff", 16); tone(pitch, .07, "triangle", .07); }
+    else if (p.kind === "mult") { mult *= p.v; mb.textContent = "×" + mult.toFixed(2); pop(mb); floaty(`×${p.v}`, p.x, p.y - 10, "#ff8a5c", 18); tone(pitch, .09, "square", .06); flame(mb, 6); }
+    else { mult *= p.v; mb.textContent = "×" + mult.toFixed(2); pop(mb); floaty("랜드마크 ×1.5!", p.x, p.y - 30, "#ffcf4a", 26); boom(.35); shake(true); sparkle(p.x, p.y, "#ffcf4a", 40); tone(pitch / 2, .3, "sawtooth", .09, 1.6);
+      if (Math.random() < .55 && extra < 4) { extra++; for (let k = 0; k < 2; k++) balls.push({ x: p.x, y: p.y - p.r - 10, vx: (k ? 1 : -1) * (2 + Math.random() * 2), vy: -6, r: 8, cool: new Map(), trail: [] }); setTimeout(() => floaty("멀티볼!!", p.x, p.y - 70, "#ff6b9d", 34), 150); tone(1200, .25, "sine", .08); } }
+    if (combo >= 5 && combo % 5 === 0) { floaty(`${combo} 콤보! ×1.1`, W / 2, 250, "#ff6b3d", 30); mult *= 1.1; mb.textContent = "×" + mult.toFixed(2); boom(.2); }
+    sparkle(p.x, p.y, p.kind === "chips" ? "#4ad6ff" : "#ff9f1c", 8);
+  }
+  let nextDrop = performance.now() + 500;
+  await new Promise((res) => {
+    (function step() {
+      if (id !== run) return res();
+      const now = performance.now();
+      if (toDrop > 0 && now > nextDrop) { drop(); nextDrop = now + 1300 - (5 - toDrop) * 180; inf.textContent = `남은 공 ${toDrop} · 맞힌 건물 ${hits}`; }
+      g.clearRect(0, 0, W, H);
+      // 바닥 칸
+      SL.forEach((m, i) => { const x = i * sw; g.fillStyle = m >= 5 ? "#8a4dff55" : m >= 2 ? "#ff3d6e44" : m > 1 ? "#ff9f1c33" : "#ffffff14"; g.fillRect(x + 3, floorY, sw - 6, 40);
+        g.fillStyle = "#fff"; g.font = "bold 18px sans-serif"; g.textAlign = "center"; g.fillText("×" + m, x + sw / 2, floorY + 27); });
+      // 핀 빛
+      for (const p of pegs) { if (p.glow > 0) { g.globalAlpha = p.glow; g.fillStyle = p.kind === "lm" ? "#ffcf4a" : p.kind === "mult" ? "#ff9f1c" : "#4ad6ff"; g.beginPath(); g.arc(p.x, p.y, p.r + 10 * p.glow, 0, 7); g.fill(); p.glow -= .05; g.globalAlpha = 1; }
+        if (p.kind === "lm") { g.font = "40px sans-serif"; g.textAlign = "center"; g.fillText("🏛", p.x, p.y + 14); } }
+      // 공
+      for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i];
+        for (let s = 0; s < 2; s++) { // 반 걸음씩 두 번 — 핀을 뚫고 지나가지 않게
+          b.vy += .14; b.x += b.vx / 2; b.y += b.vy / 2;
+          if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; } if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; }
+          for (const p of pegs) { const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy), m = b.r + p.r;
+            if (d < m && d > 0) { const nx = dx / d, ny = dy / d; b.x = p.x + nx * m; b.y = p.y + ny * m; const vn = b.vx * nx + b.vy * ny;
+              if (vn < 0) { const e = p.kind === "lm" ? 1.25 : .62; b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; b.vx += (Math.random() - .5) * 1.2; }
+              const c = b.cool.get(p) ?? 0; if (now - c > 260) { b.cool.set(p, now); onHit(p, b); } } }
+        }
+        b.trail.push([b.x, b.y]); if (b.trail.length > 10) b.trail.shift();
+        b.trail.forEach(([x, y], k) => { g.globalAlpha = k / 20; g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, b.r * k / 10, 0, 7); g.fill(); });
+        g.globalAlpha = 1; const gr = g.createRadialGradient(b.x - 3, b.y - 3, 1, b.x, b.y, b.r); gr.addColorStop(0, "#fff"); gr.addColorStop(1, "#9fb4d0"); g.fillStyle = gr; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill();
+        if (b.y > floorY) { const m = SL[Math.max(0, Math.min(SL.length - 1, Math.floor(b.x / sw)))]; mult *= m; mb.textContent = "×" + mult.toFixed(2); pop(mb);
+          floaty(m >= 5 ? `×${m} 대박!!` : `×${m}`, b.x, floorY - 20, m >= 5 ? "#c08bff" : m >= 2 ? "#ff6b9d" : "#ffcf4a", m >= 5 ? 40 : 24);
+          if (m >= 2) { boom(.2 + m * .06); shake(m >= 5); sparkle(b.x, floorY, m >= 5 ? "#c08bff" : "#ff6b9d", 20 * m); if (m >= 5) show(3, 1.2); } else tone(500, .1);
+          balls.splice(i, 1); landed++; }
+      }
+      if (toDrop === 0 && balls.length === 0) return res();
+      requestAnimationFrame(step);
+    })();
+  });
+  if (id !== run) return;
+  g.clearRect(0, 0, W, H);
+  inf.textContent = `맞힌 건물 ${hits} · 멀티볼 ${extra}번`;
+  await wait(500);
+  const total = chips * mult;
+  await countUp(tt, 0, total, 1500, won, () => { if (Math.random() < .35) tone(500 + Math.random() * 700, .03, "square", .03); });
+  tt.style.color = total > expect * 2 ? "#ff6b3d" : "#ffcf4a"; tt.classList.remove("pop"); void tt.offsetWidth; tt.classList.add("pop");
+  const r = total / expect;
+  if (r > 1.2) callout(`예상의 ${r.toFixed(1)}배!!`, "#ffcf4a");
+  show(Math.min(16, 4 + Math.round(Math.log2(Math.max(1, r)) * 3)), Math.min(1.8, .9 + r * .1)); confetti(Math.min(360, 120 + r * 40));
+}
+
 // ---------- 도움 ----------
 const fmt = (v) => Math.round(v).toLocaleString("ko-KR");
 function countUp(el, a, b, ms, f, onTick) { return new Promise((res) => { const t0 = performance.now(); (function g() { const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - t, 3), v = a + (b - a) * e; el.textContent = f(v); onTick?.(v); if (t < 1) requestAnimationFrame(g); else res(); })(); }); }
@@ -467,7 +556,7 @@ const REAL = { title: "첫 임기 결산 — 축소판 실제 판(시드 2)", ba
 // 표준판 예시: 설계에 있는 배수들이 한 판에 다 성립했을 때(문서 SCR-04·06 의 배수 값)
 const BIG = { title: "4년 임기 결산 — 표준판 예시", base: 18400, mults: [{ name: "📦 공급 조절", v: 1.5 }, { name: "🧩 부족한 걸 채움", v: 1.5 }, { name: "🏭 집적효과", v: 2 }, { name: "🏚 무철거", v: 1.2 }, { name: "⚖ 균형", v: 1.3 }, { name: "🎯 주력산업", v: 1.5 }], grade: "SA", note: "배수 값은 설계 문서 값 · 기본점수는 예시" };
 
-const scenes = { land: sceneLand, month: sceneMonth, event: sceneEvent, years: sceneYears, jackpot: sceneJackpot, endless: sceneEndless };
+const scenes = { ball: sceneBall, land: sceneLand, month: sceneMonth, event: sceneEvent, years: sceneYears, jackpot: sceneJackpot, endless: sceneEndless };
 document.querySelectorAll("header button[data-s]").forEach((b) => b.onclick = () => { document.querySelectorAll("header button[data-s]").forEach((x) => x.classList.toggle("on", x === b)); P.length = 0; const id = ++run; scenes[b.dataset.s](id); });
 setTimeout(() => sceneLand(++run), 300);
 </script>
