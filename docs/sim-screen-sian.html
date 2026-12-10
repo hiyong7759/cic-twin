@@ -5,217 +5,255 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>충북혁신도시 키우기 — 화면 시안</title>
 <!--
-  충북혁신도시 키우기(/sim) 화면 시안 (승인 전, 2026-12-10 2판)
+  충북혁신도시 키우기(/sim) 화면 시안 (승인 전, 2026-12-10 3판)
   존재 이유: /sim 을 만들기 전에 사용자가 실제로 보고 누르는 화면을 한 장에서 확인하고 설계 승인을 받으려고 있다.
-  화면 원칙: 그 순간 필요한 정보만 보인다(사용자 2026-12-10 "필요한 시점의 정보만 보여주고 지도도 마찬가지로").
-    나머지는 누르면 펼쳐진다. 지도도 기본은 비워 두고, 카드를 집었을 때·보고서 칸을 눌렀을 때만 그것에 맞게 칠한다.
+  화면 원칙
+    - 그 순간 필요한 정보만 보인다. 지도도 기본은 비워 두고 필요할 때만 칠한다(사용자 2026-12-10 "필요한 시점의 정보만 보여주고 지도도 마찬가지로").
+    - 실제 지도 뷰어(어두운 화면)와 확실히 다르게, 밝고 게임처럼 보인다. 아이콘·그림으로 보여 준다(사용자 2026-12-10 "밝고 이건 게임이나다고 느낄수 있게 구분감").
+    - 카드는 지도 위에 겹쳐 뜬다(사용자 2026-12-10 "카드는 그냥 맵을 가리는게 좋지 않을까").
   바뀌는 정보: 화면의 값은 전부 게임 엔진이 만든 가상 값이다(GEN-01). 화면마다 「이 화면의 값」을 접어 두었다(정본은 docs/sim/links.md).
-  이 시안의 숫자·지도는 예시다. 지도는 실제 블록이 아니라 그린 그림이다. 버튼은 이 시안 안에서만 움직인다.
+  이 시안의 숫자·지도는 예시다. 지도는 실제 블록이 아니라 그린 그림이다. 아이콘은 시안용 이모지다. 버튼은 이 시안 안에서만 움직인다.
 -->
 <style>
-:root{--bg:#0d1117;--panel:rgba(13,17,23,.92);--card:#161b22;--line:#30363d;--ink:#e6edf3;--muted:#8b949e;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--blue:#58a6ff;
-  --paper-ink:#1d1d1f;--paper-muted:#6e6e73;--paper-line:#d2d2d7;
-  --주거:#f4a261;--교육:#e9c46a;--의료복지:#ef6f6c;--녹지환경:#52b788;--교통:#8d99ae;--상권:#ff7eb6;--산업:#4895ef;--기술:#9b5de5;--문화관광:#00bbf9;--공통:#adb5bd}
+:root{--ink:#2b2d42;--sub:#6b7089;--line:#e3e6f0;--pri:#ff7a1a;--pri2:#ff9f43;--blue:#3d8bfd;--ok:#22b573;--warn:#ff9f1c;--bad:#ef476f;--gold:#ffc83d;
+  --주거:#ff9f68;--교육:#ffc93c;--의료복지:#ff6b8b;--녹지환경:#4cc96f;--교통:#7b8cde;--상권:#ff77c8;--산업:#3d8bfd;--기술:#9d6bff;--문화관광:#1ec8e8;--공통:#9aa3b5}
 *{box-sizing:border-box}
-body{margin:0;background:#f5f5f7;color:var(--paper-ink);font:15px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
-header{padding:20px 24px;border-bottom:1px solid var(--paper-line);background:#fff}
+body{margin:0;background:#f3f5fb;color:#1d1d1f;font:15px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+header{padding:20px 24px;border-bottom:1px solid #d2d2d7;background:#fff}
 header h1{margin:0;font-size:20px}
-header p{margin:4px 0 0;color:var(--paper-muted);font-size:14px}
+header p{margin:4px 0 0;color:#6e6e73;font-size:14px}
 nav.flow{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-nav.flow a{font-size:13px;padding:3px 12px;border:1px solid var(--paper-line);border-radius:999px;color:var(--paper-ink);text-decoration:none;background:#fafafa}
-nav.flow a:hover{border-color:#0071e3;color:#0071e3}
+nav.flow a{font-size:13px;padding:3px 12px;border:1px solid #d2d2d7;border-radius:999px;color:#1d1d1f;text-decoration:none;background:#fafafa}
 section{padding:32px 24px;max-width:1300px}
 section h2{font-size:19px;margin:0 0 2px}
-section > p{margin:0 0 14px;color:var(--paper-muted);font-size:14px}
-details.io{margin-top:10px;font-size:13px;color:var(--paper-muted)}
+section > p{margin:0 0 14px;color:#6e6e73;font-size:14px}
+details.io{margin-top:10px;font-size:13px;color:#6e6e73}
 details.io summary{cursor:pointer}
-details.io table{border-collapse:collapse;margin-top:6px;background:#fff;color:var(--paper-ink)}
-details.io th,details.io td{border:1px solid var(--paper-line);padding:4px 10px;text-align:left}
-details.io th{background:#fafafa;font-weight:600}
-.done-list{background:#fff;border:1px solid var(--paper-line);border-radius:10px;padding:12px 18px 12px 34px;font-size:14px;margin:0}
+details.io table{border-collapse:collapse;margin-top:6px;background:#fff;color:#1d1d1f}
+details.io th,details.io td{border:1px solid #d2d2d7;padding:4px 10px;text-align:left}
 .scen{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
-.scen button{font:inherit;font-size:13px;padding:4px 12px;border-radius:999px;border:1px solid var(--paper-line);background:#fff;cursor:pointer}
+.scen button{font:inherit;font-size:13px;padding:4px 12px;border-radius:999px;border:1px solid #d2d2d7;background:#fff;cursor:pointer}
 .scen button.on{background:#0071e3;color:#fff;border-color:#0071e3}
 
-/* 게임 화면 틀 */
-.frame{position:relative;overflow:hidden;border-radius:12px;box-shadow:0 2px 14px rgba(0,0,0,.2);background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+/* ===== 게임 화면 ===== */
+.frame{position:relative;overflow:hidden;border-radius:18px;box-shadow:0 6px 24px rgba(40,60,120,.18);color:var(--ink);font-size:14px;line-height:1.45;
+  background:linear-gradient(180deg,#bfe9ff 0%,#e8f8ff 100%);font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 .pc{width:1200px;max-width:100%;height:720px}
 .mb{width:360px;height:720px}
-.virt{position:absolute;top:0;left:0;right:0;height:22px;background:#2b2100;color:#e3b341;font-size:11px;display:flex;align-items:center;justify-content:center;z-index:9}
-.inner{position:absolute;inset:22px 0 0 0}
-.btn{display:inline-flex;align-items:center;gap:6px;background:#21262d;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 16px;font:inherit;cursor:pointer}
-.btn:hover{border-color:#6e7681}
-.btn.pri{background:#1f6feb;border-color:#1f6feb;font-weight:600}
-.btn:disabled{background:#21262d;border-color:var(--line);color:#6e7681;cursor:not-allowed}
-.btn.sm{padding:3px 10px;font-size:12px;border-radius:6px}
-.link{background:none;border:0;color:var(--blue);font:inherit;font-size:12px;cursor:pointer;padding:0}
-.muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
-.num{font-variant-numeric:tabular-nums}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.virt{position:absolute;bottom:10px;left:12px;z-index:20;background:#fff;color:#8a5a00;font-size:11px;font-weight:700;padding:2px 12px;border-radius:999px;border:2px solid #ffd76a;white-space:nowrap}
 .hidden{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+b,.bold{font-weight:800}
 
-/* 가운데 카드(여건·계획·덱·결산) — 지도는 뒤에 흐리게 */
-.mapbg{position:absolute;inset:0;opacity:.22}
-.sheet{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:16px;padding:24px 28px}
-.sheet h3{margin:0;font-size:20px}
-.sheet .sub{color:var(--muted);font-size:13px;margin:2px 0 18px}
-.steps{position:absolute;top:14px;left:18px;display:flex;gap:4px;z-index:3;font-size:12px}
-.steps span{padding:2px 10px;border-radius:999px;background:#21262d;color:var(--muted)}
-.steps span.on{background:#1f6feb;color:#fff}
-.foot{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
+/* 게임 버튼: 두툼하고 아래 그림자 */
+.gbtn{font:inherit;font-weight:800;border:0;border-radius:14px;padding:9px 20px;cursor:pointer;color:#fff;background:linear-gradient(180deg,var(--pri2),var(--pri));box-shadow:0 4px 0 #c85a05,0 6px 12px rgba(255,122,26,.3);transition:transform .08s}
+.gbtn:active{transform:translateY(3px);box-shadow:0 1px 0 #c85a05}
+.gbtn.blue{background:linear-gradient(180deg,#6aa8ff,var(--blue));box-shadow:0 4px 0 #1f5fc4,0 6px 12px rgba(61,139,253,.3)}
+.gbtn.white{background:#fff;color:var(--ink);box-shadow:0 4px 0 #cfd5e6,0 6px 12px rgba(40,60,120,.1)}
+.gbtn.green{background:linear-gradient(180deg,#4fdc94,var(--ok));box-shadow:0 4px 0 #148a55}
+.gbtn:disabled{background:#d8dce8;color:#9aa1b5;box-shadow:0 4px 0 #b9bfcf;cursor:not-allowed}
+.gbtn.sm{padding:5px 12px;font-size:12px;border-radius:10px}
+.link{background:none;border:0;color:var(--blue);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:0}
+
+/* 가운데 창(여건·계획·덱·결산) */
+.mapbg{position:absolute;inset:0;filter:blur(2px) saturate(1.1);opacity:.8}
+.dimmer{position:absolute;inset:0;background:rgba(120,170,230,.25)}
+.win{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);background:#fff;border-radius:24px;box-shadow:0 10px 0 #d9e0f2,0 20px 40px rgba(30,60,140,.25);padding:0 26px 22px;z-index:3}
+.win .ribbon{margin:0 -26px 16px;padding:14px 26px;border-radius:24px 24px 0 0;color:#fff;font-size:20px;font-weight:900;display:flex;align-items:center;gap:10px;text-shadow:0 2px 0 rgba(0,0,0,.15)}
+.win .ribbon small{font-size:12px;font-weight:600;opacity:.9;margin-left:auto}
+.rb-orange{background:linear-gradient(90deg,#ff9f43,#ff6b6b)}
+.rb-blue{background:linear-gradient(90deg,#4facfe,#6a7dff)}
+.rb-purple{background:linear-gradient(90deg,#a06bff,#ff77c8)}
+.rb-gold{background:linear-gradient(90deg,#ffc83d,#ff8a3d)}
+.rb-red{background:linear-gradient(90deg,#ff6b6b,#ef476f)}
+.steps{position:absolute;top:44px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:4}
+.steps span{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:900;color:#b0b6c9;box-shadow:0 3px 0 #d6dcec}
+.steps span.on{background:var(--pri);color:#fff;box-shadow:0 3px 0 #c85a05}
+.steps span.done{background:var(--ok);color:#fff;box-shadow:0 3px 0 #148a55}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px}
 
 /* ① 여건 */
-.big2{display:grid;grid-template-columns:56px 1fr auto;gap:10px 14px;align-items:center;font-size:17px}
-.big2 .k{font-size:13px;color:var(--muted)}
-.wind{font-size:12px;padding:2px 10px;border-radius:999px}
-.wind.n{background:#3a1d1d;color:#ff7b72}.wind.p{background:#12301c;color:#56d364}.wind.z{background:#21262d;color:var(--muted)}
-.axes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px;font-size:12px}
-.axes div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.cond{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cond .tile{border-radius:18px;padding:14px;text-align:center;background:#f4f7ff;border:3px solid #e3e9fb}
+.cond .tile .em{font-size:46px;line-height:1.1}
+.cond .tile .t{font-size:16px;font-weight:800;margin-top:4px}
+.cond .tile .k{font-size:12px;color:var(--sub);font-weight:700}
+.wind{display:inline-block;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;margin-top:6px}
+.wind.n{background:#ffe1e8;color:var(--bad)}.wind.p{background:#d9f7e8;color:var(--ok)}.wind.z{background:#eef0f6;color:var(--sub)}
+.axes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;font-size:12px;text-align:center}
+.axes div{background:#f7f8fc;border-radius:12px;padding:6px}
+.stars{color:var(--gold);font-size:20px;letter-spacing:2px;text-shadow:0 2px 0 #e0a800}
 
 /* ② 계획 */
-.plan{display:grid;grid-template-columns:110px 1fr 30px;gap:6px 12px;align-items:center}
-.plan .grp{grid-column:1/-1;font-size:12px;color:var(--muted);margin-top:6px}
-.plan input[type=range]{width:100%;accent-color:#58a6ff}
-.plan .nm{white-space:nowrap}
-.star{color:#e3b341;font-size:12px;margin-left:4px}
-.effect{margin-top:16px;padding:10px 14px;border-radius:10px;background:#0b1a2e;border:1px solid #1f3b63;font-size:14px;min-height:46px}
-.effect b{font-size:16px}
+.plan{display:grid;grid-template-columns:40px 84px 1fr 44px;gap:7px 10px;align-items:center}
+.plan .grp{grid-column:1/-1;font-size:12px;font-weight:800;color:var(--sub);margin-top:4px}
+.sic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:19px;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.plan input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:12px;border-radius:999px;background:#eef1f8;outline:none}
+.plan input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:4px solid var(--c);box-shadow:0 2px 4px rgba(0,0,0,.2);cursor:pointer}
+.plan .v{font-weight:900;font-size:17px;text-align:center;border-radius:10px;background:#f4f6fb}
+.crown{font-size:13px}
+.effect{margin-top:14px;padding:10px 14px;border-radius:16px;background:#fff6ec;border:3px dashed #ffd2a8;font-size:14px;min-height:50px;display:flex;align-items:center;gap:10px}
+.effect .pill{background:#fff;border-radius:999px;padding:2px 10px;font-weight:900}
+.total{font-weight:900;font-size:16px}
 
-/* ③ 덱 */
-.deckwrap{display:grid;grid-template-columns:1fr 300px;gap:18px;height:100%}
-.tools{display:flex;gap:8px;align-items:center;margin-bottom:8px}
-.tools select{background:#21262d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;font-size:13px}
-.clist{overflow:auto;height:560px;border:1px solid var(--line);border-radius:10px}
-.crow{display:grid;grid-template-columns:22px 1fr 70px 60px;gap:8px;padding:7px 12px;border-top:1px solid #21262d;cursor:pointer;align-items:center}
-.crow:first-child{border-top:0}
-.crow:hover{background:#1b2230}.crow.in{background:rgba(31,111,235,.14)}
-.crow.lock{color:#6e7681;cursor:not-allowed}
-.crow .x{grid-column:2/-1;font-size:12px;color:var(--muted)}
-.mydeck{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;height:600px}
-.mydeck h4{margin:0 0 10px;font-size:16px}
-.bars{display:grid;grid-template-columns:64px 1fr 16px;gap:3px 8px;align-items:center;font-size:12px}
-.bars i{display:block;height:7px;border-radius:2px}
-.alert{margin-top:10px;font-size:13px;color:var(--warn)}
+/* ③ 덱 — 카드 수집 화면 */
+.deckgrid{display:grid;grid-template-columns:1fr 330px;gap:18px}
+.tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.tab{border:0;background:#f1f3f9;border-radius:12px;padding:4px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;color:var(--sub)}
+.tab.on{background:var(--ink);color:#fff}
+.collection{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:150px;gap:10px;height:430px;overflow:auto;padding:6px}
+.collection .card{aspect-ratio:auto;height:100%}
+.slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.slot{aspect-ratio:1;border-radius:12px;background:#f1f3f9;border:2px dashed #d7dcea;display:grid;place-items:center;font-size:22px;position:relative}
+.slot.fill{border:0;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.slot .lvb{position:absolute;right:2px;bottom:0;font-size:9px;font-weight:900;color:#fff}
+.meter{display:flex;gap:3px;margin-top:10px}
+.meter span{flex:1;text-align:center;font-size:16px;border-radius:8px;padding:2px 0;background:#f4f6fb}
+.meter span.zero{opacity:.3;filter:grayscale(1)}
+.tip{margin-top:10px;font-size:13px;font-weight:700;color:#b3540a;background:#fff3e3;border-radius:12px;padding:6px 10px}
 
-/* ④ 한 달 */
-.top{position:absolute;top:0;left:0;right:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:rgba(13,17,23,.95);z-index:3}
-.top .ym{font-size:16px;font-weight:700}
-.top .money{margin-left:auto;font-size:14px}
-.top .money b{font-size:16px}
-.map{position:absolute;top:46px;left:0;right:320px;bottom:96px}
+/* 카드(덱·손패 공용) */
+.card{position:relative;width:100%;aspect-ratio:.72;border-radius:14px;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.12),0 4px 10px rgba(30,60,140,.12);cursor:pointer;overflow:hidden;border:3px solid #fff;transition:transform .15s,box-shadow .15s}
+.card .art{height:56%;background:var(--c);display:grid;place-items:center;font-size:34px;position:relative}
+.card .art::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.55),transparent 60%)}
+.card .nm{font-size:11.5px;font-weight:900;text-align:center;padding:3px 4px 0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .meta{display:flex;justify-content:center;gap:4px;font-size:10px;font-weight:800;color:var(--sub);margin-top:2px}
+.card .cost{position:absolute;left:4px;top:4px;background:#fff;border-radius:999px;padding:0 6px;font-size:10px;font-weight:900;z-index:1;box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.card .lvt{position:absolute;right:4px;top:4px;background:var(--gold);color:#7a4b00;border-radius:999px;padding:0 6px;font-size:10px;font-weight:900;z-index:1}
+.card.r-희귀{border-color:#7fb6ff}
+.card.r-전설{border-color:var(--gold);box-shadow:0 4px 0 #e0a800,0 0 14px rgba(255,200,61,.7)}
+.card.in::before{content:"✓";position:absolute;right:5px;bottom:5px;z-index:2;width:20px;height:20px;border-radius:50%;background:var(--ok);color:#fff;font-size:12px;font-weight:900;display:grid;place-items:center}
+.card.lock{filter:grayscale(1) brightness(1.05);opacity:.55;cursor:not-allowed}
+.card.lock::before{content:"🔒";position:absolute;inset:0;display:grid;place-items:center;font-size:26px;z-index:2}
+.card:hover:not(.lock){transform:translateY(-4px)}
+
+/* ④ 한 달 — 지도가 화면 전체, 나머지는 위에 뜬다 */
+.map{position:absolute;inset:0}
 .map svg{width:100%;height:100%;display:block}
-.blk{fill:#161c25;stroke:#0d1117;stroke-width:2;transition:fill .2s,opacity .2s,stroke .2s}
-.blk.off{opacity:.18}.blk.lit{stroke:#58a6ff;stroke-width:3;cursor:pointer;fill:#18263a}
-.blk.sel{stroke:#e3b341;stroke-width:3.5}
-.bld{fill:#252c37;pointer-events:none;transition:opacity .2s}
-.bld.off{opacity:.15}
-.bld.new{fill:#58a6ff}.bld.site{fill:rgba(210,153,34,.25);stroke:#d29922;stroke-dasharray:3 2;stroke-width:1.4}
-.mark{pointer-events:none}
-.legend{position:absolute;left:12px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px}
-.hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 16px;font-size:13px;white-space:nowrap;z-index:2}
-.side{position:absolute;top:46px;right:0;width:320px;bottom:96px;border-left:1px solid var(--line);background:rgba(13,17,23,.96);overflow:auto;padding:14px}
-.side h5{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:500}
-.newsline{font-size:13px;padding:6px 10px;border-radius:8px;background:#161b22;margin-bottom:5px}
-.warnline{font-size:13px;padding:6px 10px;border-radius:8px;background:rgba(210,153,34,.1);border:1px solid rgba(210,153,34,.35);margin-bottom:5px;cursor:pointer}
-.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
-.chip{font-size:12px;padding:3px 10px;border-radius:999px;background:#21262d;border:1px solid var(--line);cursor:pointer}
-.chip.on{background:#1f6feb;border-color:#1f6feb}
-.detail{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;background:#11161d}
-.detail .row{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
-.pbar{display:inline-block;width:70px;height:6px;background:#21262d;border-radius:3px;vertical-align:1px;overflow:hidden}
-.pbar i{display:block;height:100%;background:#58a6ff}
-.bottom{position:absolute;left:0;right:0;bottom:0;height:96px;border-top:1px solid var(--line);background:rgba(13,17,23,.97);padding:10px 14px;display:flex;gap:14px;align-items:center}
-.strip{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px}
-.cd{flex:none;min-width:88px;height:60px;border-radius:9px;background:var(--card);border:1px solid var(--line);padding:6px 9px;cursor:pointer;position:relative;border-top:3px solid var(--c);transition:opacity .2s}
-.cd b{display:block;font-size:13px;white-space:nowrap}
-.cd span{font-size:11px;color:var(--muted)}
-.cd .lv{position:absolute;right:5px;top:3px;font-size:10px;color:#e3b341}
-.cd.pick{outline:2px solid #58a6ff;outline-offset:1px}
-.cd.off{opacity:.25}
-.act{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:250px;position:relative}
-.act .stage{font-size:13px}
-.vp{position:absolute;right:332px;top:58px;width:330px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid #58a6ff;border-radius:12px;padding:14px 16px;z-index:4}
-.vp h4{margin:0 0 8px;font-size:16px}
-.vp .kv{display:flex;justify-content:space-between;font-size:14px;padding:2px 0}
-.budget{height:8px;background:#21262d;border-radius:4px;overflow:hidden;margin:4px 0 8px}
-.budget i{display:block;height:100%;background:#58a6ff;transition:width .2s}
-.budget.over i{background:var(--bad)}
-.vp .more{font-size:12px;color:var(--muted);border-top:1px solid #21262d;margin-top:8px;padding-top:6px}
-.vp .more table{border-collapse:collapse;width:100%;margin:4px 0}
-.vp .more td{padding:2px 4px;border-top:1px solid #21262d}
-.menu{position:absolute;bottom:42px;right:0;background:#161b22;border:1px solid var(--line);border-radius:8px;padding:4px;z-index:6;min-width:160px}
-.menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:6px 12px;font:inherit;cursor:pointer;border-radius:5px}
-.menu button:hover{background:#21262d}
-.toast{position:absolute;left:calc(50% - 160px);top:58px;transform:translateX(-50%);background:#161b22;border:1px solid var(--line);border-radius:999px;padding:6px 18px;font-size:13px;z-index:6;white-space:nowrap}
+.blk{stroke:#fff;stroke-width:4;stroke-linejoin:round;transition:fill .25s,opacity .25s}
+.blk.off{opacity:.35}
+.blk.lit{stroke:var(--gold);stroke-width:6;stroke-dasharray:14 8;animation:march 1s linear infinite;cursor:pointer}
+.blk.sel{stroke:var(--pri);stroke-width:7;stroke-dasharray:none}
+@keyframes march{to{stroke-dashoffset:-22}}
+.bg{transition:opacity .25s}.bg.off{opacity:.3}
+.hud{position:absolute;top:12px;left:12px;display:flex;gap:8px;z-index:6}
+.res{background:#fff;border-radius:999px;padding:5px 14px 5px 6px;display:flex;align-items:center;gap:7px;font-weight:900;box-shadow:0 3px 0 #cfd8ee,0 4px 10px rgba(30,60,140,.12)}
+.res i{font-style:normal;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:16px}
+.res small{font-weight:700;color:var(--sub);font-size:11px}
+.termbar{width:90px;height:8px;border-radius:999px;background:#eef1f8;overflow:hidden}
+.termbar u{display:block;height:100%;background:linear-gradient(90deg,#4fdc94,#22b573)}
+.feed{position:absolute;top:62px;right:12px;width:290px;display:flex;flex-direction:column;gap:8px;z-index:6}
+.bubble{background:#fff;border-radius:16px;padding:9px 12px;box-shadow:0 3px 0 #d6def0,0 6px 14px rgba(30,60,140,.12);font-size:13px;display:flex;gap:10px;align-items:center;cursor:pointer}
+.bubble .ic{width:34px;height:34px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:18px}
+.bubble.urgent{border:3px solid #ffb84d}
+.bubble .tt{font-weight:800}
+.bubble .ss{font-size:11.5px;color:var(--sub)}
+.lens{position:absolute;left:12px;top:62px;display:flex;flex-direction:column;gap:6px;z-index:6}
+.lensb{width:52px;height:52px;border-radius:16px;background:#fff;border:0;box-shadow:0 3px 0 #cfd8ee;cursor:pointer;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:inherit}
+.lensb span{font-size:9.5px;font-weight:800;color:var(--sub)}
+.lensb.on{background:var(--ink);box-shadow:0 3px 0 #11131f}.lensb.on span{color:#fff}
+.lenspanel{position:absolute;left:74px;top:62px;width:250px;background:#fff;border-radius:18px;box-shadow:0 4px 0 #d6def0,0 8px 20px rgba(30,60,140,.15);padding:12px 14px;z-index:6;font-size:13px}
+.lenspanel h4{margin:0 0 6px;font-size:15px}
+.lenspanel .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #eceff6}
+.legend{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;font-size:11px;font-weight:700}
+.legend span{padding:1px 8px;border-radius:999px;color:#fff}
+.gauge{height:9px;border-radius:999px;background:#eef1f8;overflow:hidden;width:90px;display:inline-block;vertical-align:middle}
+.gauge u{display:block;height:100%;border-radius:999px}
+.toast{position:absolute;left:50%;top:62px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:999px;padding:7px 18px;font-size:13px;font-weight:800;z-index:9;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.hint{position:absolute;left:50%;top:62px;transform:translateX(-50%);background:#fff;border-radius:999px;padding:6px 18px;font-size:13px;font-weight:800;z-index:7;white-space:nowrap;box-shadow:0 3px 0 #d6def0}
 
-/* 결산: 한 단계씩 */
-.settle{width:600px}
-.stepbox{min-height:250px}
-.line{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid #21262d;font-size:15px}
-.line.fade{animation:in .4s ease both}
-@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.bigscore{font-size:34px;font-weight:800;text-align:center;margin:14px 0 4px}
-.grade{font-size:56px;font-weight:900;color:#e3b341;text-align:center;line-height:1.1}
-.choose{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
-.choose .opt{border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;background:var(--card);font-size:13px}
-.choose .opt b{font-size:15px;display:block}
-.choose .opt.on{border-color:#58a6ff;box-shadow:0 0 0 1px #58a6ff inset}
-.pdots{display:flex;gap:5px}
-.pdots i{width:7px;height:7px;border-radius:50%;background:#30363d}.pdots i.on{background:#58a6ff}
+/* 손패: 지도 위에 겹쳐 부채꼴 */
+.hand{position:absolute;left:0;right:150px;bottom:-22px;height:170px;display:flex;justify-content:center;align-items:flex-end;z-index:7;pointer-events:none}
+.hand .card{width:92px;flex:none;margin:0 -29px;pointer-events:auto;transform-origin:50% 120%}
+.hand .card:hover,.hand .card.pick{transform:translateY(-40px) rotate(0)!important;z-index:30!important;box-shadow:0 8px 0 rgba(0,0,0,.1),0 14px 24px rgba(30,60,140,.25)}
+.hand .card.off{opacity:.45}
+.act{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:8}
+.stagebox{background:#fff;border-radius:16px;padding:8px 12px;font-size:13px;box-shadow:0 3px 0 #d6def0;text-align:right}
+.menu{position:absolute;bottom:52px;right:0;background:#fff;border-radius:16px;padding:6px;z-index:9;min-width:170px;box-shadow:0 4px 0 #d6def0,0 8px 20px rgba(30,60,140,.18)}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:7px 12px;font:inherit;font-weight:800;cursor:pointer;border-radius:10px;color:var(--ink)}
+.menu button:hover{background:#f1f4fb}
+
+/* 값 패널: 고른 카드가 크게 */
+.vp{position:absolute;right:316px;top:62px;width:300px;background:#fff;border-radius:22px;box-shadow:0 6px 0 #d6def0,0 12px 28px rgba(30,60,140,.2);z-index:8;overflow:hidden}
+.vp .head{padding:12px 16px;color:#fff;display:flex;gap:10px;align-items:center;background:var(--c)}
+.vp .head .em{font-size:34px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.15))}
+.vp .head b{font-size:18px;text-shadow:0 2px 0 rgba(0,0,0,.15)}
+.vp .body{padding:12px 16px}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+.stat div{background:#f6f8fd;border-radius:12px;padding:6px 2px}
+.stat i{font-style:normal;font-size:18px;display:block}
+.stat b{font-size:16px}
+.stat small{display:block;font-size:10.5px;color:var(--sub);font-weight:700}
+.budget{height:14px;border-radius:999px;background:#eef1f8;overflow:hidden;margin:10px 0 2px;position:relative}
+.budget u{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6aa8ff,var(--blue));transition:width .25s}
+.budget.over u{background:linear-gradient(90deg,#ff8aa5,var(--bad))}
+.bnote{font-size:11.5px;color:var(--sub);display:flex;justify-content:space-between;font-weight:700}
+.wtag{margin-top:6px;font-size:12.5px;font-weight:800;color:#b3540a;background:#fff3e3;border-radius:10px;padding:4px 8px}
+.more{font-size:12px;color:var(--sub);margin-top:8px}
+.more table{border-collapse:collapse;width:100%;margin:4px 0}
+.more td{padding:2px 4px;border-bottom:1px dashed #eceff6}
+
+/* 결산 */
+.settle{width:560px}
+.stepbox{min-height:260px}
+.mrow{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:14px;background:#f6f8fd;margin-bottom:6px;font-size:15px;font-weight:700}
+.mrow.fade{animation:pop .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+.mbadge{font-weight:900;padding:2px 12px;border-radius:999px;color:#fff;background:var(--ok);box-shadow:0 2px 0 #148a55}
+.mbadge.no{background:#c9cede;box-shadow:0 2px 0 #a9afc2}
+.past{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.past span{font-size:12px;font-weight:800;background:#eef7ff;color:#2a62b8;border-radius:999px;padding:2px 10px}
+.bigscore{font-size:44px;font-weight:900;text-align:center;color:var(--pri);text-shadow:0 3px 0 #ffd2a8}
+.coin{display:inline-block;animation:spin 1.6s ease-in-out infinite}
+@keyframes spin{50%{transform:rotateY(180deg)}}
+.grade{width:130px;height:130px;margin:6px auto;border-radius:50%;display:grid;place-items:center;font-size:56px;font-weight:900;color:#fff;background:radial-gradient(circle at 35% 30%,#ffe27a,#ff9f1c);box-shadow:0 6px 0 #d97800,0 0 0 8px #fff3c4,0 0 40px rgba(255,180,40,.8);text-shadow:0 3px 0 rgba(0,0,0,.2)}
+.choose{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
+.opt{border-radius:18px;padding:12px;cursor:pointer;background:#f6f8fd;text-align:center;border:3px solid transparent;font-size:12.5px;font-weight:700;color:var(--sub);transition:transform .12s}
+.opt .em{font-size:36px;display:block}
+.opt b{display:block;color:var(--ink);font-size:15px}
+.opt:hover{transform:translateY(-3px)}
+.opt.on{border-color:var(--pri);background:#fff6ec}
+.pdots{display:flex;gap:6px}
+.pdots i{width:10px;height:10px;border-radius:50%;background:#dfe4f0}.pdots i.on{background:var(--pri)}
+.confetti{position:absolute;inset:0;pointer-events:none;z-index:4}
 
 /* 휴대폰 */
-.mb .top{height:42px;font-size:12px;gap:6px;padding:0 12px}
-.mb .top .ym{font-size:14px}
-.mb .map{right:0;bottom:150px;top:42px}
-.mb .msheet{position:absolute;left:0;right:0;bottom:96px;height:54px;background:rgba(13,17,23,.98);border-top:1px solid var(--line);border-radius:14px 14px 0 0;padding:6px 14px;font-size:13px;transition:height .25s;overflow:hidden;z-index:3;cursor:pointer}
-.mb .msheet.open{height:440px;overflow:auto;cursor:default}
-.mb .msheet .grab{width:36px;height:4px;background:#484f58;border-radius:2px;margin:0 auto 8px}
-.mb .bottom{height:96px;padding:8px;flex-direction:column;align-items:stretch;gap:6px}
-.mb .strip{flex:none}
-.mb .cd{min-width:76px;height:44px;padding:4px 7px}.mb .cd span{display:none}
+.mb .hud{left:8px;right:8px;top:34px;gap:5px}
+.mb .res{padding:3px 10px 3px 4px;font-size:12px}.mb .res i{width:22px;height:22px;font-size:13px}
+.mb .msheet{position:absolute;left:8px;right:8px;top:80px;z-index:6}
+.mb .hand{right:0;bottom:-30px;height:130px}
+.mb .hand .card{width:70px;margin:0 -18px}
+.mb .hand .card .art{font-size:24px}
+.mb .act{bottom:120px;right:8px}
 </style>
 </head>
 <body>
 <header>
-  <h1>충북혁신도시 키우기 — 화면 시안 (2판)</h1>
-  <p>승인 전 · 2026-12-10 · 원칙: <b>그 순간 필요한 정보만 보이고, 나머지는 누르면 펼쳐진다.</b> 지도도 기본은 비워 두고 필요할 때만 칠한다.</p>
+  <h1>충북혁신도시 키우기 — 화면 시안 (3판)</h1>
+  <p>승인 전 · 2026-12-10 · 밝은 게임 화풍 · 카드는 지도 위에 겹쳐 뜸 · 그 순간 필요한 정보만. 아이콘은 시안용 이모지입니다.</p>
   <nav class="flow">
-    <a href="#sd">남은 결정</a><a href="#s1">① 여건</a><a href="#s2">② 계획</a><a href="#s3">③ 덱</a><a href="#s4">④ 한 달</a><a href="#s5">⑤ 돌발</a><a href="#s6">⑥ 연말 결산</a><a href="#s7">⑦ 최종 결산</a><a href="#s8">⑧ 휴대폰</a>
+    <a href="#s1">① 여건</a><a href="#s2">② 계획</a><a href="#s3">③ 덱</a><a href="#s4">④ 한 달</a><a href="#s5">⑤ 돌발</a><a href="#s6">⑥ 연말 결산</a><a href="#s7">⑦ 최종 결산</a><a href="#s8">⑧ 휴대폰</a>
   </nav>
 </header>
-
-<section id="sd">
-  <h2>남은 결정 — 설계 승인 하나</h2>
-  <p>이 시안을 보고 고칠 곳을 말하거나 「승인」. 나머지는 권장대로 반영했습니다(2026-12-10 "나머지는 권장데로").</p>
-  <ul class="done-list">
-    <li>자유 판도 재정위기·소멸위험으로 진다 — FAL-05</li>
-    <li>제가 정한 숫자는 레버로 풀고, 잠금은 환산·자료 값만 — ENG-06</li>
-    <li>구현 뒤에도 규칙 원본은 docs/sim, 소스엔 존재 이유와 규칙 번호만</li>
-    <li>값 패널은 지도 오른쪽 위 고정 · 연임 버튼은 자유 판에만</li>
-  </ul>
-</section>
 
 <!-- ① 여건 -->
 <section id="s1">
   <h2>① 여건</h2>
-  <p>판이 열리면 먼저 봅니다. 보이는 것: 시대 · 외부 · 난이도. 네 축의 내역은 「자세히」를 눌러야 보입니다.</p>
+  <p>판이 열리면 먼저 봅니다. 시대 · 외부를 큰 그림으로, 난이도는 별로. 네 축 내역은 「자세히」.</p>
   <div class="frame pc">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg>
-      <div class="steps"><span class="on">① 여건</span><span>② 계획</span><span>③ 덱</span></div>
-      <div class="sheet" style="width:520px">
-        <h3>부임 · 2031년 3월</h3>
-        <div class="sub">임기 48개월 · 판 번호 <span id="seed">#48213</span></div>
-        <div class="big2">
-          <span class="k">시대</span><b id="eraT"></b><span class="wind" id="eraW"></span>
-          <span class="k">외부</span><b id="outT"></b><span class="wind" id="outW"></span>
-        </div>
-        <div class="axes hidden" id="axes"></div>
-        <div class="foot">
-          <span>난이도 <b id="dots" style="color:#e3b341;letter-spacing:2px"></b> <button class="link" id="axT">자세히</button></span>
-          <span><button class="btn" id="reroll">다시 뽑기</button> <button class="btn pri">이대로 시작</button></span>
-        </div>
+    <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg><div class="dimmer"></div>
+    <div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="steps"><span class="on">1</span><span>2</span><span>3</span></div>
+    <div class="win" style="width:500px">
+      <div class="ribbon rb-orange">📜 부임 · 2031년 3월<small>임기 48개월 · 판 #<span id="seed">48213</span></small></div>
+      <div class="cond">
+        <div class="tile"><div class="k">시대</div><div class="em" id="eraE"></div><div class="t" id="eraT"></div><span class="wind" id="eraW"></span></div>
+        <div class="tile"><div class="k">외부</div><div class="em" id="outE"></div><div class="t" id="outT"></div><span class="wind" id="outW"></span></div>
+      </div>
+      <div class="axes hidden" id="axes"></div>
+      <div class="foot">
+        <span>난이도 <span class="stars" id="dots"></span> <button class="link" id="axT">자세히</button></span>
+        <span><button class="gbtn white" id="reroll">🎲 다시 뽑기</button> <button class="gbtn">시작! ▶</button></span>
       </div>
     </div>
   </div>
@@ -227,140 +265,128 @@ details.io th{background:#fafafa;font-weight:600}
 <!-- ② 계획 -->
 <section id="s2">
   <h2>② 계획</h2>
-  <p>슬라이더와 숫자만 보입니다. 움직이는 부문의 효과(비용 ×, 점수 ×)만 아래 칸에 크게 뜹니다. 합이 100이 아니면 확정이 막힙니다.</p>
+  <p>부문 아이콘 + 슬라이더 + 점수. 움직이는 부문의 효과만 아래 칸에. 1위 부문에 왕관.</p>
   <div class="frame pc">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg>
-      <div class="steps"><span>① 여건</span><span class="on">② 계획</span><span>③ 덱</span></div>
-      <div class="sheet" style="width:560px">
-        <h3>종합계획</h3>
-        <div class="sub">아홉 부문에 100점 · 부문당 1~30점</div>
-        <div class="plan" id="plan"></div>
-        <div class="effect" id="effect"></div>
-        <div class="foot"><span>합 <b class="num" id="psum"></b> / 100</span><button class="btn pri" id="pgo">계획 확정</button></div>
-      </div>
+    <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg><div class="dimmer"></div>
+    <div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="steps"><span class="done">✓</span><span class="on">2</span><span>3</span></div>
+    <div class="win" style="width:540px;top:54%">
+      <div class="ribbon rb-blue">🗺️ 종합계획<small>100점을 나눠 주세요 · 부문당 1~30</small></div>
+      <div class="plan" id="plan"></div>
+      <div class="effect" id="effect"></div>
+      <div class="foot"><span class="total">합 <span class="num" id="psum"></span> / 100</span><button class="gbtn" id="pgo">계획 확정 ▶</button></div>
     </div>
   </div>
   <details class="io"><summary>이 화면의 값</summary><table><tr><th>값</th><th>어디서</th><th>언제 바뀌나</th></tr>
     <tr><td>비용 ×</td><td>PLN-03 = 1.3 − 0.02 × 배분점</td><td>슬라이더</td></tr>
     <tr><td>점수 ×</td><td>PLN-04 = (배분점 ÷ 10)<sup>0.6</sup></td><td>슬라이더</td></tr>
-    <tr><td>★ 주력</td><td>PLN-05 배분점 1위</td><td>슬라이더 · 재정비</td></tr></table></details>
+    <tr><td>👑 주력</td><td>PLN-05 배분점 1위</td><td>슬라이더 · 재정비</td></tr></table></details>
 </section>
 
 <!-- ③ 덱 -->
 <section id="s3">
   <h2>③ 덱</h2>
-  <p>목록은 이름 · 비용 · 기간만. 줄을 누르면 덱에 넣고 빼며, 그 줄에만 기여·종류가 펼쳐집니다. 오른쪽은 몇 장인지와 부문 쏠림, 문제가 있을 때만 경고.</p>
+  <p>카드 수집 화면. 카드를 누르면 덱에 들어가고(✓) 오른쪽 20칸이 찹니다. 부문 아이콘 줄에서 빈 부문은 회색. 문제가 있을 때만 말풍선.</p>
   <div class="frame pc">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner" style="padding:50px 22px 18px">
-      <div class="steps"><span>① 여건</span><span>② 계획</span><span class="on">③ 덱</span></div>
-      <div class="deckwrap">
+    <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg><div class="dimmer"></div>
+    <div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="steps"><span class="done">✓</span><span class="done">✓</span><span class="on">3</span></div>
+    <div class="win" style="width:1100px;top:56%">
+      <div class="ribbon rb-purple">🃏 덱 만들기<small>70종 중 20종류 · 🔒 아직 해금 전</small></div>
+      <div class="deckgrid">
+        <div><div class="tabs" id="tabs"></div><div class="collection" id="coll"></div></div>
         <div>
-          <div class="tools">
-            <select id="fSec"><option value="">모든 부문</option></select>
-            <select id="fKind"><option value="">모든 종류</option><option value="LM">🟦 단지</option><option value="B">🟨 건물</option><option value="P">📜 제도·행사</option></select>
-            <label style="font-size:13px"><input type="checkbox" id="fMine"> 내 덱만</label>
-            <span class="muted" style="margin-left:auto;font-size:12px">🔒 = 아직 해금 전</span>
-          </div>
-          <div class="clist" id="clist"></div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px">내 덱</b><b class="num" id="dcount" style="font-size:20px"></b></div>
+          <div class="slots" id="slots" style="margin-top:6px"></div>
+          <div class="meter" id="meter"></div>
+          <div id="dtip"></div>
+          <div style="margin-top:12px"><button class="gbtn" id="dgo" style="width:100%">덱 확정 ▶</button></div>
         </div>
-        <div class="mydeck" id="mydeck"></div>
       </div>
     </div>
   </div>
   <details class="io"><summary>이 화면의 값</summary><table><tr><th>값</th><th>어디서</th><th>언제 바뀌나</th></tr>
     <tr><td>카드 · 해금</td><td>DCK (cards.json · 해금 기록)</td><td>판 시작 · 연말 보상 · 최종 해금</td></tr>
-    <tr><td>비용 · 기간</td><td>카드 기준값 × 계획 배율(PLN-03)</td><td>계획을 바꿀 때</td></tr>
-    <tr><td>경고(못 가는 길)</td><td>덱 태그로 셈(DCK 화면에서)</td><td>넣고 뺄 때</td></tr></table></details>
+    <tr><td>비용 · 기간</td><td>카드 기준값 × 계획 배율(PLN-03)</td><td>계획을 바꿀 때</td></tr></table></details>
 </section>
 
 <!-- ④ 한 달 -->
 <section id="s4">
   <h2>④ 한 달 화면</h2>
-  <p>상황마다 보이는 것이 바뀝니다. 아래 단추로 상황을 바꿔 보거나 화면을 직접 눌러 보세요.</p>
+  <p>지도가 화면 전체이고, 자원 · 알림 · 손패가 그 위에 떠 있습니다. 손패에 마우스를 올리면 카드가 올라옵니다. 상황 단추로 바꿔 보거나 직접 눌러 보세요.</p>
   <div class="scen" id="scen">
-    <button data-s="a" class="on">ⓐ 달이 시작됨</button><button data-s="b">ⓑ 보고서 칸을 누름</button><button data-s="c">ⓒ 카드를 집음</button><button data-s="d">ⓓ 블록에 놓음</button><button data-s="e">ⓔ 이번 계획에 넣음</button>
+    <button data-s="a" class="on">ⓐ 달이 시작됨</button><button data-s="b">ⓑ 렌즈(지표)를 켬</button><button data-s="c">ⓒ 카드를 집음</button><button data-s="d">ⓓ 블록에 놓음</button><button data-s="e">ⓔ 이번 계획에 넣음</button>
   </div>
   <div class="frame pc" id="game">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <div class="top">
-        <span class="ym num" id="gYm"></span><span class="muted num" id="gLeft"></span>
-        <span class="money num">쓸 수 있는 돈 <b id="gAvail"></b></span>
-      </div>
-      <div class="map"><svg id="gmap" viewBox="0 0 840 572" preserveAspectRatio="xMidYMid meet"></svg>
-        <div class="hint" id="hint"></div>
-        <div class="legend hidden" id="legend"></div>
-      </div>
-      <div class="side" id="side"></div>
-      <div class="vp hidden" id="vp"></div>
-      <div class="toast hidden" id="toast"></div>
-      <div class="bottom">
-        <div class="strip" id="strip"></div>
-        <div class="act">
-          <span class="stage hidden" id="stage"></span>
-          <span style="display:flex;gap:6px"><button class="btn hidden" id="undo">빼기</button><button class="btn pri hidden" id="commit">확정</button><button class="btn" id="adv">진행 ▸</button></span>
-          <div class="menu hidden" id="menu">
-            <button data-m="1">1개월</button><button data-m="3">3개월</button><button data-m="c">완공까지</button><button data-m="e">다음 사건까지</button>
-          </div>
-        </div>
+    <div class="map"><svg id="gmap" viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg></div>
+    <div class="virt" style="bottom:auto;top:20px;left:auto;right:12px">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="hud">
+      <div class="res"><i style="background:#e7f0ff">📅</i><span class="num" id="gYm"></span></div>
+      <div class="res"><i style="background:#e6f9ef">⏳</i><span class="termbar"><u id="gTerm"></u></span><small id="gLeft"></small></div>
+      <div class="res"><i style="background:#fff4d6">🪙</i><span class="num" id="gAvail"></span><small>쓸 수 있는 돈</small></div>
+    </div>
+    <div class="lens" id="lens"></div>
+    <div class="lenspanel hidden" id="lpanel"></div>
+    <div class="feed" id="feed"></div>
+    <div class="hint hidden" id="hint"></div>
+    <div class="toast hidden" id="toast"></div>
+    <div class="vp hidden" id="vp"></div>
+    <div class="hand" id="hand"></div>
+    <div class="act">
+      <div class="stagebox hidden" id="stage"></div>
+      <div style="display:flex;gap:8px;position:relative">
+        <button class="gbtn white hidden" id="undo">↩ 빼기</button><button class="gbtn green hidden" id="commit">✔ 확정</button><button class="gbtn blue" id="adv">진행 ▶</button>
+        <div class="menu hidden" id="menu"><button data-m="1">⏩ 1개월</button><button data-m="3">⏩ 3개월</button><button data-m="c">🏗️ 완공까지</button><button data-m="e">⚡ 다음 사건까지</button></div>
       </div>
     </div>
   </div>
-  <details class="io" open><summary>상황별로 보이는 것</summary><table><tr><th>상황</th><th>보고서(오른쪽)</th><th>지도</th><th>아래</th></tr>
-    <tr><td>ⓐ 달이 시작됨</td><td>이번 달 소식 · 급한 것 · 권고. 아홉 칸은 이름만</td><td>칠하지 않음. 경고 난 블록에만 !</td><td>덱 띠 · 진행 ▸</td></tr>
-    <tr><td>ⓑ 보고서 칸을 누름</td><td>그 칸 하나만 펼침</td><td>그 지표로 칠하고 범례</td><td>그대로</td></tr>
-    <tr><td>ⓒ 카드를 집음</td><td>그대로</td><td>놓을 수 있는 블록만 밝게, 나머지는 흐리게</td><td>다른 카드 흐리게</td></tr>
-    <tr><td>ⓓ 블록에 놓음</td><td>그대로</td><td>고른 블록 테두리</td><td>값 패널: 비용 · 예산선 · 기간 · 점수. 경고는 있을 때만. 식·기여는 「자세히」</td></tr>
-    <tr><td>ⓔ 이번 계획에 넣음</td><td>그대로</td><td>공사 자리 점선</td><td>「이번 계획 n건 · 금액 · 예상 배수」와 빼기·확정이 이때 나타남</td></tr></table></details>
+  <details class="io" open><summary>상황별로 보이는 것</summary><table><tr><th>상황</th><th>떠 있는 것</th><th>지도</th></tr>
+    <tr><td>ⓐ 달이 시작됨</td><td>자원 3개 · 이번 달 소식과 급한 것(말풍선) · 렌즈 단추 · 손패 · 진행</td><td>칠하지 않음. 경고 블록에만 ❗</td></tr>
+    <tr><td>ⓑ 렌즈를 켬</td><td>렌즈 하나의 숫자 판(왼쪽) · 말풍선은 접힘</td><td>그 지표로 칠함 + 범례</td></tr>
+    <tr><td>ⓒ 카드를 집음</td><td>집은 카드만 위로, 다른 카드 흐리게 · 말풍선 접힘</td><td>놓을 수 있는 블록만 반짝이는 테두리, 나머지 흐리게</td></tr>
+    <tr><td>ⓓ 블록에 놓음</td><td>값 카드: 비용·기간·점수 세 칸 + 예산 막대. 경고는 있을 때만. 식은 「자세히」</td><td>고른 블록 주황 테두리</td></tr>
+    <tr><td>ⓔ 이번 계획에 넣음</td><td>「이번 계획」 상자와 빼기·확정 단추가 이때 나타남</td><td>공사 자리 🚧</td></tr></table></details>
   <details class="io"><summary>이 화면의 값</summary><table><tr><th>값</th><th>어디서</th><th>언제 바뀌나</th></tr>
     <tr><td>연월 · 남은 개월 · 쓸 수 있는 돈</td><td>RUN · FIN-04</td><td>매달 · 확정</td></tr>
-    <tr><td>소식 · 급한 것 · 권고 · 아홉 칸</td><td>RPT-02</td><td>매달</td></tr>
+    <tr><td>소식 · 급한 것 · 렌즈 숫자</td><td>RPT-02</td><td>매달</td></tr>
     <tr><td>지도 색</td><td>RPT-07 레이어</td><td>매달 한 번(SCN-06)</td></tr>
-    <tr><td>값 패널</td><td>PRJ-06 미리보기 = 확정과 같은 함수(ENG-04)</td><td>놓을 때마다</td></tr></table></details>
+    <tr><td>값 카드</td><td>PRJ-06 미리보기 = 확정과 같은 함수(ENG-04)</td><td>놓을 때마다</td></tr></table></details>
 </section>
 
 <!-- ⑤ 돌발 -->
 <section id="s5">
   <h2>⑤ 돌발 대응</h2>
-  <p>기업 철수가 터진 달에만 뜹니다. 피해 한 줄과 선택지 셋. 고른 것의 결과만 아래에 뜹니다.</p>
-  <div class="frame pc" style="height:500px">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg>
-      <div class="sheet" style="width:620px">
-        <h3>🏭 반도체 제조 07 철수 통보</h3>
-        <div class="sub">일자리 −420 · 빈 공장 3동 · 쓸 수 있는 돈 2,350</div>
-        <div class="choose" id="shock">
-          <div class="opt" data-o="A"><b>대체 유치</b>640</div>
-          <div class="opt" data-o="B"><b>단계적 전환</b>260</div>
-          <div class="opt" data-o="C"><b>방치</b>0</div>
-        </div>
-        <div class="effect" id="shockOut" style="margin-top:12px">하나를 고르세요.</div>
-        <div style="text-align:right;margin-top:14px"><button class="btn pri" id="shockGo" disabled>이것으로 대응</button></div>
+  <p>기업 철수가 터진 달에만 뜹니다. 선택지 셋을 그림 카드로. 고른 것의 결과만 아래에.</p>
+  <div class="frame pc" style="height:520px">
+    <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg><div class="dimmer" style="background:rgba(239,71,111,.15)"></div>
+    <div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="win" style="width:600px">
+      <div class="ribbon rb-red">🚨 반도체 제조 07 철수 통보<small>일자리 −420 · 빈 공장 3동</small></div>
+      <div class="choose" id="shock">
+        <div class="opt" data-o="A"><span class="em">🤝</span><b>대체 유치</b>🪙 640</div>
+        <div class="opt" data-o="B"><span class="em">🔄</span><b>단계적 전환</b>🪙 260</div>
+        <div class="opt" data-o="C"><span class="em">🏚️</span><b>방치</b>🪙 0</div>
       </div>
+      <div class="effect" id="shockOut" style="margin-top:12px">하나를 고르세요 · 쓸 수 있는 돈 🪙 2,350</div>
+      <div style="text-align:right;margin-top:14px"><button class="gbtn" id="shockGo" disabled>이것으로 대응 ▶</button></div>
     </div>
   </div>
   <details class="io"><summary>이 화면의 값</summary><table><tr><th>값</th><th>어디서</th><th>언제</th></tr>
     <tr><td>철수 대상 · 피해</td><td>EVT-06 (미리 정해짐)</td><td>돌발이 난 달</td></tr>
-    <tr><td>선택지 비용 · 산업위기대응지역</td><td>EVT-07</td><td>돌발이 난 달</td></tr></table></details>
+    <tr><td>선택지 · 산업위기대응지역</td><td>EVT-07</td><td>돌발이 난 달</td></tr></table></details>
 </section>
 
 <!-- ⑥ 연말 -->
 <section id="s6">
   <h2>⑥ 연말 결산</h2>
-  <p>한 화면에 다 놓지 않고 네 단계로 넘깁니다: 배수가 하나씩 켜짐 → 올해 점수 → 보상 고르기 → 내년 여건. 지나간 단계는 위에 한 줄로 남습니다.</p>
+  <p>단계별로 넘깁니다: 배수 배지가 하나씩 톡 → 올해 점수 → 보상 상자 고르기 → 내년 여건.</p>
   <div class="frame pc" style="height:600px">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg>
-      <div class="sheet settle">
-        <h3>3년차 결산</h3><div class="sub">2034년 2월</div>
-        <div class="stepbox" id="yBox"></div>
-        <div class="foot"><span class="pdots" id="yDots"></span><span><button class="btn" id="yBack">처음부터</button> <button class="btn pri" id="yNext">다음 ▸</button></span></div>
-      </div>
+    <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg><div class="dimmer"></div>
+    <div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="win settle">
+      <div class="ribbon rb-gold">🏆 3년차 결산<small>2034년 2월</small></div>
+      <div class="stepbox" id="yBox"></div>
+      <div class="foot"><span class="pdots" id="yDots"></span><span><button class="gbtn white sm" id="yBack">처음부터</button> <button class="gbtn" id="yNext">다음 ▶</button></span></div>
     </div>
   </div>
   <details class="io"><summary>이 화면의 값</summary><table><tr><th>값</th><th>어디서</th><th>언제</th></tr>
@@ -372,16 +398,15 @@ details.io th{background:#fafafa;font-weight:600}
 <!-- ⑦ 최종 -->
 <section id="s7">
   <h2>⑦ 최종 결산</h2>
-  <p>같은 방식으로 넘깁니다: 연간 점수 합 → 임기 배수 → 최종 점수와 등급 → 다음 판.</p>
+  <p>같은 방식: 연간 점수 → 임기 배수 → 최종 점수와 등급 메달(색종이) → 다음 판.</p>
   <div class="frame pc" style="height:600px">
-    <div class="virt">충북혁신도시 키우기 — 가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg>
-      <div class="sheet settle">
-        <h3>최종 도시 현황 보고</h3><div class="sub">2035년 2월 · 48/48개월</div>
-        <div class="stepbox" id="fBox"></div>
-        <div class="foot"><span class="pdots" id="fDots"></span><span><button class="btn" id="fBack">처음부터</button> <button class="btn pri" id="fNext">다음 ▸</button></span></div>
-      </div>
+    <svg class="mapbg" data-map viewBox="0 0 840 572" preserveAspectRatio="xMidYMid slice"></svg><div class="dimmer"></div>
+    <canvas class="confetti" id="conf" width="1200" height="600"></canvas>
+    <div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+    <div class="win settle">
+      <div class="ribbon rb-purple">🎖️ 임기 종료 · 최종 보고<small>48/48개월</small></div>
+      <div class="stepbox" id="fBox"></div>
+      <div class="foot"><span class="pdots" id="fDots"></span><span><button class="gbtn white sm" id="fBack">처음부터</button> <button class="gbtn" id="fNext">다음 ▶</button></span></div>
     </div>
   </div>
   <details class="io"><summary>이 화면의 값</summary><table><tr><th>값</th><th>어디서</th><th>언제</th></tr>
@@ -393,237 +418,247 @@ details.io th{background:#fafafa;font-weight:600}
 <!-- ⑧ 휴대폰 -->
 <section id="s8">
   <h2>⑧ 휴대폰</h2>
-  <p>보고서는 아래에 한 줄(가장 급한 경고)만. 누르면 펼쳐집니다. 덱 띠는 이름만 보이고 가로로 밉니다.</p>
+  <p>자원은 위에 작게, 급한 것은 말풍선 하나, 손패는 아래에 겹쳐서. 렌즈는 말풍선을 누르면 열립니다.</p>
   <div class="frame mb">
-    <div class="virt">가상, 실제 자료가 아닙니다</div>
-    <div class="inner">
-      <div class="top"><b class="ym num">2033.6</b><span class="muted">남은 20개월</span><span class="money num" style="font-size:12px">쓸 수 있는 돈 <b style="font-size:13px">2,900</b></span></div>
-      <div class="map"><svg data-map viewBox="120 40 600 500" preserveAspectRatio="xMidYMid slice"></svg></div>
-      <div class="msheet" id="msheet"><div class="grab"></div><div>⚠ 주거 공급과잉 3개월째 <span class="muted">외 1건</span></div><div id="mside" style="margin-top:10px"></div></div>
-      <div class="bottom"><div class="strip" id="mstrip"></div><div style="display:flex;justify-content:flex-end"><button class="btn sm">진행 ▸</button></div></div>
-    </div>
+    <div class="map"><svg data-map viewBox="120 40 600 500" preserveAspectRatio="xMidYMid slice"></svg></div>
+    <div class="virt" style="font-size:10px;bottom:auto;top:8px;left:50%;transform:translateX(-50%)">🎮 게임 · 가상 도시</div>
+    <div class="hud"><div class="res"><i style="background:#e7f0ff">📅</i>33.6</div><div class="res"><i style="background:#e6f9ef">⏳</i>20개월</div><div class="res"><i style="background:#fff4d6">🪙</i>2,900</div></div>
+    <div class="msheet"><div class="bubble urgent"><div class="ic" style="background:#fff0dc">🏠</div><div><div class="tt">주거 공급과잉 3개월째</div><div class="ss">외 1건 · 눌러서 보기</div></div></div></div>
+    <div class="hand" id="mhand"></div>
+    <div class="act"><button class="gbtn blue sm">진행 ▶</button></div>
   </div>
 </section>
 
 <script>
-/* 시안 동작. 왜: 화면 배치만이 아니라 「그때만 보이는」 느낌을 눌러서 확인하려고. 게임 계산은 흉내(예시 값)다. */
+/* 시안 동작. 왜: 화면 배치만이 아니라 「그때만 보이는」 느낌과 게임다운 반응을 눌러서 확인하려고. 게임 계산은 흉내(예시 값)다. */
 const CARDS=[{"id": "house", "n": "단독주택", "t": "S", "k": "build", "w": "주거", "s": "주거", "c": "120", "m": "2", "r": "흔함"}, {"id": "rowhouse", "n": "연립주택", "t": "M", "k": "build", "w": "주거", "s": "주거", "c": "400", "m": "8", "r": "흔함"}, {"id": "apt", "n": "아파트", "t": "L", "k": "build", "w": "주거", "s": "주거", "c": "1,800", "m": "20", "r": "흔함"}, {"id": "rental", "n": "공공임대주택", "t": "M", "k": "build", "w": "주거", "s": "주거", "c": "500", "m": "9", "r": "흔함"}, {"id": "youth", "n": "청년주택", "t": "M", "k": "build", "w": "주거 .8 · 기술 .2", "s": "주거", "c": "450", "m": "8", "r": "희귀"}, {"id": "mixedLM", "n": "복합단지", "t": "LM", "k": "landmark", "w": "주거 .6 · 상권 .4 (비율 조정)", "s": "주거", "c": "—", "m": "—", "r": "희귀"}, {"id": "redevLM", "n": "재개발단지", "t": "LM", "k": "landmark", "w": "주거 .7 · 상권 .3 (철거 포함)", "s": "주거", "c": "—", "m": "—", "r": "희귀"}, {"id": "resLaw", "n": "주거환경 조례", "t": "—", "k": "policy", "w": "주거 점수 ×1.3", "s": "주거", "c": "100", "m": "0", "r": "희귀"}, {"id": "daycare", "n": "어린이집", "t": "S", "k": "build", "w": "교육 .6 · 의료복지 .4", "s": "교육", "c": "150", "m": "3", "r": "흔함"}, {"id": "school", "n": "학교", "t": "M", "k": "build", "w": "교육", "s": "교육", "c": "600", "m": "10", "r": "흔함"}, {"id": "library", "n": "도서관", "t": "M", "k": "build", "w": "교육 .7 · 문화관광 .3", "s": "교육", "c": "400", "m": "8", "r": "흔함"}, {"id": "academy", "n": "학원가", "t": "M", "k": "build", "w": "교육 .6 · 상권 .4", "s": "교육", "c": "350", "m": "6", "r": "흔함"}, {"id": "campusLM", "n": "대학 캠퍼스", "t": "LM", "k": "landmark", "w": "교육 .6 · 기술 .4", "s": "교육", "c": "—", "m": "—", "r": "전설"}, {"id": "eduZone", "n": "교육특구 지정", "t": "—", "k": "policy", "w": "교육 점수 ×1.5", "s": "교육", "c": "150", "m": "0", "r": "희귀"}, {"id": "univBranch", "n": "대학 분교 유치", "t": "L", "k": "recruit", "w": "교육 .7 · 기술 .3", "s": "교육", "c": "협상", "m": "18", "r": "희귀"}, {"id": "clinic", "n": "의원", "t": "S", "k": "build", "w": "의료복지", "s": "의료복지", "c": "180", "m": "3", "r": "흔함"}, {"id": "healthCtr", "n": "보건소", "t": "M", "k": "build", "w": "의료복지", "s": "의료복지", "c": "500", "m": "9", "r": "흔함"}, {"id": "seniorCtr", "n": "노인복지관", "t": "M", "k": "build", "w": "의료복지", "s": "의료복지", "c": "450", "m": "8", "r": "흔함"}, {"id": "careCtr", "n": "돌봄센터", "t": "S", "k": "build", "w": "의료복지 .7 · 교육 .3", "s": "의료복지", "c": "150", "m": "2", "r": "흔함"}, {"id": "hospital", "n": "종합병원", "t": "L", "k": "build", "w": "의료복지", "s": "의료복지", "c": "2,200", "m": "24", "r": "희귀"}, {"id": "hospBranch", "n": "대학병원 분원 유치", "t": "L", "k": "recruit", "w": "의료복지", "s": "의료복지", "c": "협상", "m": "20", "r": "전설"}, {"id": "careLaw", "n": "공공의료 확충", "t": "—", "k": "policy", "w": "의료복지 점수 ×1.4", "s": "의료복지", "c": "120", "m": "0", "r": "희귀"}, {"id": "pocketPark", "n": "쌈지공원", "t": "S", "k": "build", "w": "녹지환경", "s": "녹지환경", "c": "80", "m": "1", "r": "흔함"}, {"id": "streetTree", "n": "가로수길", "t": "S", "k": "build", "w": "녹지환경 .8 · 교통 .2", "s": "녹지환경", "c": "100", "m": "2", "r": "흔함"}, {"id": "park", "n": "근린공원", "t": "M", "k": "build", "w": "녹지환경", "s": "녹지환경", "c": "300", "m": "8", "r": "흔함"}, {"id": "stream", "n": "생태하천 정비", "t": "L", "k": "build", "w": "녹지환경 .8 · 문화관광 .2", "s": "녹지환경", "c": "1,400", "m": "18", "r": "희귀"}, {"id": "cityParkLM", "n": "도시공원", "t": "LM", "k": "landmark", "w": "녹지환경", "s": "녹지환경", "c": "—", "m": "—", "r": "희귀"}, {"id": "greenLaw", "n": "녹지 조례", "t": "—", "k": "policy", "w": "녹지환경 점수 ×1.5", "s": "녹지환경", "c": "80", "m": "0", "r": "희귀"}, {"id": "busStop", "n": "정류장", "t": "S", "k": "build", "w": "교통", "s": "교통", "c": "60", "m": "1", "r": "흔함"}, {"id": "parking", "n": "주차장", "t": "M", "k": "build", "w": "교통", "s": "교통", "c": "350", "m": "6", "r": "흔함"}, {"id": "road", "n": "도로 신설", "t": "M", "k": "build", "w": "교통", "s": "교통", "c": "500", "m": "8", "r": "흔함"}, {"id": "transit", "n": "환승센터", "t": "L", "k": "build", "w": "교통 .7 · 상권 .3", "s": "교통", "c": "1,600", "m": "20", "r": "희귀"}, {"id": "ic", "n": "IC", "t": "L", "k": "build", "w": "교통 .6 · 산업 .4", "s": "교통", "c": "2,400", "m": "24", "r": "희귀"}, {"id": "stationLM", "n": "역세권 개발", "t": "LM", "k": "landmark", "w": "교통 .5 · 상권 .5 (비율 조정)", "s": "교통", "c": "—", "m": "—", "r": "전설"}, {"id": "transitLaw", "n": "대중교통 조례", "t": "—", "k": "policy", "w": "교통 점수 ×1.4", "s": "교통", "c": "100", "m": "0", "r": "희귀"}, {"id": "store", "n": "편의점", "t": "S", "k": "build", "w": "상권", "s": "상권", "c": "70", "m": "1", "r": "흔함"}, {"id": "nshop", "n": "근린상가", "t": "M", "k": "build", "w": "상권 (형태: 일반·음식)", "s": "상권", "c": "450", "m": "7", "r": "흔함"}, {"id": "market", "n": "전통시장 정비", "t": "M", "k": "build", "w": "상권 .8 · 문화관광 .2", "s": "상권", "c": "600", "m": "9", "r": "흔함"}, {"id": "bigShopLM", "n": "대형 상업", "t": "LM", "k": "landmark", "w": "상권", "s": "상권", "c": "—", "m": "—", "r": "희귀"}, {"id": "franchise", "n": "프랜차이즈 유치", "t": "S", "k": "recruit", "w": "상권", "s": "상권", "c": "협상", "m": "3", "r": "흔함"}, {"id": "shopLaw", "n": "상권 활성화 조례", "t": "—", "k": "policy", "w": "상권 점수 ×1.3", "s": "상권", "c": "100", "m": "0", "r": "흔함"}, {"id": "nightMarket", "n": "야시장", "t": "—", "k": "event", "w": "상권 .5 · 문화관광 .5", "s": "상권", "c": "60", "m": "0", "r": "흔함"}, {"id": "factory", "n": "소공장", "t": "M", "k": "build", "w": "산업", "s": "산업", "c": "700", "m": "10", "r": "흔함"}, {"id": "warehouse", "n": "물류창고", "t": "M", "k": "build", "w": "산업 .8 · 교통 .2", "s": "산업", "c": "600", "m": "8", "r": "흔함"}, {"id": "industryLM", "n": "산업단지", "t": "LM", "k": "landmark", "w": "산업 1.0 · 교통 .1 · 녹지환경 −.05 (정규화)", "s": "산업", "c": "—", "m": "—", "r": "희귀"}, {"id": "bigCorp", "n": "대기업 사업장", "t": "L", "k": "recruit", "w": "산업", "s": "산업", "c": "협상", "m": "24", "r": "전설"}, {"id": "midCorp", "n": "중견기업 유치", "t": "L", "k": "recruit", "w": "산업", "s": "산업", "c": "협상", "m": "18", "r": "희귀"}, {"id": "taxCut", "n": "기업 감면", "t": "—", "k": "policy", "w": "유치 성사 +15%p", "s": "유치", "c": "100", "m": "0", "r": "흔함"}, {"id": "smartFactory", "n": "스마트공장 지원", "t": "—", "k": "policy", "w": "산업 점수 ×1.3", "s": "산업", "c": "120", "m": "0", "r": "희귀"}, {"id": "lab", "n": "연구소", "t": "L", "k": "build", "w": "기술", "s": "기술", "c": "1,200", "m": "18", "r": "희귀"}, {"id": "incubator", "n": "창업보육센터", "t": "M", "k": "build", "w": "기술 .8 · 상권 .2", "s": "기술", "c": "400", "m": "7", "r": "흔함"}, {"id": "knowledgeCtr", "n": "지식산업센터", "t": "L", "k": "build", "w": "기술 .7 · 산업 .3", "s": "기술", "c": "1,500", "m": "20", "r": "흔함"}, {"id": "researchLM", "n": "연구단지", "t": "LM", "k": "landmark", "w": "기술", "s": "기술", "c": "—", "m": "—", "r": "희귀"}, {"id": "nationalLab", "n": "국립연구원 이전", "t": "L", "k": "recruit", "w": "기술 .8 · 교육 .2", "s": "기술", "c": "협상", "m": "20", "r": "전설"}, {"id": "agency", "n": "공공기관 이전", "t": "L", "k": "recruit", "w": "기술 .6 · 상권 .4", "s": "기술", "c": "협상", "m": "18", "r": "희귀"}, {"id": "talent", "n": "기술 인재 지원", "t": "—", "k": "policy", "w": "기술 점수 ×1.4", "s": "기술", "c": "120", "m": "0", "r": "희귀"}, {"id": "culture", "n": "문화시설", "t": "M", "k": "build", "w": "문화관광", "s": "문화관광", "c": "500", "m": "9", "r": "흔함"}, {"id": "hall", "n": "공연장", "t": "L", "k": "build", "w": "문화관광", "s": "문화관광", "c": "1,300", "m": "18", "r": "희귀"}, {"id": "hotel", "n": "숙박시설", "t": "M", "k": "build", "w": "문화관광 .7 · 상권 .3", "s": "문화관광", "c": "650", "m": "10", "r": "흔함"}, {"id": "infoCtr", "n": "관광안내센터", "t": "S", "k": "build", "w": "문화관광", "s": "문화관광", "c": "90", "m": "2", "r": "흔함"}, {"id": "sportsCtr", "n": "체육센터", "t": "M", "k": "build", "w": "문화관광 .6 · 의료복지 .4", "s": "문화관광", "c": "450", "m": "8", "r": "흔함"}, {"id": "sportsLM", "n": "문화체육단지", "t": "LM", "k": "landmark", "w": "문화관광 .8 · 녹지환경 .2", "s": "문화관광", "c": "—", "m": "—", "r": "희귀"}, {"id": "festival", "n": "지역 축제", "t": "—", "k": "event", "w": "문화관광", "s": "문화관광", "c": "80", "m": "0", "r": "흔함"}, {"id": "sportsEvent", "n": "스포츠 대회", "t": "—", "k": "event", "w": "문화관광 .7 · 상권 .3", "s": "문화관광", "c": "150", "m": "0", "r": "희귀"}, {"id": "expo", "n": "박람회", "t": "—", "k": "event", "w": "문화관광 .5 · 기술 .5", "s": "문화관광", "c": "200", "m": "0", "r": "희귀"}, {"id": "tourZone", "n": "관광특구 지정", "t": "—", "k": "policy", "w": "문화관광 점수 ×1.5", "s": "문화관광", "c": "150", "m": "0", "r": "희귀"}, {"id": "smallBiz", "n": "소상공인 지원", "t": "—", "k": "policy", "w": "상권 소진속도 ×1.3", "s": "상권", "c": "80", "m": "0", "r": "흔함"}, {"id": "settleSupport", "n": "정착 지원", "t": "—", "k": "policy", "w": "정착 유입 ×1.3", "s": "정착", "c": "100", "m": "0", "r": "희귀"}, {"id": "fiscal", "n": "재정 건전화", "t": "—", "k": "policy", "w": "유지비 ×0.9", "s": "유지비", "c": "50", "m": "0", "r": "희귀"}, {"id": "smartCity", "n": "스마트시티 시범", "t": "—", "k": "policy", "w": "교통·기술 점수 ×1.2", "s": "교통·기술", "c": "300", "m": "0", "r": "전설"}];
 const SECT=['주거','교육','의료복지','녹지환경','교통','상권','산업','기술','문화관광'];
-const RES=SECT.slice(0,5);
+const SICON={주거:'🏠',교육:'🎓',의료복지:'🏥',녹지환경:'🌳',교통:'🚌',상권:'🛍️',산업:'🏭',기술:'🔬',문화관광:'🎡',공통:'⭐'};
+const EM={house:'🏠',rowhouse:'🏘️',apt:'🏢',rental:'🏬',youth:'🛋️',mixedLM:'🏙️',redevLM:'🏗️',resLaw:'📜',daycare:'🧸',school:'🏫',library:'📚',academy:'✏️',campusLM:'🎓',eduZone:'📜',univBranch:'🎓',
+ clinic:'🩺',healthCtr:'🏥',seniorCtr:'👵',careCtr:'🤲',hospital:'🏥',hospBranch:'🚑',careLaw:'📜',pocketPark:'🌷',streetTree:'🌳',park:'🌳',stream:'🏞️',cityParkLM:'🏞️',greenLaw:'📜',
+ busStop:'🚏',parking:'🅿️',road:'🛣️',transit:'🚉',ic:'🛣️',stationLM:'🚄',transitLaw:'📜',store:'🏪',nshop:'🏬',market:'🧺',bigShopLM:'🛍️',franchise:'🍔',shopLaw:'📜',nightMarket:'🏮',
+ factory:'🏭',warehouse:'📦',industryLM:'🏭',bigCorp:'🏢',midCorp:'💼',taxCut:'💸',smartFactory:'🤖',lab:'🔬',incubator:'🐣',knowledgeCtr:'💡',researchLM:'🧪',nationalLab:'🧬',agency:'🏛️',talent:'🧑‍💻',
+ culture:'🎭',hall:'🎼',hotel:'🏨',infoCtr:'🗺️',sportsCtr:'🏸',sportsLM:'🏟️',festival:'🎉',sportsEvent:'🏅',expo:'🎪',tourZone:'🎡',smallBiz:'🤝',settleSupport:'🏡',fiscal:'💰',smartCity:'📡'};
 const secOf=c=>SECT.includes(c.s)?c.s:(c.s==='교통·기술'?'기술':'공통');
-const col=s=>getComputedStyle(document.documentElement).getPropertyValue('--'+s).trim()||'#adb5bd';
+const col=s=>getComputedStyle(document.documentElement).getPropertyValue('--'+s).trim()||'#9aa3b5';
 const fmt=n=>Math.round(n).toLocaleString('ko-KR');
 const $=id=>document.getElementById(id);
 const show=(el,on)=>el.classList.toggle('hidden',!on);
-const icon=c=>c.t==='LM'?'🟦':c.k==='policy'?'📜':c.k==='event'?'⚡':c.k==='recruit'?'🎯':'🟨';
+const cardBase=c=>{const n=parseFloat(String(c.c).replace(',',''));return isNaN(n)?null:n};
 
-/* 그린 지도: 블록 + 건물. 실제 블록이 아니다(BLK-10 전). */
+/* 장난감 같은 그린 지도: 잔디 바탕 + 흰 도로 + 블록 + 입체 상자 건물. 실제 블록이 아니다(BLK-10 전). */
 const BLOCKS=[
- {id:'b01',p:'40,40 230,30 250,150 60,170',fill:1.1},{id:'b02',p:'270,30 470,40 460,140 260,150',fill:0.8},
- {id:'b03',p:'500,40 700,30 720,160 490,150',fill:1.3},{id:'b04',p:'730,40 810,60 800,200 740,170',fill:0.6,empty:1},
- {id:'b05',p:'60,200 240,180 250,300 70,320',fill:2.4,warn:1},{id:'b06',p:'270,170 450,160 460,290 280,300',fill:0.9},
- {id:'b07',p:'480,170 720,180 700,300 480,290',fill:0.5},{id:'b08',p:'740,200 810,230 800,340 720,330',fill:0.3,empty:1},
- {id:'b09',p:'60,350 250,330 260,450 70,470',fill:0.75},{id:'b10',p:'280,330 460,320 470,450 290,460',fill:0.45,empty:1},
- {id:'b11',p:'490,320 700,330 710,460 500,450',fill:1.0},{id:'b12',p:'730,360 810,370 800,520 720,500',fill:0.6,empty:1},
- {id:'b13',p:'70,500 260,480 270,550 80,555',fill:0.9},{id:'b14',p:'290,490 700,480 700,550 300,555',fill:1.2},
+ {id:'b01',p:'40,40 230,30 250,150 60,170',s:'주거',fill:1.1},{id:'b02',p:'270,30 470,40 460,140 260,150',s:'상권',fill:0.8},
+ {id:'b03',p:'500,40 700,30 720,160 490,150',s:'산업',fill:1.3},{id:'b04',p:'730,40 810,60 800,200 740,170',fill:0.6,empty:1},
+ {id:'b05',p:'60,200 240,180 250,300 70,320',s:'주거',fill:2.4,warn:'🏠'},{id:'b06',p:'270,170 450,160 460,290 280,300',s:'교육',fill:0.9},
+ {id:'b07',p:'480,170 720,180 700,300 480,290',s:'기술',fill:0.5},{id:'b08',p:'740,200 810,230 800,340 720,330',fill:0.3,empty:1},
+ {id:'b09',p:'60,350 250,330 260,450 70,470',s:'의료복지',fill:0.75},{id:'b10',p:'280,330 460,320 470,450 290,460',fill:0.45,empty:1},
+ {id:'b11',p:'490,320 700,330 710,460 500,450',s:'주거',fill:1.0},{id:'b12',p:'730,360 810,370 800,520 720,500',fill:0.6,empty:1},
+ {id:'b13',p:'70,500 260,480 270,550 80,555',s:'교통',fill:0.9},{id:'b14',p:'290,490 700,480 700,550 300,555',s:'상권',fill:1.2},
 ];
 const poly=p=>p.split(' ').map(x=>x.split(',').map(Number));
 const center=b=>{const q=poly(b.p);return [q.reduce((a,p)=>a+p[0],0)/q.length,q.reduce((a,p)=>a+p[1],0)/q.length]};
-function bldRects(b,seed){const q=poly(b.p);const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
-  const x0=Math.min(...xs)+20,x1=Math.max(...xs)-20,y0=Math.min(...ys)+20,y1=Math.max(...ys)-20;const out=[];let s=seed;
-  const n=b.empty?1:5;for(let i=0;i<n;i++){s=(s*9301+49297)%233280;const r=s/233280;s=(s*9301+49297)%233280;const r2=s/233280;
-    const w=16+r*22,h=14+r2*16;out.push([x0+(x1-x0-w)*r2,y0+(y1-y0-h)*r,w,h]);}return out}
-function drawMap(svg){let h='<rect width="840" height="572" fill="#0f141b"/>';
-  BLOCKS.forEach((b,i)=>{h+=`<polygon class="blk" data-b="${b.id}" points="${b.p}"/>`;
-    bldRects(b,i*7+3).forEach(r=>h+=`<rect class="bld" data-of="${b.id}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="2"/>`);});
-  svg.innerHTML=h+'<g class="newg"></g><g class="marks"></g>';}
+function rects(b,seed){const q=poly(b.p);const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+  const x0=Math.min(...xs)+24,x1=Math.max(...xs)-24,y0=Math.min(...ys)+26,y1=Math.max(...ys)-20;const out=[];let s=seed;
+  const n=b.empty?0:4;for(let i=0;i<n;i++){s=(s*9301+49297)%233280;const r=s/233280;s=(s*9301+49297)%233280;const r2=s/233280;
+    const w=22+r*20,h=16+r2*12,z=8+r*18;out.push([x0+(x1-x0-w)*((i%2)*.6+r2*.4),y0+(y1-y0-h)*(Math.floor(i/2)*.6+r*.4),w,h,z]);}return out}
+function box(x,y,w,h,z,c){/* 위에서 비스듬히 본 상자: 옆면 + 윗면 + 창 */
+  return `<rect x="${x+3}" y="${y+z+3}" width="${w}" height="${h}" rx="4" fill="rgba(40,80,40,.18)"/>`+
+   `<rect x="${x}" y="${y+6}" width="${w}" height="${h+z-6}" rx="4" fill="${shade(c,-28)}"/>`+
+   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${shade(c,25)}"/>`+
+   `<rect x="${x+4}" y="${y+h+3}" width="${Math.max(4,w/4)}" height="4" rx="1" fill="#fff" opacity=".7"/><rect x="${x+w/2}" y="${y+h+3}" width="${Math.max(4,w/4)}" height="4" rx="1" fill="#fff" opacity=".7"/>`}
+function shade(hex,p){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const f=v=>Math.max(0,Math.min(255,Math.round(v+(p>0?(255-v)*p/100:v*p/100))));return `rgb(${f(r)},${f(g)},${f(b)})`}
+function drawMap(svg){
+  let h=`<defs><pattern id="grass" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#9fe07a"/><circle cx="4" cy="5" r="1.3" fill="#8bd166"/><circle cx="12" cy="12" r="1.3" fill="#8bd166"/></pattern>
+   <pattern id="dirt" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#f4dfb2"/><circle cx="3" cy="3" r="1" fill="#e6c98d"/><circle cx="9" cy="8" r="1" fill="#e6c98d"/></pattern></defs>
+   <rect width="840" height="572" fill="url(#grass)"/>
+   <g stroke="#f7f4ea" stroke-width="22" stroke-linecap="round" fill="none"><path d="M-10 168 H850"/><path d="M-10 318 H850"/><path d="M-10 470 H850"/><path d="M257 -10 V582"/><path d="M477 -10 V582"/><path d="M717 -10 V582"/></g>
+   <g stroke="#ffd76a" stroke-width="2" stroke-dasharray="10 10" fill="none"><path d="M-10 168 H850"/><path d="M-10 318 H850"/><path d="M-10 470 H850"/><path d="M257 -10 V582"/><path d="M477 -10 V582"/><path d="M717 -10 V582"/></g>`;
+  BLOCKS.forEach((b,i)=>{h+=`<polygon class="blk" data-b="${b.id}" points="${b.p}" fill="${b.empty?'url(#dirt)':'#e9f7d9'}"/><g class="bg" data-of="${b.id}">`;
+    rects(b,i*7+3).forEach(r=>h+=box(r[0],r[1],r[2],r[3],r[4],col(b.s)));
+    if(b.empty){const [x,y]=center(b);h+=`<text x="${x}" y="${y+8}" text-anchor="middle" font-size="26">🪧</text>`}
+    h+='</g>';});
+  svg.innerHTML=h+'<g class="newg"></g><g class="tint"></g><g class="marks"></g>';}
 document.querySelectorAll('svg[data-map]').forEach(drawMap);
 
+/* 카드 하나(덱·손패 공용) */
+function cardHTML(c,opt={}){const s=secOf(c),base=cardBase(c),cost=c.t==='LM'?'면적':base==null?'협상':fmt(base*(plan[s]?costX(s):1)*(opt.lv===2?1.5:1));
+  const mon=c.t==='LM'?'':c.m==='0'?'⚡즉시':'⏳'+c.m;
+  return `<div class="card r-${c.r} ${opt.cls||''}" data-id="${c.id}" style="--c:${col(s)};${opt.style||''}"><span class="cost">🪙${cost}</span>${opt.lv?`<span class="lvt">Lv${opt.lv}</span>`:''}<div class="art">${EM[c.id]||SICON[s]}</div><div class="nm">${c.n}</div><div class="meta"><span>${SICON[s]}</span><span>${mon}</span></div></div>`}
+
 /* ① 여건 */
-const ERA=[['경기','📈 호황','보통','📉 불황'],['국비','💰 균형발전 드라이브','평년 국비','긴축 재정'],['산업','🏭 제조업 회복','산업 보합','산업 침체'],['인구','👶 유입 증가','인구 보합','인구 감소']];
-const OUT=[['🚄 인근 KTX 역 개통',1],['🏫 인근 대학 정원 확대',0],['🏭 인근 시 물류단지 조성 중',-1],['🛒 인근 대형 쇼핑몰 개점',-1]];
-const windTag=(el,v)=>{el.className='wind '+(v>0?'p':v<0?'n':'z');el.textContent=v>0?'순풍':v<0?'역풍':'평범'};
+const ERA=[['경기',['📈','호황'],['🌤️','보통'],['📉','불황']],['국비',['💰','균형발전 드라이브'],['🪙','평년 국비'],['🔒','긴축 재정']],['산업',['🏭','제조업 회복'],['⚙️','산업 보합'],['🧊','산업 침체']],['인구',['👶','유입 증가'],['👥','인구 보합'],['🚶','인구 감소']]];
+const OUT=[['🚄','인근 KTX 역 개통',1],['🎓','인근 대학 정원 확대',0],['🚚','인근 시 물류단지 조성',-1],['🛒','인근 대형 쇼핑몰 개점',-1]];
+const windTag=(el,v)=>{el.className='wind '+(v>0?'p':v<0?'n':'z');el.textContent=v>0?'순풍 ⬆':v<0?'역풍 ⬇':'평범'};
 function roll(seed){let s=seed;const r=()=>{s=(s*1103515245+12345)%2147483648;return s/2147483648};
   const v=ERA.map(()=>Math.floor(r()*3)-1);const sum=v.reduce((a,b)=>a+b,0);
-  $('axes').innerHTML=ERA.map((a,i)=>`<div><span class="muted">${a[0]}</span><br>${a[2-v[i]]} <span class="${v[i]>0?'ok':v[i]<0?'bad':'muted'}">${v[i]>0?'+1':v[i]<0?'−1':'0'}</span></div>`).join('');
-  $('eraT').textContent=ERA.map((a,i)=>v[i]?a[2-v[i]]:null).filter(Boolean).slice(0,2).join(' · ')||'평범한 시대';windTag($('eraW'),sum);
-  const o=OUT[Math.floor(r()*OUT.length)];$('outT').textContent=o[0];windTag($('outW'),o[1]);
-  const d=Math.max(1,Math.min(5,3-sum-o[1]));$('dots').textContent='●'.repeat(d)+'○'.repeat(5-d);$('seed').textContent='#'+seed;}
+  $('axes').innerHTML=ERA.map((a,i)=>{const x=a[2-v[i]];return `<div>${x[0]}<br><b style="font-size:11px">${x[1]}</b><br><span style="color:${v[i]>0?'var(--ok)':v[i]<0?'var(--bad)':'var(--sub)'}">${v[i]>0?'+1':v[i]<0?'−1':'0'}</span></div>`}).join('');
+  const strong=ERA.map((a,i)=>v[i]?a[2-v[i]]:null).filter(Boolean);
+  $('eraE').textContent=strong.length?strong[0][0]:'🌤️';$('eraT').textContent=strong.slice(0,2).map(x=>x[1]).join(' · ')||'평범한 시대';windTag($('eraW'),sum);
+  const o=OUT[Math.floor(r()*OUT.length)];$('outE').textContent=o[0];$('outT').textContent=o[1];windTag($('outW'),o[2]);
+  const d=Math.max(1,Math.min(5,3-sum-o[2]));$('dots').textContent='★'.repeat(d)+'☆'.repeat(5-d);$('seed').textContent=seed;}
 roll(48213);$('reroll').onclick=()=>roll(Math.floor(Math.random()*90000)+10000);
 $('axT').onclick=()=>{const h=$('axes').classList.toggle('hidden');$('axT').textContent=h?'자세히':'접기'};
 
-/* ② 계획: 움직이는 부문의 효과만 보인다 */
+/* ② 계획 */
 const plan={주거:14,교육:12,의료복지:8,녹지환경:10,교통:8,상권:10,산업:25,기술:9,문화관광:4};
 const costX=s=>1.3-0.02*plan[s], scoreX=s=>Math.pow(plan[s]/10,.6);
 let pActive='산업';
-function drawPlan(){let h='';[['정주',RES],['경제',SECT.slice(5)]].forEach(([g,list])=>{h+=`<div class="grp">${g}</div>`;
-  list.forEach(s=>h+=`<span class="nm"><span class="dot" style="background:${col(s)}"></span>${s}<span class="star" data-st="${s}"></span></span><input type="range" min="1" max="30" value="${plan[s]}" data-s="${s}"><b class="num" data-v="${s}">${plan[s]}</b>`);});
+function drawPlan(){let h='';[['🏡 정주',SECT.slice(0,5)],['💼 경제',SECT.slice(5)]].forEach(([g,list])=>{h+=`<div class="grp">${g}</div>`;
+  list.forEach(s=>h+=`<span class="sic" style="background:${col(s)}">${SICON[s]}</span><b>${s} <span class="crown" data-st="${s}"></span></b><input type="range" min="1" max="30" value="${plan[s]}" data-s="${s}" style="--c:${col(s)}"><span class="v num" data-v="${s}">${plan[s]}</span>`);});
   $('plan').innerHTML=h;
-  $('plan').querySelectorAll('input').forEach(i=>{i.oninput=()=>{plan[i.dataset.s]=+i.value;pActive=i.dataset.s;updPlan()};i.onfocus=i.onmouseenter=()=>{pActive=i.dataset.s;updPlan()}});updPlan();}
+  $('plan').querySelectorAll('input').forEach(i=>{i.oninput=()=>{plan[i.dataset.s]=+i.value;pActive=i.dataset.s;updPlan()};i.onmouseenter=i.onfocus=()=>{pActive=i.dataset.s;updPlan()}});updPlan();}
 function updPlan(){const sum=SECT.reduce((a,s)=>a+plan[s],0);const top=SECT.reduce((a,s)=>plan[s]>plan[a]?s:a,SECT[0]);
-  SECT.forEach(s=>{document.querySelector(`[data-v="${s}"]`).textContent=plan[s];document.querySelector(`[data-st="${s}"]`).textContent=s===top?'★ 주력':''});
-  const s=pActive;$('effect').innerHTML=`<span class="dot" style="background:${col(s)}"></span>${s} ${plan[s]}점 → 카드 비용 <b>×${costX(s).toFixed(2)}</b> · 점수 <b>×${scoreX(s).toFixed(1)}</b>${s===top?' · <span class="star">★ 주력 부문</span>':''}`;
-  $('psum').textContent=sum;$('psum').className='num '+(sum===100?'ok':'bad');$('pgo').disabled=sum!==100;}
+  SECT.forEach(s=>{document.querySelector(`[data-v="${s}"]`).textContent=plan[s];document.querySelector(`[data-st="${s}"]`).textContent=s===top?'👑':'';
+    const inp=document.querySelector(`#plan input[data-s="${s}"]`);inp.style.background=`linear-gradient(90deg,${col(s)} ${(plan[s]-1)/29*100}%,#eef1f8 0)`;});
+  const s=pActive;$('effect').innerHTML=`<span class="sic" style="background:${col(s)}">${SICON[s]}</span><span><b>${s} ${plan[s]}점</b>이면</span><span class="pill">🪙 비용 ×${costX(s).toFixed(2)}</span><span class="pill">⭐ 점수 ×${scoreX(s).toFixed(1)}</span>${s===top?'<span>👑 주력</span>':''}`;
+  $('psum').textContent=sum;$('psum').style.color=sum===100?'var(--ok)':'var(--bad)';$('pgo').disabled=sum!==100;}
 drawPlan();
 
 /* ③ 덱 */
 const LOCK=new Set(CARDS.filter(c=>c.r==='전설').map(c=>c.id));
 const deck=new Set(['house','rowhouse','school','daycare','clinic','pocketPark','park','busStop','road','store','nshop','factory','warehouse','industryLM','midCorp','taxCut','smartFactory','incubator','knowledgeCtr','festival']);
-const KIND={build:'짓기',landmark:'단지',recruit:'유치',policy:'제도',event:'행사'};
-let openRow=null;
-SECT.forEach(s=>$('fSec').insertAdjacentHTML('beforeend',`<option>${s}</option>`));
-['fSec','fKind','fMine'].forEach(id=>$(id).onchange=drawDeck);
-const cardCostBase=c=>{const n=parseFloat(String(c.c).replace(',',''));return isNaN(n)?null:n};
-function pass(c){const fs=$('fSec').value,fk=$('fKind').value;if(fs&&secOf(c)!==fs)return 0;
-  if(fk==='LM'&&c.t!=='LM')return 0;if(fk==='B'&&!['S','M','L'].includes(c.t))return 0;if(fk==='P'&&c.t!=='—')return 0;if($('fMine').checked&&!deck.has(c.id))return 0;return 1}
+let dtab='전체';
 function drawDeck(){
-  $('clist').innerHTML=CARDS.filter(pass).map(c=>{const lk=LOCK.has(c.id),s=secOf(c),cc=cardCostBase(c);
-    const costTxt=c.t==='LM'?'면적':cc==null?'협상':fmt(cc*(plan[s]?costX(s):1));const mon=c.t==='LM'?'면적':c.m==='0'?'즉시':c.m+'개월';
-    return `<div class="crow ${deck.has(c.id)?'in':''} ${lk?'lock':''}" data-id="${c.id}"><span>${lk?'🔒':deck.has(c.id)?'✓':''}</span><span><span class="dot" style="background:${col(s)}"></span>${icon(c)} ${c.n}</span><span class="num">${costTxt}</span><span class="muted">${mon}</span>${openRow===c.id?`<span class="x">${KIND[c.k]} · 기여 ${c.w} · ${c.r}</span>`:''}</div>`}).join('');
-  $('clist').querySelectorAll('.crow').forEach(r=>r.onclick=()=>{const id=r.dataset.id;if(LOCK.has(id))return;deck.has(id)?deck.delete(id):deck.add(id);openRow=id;drawDeck()});
-  const ds=CARDS.filter(c=>deck.has(c.id));const cnt={};SECT.forEach(s=>cnt[s]=0);ds.forEach(c=>{const s=secOf(c);if(cnt[s]!=null)cnt[s]++});
-  const zero=SECT.filter(s=>!cnt[s]);const full=ds.length===20;
-  $('mydeck').innerHTML=`<h4>내 덱 <span class="${full?'ok':'bad'} num">${ds.length}</span> / 20종류</h4>
-   <div class="bars">${SECT.map(s=>`<span>${s}</span><i style="width:${Math.max(2,cnt[s]*20)}px;background:${cnt[s]?col(s):'#30363d'}"></i><b class="num">${cnt[s]}</b>`).join('')}</div>
-   ${zero.length?`<div class="alert">⚠ ${zero.join('·')} 카드가 없습니다 — 그 부문은 주력산업으로 못 갑니다</div>`:''}
-   ${!full?`<div class="alert">${ds.length<20?20-ds.length+'종류 더 고르세요':ds.length-20+'종류 빼세요'}</div>`:''}
-   <div style="margin-top:auto"><button class="btn pri" style="width:100%;justify-content:center" ${full?'':'disabled'}>덱 확정</button><div class="muted" style="font-size:12px;margin-top:6px">확정하면 되돌릴 수 없습니다</div></div>`;
-}
+  $('tabs').innerHTML=['전체','내 덱',...SECT].map(t=>`<button class="tab ${t===dtab?'on':''}" data-t="${t}">${SICON[t]||''} ${t}</button>`).join('');
+  $('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{dtab=b.dataset.t;drawDeck()});
+  const list=CARDS.filter(c=>dtab==='전체'||(dtab==='내 덱'?deck.has(c.id):secOf(c)===dtab));
+  $('coll').innerHTML=list.map(c=>cardHTML(c,{cls:(deck.has(c.id)?'in ':'')+(LOCK.has(c.id)?'lock':'')})).join('');
+  $('coll').querySelectorAll('.card').forEach(e=>e.onclick=()=>{const id=e.dataset.id;if(LOCK.has(id))return;deck.has(id)?deck.delete(id):deck.add(id);drawDeck()});
+  const ds=CARDS.filter(c=>deck.has(c.id));
+  $('slots').innerHTML=Array.from({length:20},(_,i)=>{const c=ds[i];return c?`<div class="slot fill" style="background:${col(secOf(c))}" title="${c.n}">${EM[c.id]||SICON[secOf(c)]}</div>`:'<div class="slot"></div>'}).join('');
+  $('dcount').textContent=`${ds.length}/20`;$('dcount').style.color=ds.length===20?'var(--ok)':'var(--bad)';
+  const cnt={};SECT.forEach(s=>cnt[s]=0);ds.forEach(c=>{const s=secOf(c);if(cnt[s]!=null)cnt[s]++});
+  $('meter').innerHTML=SECT.map(s=>`<span class="${cnt[s]?'':'zero'}" title="${s} ${cnt[s]}장">${SICON[s]}</span>`).join('');
+  const zero=SECT.filter(s=>!cnt[s]);const tips=[];
+  if(zero.length)tips.push(`${zero.map(s=>SICON[s]).join('')} ${zero.join('·')} 카드가 없어요 — 이 부문은 주력산업으로 못 가요`);
+  if(ds.length!==20)tips.push(ds.length<20?`${20-ds.length}종류 더 골라 주세요`:`${ds.length-20}종류 빼 주세요`);
+  $('dtip').innerHTML=tips.map(t=>`<div class="tip">💬 ${t}</div>`).join('');$('dgo').disabled=ds.length!==20;}
 drawDeck();
 
-/* ④ 한 달 화면: 상황마다 필요한 것만 */
+/* ④ 한 달 */
 const G={month:28,cash:4200,reserved:1300,staged:[],built:[],pick:null,layer:null,sel:null,vpMore:false};
 const CITYFILL={주거:2.4,교육:0.6,의료복지:0.75,녹지환경:0.35,교통:0.9,상권:1.0,산업:1.32,기술:0.5,문화관광:0.6};
-const GDECK=['house','rowhouse','school','daycare','clinic','park','pocketPark','busStop','road','nshop','store','factory','warehouse','industryLM','midCorp','smartFactory','incubator','knowledgeCtr','taxCut','festival'].map(id=>CARDS.find(c=>c.id===id));
+const HAND=['house','rowhouse','school','daycare','clinic','park','pocketPark','busStop','road','nshop','store','factory','warehouse','industryLM','midCorp','smartFactory','incubator','knowledgeCtr','taxCut','festival'].map(id=>CARDS.find(c=>c.id===id));
 const LV={school:2,factory:2};
 const isInstant=c=>c.k==='policy'||c.k==='event';
 const avail=()=>G.cash-G.reserved-G.staged.reduce((a,x)=>a+x.res,0);
-function cardCost(c,b){const s=secOf(c);const x=plan[s]?costX(s):1;if(c.t==='LM')return 300*6.8*x;const n=cardCostBase(c);return (n==null?900:n)*x*(LV[c.id]===2?1.5:1)}
+function cardCost(c){const s=secOf(c),x=plan[s]?costX(s):1;if(c.t==='LM')return 300*6.8*x;const n=cardBase(c);return (n==null?900:n)*x*(LV[c.id]===2?1.5:1)}
 function cardMonths(c){if(c.t==='LM')return 20;const n=parseFloat(c.m);return isNaN(n)?12:Math.max(0,Math.round(n*(plan[secOf(c)]?(0.85+0.3*(costX(secOf(c))-0.8)):1)))}
 const canPlace=(c,b)=>c.t==='LM'?!!b.empty:!isInstant(c);
 const gmap=$('gmap');drawMap(gmap);
-const stripHTML=list=>list.map(c=>`<div class="cd" data-id="${c.id}" style="--c:${col(secOf(c))}">${LV[c.id]?`<span class="lv">Lv${LV[c.id]}</span>`:''}<b>${icon(c)} ${c.n}</b><span class="num">${c.t==='LM'?'면적':fmt(cardCost(c))}</span></div>`).join('');
-$('strip').innerHTML=stripHTML(GDECK);
-$('strip').querySelectorAll('.cd').forEach(el=>el.onclick=()=>pickCard(G.pick===el.dataset.id?null:el.dataset.id));
-const fillCol=f=>f<0.4?'#f85149':f<0.7?'#d29922':f<1.6?'#3fb950':f<2.0?'#58a6ff':'#bc8cff';
-const LAYERS={
- 수급:{legend:'블록 충족률 — <span style="color:#f85149">■</span>심각 <span style="color:#d29922">■</span>부족 <span style="color:#3fb950">■</span>적정 <span style="color:#58a6ff">■</span>과잉 <span style="color:#bc8cff">■</span>심각(과잉)',f:b=>fillCol(b.fill),
-   d:()=>SECT.map(s=>`<div class="row"><span><span class="dot" style="background:${col(s)}"></span>${s}</span><span style="color:${fillCol(CITYFILL[s])}">${CITYFILL[s].toFixed(2)}</span></div>`).join('')},
- 재정:{legend:'진할수록 이번 달 사업 지출이 많은 블록',f:b=>['b03','b05','b11'].includes(b.id)?'rgba(210,153,34,.75)':null,
-   d:()=>`<div class="row"><span>금고</span><b class="num">${fmt(G.cash)}</b></div><div class="row"><span>이달</span><span class="num">−114</span></div><div class="muted" style="font-size:12px">수입 +720 · 유지비 −620 · 사업비 −203 · 이자 −11</div><div class="row"><span>예약된 돈</span><span class="num">${fmt(G.reserved)}</span></div><div class="row"><span>부채</span><span>1,100 <button class="link">차입·상환</button></span></div>`},
- 인구:{legend:'진할수록 야간 인구 밀도가 높음',f:b=>b.empty?null:`rgba(88,166,255,${Math.min(.85,b.fill/2.4)})`,
-   d:()=>'<div class="row"><span>야간</span><span>28,400 (+410)</span></div><div class="row"><span>주간</span><span>38,900</span></div><div class="muted" style="font-size:12px">주간이 야간의 1.4배 — 출퇴근만 하고 안 사는 중</div>'},
- 사업:{legend:'공사 중인 블록',f:b=>['b03','b06','b10'].includes(b.id)?'rgba(88,166,255,.45)':null,
-   d:()=>[['🏫 중학교',8,10],['🌳 근린공원',10,10],['🏭 산업단지 1공구',6,20]].concat(G.built.map(x=>[x.c.n,x.done,x.months])).map(p=>`<div class="row"><span>${p[0]}</span><span><span class="pbar"><i style="width:${p[1]/p[2]*100}%"></i></span> ${p[1]}/${p[2]}</span></div>`).join('')},
- 유치:{legend:'계약 건물 — 진할수록 감면 만료가 가까움',f:b=>b.id==='b03'?'rgba(210,153,34,.7)':null,d:()=>'<div class="row"><span>계약</span><span>2건</span></div><div class="row"><span>협상 중</span><span>1건</span></div><div class="row warn"><span>반도체 제조 07 감면 만료</span><span>8개월 뒤</span></div>'},
- 집적:{legend:'노란 칸 = 집적 구역',f:b=>['b03','b07'].includes(b.id)?'rgba(227,179,65,.4)':null,d:()=>'<div class="row"><span>집적</span><span>2개</span></div><div class="row"><span>반도체 특구 집중</span><span>1.32 / 1.5</span></div><div class="muted" style="font-size:12px">기반 미달 — 녹지환경 심각</div>'},
- 배수:{legend:null,f:()=>null,d:()=>'<div class="row"><span>올해 결산하면</span><b>×3.0</b></div><div class="row ok"><span>집적효과</span><span>×2.0 ✓</span></div><div class="row ok"><span>공급 조절</span><span>×1.5 ✓</span></div><div class="row muted"><span>부족한 걸 채움</span><span>녹지 2칸 남음</span></div><div class="row"><span>지금 끝나면(임기)</span><b>×8.4</b></div>'},
+function handHTML(list){const n=list.length;return list.map((c,i)=>{const a=(i-(n-1)/2)*2.2,y=Math.abs(i-(n-1)/2)*1.6;return cardHTML(c,{lv:LV[c.id],style:`transform:rotate(${a}deg) translateY(${y}px);z-index:${i}`})}).join('')}
+$('hand').innerHTML=handHTML(HAND);
+$('hand').querySelectorAll('.card').forEach(el=>el.onclick=()=>pickCard(G.pick===el.dataset.id?null:el.dataset.id));
+const fillCol=f=>f<0.4?'#ef476f':f<0.7?'#ff9f1c':f<1.6?'#22b573':f<2.0?'#3d8bfd':'#9d6bff';
+const LENS={
+ 수급:{ic:'⚖️',legend:[['#ef476f','심각'],['#ff9f1c','부족'],['#22b573','적정'],['#3d8bfd','과잉'],['#9d6bff','넘침']],f:b=>b.empty?null:fillCol(b.fill),
+   d:()=>SECT.map(s=>`<div class="row"><span>${SICON[s]} ${s}</span><span><span class="gauge"><u style="width:${Math.min(100,CITYFILL[s]/2.4*100)}%;background:${fillCol(CITYFILL[s])}"></u></span></span></div>`).join('')},
+ 돈:{ic:'🪙',legend:[['#ff9f1c','이번 달 지출 큰 곳']],f:b=>['b03','b05','b11'].includes(b.id)?'#ff9f1c':null,
+   d:()=>`<div class="row"><span>🏦 금고</span><b class="num">${fmt(G.cash)}</b></div><div class="row"><span>📥 수입</span><span class="num" style="color:var(--ok)">+720</span></div><div class="row"><span>🔧 유지비</span><span class="num" style="color:var(--bad)">−620</span></div><div class="row"><span>🏗️ 공사비</span><span class="num" style="color:var(--bad)">−203</span></div><div class="row"><span>🔒 묶인 돈</span><span class="num">${fmt(G.reserved)}</span></div><div style="margin-top:8px"><button class="gbtn white sm">💳 빌리기·갚기</button></div>`},
+ 인구:{ic:'👥',legend:[['#3d8bfd','사람 많은 곳']],f:b=>b.empty?null:`rgba(61,139,253,${Math.min(.85,b.fill/2.4)})`,
+   d:()=>'<div class="row"><span>🌙 밤 인구</span><b>28,400 <span style="color:var(--ok)">▲410</span></b></div><div class="row"><span>☀️ 낮 인구</span><b>38,900</b></div><div class="tip" style="font-size:12px">💬 낮이 밤의 1.4배 — 출퇴근만 하고 안 살아요</div>'},
+ 공사:{ic:'🏗️',legend:[['#3d8bfd','공사 중']],f:b=>['b03','b06','b10'].includes(b.id)?'#3d8bfd':null,
+   d:()=>[['🏫 중학교',8,10],['🌳 근린공원',10,10],['🏭 산업단지 1공구',6,20]].concat(G.built.map(x=>[(EM[x.c.id]||'')+' '+x.c.n,x.done,x.months])).map(p=>`<div class="row"><span>${p[0]}</span><span class="gauge"><u style="width:${p[1]/p[2]*100}%;background:var(--blue)"></u></span></div>`).join('')},
+ 유치:{ic:'🤝',legend:[['#ff9f1c','감면 만료 가까움']],f:b=>b.id==='b03'?'#ff9f1c':null,d:()=>'<div class="row"><span>📄 계약</span><b>2건</b></div><div class="row"><span>💬 협상 중</span><b>1건</b></div><div class="tip" style="font-size:12px">⏰ 반도체 제조 07 감면 8개월 뒤 끝</div>'},
+ 집적:{ic:'🧲',legend:[['#ffc83d','집적 구역']],f:b=>['b03','b07'].includes(b.id)?'#ffc83d':null,d:()=>'<div class="row"><span>🧲 집적</span><b>2개</b></div><div class="row"><span>🏭 반도체 특구</span><span class="gauge"><u style="width:88%;background:var(--gold)"></u></span></div><div class="tip" style="font-size:12px">💬 녹지가 심각해서 주력산업 문이 안 열려요</div>'},
+ 배수:{ic:'✖️',legend:null,f:()=>null,d:()=>'<div class="row"><span>🏆 올해 결산하면</span><b style="color:var(--pri);font-size:18px">×3.0</b></div><div class="row"><span>🧲 집적효과</span><span class="mbadge">×2.0</span></div><div class="row"><span>⚖️ 공급 조절</span><span class="mbadge">×1.5</span></div><div class="row"><span>🧩 부족한 걸 채움</span><span class="mbadge no">녹지 2칸</span></div>'},
 };
-function paintMap(){
-  const c=G.pick&&CARDS.find(x=>x.id===G.pick);
+$('lens').innerHTML=Object.entries(LENS).map(([k,v])=>`<button class="lensb" data-l="${k}">${v.ic}<span>${k}</span></button>`).join('');
+$('lens').querySelectorAll('.lensb').forEach(b=>b.onclick=()=>setLayer(b.dataset.l));
+function drawFeed(){const hide=G.pick||G.layer;show($('feed'),!hide);
+  $('feed').innerHTML=`
+   <div class="bubble"><div class="ic" style="background:#e7f0ff">📉</div><div><div class="tt">자재비 하락!</div><div class="ss">이번 달 착공하면 15% 싸요</div></div></div>
+   <div class="bubble"><div class="ic" style="background:#fff6d6">🎁</div><div><div class="tt">건설사 제안</div><div class="ss">교육시설 한 건 20% 할인 (이번 달만)</div></div></div>
+   <div class="bubble urgent" data-go="수급"><div class="ic" style="background:#fff0dc">🏠</div><div><div class="tt">주거가 넘쳐요 · 3개월째</div><div class="ss">공급과잉 2.4 — 눌러서 지도 보기</div></div></div>
+   <div class="bubble urgent" data-go="유치"><div class="ic" style="background:#fff0dc">⏰</div><div><div class="tt">감면 8개월 뒤 끝</div><div class="ss">반도체 제조 07</div></div></div>`;
+  $('feed').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>setLayer(b.dataset.go));}
+function paint(){const c=G.pick&&CARDS.find(x=>x.id===G.pick);
+  const tint=gmap.querySelector('.tint');let th='';
   gmap.querySelectorAll('.blk').forEach(p=>{const b=BLOCKS.find(x=>x.id===p.dataset.b);
-    let fill=null;if(!c&&G.layer)fill=LAYERS[G.layer].f(b);p.style.fill=fill||'';
-    const ok=c&&canPlace(c,b);p.classList.toggle('lit',!!ok);p.classList.toggle('off',!!c&&!ok);p.classList.toggle('sel',G.sel===b.id);
-    gmap.querySelectorAll(`.bld[data-of="${b.id}"]`).forEach(r=>r.classList.toggle('off',!!c&&!ok));});
-  // 경고 표시는 아무것도 안 하고 있을 때만
-  const mk=gmap.querySelector('.marks');mk.innerHTML=(!c&&!G.layer)?BLOCKS.filter(b=>b.warn).map(b=>{const [cx,cy]=center(b),x=cx-50,y=cy-40;return `<g class="mark"><circle cx="${x}" cy="${y}" r="15" fill="#d29922"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="17" fill="#0d1117" font-weight="700">!</text></g>`}).join(''):'';
-  const lg=!c&&G.layer&&LAYERS[G.layer].legend;show($('legend'),lg);if(lg)$('legend').innerHTML=`<b>${G.layer}</b> · ${lg}`;
-  $('hint').textContent=c?(isInstant(c)?`${c.n} — 도시 전체에 적용됩니다`:`밝은 블록을 눌러 ${c.n}을(를) 놓으세요`):G.layer?`${G.layer} 보는 중 — 칸을 다시 누르면 돌아옵니다`:'';
-  show($('hint'),(c||G.layer)&&$('vp').classList.contains('hidden'));
-  document.querySelectorAll('#strip .cd').forEach(e=>{e.classList.toggle('pick',e.dataset.id===G.pick);e.classList.toggle('off',!!G.pick&&e.dataset.id!==G.pick)});
-}
-function drawSide(){
-  const chips=['수급','재정','인구','사업','유치','집적','배수'];
-  $('side').innerHTML=`
-   <h5>이번 달 소식</h5>
-   <div class="newsline">📉 자재비 하락 — 이번 달 착공 비용 −15%</div>
-   <div class="newsline">🏗 교육시설 한 건 20% 싸게 (이번 달만)</div>
-   <h5 style="margin-top:12px">급한 것</h5>
-   <div class="warnline" data-go="수급">⚠ 주거 공급과잉 3개월째 (2.4)</div>
-   <div class="warnline" data-go="유치">⚠ 반도체 제조 07 감면 만료 8개월 뒤</div>
-   <div class="newsline">▸ 교육 배분 18인데 투자 9</div>
-   <h5 style="margin-top:12px">자세히 보기</h5>
-   <div class="chips">${chips.map(c=>`<span class="chip ${G.layer===c?'on':''}" data-l="${c}">${c}</span>`).join('')}</div>
-   ${G.layer?`<div class="detail"><b>${G.layer}</b>${LAYERS[G.layer].d()}</div>`:''}`;
-  $('side').querySelectorAll('.chip').forEach(ch=>ch.onclick=()=>setLayer(ch.dataset.l));
-  $('side').querySelectorAll('.warnline').forEach(w=>w.onclick=()=>setLayer(w.dataset.go));
-}
-function setLayer(l){G.layer=G.layer===l?null:l;G.pick=null;G.sel=null;closeVP();drawSide();paintMap();}
-function pickCard(id){G.pick=id;G.sel=null;G.layer=null;closeVP();drawSide();paintMap();const c=id&&CARDS.find(x=>x.id===id);if(c&&isInstant(c))openVP(c,null);}
-gmap.querySelectorAll('.blk').forEach(p=>p.onclick=()=>{if(!G.pick)return;const c=CARDS.find(x=>x.id===G.pick),b=BLOCKS.find(x=>x.id===p.dataset.b);if(!canPlace(c,b))return;G.sel=b.id;paintMap();openVP(c,b);});
-function openVP(c,b){const s=secOf(c),cost=cardCost(c,b),res=isInstant(c)?cost:cost*0.5,av=avail(),pct=Math.round(res/av*100);
+    const ok=c&&canPlace(c,b);p.classList.toggle('lit',!!ok&&G.sel!==b.id);p.classList.toggle('off',!!c&&!ok);p.classList.toggle('sel',G.sel===b.id);
+    gmap.querySelector(`.bg[data-of="${b.id}"]`).classList.toggle('off',!!c&&!ok||!!G.layer);
+    if(!c&&G.layer){const f=LENS[G.layer].f(b);if(f)th+=`<polygon points="${b.p}" fill="${f}" opacity=".72" stroke="#fff" stroke-width="4" pointer-events="none"/>`}});
+  tint.innerHTML=th;
+  gmap.querySelector('.marks').innerHTML=(!c&&!G.layer)?BLOCKS.filter(b=>b.warn).map(b=>{const [x,y]=center(b);return `<g><circle cx="${x-46}" cy="${y-40}" r="19" fill="#fff" stroke="#ff9f1c" stroke-width="4"/><text x="${x-46}" y="${y-33}" text-anchor="middle" font-size="18">❗</text></g>`}).join(''):'';
+  document.querySelectorAll('#lens .lensb').forEach(b=>b.classList.toggle('on',b.dataset.l===G.layer));
+  show($('lpanel'),!!G.layer&&!c);
+  if(G.layer){const L=LENS[G.layer];$('lpanel').innerHTML=`<h4>${L.ic} ${G.layer}</h4>${L.d()}${L.legend?`<div class="legend">${L.legend.map(([cc,t])=>`<span style="background:${cc}">${t}</span>`).join('')}</div>`:''}`}
+  const ht=c?(isInstant(c)?`${EM[c.id]} ${c.n} — 도시 전체에 적용돼요`:`✨ 반짝이는 땅을 눌러 ${c.n}을(를) 놓아요`):'';
+  $('hint').textContent=ht;show($('hint'),!!ht&&$('vp').classList.contains('hidden'));
+  document.querySelectorAll('#hand .card').forEach(e=>{e.classList.toggle('pick',e.dataset.id===G.pick);e.classList.toggle('off',!!G.pick&&e.dataset.id!==G.pick)});
+  drawFeed();}
+function setLayer(l){G.layer=G.layer===l?null:l;G.pick=null;G.sel=null;closeVP();paint();}
+function pickCard(id){G.pick=id;G.sel=null;G.layer=null;closeVP();paint();const c=id&&CARDS.find(x=>x.id===id);if(c&&isInstant(c))openVP(c,null);}
+gmap.querySelectorAll('.blk').forEach(p=>p.onclick=()=>{if(!G.pick)return;const c=CARDS.find(x=>x.id===G.pick),b=BLOCKS.find(x=>x.id===p.dataset.b);if(!canPlace(c,b))return;G.sel=b.id;paint();openVP(c,b);});
+function openVP(c,b){const s=secOf(c),cost=cardCost(c),res=isInstant(c)?cost:cost*0.5,pct=Math.round(res/avail()*100);
   const cf=CITYFILL[s],band=cf==null?1:cf<0.4?1.5:cf<0.7?1.3:cf<1.6?1:cf<2?0.5:0.2,pm=plan[s]?scoreX(s):1,syn=c.id==='park'&&b&&b.id==='b05'?1.2:1;
   const base=Math.round(cost*0.9),score=Math.round(base*pm*band*syn);
-  const warns=[];if(cf!=null&&cf+0.12>=1.6)warns.push(`${s} 공급과잉이 됩니다`);if(c.id==='school')warns.push('진입도로 없음 (+180 · +3개월)');if(pct>100)warns.push('쓸 수 있는 돈을 넘습니다');
-  const vp=$('vp');show(vp,true);show($('hint'),false);
-  vp.innerHTML=`<h4>${icon(c)} ${c.n}${LV[c.id]?' Lv'+LV[c.id]:''} <span class="muted" style="font-size:12px;font-weight:400">${b?b.id+' 블록':'도시 전체'}</span></h4>
-   ${c.id==='industryLM'?'<div style="font-size:13px;margin-bottom:6px">규모 <label><input type="radio" name="sz">중형</label> <label><input type="radio" name="sz" checked>대형</label> <label><input type="radio" name="sz">특대</label></div>':''}
-   <div class="kv"><span>비용</span><b class="num">${fmt(cost)}</b></div>
-   <div class="kv muted" style="font-size:12px"><span>지금 묶이는 돈 ${fmt(res)}</span><span class="${pct>100?'bad':''}">쓸 수 있는 돈의 ${pct}%</span></div>
-   <div class="budget ${pct>100?'over':''}"><i style="width:${Math.min(100,pct)}%"></i></div>
-   <div class="kv"><span>기간</span><span>${isInstant(c)?'즉시':cardMonths(c)+'개월'}</span></div>
-   <div class="kv"><span>점수</span><b class="num">${fmt(score)}</b></div>
-   ${warns.map(w=>`<div class="warn" style="font-size:13px">⚠ ${w}</div>`).join('')}
-   <div class="more">${G.vpMore?`<div>기여 ${c.w} · 일자리 +${fmt(cost*0.2)}명${s==='산업'?' · 주력산업 집중 1.32 → 1.51 ✓':''}${cf!=null?` · ${s} 충족률 ${cf.toFixed(2)} → ${(cf+.12).toFixed(2)}`:''}</div>
-     <table><tr><td>기본</td><td class="num">${fmt(base)}</td></tr><tr><td>계획 (${plan[s]||'—'}점)</td><td>×${pm.toFixed(2)}</td></tr><tr><td>충족 (${cf!=null?cf.toFixed(2):'—'})</td><td>×${band}</td></tr><tr><td>입지</td><td>×${syn}</td></tr></table>`:''}
-     <button class="link" id="vpMore">${G.vpMore?'접기':'자세히 — 기여 · 점수 식'}</button></div>
-   <div style="text-align:right;margin-top:10px"><button class="btn sm" id="vpX">취소</button> <button class="btn sm pri" id="vpOk" ${pct>100?'disabled':''}>이번 계획에 넣기</button></div>`;
-  $('vpMore').onclick=()=>{G.vpMore=!G.vpMore;openVP(c,b)};$('vpX').onclick=()=>{G.sel=null;closeVP();paintMap()};
-  $('vpOk').onclick=()=>{G.staged.push({c,b,cost,res,score});if(b){const [x,y]=center(b);gmap.querySelector('.newg').insertAdjacentHTML('beforeend',`<rect class="bld site" data-st="${G.staged.length}" x="${x-18}" y="${y-14}" width="36" height="28" rx="2"/>`)}
-    G.pick=null;G.sel=null;closeVP();paintMap();updStage();toast('이번 계획에 넣음 — 확정 전까지 뺄 수 있습니다');};}
+  const warns=[];if(cf!=null&&cf+0.12>=1.6)warns.push(`${SICON[s]} ${s}가 넘치게 돼요`);if(c.id==='school')warns.push('🛣️ 진입도로가 없어요 (+180 · +3개월)');if(pct>100)warns.push('🪙 돈이 모자라요');
+  const vp=$('vp');show(vp,true);show($('hint'),false);vp.style.setProperty('--c',col(s));
+  vp.innerHTML=`<div class="head"><span class="em">${EM[c.id]||SICON[s]}</span><div><b>${c.n}${LV[c.id]?' Lv'+LV[c.id]:''}</b><div style="font-size:12px;opacity:.9">${b?'이 블록에 놓기':'도시 전체'}</div></div></div>
+   <div class="body">
+   <div class="stat"><div><i>🪙</i><b class="num">${fmt(cost)}</b><small>비용</small></div><div><i>⏳</i><b>${isInstant(c)?'즉시':cardMonths(c)+'개월'}</b><small>기간</small></div><div><i>⭐</i><b class="num">${fmt(score)}</b><small>점수</small></div></div>
+   <div class="budget ${pct>100?'over':''}"><u style="width:${Math.min(100,pct)}%"></u></div>
+   <div class="bnote"><span>🔒 지금 묶이는 돈 ${fmt(res)}</span><span style="color:${pct>100?'var(--bad)':'inherit'}">${pct}%</span></div>
+   ${warns.map(w=>`<div class="wtag">${w}</div>`).join('')}
+   <div class="more">${G.vpMore?`<div>기여 ${c.w}${s==='산업'?' · 🏭 주력산업 문 1.32 → 1.51 ✓':''}</div><table><tr><td>기본 점수</td><td class="num">${fmt(base)}</td></tr><tr><td>👑 계획 (${plan[s]||'—'}점)</td><td>×${pm.toFixed(2)}</td></tr><tr><td>⚖️ 부족한 만큼</td><td>×${band}</td></tr><tr><td>📍 자리 궁합</td><td>×${syn}</td></tr></table>`:''}<button class="link" id="vpMore">${G.vpMore?'접기':'자세히 — 점수가 어떻게 나왔나'}</button></div>
+   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="gbtn white sm" id="vpX">취소</button><button class="gbtn sm" id="vpOk" ${pct>100?'disabled':''}>＋ 이번 계획에 넣기</button></div></div>`;
+  $('vpMore').onclick=()=>{G.vpMore=!G.vpMore;openVP(c,b)};$('vpX').onclick=()=>{G.sel=null;closeVP();paint()};
+  $('vpOk').onclick=()=>{G.staged.push({c,b,cost,res,score});if(b){const [x,y]=center(b);gmap.querySelector('.newg').insertAdjacentHTML('beforeend',`<text class="site" data-st="${G.staged.length}" x="${x+30}" y="${y+40}" text-anchor="middle" font-size="30">🚧</text>`)}
+    G.pick=null;G.sel=null;closeVP();paint();updStage();toast('＋ 이번 계획에 넣었어요 · 확정 전까지 뺄 수 있어요');};}
 function closeVP(){show($('vp'),false);G.vpMore=false}
 function updStage(){const n=G.staged.length;show($('stage'),n);show($('undo'),n);show($('commit'),n);
-  $('stage').innerHTML=`이번 계획 <b>${n}건</b> · <b class="num">−${fmt(G.staged.reduce((a,x)=>a+x.cost,0))}</b> · 올해 예상 배수 <b>×3.0</b>`;drawHead();}
+  $('stage').innerHTML=`📝 이번 계획 <b>${n}건</b> · 🪙 <b class="num">−${fmt(G.staged.reduce((a,x)=>a+x.cost,0))}</b><br>올해 예상 배수 <b style="color:var(--pri)">×3.0</b>`;head();}
 $('undo').onclick=()=>{G.staged.pop();const e=gmap.querySelector(`[data-st="${G.staged.length+1}"]`);if(e)e.remove();updStage();};
 $('commit').onclick=()=>{G.staged.forEach(x=>{G.reserved+=isInstant(x.c)?0:x.res;G.cash-=isInstant(x.c)?x.cost:0;G.built.push({...x,done:0,months:cardMonths(x.c)})});
-  gmap.querySelectorAll('.bld.site').forEach(e=>e.removeAttribute('data-st'));G.staged=[];updStage();drawSide();toast('✓ 확정 — 돈이 묶이고 공사가 시작됩니다');};
+  gmap.querySelectorAll('.site').forEach(e=>e.removeAttribute('data-st'));G.staged=[];updStage();toast('✔ 확정! 공사가 시작됐어요');};
 $('adv').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('hidden')};
 document.addEventListener('click',()=>$('menu').classList.add('hidden'));
 $('menu').querySelectorAll('button').forEach(b=>b.onclick=()=>{const m=b.dataset.m;const n=m==='1'?1:m==='3'?3:m==='c'?Math.max(1,...G.built.map(x=>x.months-x.done)):2;
-  G.month+=n;G.cash-=114*n;const done=[];G.built.forEach(x=>{x.done=Math.min(x.months,x.done+n);if(x.done===x.months&&!x.fin){x.fin=1;done.push(x.c.n)}});
-  gmap.querySelectorAll('.bld.site').forEach((e,i)=>{const x=G.built[i];if(x&&x.fin){e.classList.remove('site');e.classList.add('new')}});
-  drawHead();drawSide();toast(`${n}개월 지남${done.length?' · '+done.join(', ')+' 완공':''}${m==='e'?' · 🏭 철수 통보 → ⑤':''}`);});
-function drawHead(){const idx=G.month+1;$('gYm').textContent=`${2031+Math.floor(idx/12)}년 ${idx%12+1}월`;$('gLeft').textContent=`남은 ${48-G.month}개월`;$('gAvail').textContent=fmt(avail());}
+  G.month+=n;G.cash-=114*n;const done=[];G.built.forEach((x,i)=>{x.done=Math.min(x.months,x.done+n);if(x.done===x.months&&!x.fin){x.fin=1;done.push(x.c.n)}});
+  gmap.querySelectorAll('.site').forEach((e,i)=>{const x=G.built[i];if(x&&x.fin)e.textContent=EM[x.c.id]||'🏢'});
+  head();toast(`⏩ ${n}개월 지났어요${done.length?' · 🎉 '+done.join(', ')+' 완공!':''}${m==='e'?' · 🚨 철수 통보':''}`);});
+function head(){const idx=G.month+1;$('gYm').textContent=`${2031+Math.floor(idx/12)}년 ${idx%12+1}월`;$('gLeft').textContent=`남은 ${48-G.month}개월`;$('gTerm').style.width=(G.month/48*100)+'%';$('gAvail').textContent=fmt(avail());}
 let tT;function toast(t){const el=$('toast');el.textContent=t;show(el,true);show($('hint'),false);clearTimeout(tT);tT=setTimeout(()=>show(el,false),3000)}
-drawHead();drawSide();paintMap();
-// 상황 단추: 시안 보는 사람이 상황을 바로 바꿔 보게
+head();paint();
 const SCEN={a:()=>{G.layer=null;pickCard(null)},b:()=>{G.layer=null;setLayer('수급')},c:()=>pickCard('park'),
-  d:()=>{pickCard('park');G.sel='b05';paintMap();openVP(CARDS.find(x=>x.id==='park'),BLOCKS.find(x=>x.id==='b05'))},
+  d:()=>{pickCard('park');G.sel='b05';paint();openVP(CARDS.find(x=>x.id==='park'),BLOCKS.find(x=>x.id==='b05'))},
   e:()=>{SCEN.d();$('vpOk').click()}};
 document.querySelectorAll('#scen button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#scen button').forEach(x=>x.classList.toggle('on',x===b));SCEN[b.dataset.s]()});
 
 /* ⑤ 돌발 */
-const SHOCK={A:'6개월 뒤 같은 크기 기업이 들어와 일자리와 빈 건물이 복구됩니다.<br><span class="ok">산업위기대응지역 — 국비 1,000 + 비용 절반 환급</span>',
-  B:'12개월 뒤 빈 공장이 고른 부문 건물(연면적 50%)로 바뀝니다.<br><span class="ok">산업위기대응지역 — 국비 1,000 + 비용 절반 환급</span>',
-  C:'빈 건물이 그대로 남고 유지비가 2배로 나갑니다.'};
+const SHOCK={A:'🤝 6개월 뒤 같은 크기 회사가 들어와요. 일자리·빈 공장 복구 <span class="pill" style="background:#d9f7e8;color:var(--ok)">🎁 국비 1,000 + 반값 환급</span>',
+  B:'🔄 12개월 뒤 빈 공장이 다른 부문 건물로 바뀌어요 <span class="pill" style="background:#d9f7e8;color:var(--ok)">🎁 국비 1,000 + 반값 환급</span>',
+  C:'🏚️ 빈 공장이 그대로 남고 유지비가 2배로 나가요'};
 document.querySelectorAll('#shock .opt').forEach(o=>o.onclick=()=>{document.querySelectorAll('#shock .opt').forEach(x=>x.classList.toggle('on',x===o));$('shockOut').innerHTML=SHOCK[o.dataset.o];$('shockGo').disabled=false;});
 
-/* ⑥⑦ 결산: 한 단계씩 넘긴다 */
+/* ⑥⑦ 결산: 한 단계씩 */
 function stepper(box,dots,next,back,steps){let i=0;
-  function draw(){const prev=steps.slice(0,i).filter(s=>s.t).map(s=>`<div class="line muted" style="font-size:13px;padding:4px 0"><span>${s.t}</span><span>${s.sum}</span></div>`).join('');
-    $(box).innerHTML=prev+`<div>${steps[i].h()}</div>`;
-    $(box).querySelectorAll('.line.fade').forEach((l,k)=>l.style.animationDelay=(k*0.45)+'s');
+  function draw(){const past=steps.slice(0,i).filter(s=>s.t).map(s=>`<span>${s.t} ${s.sum}</span>`).join('');
+    $(box).innerHTML=(past?`<div class="past">${past}</div>`:'')+steps[i].h();
+    $(box).querySelectorAll('.fade').forEach((l,k)=>l.style.animationDelay=(k*0.4)+'s');
     $(dots).innerHTML=steps.map((_,k)=>`<i class="${k===i?'on':''}"></i>`).join('');
     show($(next),i<steps.length-1);if(steps[i].after)steps[i].after();}
   $(next).onclick=()=>{if(i<steps.length-1){i++;draw()}};$(back).onclick=()=>{i=0;draw()};draw();}
 stepper('yBox','yDots','yNext','yBack',[
- {t:'연차 배수',sum:'×3.0',h:()=>`<div class="line fade"><span>집적효과</span><span class="ok">×2.0 ✓</span></div><div class="line fade"><span>공급 조절</span><span class="ok">×1.5 ✓</span></div><div class="line fade"><span>부족한 걸 채움</span><span class="muted">✗ 녹지 2칸 모자람</span></div>`},
- {t:'올해 점수',sum:'20,040',h:()=>`<div class="muted" style="text-align:center;margin-top:16px">기본점수 3,340 × 연차 배수 3.0 × 3년차 가중 2.0</div><div class="bigscore num">20,040</div>`},
- {t:'보상',sum:'',h:()=>`<div style="font-size:15px;margin-top:14px">보상 하나를 고르세요</div><div class="choose" id="rw"><div class="opt"><b>금고 +1,200</b></div><div class="opt"><b>업그레이드 2종</b><span class="muted">학교 Lv3 · 소공장 Lv2</span></div><div class="opt"><b>새 카드</b><span class="muted">지식산업센터</span></div></div>`,
+ {t:'✖️ 배수',sum:'×3.0',h:()=>`<div class="mrow fade"><span>🧲 집적효과</span><span class="mbadge">×2.0</span></div><div class="mrow fade"><span>⚖️ 공급 조절</span><span class="mbadge">×1.5</span></div><div class="mrow fade"><span>🧩 부족한 걸 채움</span><span class="mbadge no">녹지 2칸 모자람</span></div>`},
+ {t:'⭐ 올해',sum:'20,040',h:()=>`<div style="text-align:center;color:var(--sub);font-weight:700;margin-top:18px">기본 3,340 × 배수 3.0 × 3년차 2.0</div><div class="bigscore num"><span class="coin">⭐</span> 20,040</div>`},
+ {t:'🎁 보상',sum:'',h:()=>`<div style="font-weight:800;font-size:16px;text-align:center">보상 상자를 하나 고르세요!</div><div class="choose" id="rw"><div class="opt"><span class="em">🪙</span><b>금고 +1,200</b></div><div class="opt"><span class="em">⬆️</span><b>업그레이드 2종</b>🏫 Lv3 · 🏭 Lv2</div><div class="opt"><span class="em">🃏</span><b>새 카드</b>💡 지식산업센터</div></div>`,
   after:()=>document.querySelectorAll('#rw .opt').forEach(o=>o.onclick=()=>document.querySelectorAll('#rw .opt').forEach(x=>x.classList.toggle('on',x===o)))},
- {t:'',sum:'',h:()=>`<div style="font-size:15px;margin-top:10px">내년 여건</div><div class="line"><span>긴축 → <b>균형발전 드라이브</b></span><span class="wind p">순풍으로 전환</span></div><div style="text-align:right;margin-top:18px"><button class="btn">재정비(계획 다시)</button> <button class="btn pri">다음 해</button></div>`},
+ {t:'',sum:'',h:()=>`<div style="font-weight:800;font-size:16px;text-align:center;margin-top:6px">내년 여건</div><div style="display:flex;justify-content:center;align-items:center;gap:16px;margin:14px 0;font-size:40px">🔒 <span style="font-size:24px">➜</span> 💰</div><div style="text-align:center"><b>긴축 → 균형발전 드라이브</b> <span class="wind p">순풍 ⬆</span></div><div style="display:flex;justify-content:center;gap:8px;margin-top:18px"><button class="gbtn white">🗺️ 계획 다시 짜기</button><button class="gbtn">다음 해 ▶</button></div>`},
 ]);
 stepper('fBox','fDots','fNext','fBack',[
- {t:'연간 점수 합',sum:'60,540',h:()=>`<div class="line fade"><span>1년차</span><span class="num">1,500</span></div><div class="line fade"><span>2년차</span><span class="num">6,000</span></div><div class="line fade"><span>3년차</span><span class="num">20,040</span></div><div class="line fade"><span>4년차</span><span class="num">33,000</span></div><div class="line fade"><b>합</b><b class="num">60,540</b></div>`},
- {t:'임기 배수',sum:'×18.2',h:()=>`<div class="line fade"><span>주력산업 「반도체 특별시」</span><span class="ok">×5.0 ✓</span></div><div class="line fade"><span>공약이행률 91%</span><span class="ok">×2.8 ✓</span></div><div class="line fade"><span>무철거</span><span class="muted">✗ 4동 철거</span></div><div class="line fade"><span>균형</span><span class="ok">×1.3 ✓</span></div>`},
- {t:'최종',sum:'1,101,828 · SA',h:()=>`<div class="muted" style="text-align:center">60,540 × 18.2</div><div class="bigscore num">1,101,828</div><div class="grade">SA</div><div class="ok" style="text-align:center">↑ 최고 기록 경신</div>`},
- {t:'',sum:'',h:()=>`<div style="font-size:15px;margin-top:10px">해금</div><div class="line"><span>자유 판 열림 · 희귀 카드 1종 · 판 번호 공유</span></div><div style="text-align:right;margin-top:18px"><button class="btn">같은 판 번호로 다시</button> <button class="btn">새 판</button> <button class="btn pri">연임</button></div><div class="muted" style="font-size:12px;text-align:right;margin-top:4px">연임은 자유 판에서만 보입니다</div>`},
+ {t:'⭐ 4년 합',sum:'60,540',h:()=>[['1년차','1,500'],['2년차','6,000'],['3년차','20,040'],['4년차','33,000']].map(r=>`<div class="mrow fade"><span>${r[0]}</span><b class="num">${r[1]}</b></div>`).join('')+`<div class="mrow fade" style="background:#fff6ec"><b>합</b><b class="num" style="color:var(--pri)">60,540</b></div>`},
+ {t:'✖️ 임기 배수',sum:'×18.2',h:()=>`<div class="mrow fade"><span>🏭 반도체 특별시</span><span class="mbadge">×5.0</span></div><div class="mrow fade"><span>📋 공약이행률 91%</span><span class="mbadge">×2.8</span></div><div class="mrow fade"><span>🚫 무철거</span><span class="mbadge no">4동 철거</span></div><div class="mrow fade"><span>⚖️ 균형</span><span class="mbadge">×1.3</span></div>`},
+ {t:'🎖️ 최종',sum:'SA',h:()=>`<div class="bigscore num" style="font-size:36px">1,101,828</div><div class="grade">SA</div><div style="text-align:center;font-weight:900;color:var(--ok)">🎉 최고 기록 경신!</div>`,after:()=>confetti()},
+ {t:'',sum:'',h:()=>`<div style="font-weight:800;font-size:16px;text-align:center">🔓 새로 열렸어요</div><div class="choose" style="pointer-events:none"><div class="opt"><span class="em">🗽</span><b>자유 판</b></div><div class="opt"><span class="em">💎</span><b>희귀 카드</b>1종</div><div class="opt"><span class="em">🔗</span><b>판 번호 공유</b></div></div><div style="display:flex;justify-content:center;gap:8px;margin-top:16px"><button class="gbtn white">🔁 같은 판 다시</button><button class="gbtn white">🆕 새 판</button><button class="gbtn">🏛️ 연임</button></div><div style="text-align:center;font-size:12px;color:var(--sub);margin-top:6px">연임은 자유 판에서만 보여요</div>`},
 ]);
+function confetti(){const cv=$('conf'),x=cv.getContext('2d');const ps=Array.from({length:120},()=>({x:Math.random()*1200,y:-20-Math.random()*300,v:2+Math.random()*3,r:Math.random()*6,c:['#ff7a1a','#ffc83d','#3d8bfd','#22b573','#ff77c8','#9d6bff'][Math.floor(Math.random()*6)],a:Math.random()*6}));let t=0;
+  (function f(){x.clearRect(0,0,1200,600);ps.forEach(p=>{p.y+=p.v;p.a+=.1;x.save();x.translate(p.x+Math.sin(p.a)*10,p.y);x.rotate(p.a);x.fillStyle=p.c;x.fillRect(-4,-2,8+p.r,5);x.restore()});if(++t<200)requestAnimationFrame(f);else x.clearRect(0,0,1200,600)})();}
 
 /* ⑧ 휴대폰 */
-$('mstrip').innerHTML=stripHTML(GDECK.slice(0,8));
-$('msheet').onclick=e=>{if(!$('msheet').classList.contains('open')||e.target.classList.contains('grab'))$('msheet').classList.toggle('open')};
-$('mside').innerHTML='<div class="newsline">📉 자재비 하락 — 이번 달 착공 −15%</div><div class="warnline">⚠ 주거 공급과잉 3개월째</div><div class="warnline">⚠ 감면 만료 8개월 뒤</div><div class="chips"><span class="chip">수급</span><span class="chip">재정</span><span class="chip">인구</span><span class="chip">사업</span><span class="chip">유치</span><span class="chip">집적</span><span class="chip">배수</span></div>';
+$('mhand').innerHTML=handHTML(HAND.slice(0,7));
 </script>
 </body>
 </html>
