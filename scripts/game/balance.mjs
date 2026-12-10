@@ -47,7 +47,8 @@ export function measure(data, coef, seeds = SEEDS) {
   // 🥇: 🥈 까지 닿은 판의 점수 분포에서 상위 20% 문턱(BAL-16: 이 비율이 나오는 점수를 v 로 적는다). 🥈 에 닿는 판이 없으면 정할 수 없다.
   const silvers = games.filter((g) => g.state.ended.medals.silver === true);
   const silverRate = silvers.length / n;
-  const goldV = silvers.length ? pct(silvers.map((g) => g.state.ended.score), 0.8) : null;
+  // 전체 판의 약 20%(🥇 목표 범위 가운데)가 🥇 이 되는 점수. 🥈 이 20% 보다 적으면 🥈 판 전부가 🥇
+  const goldV = silvers.length ? pct(silvers.map((g) => g.state.ended.score), Math.max(0, 1 - 0.2 / silverRate)) : null;
   const gold = goldV === null ? 0 : silvers.filter((g) => g.state.ended.score >= goldV).length / n;
   const by = (s) => games.filter((g) => g.s === s);
   const detail = Object.fromEntries(["housing", "shop", "traffic"].map((s) => [s, {
