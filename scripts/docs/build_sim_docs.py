@@ -516,7 +516,7 @@ PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>가상 시뮬레이터 설계</title>
+<title>충북혁신도시 덱빌딩 게임 설계</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -526,7 +526,7 @@ PAGE = """<!doctype html>
 <body>
 <div class="shell">
 <nav class="side">
-<div class="brand">가상 시뮬레이터 설계</div>
+<div class="brand">충북혁신도시 덱빌딩 게임 설계</div>
 <button id="theme" type="button">밝게/어둡게</button>
 <h4>넓게</h4><a href="#overview">전체 지도</a>{nav_docs}
 <h4>깊게 — 모듈</h4>{nav_mods}

@@ -33,7 +33,7 @@
 - `web/sim.html` + `web/sim.js`. 지도 뷰어(`index.html`)와 섞지 않는다(GEN-01).
 - 다시 쓰는 기존 모듈: `terrain` · `building-mesh` · `tiles` · `sky`(하늘만) · `util`. 안 쓰는 것: `live` · `pins` · `search` · `infopanel` · `realtrade` · `onsite` · `floorguide` · `traffic` · `trees` · `bus` · `weather`(장면 연출을 쓰더라도 게임 상태와 연결 금지, GEN-02).
 - 건물 이름표 끔. 업종은 「업종 + 번호」(BLK-08).
-- 화면 위에 「가상 시뮬레이터 — 실제 자료가 아닙니다」 띠 상시. 출처·라이선스는 `credits.js` 를 그대로.
+- 화면 위에 「충북혁신도시 덱빌딩 게임 — 가상, 실제 자료가 아닙니다」 띠 상시. 출처·라이선스는 `credits.js` 를 그대로.
 - 배포: `scripts/package_web.py` 의 `DIRS` 에 `game` 을 더하고 `sim.html` 인라인 스크립트도 CSP 해시에 넣는다. Worker 는 정적 파일이라 `/sim.html` 이 그대로 열린다.
 
 ### SCN-02 판 시작 순서
