@@ -15,7 +15,7 @@ export function parcelState(state, ctx, pid) {
 }
 
 // DCK-04 배분 배율 = planA − planB × Σ w_s × 배분점_s (기여 비율로 가중, PLN-03)
-function planMult(state, coef, w) {
+export function planMult(state, coef, w) {
   let sum = 0;
   for (const [s, v] of Object.entries(w)) if (state.plan[s] !== undefined) sum += v * state.plan[s];
   return coef.get("cost.planA") - coef.get("cost.planB") * sum;

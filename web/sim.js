@@ -60,7 +60,29 @@ controls.target.set(0, 30, 0);
 camera.position.set(-700, 2600, 3300);
 Object.assign(controls, { minDistance: 700, maxDistance: 6800, minPolarAngle: 0.45, maxPolarAngle: 1.12, enableDamping: true, dampingFactor: 0.12, screenSpacePanning: false });
 controls.update();
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+// ---------- 틸트시프트: 화면 위아래 흐림, 후처리 한 번(SCN-06). 느린 기기는 끔(SCN-11) ----------
+const rt = lite ? null : new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const postMat = new THREE.ShaderMaterial({
+  uniforms: { tex: { value: rt?.texture }, px: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+  // 가운데 띠(화면 높이 40~66%)는 선명, 위아래로 갈수록 흐림. 13점 원판 흐림(반지름 최대 4px)
+  fragmentShader: `uniform sampler2D tex; uniform vec2 px; varying vec2 vUv;
+    void main(){ float d = max(smoothstep(0.40, 0.0, vUv.y), smoothstep(0.66, 1.0, vUv.y)); float r = d * 4.0;
+      vec4 c = texture2D(tex, vUv) * 0.2; float w = 0.2;
+      for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; vec2 o = vec2(cos(a), sin(a)) * px * r * (i % 2 == 0 ? 1.0 : 0.55);
+        c += texture2D(tex, vUv + o) * 0.0667; w += 0.0667; }
+      gl_FragColor = c / w;
+      #include <colorspace_fragment>
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const postScene = new THREE.Scene();
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  if (rt) { const pr = renderer.getPixelRatio(); rt.setSize(innerWidth * pr, innerHeight * pr); postMat.uniforms.px.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr)); }
+}
 addEventListener("resize", resize); resize();
 
 // ---------- 땅 높이: 조각의 고도 격자(h_*.bin)를 직접 읽는다(빛 쏘기보다 싸다) ----------
@@ -128,6 +150,23 @@ function paintBlocks(fn) {
 }
 paintBlocks(() => null);
 
+// ---------- 건물 → 블록: 격자 색인(100m 칸마다 겹치는 블록 목록)으로 건물 중심점이 든 블록을 찾는다(SCN-06) ----------
+const CELL = 100, grid = new Map();
+const cellKey = (x, n) => `${Math.floor(x / CELL)},${Math.floor(n / CELL)}`;
+blocks.forEach((b, bi) => {
+  const xs = b.poly.map((p) => p[0]), ns = b.poly.map((p) => p[1]);
+  for (let gx = Math.floor(Math.min(...xs) / CELL); gx <= Math.floor(Math.max(...xs) / CELL); gx++)
+    for (let gn = Math.floor(Math.min(...ns) / CELL); gn <= Math.floor(Math.max(...ns) / CELL); gn++) {
+      const k = `${gx},${gn}`; (grid.get(k) ?? grid.set(k, []).get(k)).push(bi);
+    }
+});
+const inside = (ring, x, n) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, ni] = ring[i], [xj, nj] = ring[j]; if ((ni > n) !== (nj > n) && x < ((xj - xi) * (n - ni)) / (nj - ni) + xi) c = !c; } return c; };
+/** 점(x, 북쪽 n)이 든 블록. 없으면 null(도로·판 밖) */
+function blockOfPoint(x, n) {
+  for (const bi of grid.get(cellKey(x, n)) ?? []) if (inside(blocks[bi].poly, x, n)) return blocks[bi];
+  return null;
+}
+
 // ---------- 고르기: 화면 좌표 → 블록 ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function blockAt(sx, sy) {
@@ -165,11 +204,12 @@ renderer.setAnimationLoop((t) => {
   sun.target.position.copy(c); sun.position.copy(c).add(sky.sunOff); sun.target.updateMatrixWorld();
   sky.skyDome.position.copy(camera.position);
   controls.update();
-  renderer.render(scene, camera);
+  if (rt) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
+  else renderer.render(scene, camera);
   app.frame?.(t);
 });
 
 initCredits();
 $("boot").remove();
-const map = { THREE, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, mine, blocks, blockIx, paintBlocks, blockAt, screenOf, flyTo, app };
+const map = { THREE, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, mine, blocks, blockIx, blockOfPoint, paintBlocks, blockAt, screenOf, flyTo, app };
 await createApp(map, gameData);

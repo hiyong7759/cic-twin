@@ -74,3 +74,22 @@ export async function record(run) {
 }
 
 export { E };
+
+// 진행을 한 달씩 나눠 돌려 달마다 화면에 보이게 한다(SCN-05 「지나가는 달은 애니메이션」).
+// 결과는 E.advance(how) 한 번과 같아야 한다(멈추는 규칙 RUN-07 을 그대로 따름) — tests/game/bridge.test.mjs
+export function advanceMonths(run, how) {
+  const months = [];
+  let s = run.state;
+  const limit = typeof how === "number" ? how : 12;
+  for (let i = 0; i < limit && s.phase === "run"; i++) {
+    const r = E.advance(s, 1);
+    months.push(r);
+    s = r.state;
+    if (s.phase !== "run") break;
+    if (how === "complete" && r.stops.some((x) => x.kind === "complete")) break;
+    if (typeof how !== "number" && r.stops.length) break;
+  }
+  run.state = s;
+  run.actions.push({ t: "advance", how });
+  return months;
+}

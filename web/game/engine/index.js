@@ -10,7 +10,7 @@ export { preview, commit } from "./actions.js";
 export { withdraw } from "./removal.js";
 // 화면이 보여 주는 값(쓸 수 있는 돈·차입 한도·필지 상태·과제 숫자) — 화면도 이 입구로만 읽는다
 export { available, borrowLimit, monthlyIncome, monthlyUpkeep } from "./money.js";
-export { parcelState } from "./actions.js";
+export { parcelState, planMult } from "./actions.js";
 export { taskNum } from "./judge.js";
 export { ctxOf } from "./ctx.js";
 export { termMults } from "./settle.js";
