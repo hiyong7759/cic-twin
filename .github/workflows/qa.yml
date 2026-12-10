@@ -36,6 +36,8 @@ jobs:
         run: python -m playwright install-deps chromium
       - name: 지도 자료 받기(site-data)
         run: ./scripts/get_site_data.sh
+      - name: 게임 블록(/sim, BLK-04)
+        run: "[ -f web/data/game/blocks.json ] || python scripts/game/map_blocks.py"
       - name: 뷰어 서버 띄우기
         run: |
           python3 scripts/serve.py 8000 > /tmp/serve.log 2>&1 &

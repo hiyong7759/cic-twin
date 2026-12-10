@@ -37,6 +37,11 @@ jobs:
         run: for f in web/*.js worker/index.js; do node --check "$f"; done
       - name: 지도 자료 받기(site-data)
         run: ./scripts/get_site_data.sh
+      # /sim 게임 블록(BLK-04)은 지도 조각에서 만든다. site-data 에 아직 없으면 여기서 만든다(사용자 Mac 의 build_all.sh 도 만든다)
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: 게임 블록
+        run: "[ -f web/data/game/blocks.json ] || { pip install -q shapely && python scripts/game/map_blocks.py; }"
       - name: 배포 묶음
         run: python3 scripts/package_web.py --url "${{ vars.SITE_URL }}"
       - name: Cloudflare 배포
