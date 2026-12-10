@@ -137,6 +137,6 @@
 |---|---|---|---|
 | `block` | `{landmarkMinHa:2,landmarkMinRoad:12,nbrM:400}` | ✗ 환산·자료 | BLK-02·03 |
 | `useGuess` | BLK-05 추정표 | ✗ 환산·자료 | 미상 용도 |
-| `ref.m2PerPerson` | 부문별 | ✗ 환산·자료 | 원시 충족률(BLK-07) |
+| `ref.m2PerPerson` | `{housing:40,shop:0.5,edu:3,care:1.5,green:5,traffic:3,industry:8,tech:3,culture:0.3}` | ✗ 환산·자료 | 원시 충족률(BLK-07). 주거 = `pop.m2PerResident`, 상권 = `shop.m2PerStore` ÷ `shop.backPerStore`. 나머지 여섯은 근거 없음(2026-12-10 사용자 "제가 근거 붙여 제안"). 부문 사이 높낮이만 BLK-07 이 쓴다 |
 | `pop.m2PerResident` | 40 | ✗ 환산·자료 | 85㎡ 한 호에 약 2.1명 |
 | `pop.dayBase` | 0.3 | ✓ 각 ×0.5~×2(범위 근거 없음) | 주간에 남는 거주민 |

@@ -1,0 +1,1382 @@
+{
+ "v": 1,
+ "cards": [
+  {
+   "id": "house",
+   "name": "단독주택",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "housing": 1
+   },
+   "cost": 120,
+   "months": 2,
+   "m2": 400,
+   "lv": [
+    "단독주택",
+    "단독주택 Lv2",
+    "단독주택 Lv3"
+   ]
+  },
+  {
+   "id": "rowhouse",
+   "name": "연립주택",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "housing": 1
+   },
+   "cost": 400,
+   "months": 8,
+   "m2": 3000,
+   "lv": [
+    "연립주택",
+    "연립주택 Lv2",
+    "연립주택 Lv3"
+   ]
+  },
+  {
+   "id": "apt",
+   "name": "아파트",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "housing": 1
+   },
+   "cost": 1800,
+   "months": 20,
+   "m2": 60000,
+   "lv": [
+    "아파트",
+    "아파트 Lv2",
+    "아파트 Lv3"
+   ]
+  },
+  {
+   "id": "rental",
+   "name": "공공임대주택",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "housing": 1
+   },
+   "cost": 500,
+   "months": 9,
+   "m2": 5000,
+   "lv": [
+    "공공임대주택",
+    "공공임대주택 Lv2",
+    "공공임대주택 Lv3"
+   ]
+  },
+  {
+   "id": "youth",
+   "name": "청년주택",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "housing": 0.8,
+    "tech": 0.2
+   },
+   "cost": 450,
+   "months": 8,
+   "m2": 3500,
+   "lv": [
+    "청년주택",
+    "청년주택 Lv2",
+    "청년주택 Lv3"
+   ]
+  },
+  {
+   "id": "mixedLM",
+   "name": "복합단지",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "housing": 0.6,
+    "shop": 0.4
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 20000,
+   "m2": 0,
+   "lv": [
+    "복합단지",
+    "복합단지 Lv2",
+    "복합단지 Lv3"
+   ]
+  },
+  {
+   "id": "redevLM",
+   "name": "재개발단지",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "housing": 0.7,
+    "shop": 0.3
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 18000,
+   "m2": 0,
+   "lv": [
+    "재개발단지",
+    "재개발단지 Lv2",
+    "재개발단지 Lv3"
+   ]
+  },
+  {
+   "id": "resLaw",
+   "name": "주거환경 조례",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "housing"
+    ],
+    "v": 1.3
+   },
+   "cost": 100,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "주거환경 조례",
+    "주거환경 조례 Lv2",
+    "주거환경 조례 Lv3"
+   ]
+  },
+  {
+   "id": "daycare",
+   "name": "어린이집",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "edu": 0.6,
+    "care": 0.4
+   },
+   "cost": 150,
+   "months": 3,
+   "m2": 500,
+   "lv": [
+    "어린이집",
+    "어린이집 Lv2",
+    "어린이집 Lv3"
+   ]
+  },
+  {
+   "id": "school",
+   "name": "학교",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "edu": 1
+   },
+   "cost": 600,
+   "months": 10,
+   "m2": 9000,
+   "lv": [
+    "학교",
+    "큰 학교",
+    "명문고"
+   ]
+  },
+  {
+   "id": "library",
+   "name": "도서관",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "edu": 0.7,
+    "culture": 0.3
+   },
+   "cost": 400,
+   "months": 8,
+   "m2": 3000,
+   "lv": [
+    "도서관",
+    "도서관 Lv2",
+    "도서관 Lv3"
+   ]
+  },
+  {
+   "id": "academy",
+   "name": "학원가",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "edu": 0.6,
+    "shop": 0.4
+   },
+   "cost": 350,
+   "months": 6,
+   "m2": 2500,
+   "lv": [
+    "학원가",
+    "학원가 Lv2",
+    "학원가 Lv3"
+   ]
+  },
+  {
+   "id": "campusLM",
+   "name": "대학 캠퍼스",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "legend",
+   "w": {
+    "edu": 0.6,
+    "tech": 0.4
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 9000,
+   "m2": 0,
+   "lv": [
+    "대학 캠퍼스",
+    "대학 캠퍼스 Lv2",
+    "대학 캠퍼스 Lv3"
+   ]
+  },
+  {
+   "id": "eduZone",
+   "name": "교육특구 지정",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "edu"
+    ],
+    "v": 1.5
+   },
+   "cost": 150,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "교육특구 지정",
+    "교육특구 지정 Lv2",
+    "교육특구 지정 Lv3"
+   ]
+  },
+  {
+   "id": "univBranch",
+   "name": "대학 분교 유치",
+   "tier": "L",
+   "kind": "recruit",
+   "rarity": "rare",
+   "w": {
+    "edu": 0.7,
+    "tech": 0.3
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 18,
+   "m2": 20000,
+   "lv": [
+    "대학 분교 유치",
+    "대학 분교 유치 Lv2",
+    "대학 분교 유치 Lv3"
+   ]
+  },
+  {
+   "id": "clinic",
+   "name": "의원",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "care": 1
+   },
+   "cost": 180,
+   "months": 3,
+   "m2": 600,
+   "lv": [
+    "의원",
+    "의원 Lv2",
+    "의원 Lv3"
+   ]
+  },
+  {
+   "id": "healthCtr",
+   "name": "보건소",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "care": 1
+   },
+   "cost": 500,
+   "months": 9,
+   "m2": 2500,
+   "lv": [
+    "보건소",
+    "보건소 Lv2",
+    "보건소 Lv3"
+   ]
+  },
+  {
+   "id": "seniorCtr",
+   "name": "노인복지관",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "care": 1
+   },
+   "cost": 450,
+   "months": 8,
+   "m2": 2500,
+   "lv": [
+    "노인복지관",
+    "노인복지관 Lv2",
+    "노인복지관 Lv3"
+   ]
+  },
+  {
+   "id": "careCtr",
+   "name": "돌봄센터",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "care": 0.7,
+    "edu": 0.3
+   },
+   "cost": 150,
+   "months": 2,
+   "m2": 400,
+   "lv": [
+    "돌봄센터",
+    "돌봄센터 Lv2",
+    "돌봄센터 Lv3"
+   ]
+  },
+  {
+   "id": "hospital",
+   "name": "종합병원",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "care": 1
+   },
+   "cost": 2200,
+   "months": 24,
+   "m2": 40000,
+   "lv": [
+    "종합병원",
+    "종합병원 Lv2",
+    "종합병원 Lv3"
+   ]
+  },
+  {
+   "id": "hospBranch",
+   "name": "대학병원 분원 유치",
+   "tier": "L",
+   "kind": "recruit",
+   "rarity": "legend",
+   "w": {
+    "care": 1
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 20,
+   "m2": 45000,
+   "lv": [
+    "대학병원 분원 유치",
+    "대학병원 분원 유치 Lv2",
+    "대학병원 분원 유치 Lv3"
+   ]
+  },
+  {
+   "id": "careLaw",
+   "name": "공공의료 확충",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "care"
+    ],
+    "v": 1.4
+   },
+   "cost": 120,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "공공의료 확충",
+    "공공의료 확충 Lv2",
+    "공공의료 확충 Lv3"
+   ]
+  },
+  {
+   "id": "pocketPark",
+   "name": "쌈지공원",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "green": 1
+   },
+   "cost": 80,
+   "months": 1,
+   "m2": 0,
+   "lv": [
+    "쌈지공원",
+    "쌈지공원 Lv2",
+    "쌈지공원 Lv3"
+   ]
+  },
+  {
+   "id": "streetTree",
+   "name": "가로수길",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "green": 0.8,
+    "traffic": 0.2
+   },
+   "cost": 100,
+   "months": 2,
+   "m2": 0,
+   "lv": [
+    "가로수길",
+    "가로수길 Lv2",
+    "가로수길 Lv3"
+   ]
+  },
+  {
+   "id": "park",
+   "name": "근린공원",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "green": 1
+   },
+   "cost": 300,
+   "months": 8,
+   "m2": 0,
+   "lv": [
+    "근린공원",
+    "근린공원 Lv2",
+    "근린공원 Lv3"
+   ]
+  },
+  {
+   "id": "stream",
+   "name": "생태하천 정비",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "green": 0.8,
+    "culture": 0.2
+   },
+   "cost": 1400,
+   "months": 18,
+   "m2": 0,
+   "lv": [
+    "생태하천 정비",
+    "생태하천 정비 Lv2",
+    "생태하천 정비 Lv3"
+   ]
+  },
+  {
+   "id": "cityParkLM",
+   "name": "도시공원",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "green": 1
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 500,
+   "m2": 0,
+   "lv": [
+    "도시공원",
+    "도시공원 Lv2",
+    "도시공원 Lv3"
+   ]
+  },
+  {
+   "id": "greenLaw",
+   "name": "녹지 조례",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "green"
+    ],
+    "v": 1.5
+   },
+   "cost": 80,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "녹지 조례",
+    "녹지 조례 Lv2",
+    "녹지 조례 Lv3"
+   ]
+  },
+  {
+   "id": "busStop",
+   "name": "정류장",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "traffic": 1
+   },
+   "cost": 60,
+   "months": 1,
+   "m2": 0,
+   "lv": [
+    "정류장",
+    "정류장 Lv2",
+    "정류장 Lv3"
+   ]
+  },
+  {
+   "id": "parking",
+   "name": "주차장",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "traffic": 1
+   },
+   "cost": 350,
+   "months": 6,
+   "m2": 6000,
+   "lv": [
+    "주차장",
+    "주차장 Lv2",
+    "주차장 Lv3"
+   ]
+  },
+  {
+   "id": "road",
+   "name": "도로 신설",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "traffic": 1
+   },
+   "cost": 500,
+   "months": 8,
+   "m2": 0,
+   "lv": [
+    "도로 신설",
+    "도로 신설 Lv2",
+    "도로 신설 Lv3"
+   ]
+  },
+  {
+   "id": "transit",
+   "name": "환승센터",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "traffic": 0.7,
+    "shop": 0.3
+   },
+   "cost": 1600,
+   "months": 20,
+   "m2": 15000,
+   "lv": [
+    "환승센터",
+    "환승센터 Lv2",
+    "환승센터 Lv3"
+   ]
+  },
+  {
+   "id": "ic",
+   "name": "IC",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "traffic": 0.6,
+    "industry": 0.4
+   },
+   "cost": 2400,
+   "months": 24,
+   "m2": 0,
+   "lv": [
+    "IC",
+    "IC Lv2",
+    "IC Lv3"
+   ]
+  },
+  {
+   "id": "stationLM",
+   "name": "역세권 개발",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "legend",
+   "w": {
+    "traffic": 0.5,
+    "shop": 0.5
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 16000,
+   "m2": 0,
+   "lv": [
+    "역세권 개발",
+    "역세권 개발 Lv2",
+    "역세권 개발 Lv3"
+   ]
+  },
+  {
+   "id": "transitLaw",
+   "name": "대중교통 조례",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "traffic"
+    ],
+    "v": 1.4
+   },
+   "cost": 100,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "대중교통 조례",
+    "대중교통 조례 Lv2",
+    "대중교통 조례 Lv3"
+   ]
+  },
+  {
+   "id": "store",
+   "name": "편의점",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "shop": 1
+   },
+   "cost": 70,
+   "months": 1,
+   "m2": 100,
+   "lv": [
+    "편의점",
+    "편의점 Lv2",
+    "편의점 Lv3"
+   ]
+  },
+  {
+   "id": "nshop",
+   "name": "근린상가",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "shop": 1
+   },
+   "cost": 450,
+   "months": 7,
+   "m2": 4000,
+   "lv": [
+    "근린상가",
+    "복합상가",
+    "대형 쇼핑몰"
+   ],
+   "forms": [
+    {
+     "id": "g",
+     "label": "일반"
+    },
+    {
+     "id": "f",
+     "label": "음식",
+     "tags": [
+      "food"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "market",
+   "name": "전통시장 정비",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "shop": 0.8,
+    "culture": 0.2
+   },
+   "cost": 600,
+   "months": 9,
+   "m2": 5000,
+   "lv": [
+    "전통시장 정비",
+    "전통시장 정비 Lv2",
+    "전통시장 정비 Lv3"
+   ]
+  },
+  {
+   "id": "bigShopLM",
+   "name": "대형 상업",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "shop": 1
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 12000,
+   "m2": 0,
+   "lv": [
+    "대형 상업",
+    "대형 상업 Lv2",
+    "대형 상업 Lv3"
+   ]
+  },
+  {
+   "id": "franchise",
+   "name": "프랜차이즈 유치",
+   "tier": "S",
+   "kind": "recruit",
+   "rarity": "common",
+   "w": {
+    "shop": 1
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 3,
+   "m2": 800,
+   "lv": [
+    "프랜차이즈 유치",
+    "프랜차이즈 유치 Lv2",
+    "프랜차이즈 유치 Lv3"
+   ]
+  },
+  {
+   "id": "shopLaw",
+   "name": "상권 활성화 조례",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "common",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "shop"
+    ],
+    "v": 1.3
+   },
+   "cost": 100,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "상권 활성화 조례",
+    "상권 활성화 조례 Lv2",
+    "상권 활성화 조례 Lv3"
+   ]
+  },
+  {
+   "id": "nightMarket",
+   "name": "야시장",
+   "tier": null,
+   "kind": "event",
+   "rarity": "common",
+   "w": {
+    "shop": 0.5,
+    "culture": 0.5
+   },
+   "cost": 60,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "야시장",
+    "야시장 Lv2",
+    "야시장 Lv3"
+   ]
+  },
+  {
+   "id": "factory",
+   "name": "소공장",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "industry": 1
+   },
+   "cost": 700,
+   "months": 10,
+   "m2": 8000,
+   "lv": [
+    "소공장",
+    "중공장",
+    "대공장"
+   ]
+  },
+  {
+   "id": "warehouse",
+   "name": "물류창고",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "industry": 0.8,
+    "traffic": 0.2
+   },
+   "cost": 600,
+   "months": 8,
+   "m2": 10000,
+   "lv": [
+    "물류창고",
+    "물류창고 Lv2",
+    "물류창고 Lv3"
+   ]
+  },
+  {
+   "id": "industryLM",
+   "name": "산업단지",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "industry": 0.952381,
+    "traffic": 0.095238,
+    "green": -0.047619
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 15000,
+   "m2": 0,
+   "lv": [
+    "산업단지",
+    "산업단지 Lv2",
+    "산업단지 Lv3"
+   ]
+  },
+  {
+   "id": "bigCorp",
+   "name": "대기업 사업장",
+   "tier": "L",
+   "kind": "recruit",
+   "rarity": "legend",
+   "w": {
+    "industry": 1
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 24,
+   "m2": 80000,
+   "lv": [
+    "대기업 사업장",
+    "대기업 사업장 Lv2",
+    "대기업 사업장 Lv3"
+   ]
+  },
+  {
+   "id": "midCorp",
+   "name": "중견기업 유치",
+   "tier": "L",
+   "kind": "recruit",
+   "rarity": "rare",
+   "w": {
+    "industry": 1
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 18,
+   "m2": 30000,
+   "lv": [
+    "중견기업 유치",
+    "중견기업 유치 Lv2",
+    "중견기업 유치 Lv3"
+   ]
+  },
+  {
+   "id": "taxCut",
+   "name": "기업 감면",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "common",
+   "w": {},
+   "effect": {
+    "type": "recruitProb",
+    "v": 0.15
+   },
+   "cost": 100,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "기업 감면",
+    "기업 감면 Lv2",
+    "기업 감면 Lv3"
+   ]
+  },
+  {
+   "id": "smartFactory",
+   "name": "스마트공장 지원",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "industry"
+    ],
+    "v": 1.3
+   },
+   "cost": 120,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "스마트공장 지원",
+    "스마트공장 지원 Lv2",
+    "스마트공장 지원 Lv3"
+   ]
+  },
+  {
+   "id": "lab",
+   "name": "연구소",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "tech": 1
+   },
+   "cost": 1200,
+   "months": 18,
+   "m2": 12000,
+   "lv": [
+    "연구소",
+    "연구소 Lv2",
+    "연구소 Lv3"
+   ]
+  },
+  {
+   "id": "incubator",
+   "name": "창업보육센터",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "tech": 0.8,
+    "shop": 0.2
+   },
+   "cost": 400,
+   "months": 7,
+   "m2": 3000,
+   "lv": [
+    "창업보육센터",
+    "창업보육센터 Lv2",
+    "창업보육센터 Lv3"
+   ]
+  },
+  {
+   "id": "knowledgeCtr",
+   "name": "지식산업센터",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "tech": 0.7,
+    "industry": 0.3
+   },
+   "cost": 1500,
+   "months": 20,
+   "m2": 25000,
+   "lv": [
+    "지식산업센터",
+    "지식산업센터 Lv2",
+    "지식산업센터 Lv3"
+   ]
+  },
+  {
+   "id": "researchLM",
+   "name": "연구단지",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "tech": 1
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 10000,
+   "m2": 0,
+   "lv": [
+    "연구단지",
+    "연구단지 Lv2",
+    "연구단지 Lv3"
+   ]
+  },
+  {
+   "id": "nationalLab",
+   "name": "국립연구원 이전",
+   "tier": "L",
+   "kind": "recruit",
+   "rarity": "legend",
+   "w": {
+    "tech": 0.8,
+    "edu": 0.2
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 20,
+   "m2": 30000,
+   "lv": [
+    "국립연구원 이전",
+    "국립연구원 이전 Lv2",
+    "국립연구원 이전 Lv3"
+   ]
+  },
+  {
+   "id": "agency",
+   "name": "공공기관 이전",
+   "tier": "L",
+   "kind": "recruit",
+   "rarity": "rare",
+   "w": {
+    "tech": 0.6,
+    "shop": 0.4
+   },
+   "cost": null,
+   "negotiated": true,
+   "months": 18,
+   "m2": 25000,
+   "lv": [
+    "공공기관 이전",
+    "공공기관 이전 Lv2",
+    "공공기관 이전 Lv3"
+   ]
+  },
+  {
+   "id": "talent",
+   "name": "기술 인재 지원",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "tech"
+    ],
+    "v": 1.4
+   },
+   "cost": 120,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "기술 인재 지원",
+    "기술 인재 지원 Lv2",
+    "기술 인재 지원 Lv3"
+   ]
+  },
+  {
+   "id": "culture",
+   "name": "문화시설",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "culture": 1
+   },
+   "cost": 500,
+   "months": 9,
+   "m2": 4000,
+   "lv": [
+    "문화시설",
+    "문화시설 Lv2",
+    "문화시설 Lv3"
+   ]
+  },
+  {
+   "id": "hall",
+   "name": "공연장",
+   "tier": "L",
+   "kind": "build",
+   "rarity": "rare",
+   "w": {
+    "culture": 1
+   },
+   "cost": 1300,
+   "months": 18,
+   "m2": 12000,
+   "lv": [
+    "공연장",
+    "공연장 Lv2",
+    "공연장 Lv3"
+   ]
+  },
+  {
+   "id": "hotel",
+   "name": "숙박시설",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "culture": 0.7,
+    "shop": 0.3
+   },
+   "cost": 650,
+   "months": 10,
+   "m2": 8000,
+   "lv": [
+    "숙박시설",
+    "숙박시설 Lv2",
+    "숙박시설 Lv3"
+   ]
+  },
+  {
+   "id": "infoCtr",
+   "name": "관광안내센터",
+   "tier": "S",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "culture": 1
+   },
+   "cost": 90,
+   "months": 2,
+   "m2": 200,
+   "lv": [
+    "관광안내센터",
+    "관광안내센터 Lv2",
+    "관광안내센터 Lv3"
+   ]
+  },
+  {
+   "id": "sportsCtr",
+   "name": "체육센터",
+   "tier": "M",
+   "kind": "build",
+   "rarity": "common",
+   "w": {
+    "culture": 0.6,
+    "care": 0.4
+   },
+   "cost": 450,
+   "months": 8,
+   "m2": 3500,
+   "lv": [
+    "체육센터",
+    "체육센터 Lv2",
+    "체육센터 Lv3"
+   ]
+  },
+  {
+   "id": "sportsLM",
+   "name": "문화체육단지",
+   "tier": "LM",
+   "kind": "landmark",
+   "rarity": "rare",
+   "w": {
+    "culture": 0.8,
+    "green": 0.2
+   },
+   "cost": null,
+   "months": 0,
+   "m2PerHa": 6000,
+   "m2": 0,
+   "lv": [
+    "문화체육단지",
+    "문화체육단지 Lv2",
+    "문화체육단지 Lv3"
+   ]
+  },
+  {
+   "id": "festival",
+   "name": "지역 축제",
+   "tier": null,
+   "kind": "event",
+   "rarity": "common",
+   "w": {
+    "culture": 1
+   },
+   "cost": 80,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "지역 축제",
+    "지역 축제 Lv2",
+    "지역 축제 Lv3"
+   ]
+  },
+  {
+   "id": "sportsEvent",
+   "name": "스포츠 대회",
+   "tier": null,
+   "kind": "event",
+   "rarity": "rare",
+   "w": {
+    "culture": 0.7,
+    "shop": 0.3
+   },
+   "cost": 150,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "스포츠 대회",
+    "스포츠 대회 Lv2",
+    "스포츠 대회 Lv3"
+   ]
+  },
+  {
+   "id": "expo",
+   "name": "박람회",
+   "tier": null,
+   "kind": "event",
+   "rarity": "rare",
+   "w": {
+    "culture": 0.5,
+    "tech": 0.5
+   },
+   "cost": 200,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "박람회",
+    "박람회 Lv2",
+    "박람회 Lv3"
+   ]
+  },
+  {
+   "id": "tourZone",
+   "name": "관광특구 지정",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "culture"
+    ],
+    "v": 1.5
+   },
+   "cost": 150,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "관광특구 지정",
+    "관광특구 지정 Lv2",
+    "관광특구 지정 Lv3"
+   ]
+  },
+  {
+   "id": "smallBiz",
+   "name": "소상공인 지원",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "common",
+   "w": {},
+   "effect": {
+    "type": "absorbMult",
+    "sector": "shop",
+    "v": 1.3
+   },
+   "cost": 80,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "소상공인 지원",
+    "소상공인 지원 Lv2",
+    "소상공인 지원 Lv3"
+   ]
+  },
+  {
+   "id": "settleSupport",
+   "name": "정착 지원",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "settleMult",
+    "v": 1.3
+   },
+   "cost": 100,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "정착 지원",
+    "정착 지원 Lv2",
+    "정착 지원 Lv3"
+   ]
+  },
+  {
+   "id": "fiscal",
+   "name": "재정 건전화",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "rare",
+   "w": {},
+   "effect": {
+    "type": "upkeepMult",
+    "v": 0.9
+   },
+   "cost": 50,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "재정 건전화",
+    "재정 건전화 Lv2",
+    "재정 건전화 Lv3"
+   ]
+  },
+  {
+   "id": "smartCity",
+   "name": "스마트시티 시범",
+   "tier": null,
+   "kind": "policy",
+   "rarity": "legend",
+   "w": {},
+   "effect": {
+    "type": "scoreMult",
+    "sectors": [
+     "traffic",
+     "tech"
+    ],
+    "v": 1.2
+   },
+   "cost": 300,
+   "months": 0,
+   "m2": 0,
+   "lv": [
+    "스마트시티 시범",
+    "스마트시티 시범 Lv2",
+    "스마트시티 시범 Lv3"
+   ]
+  }
+ ]
+}

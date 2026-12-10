@@ -1,0 +1,82 @@
+{
+ "v": 1,
+ "pop0": {
+  "night": 26000,
+  "day": 33687
+ },
+ "sector": {
+  "housing": {
+   "m2": 1040011,
+   "fill": 0.6,
+   "vacancy": 0
+  },
+  "edu": {
+   "m2": 357940,
+   "fill": 0.7204,
+   "vacancy": 0
+  },
+  "care": {
+   "m2": 83120,
+   "fill": 0.6379,
+   "vacancy": 0
+  },
+  "green": {
+   "m2": 159725,
+   "fill": 0.6077,
+   "vacancy": 0
+  },
+  "traffic": {
+   "m2": 263525,
+   "fill": 0.6798,
+   "vacancy": 0
+  },
+  "shop": {
+   "m2": 206814,
+   "fill": 1.1,
+   "vacancy": 0.05
+  },
+  "industry": {
+   "m2": 374711,
+   "fill": 0.6269,
+   "vacancy": 0.05
+  },
+  "tech": {
+   "m2": 147619,
+   "fill": 0.6299,
+   "vacancy": 0
+  },
+  "culture": {
+   "m2": 94497,
+   "fill": 0.9728,
+   "vacancy": 0
+  }
+ },
+ "unit": {
+  "housing": 66.6673717948718,
+  "edu": 19.110109768077564,
+  "care": 5.011636740747886,
+  "green": 10.109049252541107,
+  "traffic": 14.90964537081042,
+  "shop": 7.23125874125874,
+  "industry": 22.989251138078703,
+  "tech": 9.013579689083738,
+  "culture": 3.736122532894737
+ },
+ "mapStats": {
+  "buildings": 2227,
+  "unknownUseRatio": 0,
+  "byUse": {
+   "school": 152,
+   "house": 488,
+   "shop": 440,
+   "apt": 484,
+   "factory": 160,
+   "lab": 105,
+   "clinic": 125,
+   "hall": 109,
+   "warehouse": 164
+  },
+  "synthetic": true,
+  "seed": 1
+ }
+}

@@ -541,6 +541,236 @@ PAGE = """<!doctype html>
 """
 
 
+
+# ---------------------------------------------------------------- 생성: 게임 자료 (ENG-06)
+GAME_DATA = ROOT / "web/game/data"
+SECTORS = ["housing", "edu", "care", "green", "traffic", "shop", "industry", "tech", "culture"]
+SEC_KO = {"주거": "housing", "교육": "edu", "의료복지": "care", "녹지환경": "green", "교통": "traffic",
+          "상권": "shop", "산업": "industry", "기술": "tech", "문화관광": "culture"}
+RARITY = {"흔함": "common", "희귀": "rare", "전설": "legend"}
+
+
+def split_top(s, sep=" · "):
+    """괄호 밖의 sep 로만 자른다."""
+    out, depth, cur, i = [], 0, "", 0
+    while i < len(s):
+        if s[i] in "[{(":
+            depth += 1
+        elif s[i] in "]})":
+            depth -= 1
+        if depth == 0 and s.startswith(sep, i):
+            out.append(cur)
+            cur, i = "", i + len(sep)
+            continue
+        cur += s[i]
+        i += 1
+    out.append(cur)
+    return [x.strip() for x in out]
+
+
+def parse_value(s):
+    """표의 출발값 칸 한 조각 → JSON 값. 읽을 수 없으면 (False, None)."""
+    s = s.strip().strip("`").strip()
+    s = s.replace("−", "-")
+    if re.fullmatch(r"-?[\d.,]+", s):
+        return True, float(s.replace(",", "")) if "." in s else int(s.replace(",", ""))
+    if s[:1] in "[{":
+        if "…" in s:
+            return False, None
+        js = re.sub(r"([{,])\s*([A-Za-z_]\w*)\s*:", r'\1"\2":', s)
+        import json
+        try:
+            return True, json.loads(js)
+        except ValueError:
+            return False, None
+    return False, None
+
+
+def map_nums(v, f, skip_first=False):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return f(v)
+    if isinstance(v, list):
+        return [x if (skip_first and i == 0) else map_nums(x, f) for i, x in enumerate(v)]
+    if isinstance(v, dict):
+        return {k: map_nums(x, f) for k, x in v.items()}
+    return v
+
+
+def num(x):
+    x = round(x, 10)
+    return int(x) if x == int(x) else x
+
+
+def parse_range(lever, value):
+    """레버 칸 → (lever, min, max). 범위가 안 적힌 ✓ 는 (True, None, None)."""
+    l = lever.replace("−", "-")
+    if "✓" not in l:
+        return False, value, value
+    skip = "첫 값" in l
+    m = re.search(r"×([\d.]+)~×([\d.]+)", l)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        return True, map_nums(value, lambda x: num(x * a), skip), map_nums(value, lambda x: num(x * b), skip)
+    m = re.search(r"(-?[\d.]+)~(-?[\d.]+)", l)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        return True, map_nums(value, lambda x: num(a)), map_nums(value, lambda x: num(b))
+    return True, None, None
+
+
+def parse_cards():
+    """dck-cards.md 목록 표 → cards.json (DCK-10). 표에 없는 칸(tags·mass·needs·forms·scalePop)은 만들지 않는다."""
+    text = (MOD / "dck-cards.md").read_text(encoding="utf-8")
+    cards = []
+    lvname = {"school": ["학교", "큰 학교", "명문고"], "factory": ["소공장", "중공장", "대공장"],
+              "nshop": ["근린상가", "복합상가", "대형 쇼핑몰"]}
+    for r in table_rows(text, "id"):
+        if len(r) < 9:
+            err(f"dck-cards.md: 칸이 모자란 줄 {r}")
+            continue
+        cid, name, tier, kind, contrib, cost, months, m2, rar = r[:9]
+        c = {"id": cid, "name": name, "tier": None if tier == "—" else tier, "kind": kind,
+             "rarity": RARITY.get(rar, rar)}
+        w, effect = {}, None
+        body = re.sub(r"\((?:비율 조정|정규화|철거 포함|형태:[^)]*)\)", "", contrib).strip()
+        if kind == "policy":
+            mm = re.fullmatch(r"([^\s]+) 점수 ×([\d.]+)", body)
+            if mm:
+                effect = {"type": "scoreMult", "sectors": [SEC_KO[x] for x in mm.group(1).split("·")], "v": float(mm.group(2))}
+            elif body.startswith("유치 성사"):
+                effect = {"type": "recruitProb", "v": 0.15}
+            elif body.startswith("상권 소진속도"):
+                effect = {"type": "absorbMult", "sector": "shop", "v": 1.3}
+            elif body.startswith("정착 유입"):
+                effect = {"type": "settleMult", "v": 1.3}
+            elif body.startswith("유지비"):
+                effect = {"type": "upkeepMult", "v": 0.9}
+            else:
+                err(f"dck-cards.md: 읽을 수 없는 제도 효과 {cid} {contrib}")
+        else:
+            for tok in split_top(body):
+                mm = re.fullmatch(r"(\S+?)(?:\s+(-?[\d.]+))?", tok.replace("−", "-"))
+                if not mm or mm.group(1) not in SEC_KO:
+                    err(f"dck-cards.md: 읽을 수 없는 기여 {cid} {tok}")
+                    continue
+                w[SEC_KO[mm.group(1)]] = float(mm.group(2)) if mm.group(2) else 1.0
+            tot = sum(w.values())
+            if abs(tot - 1.0) > 1e-9:
+                if "정규화" in contrib:
+                    w = {k: round(v / tot, 6) for k, v in w.items()}
+                else:
+                    err(f"dck-cards.md: {cid} 기여 합 {tot} != 1")
+            w = {k: num(v) for k, v in w.items()}
+        c["w"] = w
+        if effect:
+            c["effect"] = effect
+        c["cost"] = None if cost in ("협상", "—") else int(cost.replace(",", ""))
+        if cost == "협상":
+            c["negotiated"] = True
+        c["months"] = 0 if months == "—" else int(months)
+        if "/ha" in m2:
+            c["m2PerHa"] = int(m2.replace("/ha", "").replace(",", ""))
+            c["m2"] = 0
+        else:
+            c["m2"] = 0 if m2 == "—" else int(m2.replace(",", ""))
+        c["lv"] = lvname.get(cid, [name, name + " Lv2", name + " Lv3"])
+        if cid == "nshop":
+            c["forms"] = [{"id": "g", "label": "일반"}, {"id": "f", "label": "음식", "tags": ["food"]}]
+        cards.append(c)
+    if len(cards) != 70:
+        err(f"dck-cards.md: 카드가 {len(cards)}종 (70종이어야 한다)")
+    return cards
+
+
+def parse_coef(cards):
+    """모듈 「구현」 표 → coef.json · coef.design.json (ENG-06)."""
+    coef, order = {}, 0
+    for p in sorted(MOD.glob("*.md")):
+        for r in table_rows(p.read_text(encoding="utf-8"), "키"):
+            if len(r) < 3:
+                continue
+            keys = re.findall(r"`([^`]+)`", r[0])
+            lever_cell = r[2]
+            why = r[3] if len(r) > 3 else ""
+            vals = split_top(r[1])
+            only = re.search(r"([\w·]+) 만 ×", lever_cell)
+            if len(keys) > 1 and len(vals) == 1 and not parse_value(vals[0])[0]:
+                vals = vals * len(keys)
+            if len(keys) > 1 and len(vals) != len(keys):
+                err(f"{rel(p)}: {keys} 와 값 {vals} 개수가 다르다")
+                continue
+            for i, k in enumerate(keys):
+                raw = vals[i] if len(keys) > 1 else r[1]
+                ok, v = parse_value(raw)
+                targets = [(k, ok, v)]
+                if k.endswith(".<부문>"):
+                    base = k[:-5]
+                    m = re.fullmatch(r"각 `?([\d.]+)`?", raw.strip())
+                    if m:
+                        targets = [(f"{base}.{s}", True, float(m.group(1))) for s in SECTORS]
+                    elif ok and isinstance(v, dict):
+                        targets = [(f"{base}.{s}", True, x) for s, x in v.items()]
+                    else:
+                        err(f"{rel(p)}: {k} 값 '{raw}' 를 읽을 수 없다")
+                        continue
+                for kk, ok2, v2 in targets:
+                    lever_ok = lever_cell
+                    if only and kk.split(".")[-1] not in only.group(1).split("·"):
+                        lever_ok = "✗ 고정"
+                    entry = {"value": v2, "lever": False, "min": v2, "max": v2, "why": f"{rel(p)} · {why}".strip(" ·")}
+                    if not ok2:
+                        entry.update(value=None, min=None, max=None, pending=raw.strip(" `"))
+                    else:
+                        lv, mn, mx = parse_range(lever_ok, v2)
+                        entry.update(lever=lv, min=mn, max=mx)
+                        if lv and mn is None:
+                            entry["range"] = "범위 없음 — 실행기는 움직이지 않는다"
+                    if kk in coef:
+                        continue
+                    coef[kk] = entry
+    # 표 밖 prose 에서 읽는 것
+    sc = (MOD / "scr.md").read_text(encoding="utf-8")
+    m = re.search(r"^궁합: (.+)$", sc, re.M)
+    pairs = []
+    if m:
+        for a, b, v in re.findall(r"(\S+?)·(\S+?) (\d+\.\d+|\d+)", m.group(1)):
+            if a in SEC_KO and b in SEC_KO:
+                pairs.append({"a": SEC_KO[a], "b": SEC_KO[b], "m": float(v)})
+    if "score.synergy" in coef and pairs:
+        e = coef["score.synergy"]
+        e.pop("pending", None)
+        e.pop("range", None)
+        e.update(value=pairs, lever=True, min=[{**x, "m": num(x["m"] * 0.5)} for x in pairs],
+                 max=[{**x, "m": num(x["m"] * 2)} for x in pairs])
+    elif "score.synergy" in coef:
+        err("scr.md: 궁합 줄을 읽을 수 없다")
+    dk = (MOD / "dck.md").read_text(encoding="utf-8")
+    m = re.search(r"희귀 1종\(9\)\*\* = 44종: (.+?)\.", dk)
+    if m and "unlock.start" in coef:
+        rare9 = [x.strip() for x in m.group(1).split("·")]
+        ids = [c["id"] for c in cards if c["rarity"] == "common"] + rare9
+        known = {c["id"] for c in cards}
+        if len(ids) != 44 or any(x not in known for x in ids):
+            err(f"dck.md: 처음 해금 목록이 44종이 아니거나 없는 카드가 있다 ({len(ids)})")
+        e = coef["unlock.start"]
+        e.pop("pending", None)
+        e.update(value=ids, min=ids, max=ids)
+    design = {k: e["value"] for k, e in coef.items() if not e["lever"]}
+    return coef, design
+
+
+def gen_game_data():
+    import json
+    cards = parse_cards()
+    coef, design = parse_coef(cards)
+    dump = lambda o: json.dumps(o, ensure_ascii=False, indent=1) + "\n"
+    return {GAME_DATA / "cards.json": dump({"v": 1, "cards": cards}),
+            GAME_DATA / "coef.json": dump({"v": 1, "coef": coef}),
+            GAME_DATA / "coef.design.json": dump({"v": 1, "fixed": design})}
+
+
 # ---------------------------------------------------------------- 실행
 def main():
     check = "--check" in sys.argv
@@ -559,6 +789,7 @@ def main():
     t = replace_gen(t, "modules", gen_modules_table(mods, links))
     t = replace_gen(t, "map", gen_map(mods, links))
     outputs[rd] = t
+    outputs.update(gen_game_data())
 
     if "--tests" in sys.argv:
         tests = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "tests/game").glob("*.mjs")) if (ROOT / "tests/game").exists() else ""
@@ -573,8 +804,9 @@ def main():
 
     stale = []
     for p, new in outputs.items():
-        if p.read_text(encoding="utf-8") != new:
-            stale.append(rel(p))
+        if not p.exists() or p.read_text(encoding="utf-8") != new:
+            stale.append(str(p.relative_to(ROOT)) if p.parent == GAME_DATA else rel(p))
+            p.parent.mkdir(parents=True, exist_ok=True)
             if not check:
                 p.write_text(new, encoding="utf-8")
     # sian 은 생성 구역이 반영된 문서로 만든다

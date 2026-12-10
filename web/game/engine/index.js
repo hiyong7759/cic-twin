@@ -1,0 +1,6 @@
+// 엔진 입구 — 화면·실행기·시험은 여기서만 부른다(ENG-03).
+export { newGame, setPlan, setDeck } from "./init.js";
+export { makeCoef, withLevers } from "./coef.js";
+export { rng } from "./rng.js";
+export { stateHash } from "./hash.js";
+export { validate } from "./validate.js";
