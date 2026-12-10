@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>동네 소식 게시판 시안</title>
+<!--
+  동네 소식 게시판 시안 (2026-12-10, 승인 전).
+  요청: 사용자 2026-12-09 "주기적으로 충북혁신도시.정보들을 수집해서 게시판형태로 제공하는 로직 만들자",
+        2026-12-10 "그럼 1~3번하고 나중에 네이버 카카오 api 추가하자" (1 언론사 RSS, 2 기관 누리집 RSS·게시판, 3 승인된 공공 API 의 새 항목).
+  포털 화면 긁어오기는 하지 않는다(약관·robots 금지). 네이버·카카오 공식 검색 API 는 다음 단계.
+  화면 그림은 이 시안 안에서만 그린 모형이다(다른 사이트 캡처 없음).
+-->
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f7;color:#1d1d1f;font:15px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+header{padding:20px 24px;border-bottom:1px solid #d2d2d7;background:#fff}
+header h1{margin:0;font-size:20px} header p{margin:4px 0 0;color:#6e6e73;font-size:14px}
+section{padding:18px 24px;max-width:1240px} h2{font-size:17px;margin:0 0 8px}
+table{border-collapse:collapse;background:#fff;font-size:14px;width:100%} td,th{border:1px solid #d2d2d7;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f0f0f3;white-space:nowrap}
+ul{margin:4px 0;padding-left:20px}
+.q{background:#fff8e1;border:1px solid #f0d68a;border-radius:8px;padding:10px 14px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.cap{font-size:13px;color:#6e6e73;margin-top:6px}
+/* 모형: 지도 화면 */
+.pc{position:relative;width:900px;height:560px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#5b6b78,#7c8a74 60%,#a7a28f);border:1px solid #333}
+.ph{position:relative;width:320px;height:640px;border-radius:28px;overflow:hidden;border:8px solid #1d1d1f;background:linear-gradient(160deg,#5b6b78,#7c8a74 60%,#a7a28f)}
+.band{position:absolute;left:0;right:0;top:0;height:48px;background:rgba(22,22,26,.7);display:flex;align-items:center;gap:6px;padding:0 8px;color:#e6edf3;font-size:12px}
+.band .t{margin-right:auto;font-weight:700;font-size:14px}
+.card{height:28px;display:flex;align-items:center;gap:5px;padding:0 9px;border-radius:9px;background:rgba(255,255,255,.08);font-weight:600;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.panel{position:absolute;background:rgba(13,17,23,.94);color:#e6edf3;border:1px solid #30363d;border-radius:12px;font-size:12px}
+.srch{display:flex;gap:6px;align-items:center;padding:8px}
+.srch .in{flex:1;height:30px;border-radius:7px;background:#0d1117;border:1px solid #30363d;color:#8b949e;display:flex;align-items:center;padding:0 9px}
+.nb{height:30px;border-radius:8px;background:#1f6feb;color:#fff;font-weight:700;display:flex;align-items:center;gap:5px;padding:0 10px;white-space:nowrap}
+.nb i{font-style:normal;background:#fff;color:#1f6feb;border-radius:9px;padding:0 5px;font-size:11px}
+.bd h4{margin:0;padding:10px 12px 6px;font-size:14px;display:flex;justify-content:space-between}
+.bd h4 small{color:#8b949e;font-weight:400}
+.chips{display:flex;gap:5px;flex-wrap:wrap;padding:0 12px 8px}
+.chip{border:1px solid #30363d;border-radius:12px;padding:1px 9px;color:#c9d1d9}
+.chip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+.it{padding:8px 12px;border-top:1px solid #21262d}
+.it .k{display:inline-block;font-size:11px;border-radius:5px;padding:0 6px;margin-right:5px;background:#30363d;color:#e6edf3}
+.it .ti{font-weight:600;color:#e6edf3}
+.it .m{color:#8b949e;font-size:11px;margin-top:2px;display:flex;justify-content:space-between}
+.it .go{color:#58a6ff}
+.it.new .ti::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#58a6ff;margin-left:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header>
+  <h1>동네 소식 게시판 — 시안 (승인 전)</h1>
+  <p>충북혁신도시 관련 새 소식을 정해진 시간마다 자동으로 모아 지도 화면 안 게시판으로 보여 준다. 2026-12-10</p>
+</header>
+
+<section>
+  <h2>① 왜 만드나</h2>
+  <ul>
+    <li>지도는 "지금 무엇이 어디 있나"를 보여 주지만, "요즘 무슨 일이 있었나"(개업·폐업·공사·거래·행사·기사)는 따로 찾아봐야 한다. 한곳에 모아 날짜순으로 본다.</li>
+    <li>위치가 있는 소식(개업·건축·거래)은 누르면 그 건물로 날아가 지도와 바로 이어진다 — 이 사이트에서만 볼 수 있는 소식.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>② 바뀌는 정보 — 어디서 와서 언제 바뀌나</h2>
+  <table>
+    <tr><th>구분</th><th>출처</th><th>가져오는 것 / 보여 주는 것</th><th>주기</th></tr>
+    <tr><td>1. 기사</td><td>지역 언론사 RSS(언론사가 공개한 새 글 목록). 확인됨: 중부매일·충청투데이·충청일보 전체기사 RSS(각 최근 50건, 약 하루치, 2026-12-10 확인). 충북일보는 주소 확인 못 함</td><td>제목·날짜·원문 링크만. <b>요약·본문은 싣지 않는다</b>(각 RSS 에 "All rights reserved" 표기). "충북혁신도시·맹동·덕산" 등 낱말로 거른다(예: "충남혁신도시"는 뺀다)</td><td>1시간마다(RSS 가 하루치만 담아 놓치지 않게)</td></tr>
+    <tr><td>2. 공지·보도자료</td><td>음성군·진천군·충청북도 누리집 공지·보도자료(RSS 가 있으면 RSS, 없으면 목록 페이지 제목만)</td><td>제목·날짜·원문 링크. 공공누리 표시 확인 후 사용</td><td>하루 4번</td></tr>
+    <tr><td>3. 공공 자료 새 항목</td><td>이미 승인된 공공데이터포털 API(지금 워커가 쓰는 키): 인허가(개업·폐업), 건축 인허가(허가·착공·사용승인), 실거래, 문화축제·공연행사</td><td>새로 생긴 항목을 글로 만든다. 예) "○○카페 개업 · 인허가", "○○빌딩 사용승인 · 건축HUB", "△△아파트 84㎡ 거래 · 국토부". 위치가 있으면 [지도에서 보기]</td><td>하루 1번(원 자료가 하루 단위로 바뀜)</td></tr>
+    <tr><td>나중</td><td>네이버·카카오 공식 검색 API</td><td>뉴스·블로그·카페 검색 결과 제목·링크</td><td>키 발급 후</td></tr>
+  </table>
+  <p class="cap">모으는 일: Cloudflare 정기 실행(Cron) → 워커가 받아 Durable Object(지금 현장 입력에 쓰는 저장소와 같은 종류)에 쌓음 → 화면은 /api/board 를 읽기만. 사용자 Mac 이 꺼져 있어도 돈다. 보관: 최근 90일·최대 2,000건(근거 없음, 시작값).</p>
+</section>
+
+<section>
+  <h2>③ 화면 시안</h2>
+  <div class="row">
+    <div>
+      <div class="pc">
+        <div class="band"><span class="t">충북혁신도시 디지털트윈</span><span class="card">26.12.10(목) 09:30</span><span class="card">☀ 3.2°</span><span class="card"><span class="dot" style="background:#3fb950"></span>대기 좋음</span><span class="card">☰ 설정</span></div>
+        <div class="panel" style="left:12px;top:58px;width:330px">
+          <div class="srch"><div class="in">업장·건물·주소 검색</div><div class="nb">소식 <i>3</i></div></div>
+        </div>
+        <div class="panel bd" style="left:350px;top:58px;width:340px;bottom:12px;overflow:hidden">
+          <h4>동네 소식 <small>1시간마다 모음 · 09:00</small></h4>
+          <div class="chips"><span class="chip on">전체</span><span class="chip">개업·폐업</span><span class="chip">건축</span><span class="chip">거래</span><span class="chip">행사</span><span class="chip">기사</span><span class="chip">공지</span></div>
+          <div class="it new"><span class="k">개업</span><span class="ti">하늘수학학원</span><div class="m"><span>인허가 · 12.10</span><span class="go">지도에서 보기 ›</span></div></div>
+          <div class="it new"><span class="k">기사</span><span class="ti">충북혁신도시 2단계 공공기관 이전 논의…</span><div class="m"><span>중부매일 · 12.10 08:52</span><span class="go">원문 ↗</span></div></div>
+          <div class="it new"><span class="k">건축</span><span class="ti">태강빌딩 옆 근린생활시설 착공</span><div class="m"><span>건축HUB · 12.09</span><span class="go">지도에서 보기 ›</span></div></div>
+          <div class="it"><span class="k">공지</span><span class="ti">맹동면 동절기 제설 작업 안내</span><div class="m"><span>음성군 · 12.09</span><span class="go">원문 ↗</span></div></div>
+          <div class="it"><span class="k">거래</span><span class="ti">○○아파트 84㎡ 3억 2천</span><div class="m"><span>국토교통부 실거래 · 12.08</span><span class="go">지도에서 보기 ›</span></div></div>
+          <div class="it"><span class="k">행사</span><span class="ti">혁신도시 겨울 빛축제 (12.20~1.5)</span><div class="m"><span>문화축제 표준데이터 · 12.07</span><span class="go">지도에서 보기 ›</span></div></div>
+        </div>
+      </div>
+      <div class="cap">PC: 검색 칸 오른쪽 [소식 3](지난번 본 뒤 새 글 수). 누르면 검색 칸 옆에 게시판. 건물 정보가 열려 있으면 그 자리를 같이 쓴다(동시에 둘은 안 엶).</div>
+    </div>
+    <div>
+      <div class="ph">
+        <div class="band" style="height:44px"><span class="card">26.12.10(목) 09:30</span><span class="card">☀ 3.2°</span><span class="card"><span class="dot" style="background:#3fb950"></span>좋음</span><span class="card" style="margin-left:auto">☰</span></div>
+        <div class="panel" style="left:6px;right:6px;top:50px"><div class="srch"><div class="in">검색</div><div class="nb">소식 <i>3</i></div></div></div>
+        <div class="panel bd" style="left:0;right:0;bottom:0;height:62%;border-radius:14px 14px 0 0">
+          <h4>동네 소식 <small>✕</small></h4>
+          <div class="chips"><span class="chip on">전체</span><span class="chip">개업·폐업</span><span class="chip">건축</span><span class="chip">거래</span><span class="chip">기사</span><span class="chip">…</span></div>
+          <div class="it new"><span class="k">개업</span><span class="ti">하늘수학학원</span><div class="m"><span>인허가 · 12.10</span><span class="go">지도 ›</span></div></div>
+          <div class="it new"><span class="k">기사</span><span class="ti">충북혁신도시 2단계 공공기관…</span><div class="m"><span>중부매일 · 12.10</span><span class="go">원문 ↗</span></div></div>
+          <div class="it"><span class="k">공지</span><span class="ti">맹동면 동절기 제설 작업 안내</span><div class="m"><span>음성군 · 12.09</span><span class="go">원문 ↗</span></div></div>
+        </div>
+      </div>
+      <div class="cap">휴대폰: 건물 정보와 같은 아래 시트. [지도 ›]를 누르면 시트가 그 건물 정보로 바뀐다.</div>
+    </div>
+  </div>
+  <p class="cap">글 예시는 모양을 보이려고 지어낸 것이다(실제 기사·업장 아님).</p>
+</section>
+
+<section>
+  <h2>지키는 것</h2>
+  <ul>
+    <li>포털·언론 화면을 긁지 않는다. 공개 RSS·공공 API 만. 기사 본문·사진은 저장·표시하지 않고 제목+링크로 원문에 보낸다.</li>
+    <li>바깥에서 온 글자는 모두 글자로만 그린다(이스케이프). 링크는 출처 목록에 있는 주소(http/https)만.</li>
+    <li>개인 이름·전화는 싣지 않는다(실거래·인허가에서 개인 정보 칸은 버림). 키는 워커 비밀값에만.</li>
+    <li>읽기 전용 — 사람이 글을 쓰는 기능은 없다(쓰기는 나중에 메일 제보와 묶어 따로 결정).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>결정할 것</h2>
+  <div class="q">
+    <ol>
+      <li>게시판 위치 — 검색 칸 옆 [소식] 버튼 + 지도 안 패널(위 시안). 권장.</li>
+      <li>주기 — 기사 1시간, 공지 하루 4번, 공공 자료 하루 1번. 권장.</li>
+      <li>위 시안대로 만들지 — "진행"이면 3번(공공 자료 새 항목) → 1번(기사) → 2번(공지) 순으로 만든다. 2번은 누리집마다 RSS 유무·이용조건을 확인하며 붙인다.</li>
+    </ol>
+  </div>
+</section>
+</body>
+</html>
