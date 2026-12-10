@@ -66,8 +66,8 @@
   "length":12, "sectorsOn":["housing","shop","traffic"],
   "features":{"main":false,"agg":false,"recruit":false,"replan":false,"landmark":false,"fgrade":false},
   "deck":"fixed",
-  "goals":{ "bronze":[{"t":"fill","s":"housing","op":">=","v":0.9,"at":"end"}],
-            "silver":[{"t":"pop","op":">=","v":1.05,"at":"end"}],
+  "goals":{ "bronze":[{"t":"fill","s":"housing","op":">=","v":1.38,"at":"end"}],
+            "silver":[{"t":"pop","op":">=","v":1.005,"at":"end"}],
             "gold":[{"t":"score","op":">=","v":"balance"}] },
   "fail":[{"t":"belowFloor","count":2,"months":3}], "unlock":{"gold":["eduZone"]} }
 ```

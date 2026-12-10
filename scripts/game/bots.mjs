@@ -87,7 +87,9 @@ export function makeBots(data) {
       next(state, ix) {
         const u = rngOf(state);
         const key = [state.month, ix];
-        const low = state.sectorsOn.filter((x) => x !== s && state.sector[x].fill < BOOST_BELOW);
+        // 판의 🥉 목표가 정한 충족 선(예: 주거 0.9)은 0.75 보다 우선한다 — 봇은 할 일을 안다
+        const goalFill = Object.fromEntries((data.tasks.find((t) => t.id === state.taskId)?.goals?.bronze ?? []).filter((g) => g.t === "fill").map((g) => [g.s, g.v]));
+        const low = state.sectorsOn.filter((x) => x !== s && state.sector[x].fill < Math.max(BOOST_BELOW, goalFill[x] ?? 0));
         let list;
         if (low.length) {
           // 나머지가 0.75 아래면 그 부문 가장 싼 카드로 보강

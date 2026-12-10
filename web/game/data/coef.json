@@ -1079,11 +1079,11 @@
    "value": 0.002,
    "lever": true,
    "min": 0,
-   "max": 0.006,
+   "max": 0.03,
    "why": "modules/pop.md · 정착 유입"
   },
   "pop.outflowRate": {
-   "value": 0.003,
+   "value": 0.001,
    "lever": true,
    "min": 0.001,
    "max": 0.008,
@@ -1130,10 +1130,10 @@
    "why": "modules/pop.md · 시대 보정"
   },
   "absorb.housingPeople": {
-   "value": 32,
+   "value": 48,
    "lever": true,
-   "min": 16,
-   "max": 64,
+   "min": 24,
+   "max": 96,
    "why": "modules/pop.md · 한 달 15호 × 2.1명"
   },
   "absorb.shopStores": {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ready, readyStd, open, data, coef, findParcel, build, runMonths, task } from "./helpers.mjs";
@@ -221,9 +222,14 @@ test("SCR-08 다음 해 집계가 초기화되고 연초 판정 = 지금 판정"
   assert.equal(n.year.overMonths, 0);
 });
 
+// 과제 t1 의 목표 문턱(tasks.json)을 읽는다 — 숫자를 시험에 또 쓰지 않는다
+const T1 = JSON.parse(readFileSync(new URL("../../web/game/data/tasks.json", import.meta.url))).tasks.find((x) => x.id === "t1");
+const FILL_OK = T1.goals.bronze[0].v + 0.05;
+const POP_OK = T1.goals.silver[0].v;
+
 test("SCR-09 최종 점수 = 연점수 합 × 임기 배수, 판이 끝나고 목표·등급이 나온다(축소판 임기 끝)", () => {
   let s = ready();
-  s.sector.housing.fill = 0.95;
+  s.sector.housing.fill = FILL_OK;
   s = to(s, 12);
   const e = s.ended;
   assert.equal(s.phase, "ended");
@@ -253,8 +259,8 @@ test("SCR-10 등급: 문턱 비교로 SA·A·B·C·D, 재정위기·소멸위험
 test("RUN-03 목표 3단: 🥉 기본 · 🥈 + 조건 · 🥇 + 점수(문턱이 숫자가 아니면 판정 보류)", () => {
   const s = ready();
   const ctx = ctxOf(s);
-  s.sector.housing.fill = 0.95;
-  s.pop.night = s.pop0.night * 1.06;
+  s.sector.housing.fill = FILL_OK;
+  s.pop.night = s.pop0.night * (POP_OK + 0.01);
   let g = evalGoals(s, ctx, 1e9, null);
   assert.deepEqual([g.bronze, g.silver, g.gold], [true, true, null]); // balance 가 아직 숫자가 아니다
   ctx.task.goals.gold[0].v = 500;
@@ -264,7 +270,7 @@ test("RUN-03 목표 3단: 🥉 기본 · 🥈 + 조건 · 🥇 + 점수(문턱�
   s.pop.night = s.pop0.night;
   g = evalGoals(s, ctx, 600, null);
   assert.deepEqual([g.bronze, g.silver, g.gold], [true, false, false]);
-  s.sector.housing.fill = 0.8;
+  s.sector.housing.fill = FILL_OK - 0.1;
   assert.equal(evalGoals(s, ctx, 600, null).bronze, false);
   ctx.task.goals.gold[0].v = "balance";
 });
@@ -273,8 +279,8 @@ test("RUN-03 🥇 이면 과제의 희귀 카드를 해금한다", () => {
   let s = ready();
   const ctx = ctxOf(s);
   ctx.task.goals.gold[0].v = 0;
-  s.sector.housing.fill = 0.95;
-  s.pop.night = s.pop0.night * 1.2; s.pop.inflowMult = 1;
+  s.sector.housing.fill = FILL_OK;
+  s.pop.night = s.pop0.night * (POP_OK + 0.2); s.pop.inflowMult = 1;
   s = to(s, 12);
   ctx.task.goals.gold[0].v = "balance";
   if (s.ended.medals.gold) assert.deepEqual(s.ended.unlock, ["eduZone"]);

@@ -18,7 +18,7 @@ const SECTORS = ["housing", "edu", "care", "green", "traffic", "shop", "industry
 export const CRITERIA = [
   { id: "bronze", label: "🥉 달성률", lo: 0.60, hi: 0.85 },
   { id: "gold", label: "🥇 달성률", lo: 0.10, hi: 0.30 },
-  { id: "loss", label: "실패율(패배로 일찍 끝난 판)", lo: 0.10, hi: 0.25 },
+  { id: "loss", label: "실패율(패배로 끝난 판)", lo: 0.10, hi: 0.25 },
   { id: "idle", label: "할 일 없는 달", lo: 0, hi: 0.20 },
 ];
 
@@ -42,7 +42,7 @@ export function measure(data, coef, seeds = SEEDS) {
   }
   const n = games.length;
   const bronze = games.filter((g) => g.state.ended.medals.bronze === true).length / n;
-  const loss = games.filter((g) => g.state.ended.month < g.state.length && ["taskFail", "crisis", "extinct"].includes(g.state.ended.reason)).length / n;
+  const loss = games.filter((g) => ["taskFail", "crisis", "extinct"].includes(g.state.ended.reason)).length / n;
   const idle = games.reduce((a, g) => a + g.stat.idleMonths, 0) / games.reduce((a, g) => a + g.stat.months, 0);
   // 🥇: 🥈 까지 닿은 판의 점수 분포에서 상위 20% 문턱(BAL-16: 이 비율이 나오는 점수를 v 로 적는다). 🥈 에 닿는 판이 없으면 정할 수 없다.
   const silvers = games.filter((g) => g.state.ended.medals.silver === true);
