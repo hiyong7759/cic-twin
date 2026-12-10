@@ -7,6 +7,7 @@
 // 키: wrangler secret DATA_GO_KR_KEY (로컬 시험은 .dev.vars). 키는 응답·로그에 남기지 않는다(오류는 종류만).
 import META from "./gen/meta.json";
 import { toPublic, recKey } from "../web/onsite.js";   // 업장마다 마지막 입력 + 이력: 공개 지도와 같은 규칙
+export { Board } from "./board.js";                     // 동네 소식 게시판(사용자 2026-12-10 "좋아 구현하자", docs/board-sian.html)
 
 const KST_MS = 9 * 3600e3;
 const kstNow = () => new Date(Date.now() + KST_MS);                 // getUTC* 가 한국 시각
@@ -48,9 +49,12 @@ export default {
       return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
     }
     if (req.method !== "GET") return json({ error: "method" }, 405);
+    if (url.pathname === "/api/board") return env.BOARD.get(env.BOARD.idFromName("board")).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
     const id = env.LIVE.idFromName("live");
     return env.LIVE.get(id).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
   },
+  // 정기 실행(공개 사이트, wrangler.toml [triggers]): 게시판 객체의 1시간 알람이 혹시 멈춰 있으면 다시 건다. 아무도 화면을 안 열어도 소식이 쌓이게
+  async scheduled(_ev, env) { await env.BOARD.get(env.BOARD.idFromName("board")).fetch("https://board/wake"); },
 };
 
 // ---- 현장 입력: Access 확인 ----

@@ -307,3 +307,29 @@ body.field{overflow:hidden}
 body.field #detail{box-sizing:border-box;width:330px}
 @media(max-width:600px){body.field #detail{width:auto}#env .env-none{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
 @media(min-width:601px){.fg-back{display:none!important}}
+/* 동네 소식 게시판(web/board.js, 시안 docs/board-sian.html): 검색 바로 아래. 한 줄(.line) ↔ 목록(.full) */
+#board{padding:0;overflow:hidden;font-size:13px}
+#board.full{display:flex;flex-direction:column}
+.bd-line{display:flex;align-items:center;gap:6px;padding:9px 12px;cursor:pointer;white-space:nowrap;min-height:20px}
+.bd-tt{overflow:hidden;text-overflow:ellipsis;font-weight:600;min-width:0}
+.bd-dd{color:#8b949e;flex:none}
+.bd-nw{margin-left:auto;color:#58a6ff;flex:none;padding-left:6px}
+.bd-k{font-size:11px;border-radius:5px;padding:0 6px;background:#30363d;color:#e6edf3;flex:none;margin-right:5px}
+.bd-line .bd-k{margin-right:0}
+.bd-head{display:flex;align-items:baseline;gap:8px;padding:10px 12px 6px;flex:none}
+.bd-head small{color:#8b949e;margin-left:auto}
+.bd-fold{background:none;border:0;color:#58a6ff;font-size:13px;cursor:pointer;min-height:28px;padding:0}
+.bd-chips{display:flex;gap:5px;flex-wrap:wrap;padding:0 12px 8px;flex:none}
+.bd-chip{border:1px solid #30363d;border-radius:12px;padding:2px 10px;font-size:12px;cursor:pointer;color:#c9d1d9;user-select:none}
+.bd-chip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+.bd-list{overflow:auto;min-height:0;flex:1 1 auto}
+.bd-it{padding:8px 12px;border-top:1px solid #21262d}
+.bd-ti{font-weight:600}
+.bd-it.new .bd-ti::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#58a6ff;margin-left:5px;vertical-align:middle}
+.bd-m{display:flex;justify-content:space-between;gap:8px;color:#8b949e;font-size:11px;margin-top:2px}
+.bd-go{color:#58a6ff;cursor:pointer;text-decoration:none;flex:none}
+.bd-no{color:#6e7681;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bd-empty{padding:12px;color:#8b949e;font-size:12px}
+@media(min-width:601px){ #board.line{flex:none} #board.full{flex:1 1 auto;min-height:120px} }
+@media(max-width:600px){ #board{position:absolute;left:8px;right:8px;z-index:3} }
+@media (pointer:coarse){ .bd-chip{min-height:28px;display:inline-flex;align-items:center} .bd-line{min-height:26px} }
