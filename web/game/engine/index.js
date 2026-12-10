@@ -6,3 +6,5 @@ export { stateHash } from "./hash.js";
 export { validate } from "./validate.js";
 export { advance } from "./advance.js";
 export { yearEnd } from "./settle.js";
+export { preview, commit } from "./actions.js";
+export { withdraw } from "./removal.js";

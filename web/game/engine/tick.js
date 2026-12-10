@@ -4,6 +4,8 @@ import { ctxOf } from "./ctx.js";
 import { popStep, overStep } from "./pop.js";
 import { monthlyIncome, monthlyUpkeep, monthlyInterest, debtRatio } from "./money.js";
 import { validate } from "./validate.js";
+import { spendStep, progressStep } from "./project.js";
+import { monthPenalty } from "./score.js";
 
 // state 를 직접 고친다(advance 가 복제본을 넘긴다). 돌려주는 것 = 이번 달 멈춤 사유.
 export function tickMonth(state) {
@@ -14,8 +16,10 @@ export function tickMonth(state) {
   state.supply.push({ housing: 0, shop: 0, industry: 0 });
   state.events.mods = {};
 
-  // 2 이번 달 사건 · 3 사업 지출 · 4 사업 진행·완공 · 5 협상 — 뒤 단계에서 채운다(1-3·1-4)
-  for (const step of ctx.hooks?.early ?? []) step(state, ctx, stops);
+  // 2 이번 달 사건(1-4 에서 채운다) · 3 사업 지출 · 4 사업 진행·완공 · 5 협상(2차)
+  for (const step of ctx.hooks?.events ?? []) step(state, ctx, stops);
+  spendStep(state, ctx, stops);
+  progressStep(state, ctx, stops);
 
   // 6 인구 → 공실·소진, 7 충족률 다시 셈(판정 값은 완공·철거 때만 바뀌고 체감은 쓸 때 계산)
   popStep(state, coef);
@@ -33,6 +37,7 @@ export function tickMonth(state) {
   // 9 집적 · 10 주력산업 — 이 판에서는 꺼져 있다
   // 11 패배 판정 · 12 집계 — 뒤 단계에서 채운다
   for (const step of ctx.hooks?.late ?? []) step(state, ctx, stops);
+  state.year.penalty += monthPenalty(state, coef); // SCR-03 매달 감점
   state.debtRatio = debtRatio(state, coef);
   validate(state); // 12 불변식 검사
   return stops;
