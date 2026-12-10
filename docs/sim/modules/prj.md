@@ -165,11 +165,11 @@
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `parcelMin` | `{S:150,M:1200,L:4000}` | ✗ | PRJ-02 |
-| `cost.landmark` | `{perHa:300,monthsPerHa:3,scorePerHa:100,use:{mid:0.6,large:1.0,xl:1.0},density:{mid:1.0,large:1.0,xl:1.3}}` | ✗ | PRJ-03 |
-| `policy.monthlyRate` | 0.02 | ✗ | PRJ-04 |
-| `event.scale` | `[1,2,4]` | ✗ | PRJ-05 |
-| `cost.demolish` | `{small:{maxM2:500,months:1,rate:0.10},mid:{maxM2:5000,months:3,rate:0.15},large:{months:6,rate:0.20}}` | ✗ | PRJ-09 |
-| `cost.buildUnit.<부문>` | 주거 0.0018 등 | ✗ | 가상 신축비(억/㎡) |
-| `cost.lifeYears` | 40 | ✗ | 잔존가치 |
+| `parcelMin` | `{S:150,M:1200,L:4000}` | ✓ 각 ×0.5~×2(범위 근거 없음) | PRJ-02 |
+| `cost.landmark` | `{perHa:300,monthsPerHa:3,scorePerHa:100,use:{mid:0.6,large:1.0,xl:1.0},density:{mid:1.0,large:1.0,xl:1.3}}` | ✓ 각 ×0.5~×2(범위 근거 없음) | PRJ-03 |
+| `policy.monthlyRate` | 0.02 | ✓ 각 ×0.5~×2(범위 근거 없음) | PRJ-04 |
+| `event.scale` | `[1,2,4]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 순서 유지 | PRJ-05 |
+| `cost.demolish` | `{small:{maxM2:500,months:1,rate:0.10},mid:{maxM2:5000,months:3,rate:0.15},large:{months:6,rate:0.20}}` | ✓ 각 ×0.5~×2(범위 근거 없음) | PRJ-09 |
+| `cost.buildUnit.<부문>` | 주거 0.0018 등 | ✗ 환산·자료 | 가상 신축비(억/㎡) |
+| `cost.lifeYears` | 40 | ✗ 환산·자료 | 잔존가치 |
 | `shock.vacantShopHit` | 0.05 | ✓ | 빈 건물이 주변 상권에 주는 피해 |

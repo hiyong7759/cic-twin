@@ -154,14 +154,14 @@
 | `score.yearWeight` | `[1,1.4,2.0,2.8]` | ✓ 각 1.0~4.0, 오름차순 유지 | 연차 가중 |
 | `score.abandonPenalty` | 30 | ✓ 10~100 | 중단 현장 월 감점 |
 | `score.vacantPenalty` | 0.002 | ✓ 0.0005~0.01 | 빈 건물 월 감점 |
-| `score.synergy` | SCR-02 궁합 | ✗ | 입지 |
-| `score.synergyRange` | `[0.5,2.0]` | ✗ | 입지 범위 |
-| `score.stageFloor` | 0.3 | ✗ | 도시단계 최저 |
-| `yearMult` | `{agg:2.0,supplyCtrl:1.5,fillGap:1.5,supplyCtrlMax:2.0}` | ✗ | SCR-04 |
-| `termMult.pledge` | `[{min:90,m:2.8},{min:80,m:2.2},{min:70,m:1.6},{min:60,m:1.2}]` | ✗ | SCR-06 |
-| `termMult.pledgeCut` | 0.4 | ✗ | 재정비 2회째부터 |
-| `termMult.noDemolish` | 1.2 | ✗ | 무철거 |
-| `termMult.noReplan` | `{m:1.3,minPledge:80}` | ✗ | 계획 안 바꿈 |
-| `termMult.balance` | `[{min:0.7,m:1.3},{min:0.9,m:2.5},{min:1.1,m:5.0}]` | ✗ | 균형 |
+| `score.synergy` | SCR-02 궁합 | ✓ 각 ×0.5~×2(범위 근거 없음) | 입지 |
+| `score.synergyRange` | `[0.5,2.0]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 순서 유지 | 입지 범위 |
+| `score.stageFloor` | 0.3 | ✓ 각 ×0.5~×2(범위 근거 없음) | 도시단계 최저 |
+| `yearMult` | `{agg:2.0,supplyCtrl:1.5,fillGap:1.5,supplyCtrlMax:2.0}` | ✓ 각 ×0.5~×2(범위 근거 없음) | SCR-04 |
+| `termMult.pledge` | `[{min:90,m:2.8},{min:80,m:2.2},{min:70,m:1.6},{min:60,m:1.2}]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 순서 유지 | SCR-06 |
+| `termMult.pledgeCut` | 0.4 | ✓ 각 ×0.5~×2(범위 근거 없음) | 재정비 2회째부터 |
+| `termMult.noDemolish` | 1.2 | ✓ 각 ×0.5~×2(범위 근거 없음) | 무철거 |
+| `termMult.noReplan` | `{m:1.3,minPledge:80}` | ✓ 각 ×0.5~×2(범위 근거 없음) | 계획 안 바꿈 |
+| `termMult.balance` | `[{min:0.7,m:1.3},{min:0.9,m:2.5},{min:1.1,m:5.0}]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 순서 유지 | 균형 |
 | `reward.cashPerCheck` | 600 | ✓ 200~1500 | 연차 배수 ✓ 하나당 금고 |
 | `grades` | `{SA:…,A:…,B:…,C:…,D:0}` | 실행기가 계산 | SCR-10 |

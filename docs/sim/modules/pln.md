@@ -122,7 +122,7 @@ DCK-04(비용)·DCK-05(기간)가 곱한다. **계획과 무관하게 지으면 
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `cost.planA` · `cost.planB` | 1.3 · 0.02 | ✗ | PLN-03 |
-| `score.planExp` | 0.6 | ✗ | PLN-04 |
-| `plan.min` · `plan.max` · `plan.maxSmall` | 1 · 30 · 49 | ✗ | PLN-02 · 축소판 |
-| `replan` | `{reviewMonths:3,feeRate:0.05,freeWindow:3}` | ✗ | PLN-07 |
+| `cost.planA` · `cost.planB` | 1.3 · 0.02 | ✓ 각 ×0.5~×2(범위 근거 없음) | PLN-03 |
+| `score.planExp` | 0.6 | ✓ 각 ×0.5~×2(범위 근거 없음) | PLN-04 |
+| `plan.min` · `plan.max` · `plan.maxSmall` | 1 · 30 · 49 | ✓ max·maxSmall 만 ×0.5~×2(범위 근거 없음) · min 1 고정 · 합 100 이 되게 | PLN-02 · 축소판 |
+| `replan` | `{reviewMonths:3,feeRate:0.05,freeWindow:3}` | ✓ 각 ×0.5~×2(범위 근거 없음) | PLN-07 |

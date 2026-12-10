@@ -90,6 +90,6 @@
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
 | `agg.types` | AGG-03 표 | 임계(`at`)만 ✓ | |
-| `agg.cash` | 500 | ✗ | AGG-04 ① |
-| `agg.incomeMult` | 1.1 | ✗ | AGG-04 ④ |
-| `agg.costMult` | 0.8 | ✗ | AGG-04 ③ |
+| `agg.cash` | 500 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-04 ① |
+| `agg.incomeMult` | 1.1 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-04 ④ |
+| `agg.costMult` | 0.8 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-04 ③ |
