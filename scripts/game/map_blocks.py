@@ -20,7 +20,7 @@ cv = lambda k: C[k]["value"]
 WIDTH = lambda l: 4 + 6 * max(1, l)
 MIN_HA, MAX_HA = 0.3, 8          # BLK-01 ③ · ④
 SPLIT_M = 200                    # ④ 지목 경계가 없어 8ha 넘는 블록은 이 격자로 자른다(임시, 근거 없음)
-PARCEL_M = 60                    # 필지 자료도 없어 블록 안을 이 격자로 자른다(임시, 근거 없음)
+PARCEL_M = 80                    # 필지 자료도 없어 블록 안을 이 격자로 자른다 — L 카드(4,000㎡)가 들어갈 만큼(임시, 근거 없음)
 SECTOR = {"house": "housing", "apt": "housing", "shop": "shop", "factory": "industry", "school": "edu", "office": "tech"}
 
 index = json.loads((TILES / "index.json").read_text())

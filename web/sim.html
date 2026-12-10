@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>충북혁신도시 키우기 — 게임(가상 도시)</title>
+<!-- 충북혁신도시 키우기(/sim). 지도 뷰어(index.html)와 따로 연다(SCN-01). 화면의 값은 전부 게임 엔진이 만든 가상 값이다(GEN-01). -->
+<meta name="description" content="충북혁신도시 지도 위에서 하는 도시 키우기 게임입니다. 화면의 숫자는 실제 자료가 아닙니다.">
+<meta name="theme-color" content="#bfe9ff">
+<link rel="stylesheet" href="./game/ui/sim.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="tilt t"></div><div class="tilt b"></div>
+<div id="ui"></div>
+<canvas id="fx"></canvas>
+<div class="virt">🎮 게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+<div id="boot">🏗️ 도시를 불러오는 중…</div>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module" src="./sim.js"></script>
+</body>
+</html>
