@@ -75,40 +75,55 @@ ul{margin:4px 0;padding-left:20px}
 
 <section>
   <h2>③ 화면 시안</h2>
+  <p>버튼 뒤에 숨기지 않고 <b>늘 보이게</b> 둔다. 건물을 누르면 같은 자리가 건물 정보로 바뀌고, 닫으면 다시 소식이 보인다(사용자 2026-12-10 "숨겨야할 정보야?", "어 그렇게 수정하고").</p>
   <div class="row">
     <div>
       <div class="pc">
         <div class="band"><span class="t">충북혁신도시 디지털트윈</span><span class="card">26.12.10(목) 09:30</span><span class="card">☀ 3.2°</span><span class="card"><span class="dot" style="background:#3fb950"></span>대기 좋음</span><span class="card">☰ 설정</span></div>
         <div class="panel" style="left:12px;top:58px;width:330px">
-          <div class="srch"><div class="in">업장·건물·주소 검색</div><div class="nb">소식 <i>3</i></div></div>
+          <div class="srch"><div class="in">업장·건물·주소 검색</div></div>
           <div class="chips" style="padding:0 8px 8px"><span class="chip">음식</span><span class="chip">카페</span><span class="chip">의료</span><span class="chip">교육</span><span class="chip">생활</span><span class="chip">운동</span><span class="chip">쇼핑</span><span class="chip">…</span></div>
         </div>
-        <div class="panel bd" style="left:350px;top:58px;width:340px;bottom:12px;overflow:hidden">
-          <h4>동네 소식 <small>1시간마다 모음 · 09:00</small></h4>
+        <div class="panel bd" style="left:12px;top:174px;width:330px;bottom:12px;overflow:hidden">
+          <h4>동네 소식 <small>새 글 3 · 09:00 모음</small></h4>
           <div class="chips"><span class="chip on">전체</span><span class="chip">개업·폐업</span><span class="chip">건축</span><span class="chip">거래</span><span class="chip">행사</span><span class="chip">기사</span><span class="chip">공지</span></div>
           <div class="it new"><span class="k">개업</span><span class="ti">하늘수학학원</span><div class="m"><span>인허가 · 12.10</span><span class="go">지도에서 보기 ›</span></div></div>
           <div class="it new"><span class="k">기사</span><span class="ti">충북혁신도시 2단계 공공기관 이전 논의…</span><div class="m"><span>중부매일 · 12.10 08:52</span><span class="go">원문 ↗</span></div></div>
           <div class="it new"><span class="k">건축</span><span class="ti">태강빌딩 옆 근린생활시설 착공</span><div class="m"><span>건축HUB · 12.09</span><span class="go">지도에서 보기 ›</span></div></div>
           <div class="it"><span class="k">공지</span><span class="ti">맹동면 동절기 제설 작업 안내</span><div class="m"><span>음성군 · 12.09</span><span class="go">원문 ↗</span></div></div>
           <div class="it"><span class="k">거래</span><span class="ti">○○아파트 84㎡ 3억 2천</span><div class="m"><span>국토교통부 실거래 · 12.08</span><span class="go">지도에서 보기 ›</span></div></div>
-          <div class="it"><span class="k">행사</span><span class="ti">혁신도시 겨울 빛축제 (12.20~1.5)</span><div class="m"><span>문화축제 표준데이터 · 12.07</span><span class="go">지도에서 보기 ›</span></div></div>
         </div>
       </div>
-      <div class="cap">PC: 업종 필터(음식·카페…)는 지금처럼 검색 칸 아래 그대로. 검색 칸 오른쪽에 [소식 3]만 더함(지난번 본 뒤 새 글 수). 누르면 검색 칸 옆에 게시판. 건물 정보가 열려 있으면 그 자리를 같이 쓴다(동시에 둘은 안 엶).</div>
+      <div class="cap">PC: 왼쪽 열 검색 칸 아래(지금은 아무것도 안 눌렀을 때 빈자리)에 소식 목록이 늘 있다. 건물을 누르면 이 자리가 건물 정보로 바뀌고, 건물 정보를 닫으면 소식으로 돌아온다.</div>
     </div>
     <div>
       <div class="ph">
         <div class="band" style="height:44px"><span class="card">26.12.10(목) 09:30</span><span class="card">☀ 3.2°</span><span class="card"><span class="dot" style="background:#3fb950"></span>좋음</span><span class="card" style="margin-left:auto">☰</span></div>
-        <div class="panel" style="left:6px;right:6px;top:50px"><div class="srch"><div class="in">검색</div><div class="nb">소식 <i>3</i></div></div><div class="chips" style="padding:0 8px 8px"><span class="chip">음식</span><span class="chip">카페</span><span class="chip">의료</span><span class="chip">교육</span><span class="chip">생활</span></div></div>
-        <div class="panel bd" style="left:0;right:0;bottom:0;height:62%;border-radius:14px 14px 0 0">
-          <h4>동네 소식 <small>✕</small></h4>
-          <div class="chips"><span class="chip on">전체</span><span class="chip">개업·폐업</span><span class="chip">건축</span><span class="chip">거래</span><span class="chip">기사</span><span class="chip">…</span></div>
-          <div class="it new"><span class="k">개업</span><span class="ti">하늘수학학원</span><div class="m"><span>인허가 · 12.10</span><span class="go">지도 ›</span></div></div>
-          <div class="it new"><span class="k">기사</span><span class="ti">충북혁신도시 2단계 공공기관…</span><div class="m"><span>중부매일 · 12.10</span><span class="go">원문 ↗</span></div></div>
-          <div class="it"><span class="k">공지</span><span class="ti">맹동면 동절기 제설 작업 안내</span><div class="m"><span>음성군 · 12.09</span><span class="go">원문 ↗</span></div></div>
+        <div class="panel" style="left:6px;right:6px;top:50px"><div class="srch"><div class="in">검색</div></div><div class="chips" style="padding:0 8px 8px"><span class="chip">음식</span><span class="chip">카페</span><span class="chip">의료</span><span class="chip">교육</span><span class="chip">생활</span></div></div>
+        <div class="panel" style="left:0;right:0;bottom:0;border-radius:14px 14px 0 0;padding:6px 12px 14px">
+          <div style="width:36px;height:4px;border-radius:2px;background:#484f58;margin:0 auto 6px"></div>
+          <div style="display:flex;justify-content:space-between;color:#8b949e"><b style="color:#e6edf3">동네 소식</b><span>새 글 3 ›</span></div>
+          <div style="margin-top:4px"><span class="k" style="display:inline-block;font-size:11px;border-radius:5px;padding:0 6px;margin-right:5px;background:#30363d">개업</span><b>하늘수학학원</b> <span style="color:#8b949e">· 12.10</span></div>
         </div>
       </div>
-      <div class="cap">휴대폰: 건물 정보와 같은 아래 시트. [지도 ›]를 누르면 시트가 그 건물 정보로 바뀐다.</div>
+      <div class="cap">휴대폰(접힘): 아래에 최신 소식 한 줄. 지도를 거의 가리지 않는다.</div>
+    </div>
+    <div>
+      <div class="ph">
+        <div class="band" style="height:44px"><span class="card">26.12.10(목) 09:30</span><span class="card">☀ 3.2°</span><span class="card"><span class="dot" style="background:#3fb950"></span>좋음</span><span class="card" style="margin-left:auto">☰</span></div>
+        <div class="panel" style="left:6px;right:6px;top:50px"><div class="srch"><div class="in">검색</div></div><div class="chips" style="padding:0 8px 8px"><span class="chip">음식</span><span class="chip">카페</span><span class="chip">의료</span><span class="chip">교육</span><span class="chip">생활</span></div></div>
+        <div class="panel bd" style="left:0;right:0;bottom:0;height:60%;border-radius:14px 14px 0 0;overflow:hidden">
+          <div style="width:36px;height:4px;border-radius:2px;background:#484f58;margin:6px auto 0"></div>
+          <h4>동네 소식 <small>접기 ⌄</small></h4>
+          <div class="chips"><span class="chip on">전체</span><span class="chip">개업·폐업</span><span class="chip">건축</span><span class="chip">거래</span><span class="chip">기사</span><span class="chip">…</span></div>
+          <div class="it new"><span class="k">개업</span><span class="ti">하늘수학학원</span><div class="m"><span>인허가 · 12.10</span><span class="go">지도에서 보기 ›</span></div></div>
+          <div class="it new"><span class="k">기사</span><span class="ti">충북혁신도시 2단계 공공기관 이전 논의…</span><div class="m"><span>중부매일 · 12.10 08:52</span><span class="go">원문 ↗</span></div></div>
+          <div class="it new"><span class="k">건축</span><span class="ti">태강빌딩 옆 근린생활시설 착공</span><div class="m"><span>건축HUB · 12.09</span><span class="go">지도에서 보기 ›</span></div></div>
+          <div class="it"><span class="k">공지</span><span class="ti">맹동면 동절기 제설 작업 안내</span><div class="m"><span>음성군 · 12.09</span><span class="go">원문 ↗</span></div></div>
+          <div class="it"><span class="k">거래</span><span class="ti">○○아파트 84㎡ 3억 2천</span><div class="m"><span>국토교통부 실거래 · 12.08</span><span class="go">지도에서 보기 ›</span></div></div>
+        </div>
+      </div>
+      <div class="cap">휴대폰(펼침): 한 줄을 누르거나 끌어 올리면 목록. 건물을 누르면 이 시트가 건물 정보로 바뀌고, 닫으면 소식 한 줄로 돌아온다.</div>
     </div>
   </div>
   <p class="cap">글 예시는 모양을 보이려고 지어낸 것이다(실제 기사·업장 아님).</p>
@@ -128,7 +143,7 @@ ul{margin:4px 0;padding-left:20px}
   <h2>결정할 것</h2>
   <div class="q">
     <ol>
-      <li>게시판 위치 — 검색 칸 옆 [소식] 버튼 + 지도 안 패널(위 시안). 권장.</li>
+      <li>게시판 위치 — 늘 보이게: PC 왼쪽 열 검색 아래, 휴대폰 아래 한 줄(누르면 펼침). 건물을 누르면 그 자리가 건물 정보로 바뀜(위 시안).</li>
       <li>주기 — 기사 1시간, 공지 하루 4번, 공공 자료 하루 1번. 권장.</li>
       <li>위 시안대로 만들지 — "진행"이면 3번(공공 자료 새 항목) → 1번(기사) → 2번(공지) 순으로 만든다. 2번은 누리집마다 RSS 유무·이용조건을 확인하며 붙인다.</li>
     </ol>
