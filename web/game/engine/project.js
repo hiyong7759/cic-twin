@@ -25,6 +25,7 @@ export function spendStep(state, ctx, stops) {
     if (stalled.has(p.id)) {
       p.stall += 1;
       state.cash -= p.total * coef.get("money.stallPenalty"); // 위약금. 모자라면 금고가 0 아래로
+      state.stalls = (state.stalls ?? 0) + 1;
       stops.push({ kind: "stall", id: p.id });
       if (p.stall >= coef.get("money.cancelAfter")) cancelProject(state, ctx, p, stops);
     } else {
@@ -42,6 +43,7 @@ export function spendStep(state, ctx, stops) {
 function cancelProject(state, ctx, p, stops) {
   p.done = true;
   p.cancelled = true;
+  p.cancelMonth = state.month;
   if (p.kind === "build") {
     state.occ[p.parcelId] = { st: "stalled", ref: p.id };
     state.abandoned.push({ blockId: p.blockId, parcelId: p.parcelId, cardId: p.cardId, paid: p.paid, month: state.month });

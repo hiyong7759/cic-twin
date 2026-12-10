@@ -2,6 +2,7 @@
 // 규칙: ENG-03 · ENG-05 · RUN-03(과제) · RUN-04(축소판) · RUN-14 · PLN-02·05 · DCK-01·08.
 import { registerCtx, ctxOf } from "./ctx.js";
 import { smallDeck } from "./cards.js";
+import { buildTable } from "./events.js";
 
 const ALL_NINE = 9;
 
@@ -35,6 +36,7 @@ export function newGame({ seed, mode = "task", task, coef, cards, start, blocks,
     year: null, yearScores: [], history: [], log: [],
     ended: null,
   };
+  state.events.table = buildTable(seed, coef, state.sectorsOn, state.length); // EVT-01
   state.year = newYear(state);
   return state;
 }
@@ -55,7 +57,7 @@ export function mainOf(plan, order) {
   return best;
 }
 
-const SECTOR_ORDER = ["housing", "edu", "care", "green", "traffic", "shop", "industry", "tech", "culture"];
+export const SECTOR_ORDER = ["housing", "edu", "care", "green", "traffic", "shop", "industry", "tech", "culture"];
 
 // PLN-02 계획: 켜진 부문만, 합 100, 부문당 min~max(축소판은 maxSmall)
 export function setPlan(state, plan) {

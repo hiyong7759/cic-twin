@@ -10,14 +10,14 @@
   "useGuess": null,
   "ref.m2PerPerson": {
    "housing": 40,
-   "shop": 0.5,
-   "edu": 3,
-   "care": 1.5,
-   "green": 5,
-   "traffic": 3,
-   "industry": 8,
-   "tech": 3,
-   "culture": 0.3
+   "shop": 8,
+   "edu": 12,
+   "care": 4,
+   "green": 6,
+   "traffic": 10,
+   "industry": 12,
+   "tech": 6,
+   "culture": 4
   },
   "pop.m2PerResident": 40,
   "unlock.start": [

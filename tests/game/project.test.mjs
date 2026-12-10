@@ -177,6 +177,7 @@ test("DCK-06 같은 카드를 거듭 지으면 비싸진다 — n번째 배율 1
   for (let i = 0; i < 3; i++) {
     const w = findParcel(s, { minArea: 5000, road: true, skip: used });
     used.add(w.parcelId);
+    s.events.mods = {}; // 이번 달 소식 배율은 빼고 본다
     costs.push(preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId }).cost);
     s = build(s, "store", w).state;
     while (s.projects.some((p) => !p.done)) s = advance(s, 1).state;
@@ -188,6 +189,7 @@ test("DCK-06 같은 카드를 거듭 지으면 비싸진다 — n번째 배율 1
   assert.equal(s.built.store.lv, 2);
   assert.equal(s.built.store.sinceLv, 0);
   const w = findParcel(s, { minArea: 5000, road: true, skip: used });
+  s.events.mods = {};
   near(preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId }).cost / costs[0], 1.5);
   // 동수 여럿: 한 번에 두 동이면 n 이 하나씩 늘어난 것으로 센다
   const p2 = preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId, count: 2 });

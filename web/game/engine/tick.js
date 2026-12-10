@@ -6,6 +6,8 @@ import { monthlyIncome, monthlyUpkeep, monthlyInterest, debtRatio } from "./mone
 import { validate } from "./validate.js";
 import { spendStep, progressStep } from "./project.js";
 import { monthPenalty } from "./score.js";
+import { eventStep } from "./events.js";
+import { judgeStep } from "./judge.js";
 
 // state 를 직접 고친다(advance 가 복제본을 넘긴다). 돌려주는 것 = 이번 달 멈춤 사유.
 export function tickMonth(state) {
@@ -17,7 +19,7 @@ export function tickMonth(state) {
   state.events.mods = {};
 
   // 2 이번 달 사건(1-4 에서 채운다) · 3 사업 지출 · 4 사업 진행·완공 · 5 협상(2차)
-  for (const step of ctx.hooks?.events ?? []) step(state, ctx, stops);
+  eventStep(state, ctx, stops);
   spendStep(state, ctx, stops);
   progressStep(state, ctx, stops);
 
@@ -36,9 +38,12 @@ export function tickMonth(state) {
 
   // 9 집적 · 10 주력산업 — 이 판에서는 꺼져 있다
   // 11 패배 판정 · 12 집계 — 뒤 단계에서 채운다
-  for (const step of ctx.hooks?.late ?? []) step(state, ctx, stops);
+  judgeStep(state, ctx, stops); // 11 패배 판정
+  // 12 연간 집계 · 기록 한 줄
   state.year.penalty += monthPenalty(state, coef); // SCR-03 매달 감점
+  if (["housing", "shop", "industry"].some((s) => state.over[s] > coef.get("yearMult").supplyCtrlMax)) state.year.overMonths += 1; // SCR-04 공급 조절
   state.debtRatio = debtRatio(state, coef);
+  state.history.push({ m: state.month, cash: state.cash, night: state.pop.night, debtRatio: state.debtRatio, fills: Object.fromEntries(state.sectorsOn.map((s) => [s, state.sector[s].fill])) });
   validate(state); // 12 불변식 검사
   return stops;
 }

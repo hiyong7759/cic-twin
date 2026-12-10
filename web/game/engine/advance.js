@@ -2,7 +2,7 @@
 // 규칙: RUN-07 · RUN-09(12의 배수 달은 연말, 마지막 달은 끝) · ENG-03.
 import { ctxOf } from "./ctx.js";
 import { tickMonth } from "./tick.js";
-import { closeYear } from "./settle.js";
+import { closeYear, finish } from "./settle.js";
 
 const MAX_STRETCH = 12; // RUN-07 「최대 12개월」은 문서 값이라 상수가 아니라 이 이름으로 읽는다
 
@@ -14,9 +14,11 @@ export function advance(state, how) {
   const limit = typeof how === "number" ? how : MAX_STRETCH;
   for (let i = 0; i < limit && next.phase === "run"; i++) {
     const s = tickMonth(next);
-    if (next.month % 12 === 0 || next.month >= next.length) {
-      const reason = closeYear(next, s);
-      s.push(reason);
+    if (next.pendingEnd) {
+      finish(next, ctxOf(next), next.pendingEnd); // FAL-04 지면 그 자리에서 끝난다
+      s.push({ kind: "end" });
+    } else if (next.month % 12 === 0 || next.month >= next.length) {
+      s.push(closeYear(next, ctxOf(next)));
     }
     stops.push(...s.map((x) => ({ ...x, month: next.month })));
     if (next.phase !== "run") break;
