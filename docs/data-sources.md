@@ -70,6 +70,7 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 | 기상청 단기예보 초단기예보 | `VilageFcstInfoService_2.0/getUltraSrtFcst` (같은 격자, 하늘상태 SKY 만) | 장면 맑음·구름많음·흐림 연출(2026-12-07, `web/sky.js`) | 10분마다(워커는 하루 200회 상한) |
 | 에어코리아 시도별 실시간 측정 | `ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty` (충북, 덕산읍 측정소) | 환경 위젯 대기질(PM2.5·PM10·등급) + 장면 안개(나쁨 이상) | 호출 때마다 측정 시각 |
 | 운영자 현장 입력(우리 기록) | 워커 Durable Object `Field` (`/api/field/*` 입력은 Cloudflare Access 로그인, `/api/onsite` 공개 반영 목록) | 업장 영업 상태·층·호·새 업장을 지도에 바로 반영(`web/onsite.js`, 출처 "운영자 현장 확인") | 입력할 때마다 |
+| 동네 소식 게시판(우리 수집) | 워커 Durable Object `Board`(`worker/board.js`, 1시간 알람 + 매시 7분 정기 실행으로 확인). ① 언론사 RSS: 중부매일·충청투데이·충청일보 전체기사(키 없음, 2026-12-10 확인) ③ 행정안전부 업종별 인허가(`DATA_GO_KR_KEY`, fetch_license.py 와 같은 27개 업종·덕산읍·맹동면, 한 번에 4개 업종씩) | `/api/board` → 검색 아래 "동네 소식"(`web/board.js`). 기사는 혁신도시 낱말로 거른 **제목·날짜·링크만**(각 RSS "All rights reserved" — 본문·요약 저장 안 함). 인허가는 인허가일·폐업일이 45일 안이면 개업·폐업 글, 도로명 주소로 지도 건물에 연결. 전화 등은 버림. 90일·2,000건 보관 | RSS 1시간, 인허가 약 7시간에 한 바퀴 |
 | 국토교통부 TAGO 버스 도착(정류소별)·위치(노선별) | `1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList`(정류소를 눌렀을 때, 30초 보관)·`BusLcInfoInqireService/getRouteAcctoBusLcList`(지도 "버스 위치"를 켠 동안 2분, 달리는 시간대 노선만) | 정류소 상세의 도착 예정·지도 버스 핀 (`/api/bus/arrival`·`/api/bus/pos`, `scripts/live.py`) | 요청 때마다 서버 수집 시각 |
 | 한국환경공단 전기차 충전소 상태 | `B552584/EvCharger/getChargerInfo`(전체 상태, 한 시간마다)·`getChargerStatus`(최근 5분 변한 것, 3분마다) `zcode=43` | 건물 정보창·지도 핀의 "사용 가능 N/전체" (`/api/live`, `scripts/live.py`) | 요청 때마다 서버 수집 시각 |
 

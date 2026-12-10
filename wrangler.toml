@@ -19,6 +19,10 @@ class_name = "Live"
 name = "FIELD"
 class_name = "Field"
 
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Live"]
@@ -27,6 +31,15 @@ new_sqlite_classes = ["Live"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Field"]
+
+# 동네 소식 게시판(사용자 2026-12-10 "좋아 구현하자", docs/board-sian.html). 객체가 1시간 알람으로 스스로 모은다
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Board"]
+
+# 정기 실행: 매시 7분에 게시판 알람이 살아 있는지 확인만(정각 몰림을 피해 7분, 근거 없음)
+[triggers]
+crons = ["7 * * * *"]
 
 # Access 서명 확인용(비밀 아님: 팀 주소와 앱 audience 값). 바꾸면 Zero Trust > Access > Applications 의 값과 맞춘다
 [vars]
@@ -43,6 +56,10 @@ class_name = "Live"
 [[previews.durable_objects.bindings]]
 name = "FIELD"
 class_name = "Field"
+
+[[previews.durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
 
 # 미리 보기에서도 현장 입력을 시험할 수 있게 같은 Access 값(Access 앱에 미리 보기 주소도 넣어 둠)
 [previews.vars]

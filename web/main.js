@@ -20,6 +20,7 @@ import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
 import { createInfoPanel } from "./infopanel.js";
 import { createSearch } from "./search.js";
+import { createBoard } from "./board.js";
 import { createFilters } from "./filters.js";
 import { createExport } from "./export-glb.js";
 import { createPins } from "./pins.js";
@@ -197,6 +198,7 @@ const info = createInfoPanel(ctx);
 Object.assign(ctx, { info, select: info.select });
 const nav = createSearch(ctx);
 Object.assign(ctx, { goToBuilding: nav.goToBuilding, pick: nav.pick });
+ctx.board = createBoard(ctx);                                   // 동네 소식(검색 아래, 사용자 2026-12-10 "좋아 구현하자")
 ctx.catRow = createFilters(ctx).catRow;
 createExport(ctx);
 const pins = await createPins(ctx);
