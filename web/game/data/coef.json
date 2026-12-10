@@ -36,16 +36,16 @@
     "landmarkMinRoad": 12,
     "nbrM": 400
    },
-   "lever": false,
+   "lever": true,
    "min": {
-    "landmarkMinHa": 2,
-    "landmarkMinRoad": 12,
-    "nbrM": 400
+    "landmarkMinHa": 1,
+    "landmarkMinRoad": 6,
+    "nbrM": 200
    },
    "max": {
-    "landmarkMinHa": 2,
-    "landmarkMinRoad": 12,
-    "nbrM": 400
+    "landmarkMinHa": 4,
+    "landmarkMinRoad": 24,
+    "nbrM": 800
    },
    "why": "modules/blk.md · BLK-02·03"
   },
@@ -69,36 +69,36 @@
     "tech": 6,
     "culture": 4
    },
-   "lever": false,
+   "lever": true,
    "min": {
-    "housing": 40,
-    "shop": 8,
-    "edu": 12,
-    "care": 4,
-    "green": 6,
-    "traffic": 10,
-    "industry": 12,
-    "tech": 6,
-    "culture": 4
+    "housing": 20,
+    "shop": 4,
+    "edu": 6,
+    "care": 2,
+    "green": 3,
+    "traffic": 5,
+    "industry": 6,
+    "tech": 3,
+    "culture": 2
    },
    "max": {
-    "housing": 40,
-    "shop": 8,
-    "edu": 12,
-    "care": 4,
-    "green": 6,
-    "traffic": 10,
-    "industry": 12,
-    "tech": 6,
-    "culture": 4
+    "housing": 80,
+    "shop": 16,
+    "edu": 24,
+    "care": 8,
+    "green": 12,
+    "traffic": 20,
+    "industry": 24,
+    "tech": 12,
+    "culture": 8
    },
    "why": "modules/blk.md · 원시 충족률(BLK-07). 주거 = `pop.m2PerResident`, 녹지환경 6 = 도시공원 확보 기준 1인당 6㎡(알려진 기준, 확인 안 함). 나머지는 합성 자료(BLK-09)에서 부문 원시 충족률이 1 근처로 모이게 둔 값이라 근거 없음 — 실제 자료(BLK-10)가 오면 다시 정한다. 2026-12-10 사용자 \"제가 근거 붙여 제안\""
   },
   "pop.m2PerResident": {
    "value": 40,
-   "lever": false,
-   "min": 40,
-   "max": 40,
+   "lever": true,
+   "min": 20,
+   "max": 80,
    "why": "modules/blk.md · 85㎡ 한 호에 약 2.1명"
   },
   "pop.dayBase": {
@@ -500,18 +500,22 @@
     1.15
    ],
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": [
+    0.425,
+    0.575
+   ],
+   "max": [
+    1.7,
+    2.3
+   ],
+   "why": "modules/evt.md"
   },
   "news.offer": {
    "value": 0.8,
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": 0.4,
+   "max": 1.6,
+   "why": "modules/evt.md"
   },
   "news.notice": {
    "value": {
@@ -530,10 +534,37 @@
     "rank": 3
    },
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md · EVT-05 — 조건 예(판정 ≥ 1.0·0.9 · 상위 3)를 켜진 부문에 돌린다",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": {
+    "deadline": [
+     1.5,
+     3
+    ],
+    "amount": [
+     150,
+     400
+    ],
+    "fill": [
+     0.5,
+     0.45
+    ],
+    "rank": 1.5
+   },
+   "max": {
+    "deadline": [
+     6,
+     12
+    ],
+    "amount": [
+     600,
+     1600
+    ],
+    "fill": [
+     2,
+     1.8
+    ],
+    "rank": 6
+   },
+   "why": "modules/evt.md · EVT-05 — 조건 예(판정 ≥ 1.0·0.9 · 상위 3)를 켜진 부문에 돌린다"
   },
   "shock.perYear": {
    "value": [
@@ -580,10 +611,17 @@
     "months": 6
    },
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": {
+    "noticeMult": 0.25,
+    "subsidyMult": 0.25,
+    "months": 3
+   },
+   "max": {
+    "noticeMult": 1,
+    "subsidyMult": 1,
+    "months": 12
+   },
+   "why": "modules/evt.md"
   },
   "shock.rival": {
    "value": {
@@ -592,10 +630,17 @@
     "months": 12
    },
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": {
+    "absorbMult": 0.35,
+    "scoreMult": 0.4,
+    "months": 6
+   },
+   "max": {
+    "absorbMult": 1.4,
+    "scoreMult": 1.6,
+    "months": 24
+   },
+   "why": "modules/evt.md"
   },
   "shock.respond": {
    "value": {
@@ -609,26 +654,41 @@
     }
    },
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md · 대응 보상",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": {
+    "A": {
+     "costYears": 1,
+     "months": 3
+    },
+    "B": {
+     "months": 6,
+     "share": 0.25
+    }
+   },
+   "max": {
+    "A": {
+     "costYears": 4,
+     "months": 12
+    },
+    "B": {
+     "months": 24,
+     "share": 1
+    }
+   },
+   "why": "modules/evt.md · 대응 보상"
   },
   "shock.crisisJobs": {
    "value": 300,
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md · 산업위기대응지역",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": 150,
+   "max": 600,
+   "why": "modules/evt.md · 산업위기대응지역"
   },
   "shock.crisisFund": {
    "value": 1000,
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md · 산업위기대응지역",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": 500,
+   "max": 2000,
+   "why": "modules/evt.md · 산업위기대응지역"
   },
   "judge.fMonths": {
    "value": 3,
@@ -1071,9 +1131,9 @@
   },
   "absorb.housingPeople": {
    "value": 32,
-   "lever": false,
-   "min": 32,
-   "max": 32,
+   "lever": true,
+   "min": 16,
+   "max": 64,
    "why": "modules/pop.md · 한 달 15호 × 2.1명"
   },
   "absorb.shopStores": {
@@ -1092,9 +1152,9 @@
   },
   "shop.m2PerStore": {
    "value": 60,
-   "lever": false,
-   "min": 60,
-   "max": 60,
+   "lever": true,
+   "min": 30,
+   "max": 120,
    "why": "modules/pop.md · 점포 환산"
   },
   "shop.backPerStore": {
@@ -1259,74 +1319,73 @@
   },
   "cost.buildUnit.housing": {
    "value": 0.0455,
-   "lever": false,
-   "min": 0.0455,
-   "max": 0.0455,
+   "lever": true,
+   "min": 0.02275,
+   "max": 0.091,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.edu": {
    "value": 0.1,
-   "lever": false,
-   "min": 0.1,
-   "max": 0.1,
+   "lever": true,
+   "min": 0.05,
+   "max": 0.2,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.care": {
    "value": 0.0757,
-   "lever": false,
-   "min": 0.0757,
-   "max": 0.0757,
+   "lever": true,
+   "min": 0.03785,
+   "max": 0.1514,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.traffic": {
    "value": 0.0929,
-   "lever": false,
-   "min": 0.0929,
-   "max": 0.0929,
+   "lever": true,
+   "min": 0.04645,
+   "max": 0.1858,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.shop": {
    "value": 0.1231,
-   "lever": false,
-   "min": 0.1231,
-   "max": 0.1231,
+   "lever": true,
+   "min": 0.06155,
+   "max": 0.2462,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.industry": {
    "value": 0.0722,
-   "lever": false,
-   "min": 0.0722,
-   "max": 0.0722,
+   "lever": true,
+   "min": 0.0361,
+   "max": 0.1444,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.tech": {
    "value": 0.0775,
-   "lever": false,
-   "min": 0.0775,
-   "max": 0.0775,
+   "lever": true,
+   "min": 0.03875,
+   "max": 0.155,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.culture": {
    "value": 0.1079,
-   "lever": false,
-   "min": 0.1079,
-   "max": 0.1079,
+   "lever": true,
+   "min": 0.05395,
+   "max": 0.2158,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.lifeYears": {
    "value": 40,
-   "lever": false,
-   "min": 40,
-   "max": 40,
+   "lever": true,
+   "min": 20,
+   "max": 80,
    "why": "modules/prj.md · 잔존가치"
   },
   "shock.vacantShopHit": {
    "value": 0.05,
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/prj.md · 빈 건물이 주변 상권에 주는 피해",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": 0.025,
+   "max": 0.1,
+   "why": "modules/prj.md · 빈 건물이 주변 상권에 주는 피해"
   },
   "recruit.base": {
    "value": {
@@ -1335,10 +1394,17 @@
     "legend": 0.3
    },
    "lever": true,
-   "min": null,
-   "max": null,
-   "why": "modules/rec.md · REC-03",
-   "range": "범위 없음 — 실행기는 움직이지 않는다"
+   "min": {
+    "common": 0.3,
+    "rare": 0.225,
+    "legend": 0.15
+   },
+   "max": {
+    "common": 1.2,
+    "rare": 0.9,
+    "legend": 0.6
+   },
+   "why": "modules/rec.md · REC-03"
   },
   "recruit.candidates": {
    "value": [
@@ -1896,22 +1962,22 @@
     "culture": 3,
     "traffic": 25
    },
-   "lever": false,
+   "lever": true,
    "min": {
-    "housing": 85,
-    "edu": 70,
-    "care": 40,
-    "shop": 60,
-    "culture": 3,
-    "traffic": 25
+    "housing": 42.5,
+    "edu": 35,
+    "care": 20,
+    "shop": 30,
+    "culture": 1.5,
+    "traffic": 12.5
    },
    "max": {
-    "housing": 85,
-    "edu": 70,
-    "care": 40,
-    "shop": 60,
-    "culture": 3,
-    "traffic": 25
+    "housing": 170,
+    "edu": 140,
+    "care": 80,
+    "shop": 120,
+    "culture": 6,
+    "traffic": 50
    },
    "why": "modules/sec.md · SEC-06"
   }

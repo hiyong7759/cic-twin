@@ -146,11 +146,11 @@
 | `news.kinds` | `{material:35,offer:30,notice:15,labor:10,rate:10}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-04 |
 | `news.labor` | 1.1 | ✓ 각 ×0.5~×2(범위 근거 없음) | EVT-04 인력 시장: 일자리 여유가 있을 때 그 달 유입 배율 |
 | `news.rate` | `{delta:0.01,months:3}` | ✓ 각 ×0.5~×2(범위 근거 없음) | EVT-04 금리 변동: 이자율 ±1%p · 3개월 |
-| `news.material` · `news.offer` | `[0.85,1.15]` · 0.8 | ✓ 크기만 | |
-| `news.notice` | `{deadline:[3,6],amount:[300,800],fill:[1.0,0.9],rank:3}` | ✓ 금액만 | EVT-05 — 조건 예(판정 ≥ 1.0·0.9 · 상위 3)를 켜진 부문에 돌린다 |
+| `news.material` · `news.offer` | `[0.85,1.15]` · 0.8 | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | |
+| `news.notice` | `{deadline:[3,6],amount:[300,800],fill:[1.0,0.9],rank:3}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | EVT-05 — 조건 예(판정 ≥ 1.0·0.9 · 상위 3)를 켜진 부문에 돌린다 |
 | `shock.perYear` | `[0.3,0.5,0.2]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | 해마다 0~2회 |
 | `shock.kinds` | `{leave:50,fundCut:25,rival:25}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-06 |
-| `shock.fundCut` | `{noticeMult:0.5,subsidyMult:0.5,months:6}` | ✓ 크기만 | |
-| `shock.rival` | `{absorbMult:0.7,scoreMult:0.8,months:12}` | ✓ 크기만 | |
-| `shock.respond` | `{A:{costYears:2,months:6},B:{months:12,share:0.5}}` | ✓ | 대응 보상 |
-| `shock.crisisJobs` · `shock.crisisFund` | 300 · 1000 | ✓ | 산업위기대응지역 |
+| `shock.fundCut` | `{noticeMult:0.5,subsidyMult:0.5,months:6}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | |
+| `shock.rival` | `{absorbMult:0.7,scoreMult:0.8,months:12}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | |
+| `shock.respond` | `{A:{costYears:2,months:6},B:{months:12,share:0.5}}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | 대응 보상 |
+| `shock.crisisJobs` · `shock.crisisFund` | 300 · 1000 | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | 산업위기대응지역 |

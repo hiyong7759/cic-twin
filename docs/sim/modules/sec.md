@@ -137,4 +137,4 @@ F등급(FAL-01) · 주력산업 관문(MAI-01) · 균형·부족한 걸 채움(S
 | `fill.gainPerCost.<부문>` | 각 `0.000067` | ✓ 0.00004~0.00012 | 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발 |
 | `judge.floor` | 0.7 | ✓ 0.6~0.8 | 하한선 |
 | `judge.fCut` | 0.4 | ✓ 각 ×0.5~×2(범위 근거 없음) | F등급 컷 |
-| `display.m2PerUnit` | `{housing:85,edu:70,care:40,shop:60,culture:3,traffic:25}` | ✗ 환산·자료 | SEC-06 |
+| `display.m2PerUnit` | `{housing:85,edu:70,care:40,shop:60,culture:3,traffic:25}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | SEC-06 |

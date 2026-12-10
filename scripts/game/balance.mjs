@@ -27,7 +27,7 @@ const LEVERS = {
   bronze: [["money.perPop", 1], ["money.perM2", 1], ["cost.cardMult", -1], ["cost.monthsMult", -1], ["fill.gainPerCost", 1]],
   loss: [["judge.floor", -1], ["money.upkeepRate", -1], ["pop.outflowRate", -1], ["windBias", -1]],
   idle: [["money.perPop", 1], ["money.perM2", 1], ["cost.cardMult", -1]],
-  gold: [],
+  gold: [["absorb.housingPeople", 1], ["pop.outflowRate", -1], ["pop.inflowRate", 1]],
 };
 const keysOf = (k) => (k === "cost.cardMult" || k === "fill.gainPerCost" ? SECTORS.map((s) => `${k}.${s}`) : [k]);
 
@@ -171,7 +171,7 @@ export function sweep(data, keys, seeds = SEEDS) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--sweep")) {
   const data = loadData();
-  const keys = ["money.perPop", "money.perM2", "money.upkeepRate", "cost.cardMult", "cost.monthsMult", "fill.gainPerCost", "judge.floor", "pop.outflowRate", "pop.inflowRate", "pop.settleRate", "pop.clamp", "pop.laborRate", "absorb.shopStores", "money.startCash"];
+  const keys = ["money.perPop", "money.perM2", "money.upkeepRate", "cost.cardMult", "cost.monthsMult", "fill.gainPerCost", "judge.floor", "pop.outflowRate", "pop.inflowRate", "pop.settleRate", "pop.clamp", "pop.laborRate", "absorb.shopStores", "money.startCash", "absorb.housingPeople", "pop.m2PerResident"];
   for (const r of sweep(data, keys, Number(arg("--seeds", 20)))) {
     console.log(r.lever, r.skipped ?? "");
     for (const x of r.rows ?? []) console.log("  ", x.v, "🥉", x.bronze.toFixed(2), "loss", x.loss.toFixed(2), "idle", x.idle.toFixed(2), "maxPop", x.maxPop.toFixed(3), "🥈", x.silver.toFixed(2));

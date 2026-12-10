@@ -52,9 +52,11 @@ test("ENG-06 범위 밖 계수는 에러", () => {
 
 test("ENG-06 lever:false 값을 바꾼 계수는 거부한다(design 과 불일치·실행기 변경 모두)", () => {
   const e = structuredClone(data.coefJson);
-  e.coef["absorb.housingPeople"].value = 99;
+  e.coef["plan.min"].value = 2;
   assert.throws(() => makeCoef(e, data.design), /설계 기준/);
-  assert.throws(() => withLevers(coef, { "absorb.housingPeople": 99 }), /설계 기준/);
+  assert.throws(() => withLevers(coef, { "plan.min": 2 }), /설계 기준/);
+  assert.throws(() => withLevers(coef, { "absorb.housingPeople": 99 }), /범위 밖/);
+  assert.equal(withLevers(coef, { "absorb.housingPeople": 48 }).get("absorb.housingPeople"), 48);
   assert.throws(() => withLevers(coef, { "money.perPop": 99 }), /범위 밖/);
   const ok = withLevers(coef, { "money.perPop": 0.02 });
   assert.equal(ok.get("money.perPop"), 0.02);
@@ -62,7 +64,7 @@ test("ENG-06 lever:false 값을 바꾼 계수는 거부한다(design 과 불일�
 });
 
 test("ENG-06 실행기 변경 계수로 판을 열어도 설계 기준을 못 건드린다", () => {
-  assert.throws(() => open({ coefOverride: withLevers(coef, { "pop.m2PerResident": 50 }) }), /설계 기준/);
+  assert.throws(() => open({ coefOverride: withLevers(coef, { "plan.min": 2 }) }), /설계 기준/);
 });
 
 test("ENG-06 생성물이 문서와 일치한다(build_sim_docs.py --check)", () => {
