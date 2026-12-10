@@ -21,5 +21,6 @@ echo "▶ 사장님 홈페이지 생성기";   "$PY" scripts/qa/owner_page_test.
 echo "▶ 사장님 접수·인증·발행 흐름";   "$PY" scripts/qa/owner_flow_test.py
 echo "▶ 이름표·충전소 핀 정합"; "$PY" scripts/qa/pin_fit.py
 echo "▶ 차량·보행자 위치";   "$PY" scripts/qa/traffic_check.py
+echo "▶ /sim 축소판 한 판(확정·진행·결산·이어하기)";   "$PY" scripts/qa/sim_test.py $OUT/sim
 node -e "require('gltf-validator').validateBytes(new Uint8Array(require('fs').readFileSync('$OUT/export.glb'))).then(r=>{console.log('glTF 검증 오류', r.issues.numErrors); if (r.issues.numErrors) process.exit(1)})"
 echo "통과"

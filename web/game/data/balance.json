@@ -1,0 +1,56 @@
+{
+ "v": 1,
+ "balance": {
+  "crit.t1.bronze": [
+   0.85,
+   1.0
+  ],
+  "crit.t1.silver": [
+   0.3,
+   0.6
+  ],
+  "crit.t1.gold": [
+   0.1,
+   0.3
+  ],
+  "crit.t1.loss": [
+   0,
+   0.1
+  ],
+  "crit.t1.idle": [
+   0,
+   0.2
+  ],
+  "bot.boostBelow": 0.75,
+  "bot.topK": 3,
+  "bot.maxPerMonth": 6,
+  "tune.seeds": 15,
+  "tune.finalSeeds": 50,
+  "tune.samples": 60,
+  "tune.step": 0.25,
+  "tune.minStep": 0.03,
+  "tune.rounds": 6,
+  "tune.round": {
+   "goal.t1.bronzeFill": 0.05,
+   "goal.t1.silverPop": 0.005
+  },
+  "tune.int": [
+   "plan.min",
+   "plan.max",
+   "plan.maxSmall",
+   "goal.t1.failCount",
+   "goal.t1.failMonths",
+   "assist.graceMonths",
+   "money.startCash",
+   "judge.fMonths",
+   "judge.fFrom",
+   "crisis.months"
+  ],
+  "tune.intFields": [
+   "months",
+   "deadline",
+   "rank",
+   "costYears"
+  ]
+ }
+}

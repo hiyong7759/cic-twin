@@ -1,0 +1,2027 @@
+{
+ "v": 1,
+ "coef": {
+  "agg.types": {
+   "value": null,
+   "lever": false,
+   "min": null,
+   "max": null,
+   "why": "modules/agg.md",
+   "pending": "AGG-03 표"
+  },
+  "agg.cash": {
+   "value": 500,
+   "lever": true,
+   "min": 250,
+   "max": 1000,
+   "why": "modules/agg.md · AGG-04 ①"
+  },
+  "agg.incomeMult": {
+   "value": 1.1,
+   "lever": true,
+   "min": 0.55,
+   "max": 2.2,
+   "why": "modules/agg.md · AGG-04 ④"
+  },
+  "agg.costMult": {
+   "value": 0.8,
+   "lever": true,
+   "min": 0.4,
+   "max": 1.6,
+   "why": "modules/agg.md · AGG-04 ③"
+  },
+  "block": {
+   "value": {
+    "landmarkMinHa": 2,
+    "landmarkMinRoad": 12,
+    "nbrM": 400
+   },
+   "lever": false,
+   "min": {
+    "landmarkMinHa": 2,
+    "landmarkMinRoad": 12,
+    "nbrM": 400
+   },
+   "max": {
+    "landmarkMinHa": 2,
+    "landmarkMinRoad": 12,
+    "nbrM": 400
+   },
+   "why": "modules/blk.md · BLK-02·03"
+  },
+  "useGuess": {
+   "value": null,
+   "lever": false,
+   "min": null,
+   "max": null,
+   "why": "modules/blk.md · 미상 용도",
+   "pending": "BLK-05 추정표"
+  },
+  "ref.m2PerPerson": {
+   "value": {
+    "housing": 40,
+    "shop": 8,
+    "edu": 12,
+    "care": 4,
+    "green": 6,
+    "traffic": 10,
+    "industry": 12,
+    "tech": 6,
+    "culture": 4
+   },
+   "lever": true,
+   "min": {
+    "housing": 20,
+    "shop": 4,
+    "edu": 6,
+    "care": 2,
+    "green": 3,
+    "traffic": 5,
+    "industry": 6,
+    "tech": 3,
+    "culture": 2
+   },
+   "max": {
+    "housing": 80,
+    "shop": 16,
+    "edu": 24,
+    "care": 8,
+    "green": 12,
+    "traffic": 20,
+    "industry": 24,
+    "tech": 12,
+    "culture": 8
+   },
+   "why": "modules/blk.md · 원시 충족률(BLK-07). 주거 = `pop.m2PerResident`, 녹지환경 6 = 도시공원 확보 기준 1인당 6㎡(알려진 기준, 확인 안 함). 나머지는 합성 자료(BLK-09)에서 부문 원시 충족률이 1 근처로 모이게 둔 값이라 근거 없음 — 실제 자료(BLK-10)가 오면 다시 정한다. 2026-12-10 사용자 \"제가 근거 붙여 제안\""
+  },
+  "pop.m2PerResident": {
+   "value": 40,
+   "lever": false,
+   "min": 40,
+   "max": 40,
+   "why": "modules/blk.md · 85㎡ 한 호에 약 2.1명"
+  },
+  "pop.dayBase": {
+   "value": 0.3,
+   "lever": true,
+   "min": 0.15,
+   "max": 0.6,
+   "why": "modules/blk.md · 주간에 남는 거주민"
+  },
+  "cost.repeatStep": {
+   "value": 0.09375,
+   "lever": true,
+   "min": 0.046875,
+   "max": 0.1875,
+   "why": "modules/dck.md · DCK-06"
+  },
+  "cost.lvCost": {
+   "value": [
+    1,
+    1.5,
+    2.0
+   ],
+   "lever": true,
+   "min": [
+    1,
+    0.75,
+    1
+   ],
+   "max": [
+    1,
+    3,
+    4
+   ],
+   "why": "modules/dck.md · DCK-07"
+  },
+  "cost.lvAt": {
+   "value": [
+    3,
+    5
+   ],
+   "lever": true,
+   "min": [
+    1.5,
+    2.5
+   ],
+   "max": [
+    6,
+    10
+   ],
+   "why": "modules/dck.md · DCK-07"
+  },
+  "cost.maxMonths": {
+   "value": 24,
+   "lever": true,
+   "min": 12,
+   "max": 48,
+   "why": "modules/dck.md · DCK-05"
+  },
+  "cost.road": {
+   "value": {
+    "cost": 112.5,
+    "months": 2
+   },
+   "lever": true,
+   "min": {
+    "cost": 56.25,
+    "months": 1
+   },
+   "max": {
+    "cost": 225,
+    "months": 4
+   },
+   "why": "modules/dck.md · DCK-09"
+  },
+  "cost.cardMult.housing": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.edu": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.care": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.green": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.traffic": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.shop": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.industry": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.tech": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.cardMult.culture": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.5,
+   "why": "modules/dck.md · 그 부문 카드 비용 배율"
+  },
+  "cost.monthsMult": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.7,
+   "max": 1.2,
+   "why": "modules/dck.md · 공사 기간 배율"
+  },
+  "score.tierRatio": {
+   "value": {
+    "S": 0.2,
+    "M": 0.25,
+    "L": 0.3,
+    "LM": 0.32
+   },
+   "lever": true,
+   "min": {
+    "S": 0.1,
+    "M": 0.125,
+    "L": 0.15,
+    "LM": 0.16
+   },
+   "max": {
+    "S": 0.4,
+    "M": 0.5,
+    "L": 0.6,
+    "LM": 0.64
+   },
+   "why": "modules/dck.md · DCK-03"
+  },
+  "unlock.start": {
+   "value": [
+    "house",
+    "rowhouse",
+    "apt",
+    "rental",
+    "daycare",
+    "school",
+    "library",
+    "academy",
+    "clinic",
+    "healthCtr",
+    "seniorCtr",
+    "careCtr",
+    "pocketPark",
+    "streetTree",
+    "park",
+    "busStop",
+    "parking",
+    "road",
+    "store",
+    "nshop",
+    "market",
+    "franchise",
+    "shopLaw",
+    "nightMarket",
+    "factory",
+    "warehouse",
+    "taxCut",
+    "incubator",
+    "knowledgeCtr",
+    "culture",
+    "hotel",
+    "infoCtr",
+    "sportsCtr",
+    "festival",
+    "smallBiz",
+    "youth",
+    "eduZone",
+    "careLaw",
+    "greenLaw",
+    "transitLaw",
+    "bigShopLM",
+    "industryLM",
+    "lab",
+    "hall"
+   ],
+   "lever": false,
+   "min": [
+    "house",
+    "rowhouse",
+    "apt",
+    "rental",
+    "daycare",
+    "school",
+    "library",
+    "academy",
+    "clinic",
+    "healthCtr",
+    "seniorCtr",
+    "careCtr",
+    "pocketPark",
+    "streetTree",
+    "park",
+    "busStop",
+    "parking",
+    "road",
+    "store",
+    "nshop",
+    "market",
+    "franchise",
+    "shopLaw",
+    "nightMarket",
+    "factory",
+    "warehouse",
+    "taxCut",
+    "incubator",
+    "knowledgeCtr",
+    "culture",
+    "hotel",
+    "infoCtr",
+    "sportsCtr",
+    "festival",
+    "smallBiz",
+    "youth",
+    "eduZone",
+    "careLaw",
+    "greenLaw",
+    "transitLaw",
+    "bigShopLM",
+    "industryLM",
+    "lab",
+    "hall"
+   ],
+   "max": [
+    "house",
+    "rowhouse",
+    "apt",
+    "rental",
+    "daycare",
+    "school",
+    "library",
+    "academy",
+    "clinic",
+    "healthCtr",
+    "seniorCtr",
+    "careCtr",
+    "pocketPark",
+    "streetTree",
+    "park",
+    "busStop",
+    "parking",
+    "road",
+    "store",
+    "nshop",
+    "market",
+    "franchise",
+    "shopLaw",
+    "nightMarket",
+    "factory",
+    "warehouse",
+    "taxCut",
+    "incubator",
+    "knowledgeCtr",
+    "culture",
+    "hotel",
+    "infoCtr",
+    "sportsCtr",
+    "festival",
+    "smallBiz",
+    "youth",
+    "eduZone",
+    "careLaw",
+    "greenLaw",
+    "transitLaw",
+    "bigShopLM",
+    "industryLM",
+    "lab",
+    "hall"
+   ],
+   "why": "modules/dck.md · 처음 해금"
+  },
+  "era": {
+   "value": null,
+   "lever": false,
+   "min": null,
+   "max": null,
+   "why": "modules/evt.md",
+   "pending": "EVT-03 표"
+  },
+  "outside": {
+   "value": null,
+   "lever": false,
+   "min": null,
+   "max": null,
+   "why": "modules/evt.md",
+   "pending": "EVT-03 표"
+  },
+  "windBias": {
+   "value": 0,
+   "lever": true,
+   "min": -0.3,
+   "max": 0.3,
+   "why": "modules/evt.md · 역풍 확률 치우침"
+  },
+  "news.count": {
+   "value": [
+    0.7,
+    0.3
+   ],
+   "lever": true,
+   "min": [
+    0.35,
+    0.15
+   ],
+   "max": [
+    1.4,
+    0.6
+   ],
+   "why": "modules/evt.md · 한두 줄"
+  },
+  "news.kinds": {
+   "value": {
+    "material": 35,
+    "offer": 30,
+    "notice": 15,
+    "labor": 10,
+    "rate": 10
+   },
+   "lever": true,
+   "min": {
+    "material": 17.5,
+    "offer": 15,
+    "notice": 7.5,
+    "labor": 5,
+    "rate": 5
+   },
+   "max": {
+    "material": 70,
+    "offer": 60,
+    "notice": 30,
+    "labor": 20,
+    "rate": 20
+   },
+   "why": "modules/evt.md · EVT-04"
+  },
+  "news.labor": {
+   "value": 1.1,
+   "lever": true,
+   "min": 0.55,
+   "max": 2.2,
+   "why": "modules/evt.md · EVT-04 인력 시장: 일자리 여유가 있을 때 그 달 유입 배율"
+  },
+  "news.rate": {
+   "value": {
+    "delta": 0.01,
+    "months": 3
+   },
+   "lever": true,
+   "min": {
+    "delta": 0.005,
+    "months": 1.5
+   },
+   "max": {
+    "delta": 0.02,
+    "months": 6
+   },
+   "why": "modules/evt.md · EVT-04 금리 변동: 이자율 ±1%p · 3개월"
+  },
+  "news.material": {
+   "value": [
+    0.85,
+    1.15
+   ],
+   "lever": true,
+   "min": [
+    0.425,
+    0.575
+   ],
+   "max": [
+    1.7,
+    2.3
+   ],
+   "why": "modules/evt.md"
+  },
+  "news.offer": {
+   "value": 0.8,
+   "lever": true,
+   "min": 0.4,
+   "max": 1.6,
+   "why": "modules/evt.md"
+  },
+  "news.notice": {
+   "value": {
+    "deadline": [
+     3,
+     6
+    ],
+    "amount": [
+     300,
+     800
+    ],
+    "fill": [
+     1.0,
+     0.9
+    ],
+    "rank": 3
+   },
+   "lever": true,
+   "min": {
+    "deadline": [
+     1.5,
+     3
+    ],
+    "amount": [
+     150,
+     400
+    ],
+    "fill": [
+     0.5,
+     0.45
+    ],
+    "rank": 1.5
+   },
+   "max": {
+    "deadline": [
+     6,
+     12
+    ],
+    "amount": [
+     600,
+     1600
+    ],
+    "fill": [
+     2,
+     1.8
+    ],
+    "rank": 6
+   },
+   "why": "modules/evt.md · EVT-05 — 조건 예(판정 ≥ 1.0·0.9 · 상위 3)를 켜진 부문에 돌린다"
+  },
+  "shock.perYear": {
+   "value": [
+    0.3,
+    0.5,
+    0.2
+   ],
+   "lever": true,
+   "min": [
+    0.15,
+    0.25,
+    0.1
+   ],
+   "max": [
+    0.6,
+    1,
+    0.4
+   ],
+   "why": "modules/evt.md · 해마다 0~2회"
+  },
+  "shock.kinds": {
+   "value": {
+    "leave": 50,
+    "fundCut": 25,
+    "rival": 25
+   },
+   "lever": true,
+   "min": {
+    "leave": 25,
+    "fundCut": 12.5,
+    "rival": 12.5
+   },
+   "max": {
+    "leave": 100,
+    "fundCut": 50,
+    "rival": 50
+   },
+   "why": "modules/evt.md · EVT-06"
+  },
+  "shock.fundCut": {
+   "value": {
+    "noticeMult": 0.5,
+    "subsidyMult": 0.5,
+    "months": 6
+   },
+   "lever": true,
+   "min": {
+    "noticeMult": 0.25,
+    "subsidyMult": 0.25,
+    "months": 3
+   },
+   "max": {
+    "noticeMult": 1,
+    "subsidyMult": 1,
+    "months": 12
+   },
+   "why": "modules/evt.md"
+  },
+  "shock.rival": {
+   "value": {
+    "absorbMult": 0.7,
+    "scoreMult": 0.8,
+    "months": 12
+   },
+   "lever": true,
+   "min": {
+    "absorbMult": 0.35,
+    "scoreMult": 0.4,
+    "months": 6
+   },
+   "max": {
+    "absorbMult": 1.4,
+    "scoreMult": 1.6,
+    "months": 24
+   },
+   "why": "modules/evt.md"
+  },
+  "shock.respond": {
+   "value": {
+    "A": {
+     "costYears": 2,
+     "months": 6
+    },
+    "B": {
+     "months": 12,
+     "share": 0.5
+    }
+   },
+   "lever": true,
+   "min": {
+    "A": {
+     "costYears": 1,
+     "months": 3
+    },
+    "B": {
+     "months": 6,
+     "share": 0.25
+    }
+   },
+   "max": {
+    "A": {
+     "costYears": 4,
+     "months": 12
+    },
+    "B": {
+     "months": 24,
+     "share": 1
+    }
+   },
+   "why": "modules/evt.md · 대응 보상"
+  },
+  "shock.crisisJobs": {
+   "value": 300,
+   "lever": true,
+   "min": 150,
+   "max": 600,
+   "why": "modules/evt.md · 산업위기대응지역"
+  },
+  "shock.crisisFund": {
+   "value": 1000,
+   "lever": true,
+   "min": 500,
+   "max": 2000,
+   "why": "modules/evt.md · 산업위기대응지역"
+  },
+  "judge.fMonths": {
+   "value": 3,
+   "lever": true,
+   "min": 1.5,
+   "max": 6,
+   "why": "modules/fal.md · FAL-01 유예"
+  },
+  "judge.fFrom": {
+   "value": 13,
+   "lever": true,
+   "min": 6.5,
+   "max": 26,
+   "why": "modules/fal.md · FAL-01 유예"
+  },
+  "crisis.debtRatio": {
+   "value": 0.4,
+   "lever": true,
+   "min": 0.2,
+   "max": 0.8,
+   "why": "modules/fal.md · FAL-02·03"
+  },
+  "crisis.popRatio": {
+   "value": 0.7,
+   "lever": true,
+   "min": 0.35,
+   "max": 1.4,
+   "why": "modules/fal.md · FAL-02·03"
+  },
+  "crisis.months": {
+   "value": 6,
+   "lever": true,
+   "min": 3,
+   "max": 12,
+   "why": "modules/fal.md · FAL-02·03"
+  },
+  "assist.graceMonths": {
+   "value": 2,
+   "lever": true,
+   "min": 0,
+   "max": 6,
+   "why": "modules/fal.md · FAL-08 초반 유예. 정수"
+  },
+  "money.startCash": {
+   "value": 2000,
+   "lever": true,
+   "min": 1000,
+   "max": 5000,
+   "why": "modules/fin.md · 출발 금고"
+  },
+  "money.perPop": {
+   "value": 0.012,
+   "lever": true,
+   "min": 0.005,
+   "max": 0.04,
+   "why": "modules/fin.md · 야간 1명당 월 수입"
+  },
+  "money.perM2": {
+   "value": 4e-05,
+   "lever": true,
+   "min": 1e-05,
+   "max": 0.0002,
+   "why": "modules/fin.md · 차 있는 연면적 1㎡당 월 수입"
+  },
+  "money.upkeepRate": {
+   "value": 0.004,
+   "lever": true,
+   "min": 0.001,
+   "max": 0.01,
+   "why": "modules/fin.md · 지은 것 원가 × 월 비율"
+  },
+  "money.vacantUpkeepMult": {
+   "value": 2.0,
+   "lever": true,
+   "min": 1,
+   "max": 4,
+   "why": "modules/fin.md · 빈 건물 유지비 ×2"
+  },
+  "money.reserveRatio": {
+   "value": 0.5,
+   "lever": true,
+   "min": 0.25,
+   "max": 1,
+   "why": "modules/fin.md · FIN-04"
+  },
+  "money.debtLimit": {
+   "value": 0.6,
+   "lever": true,
+   "min": 0.3,
+   "max": 1.2,
+   "why": "modules/fin.md · 차입 한도"
+  },
+  "money.interestYear": {
+   "value": 0.04,
+   "lever": true,
+   "min": 0.02,
+   "max": 0.08,
+   "why": "modules/fin.md · 연 이자"
+  },
+  "money.stallPenalty": {
+   "value": 0.02,
+   "lever": true,
+   "min": 0.01,
+   "max": 0.04,
+   "why": "modules/fin.md · 중단 한 달 위약금 = 총액 × 2%"
+  },
+  "money.cancelAfter": {
+   "value": 2,
+   "lever": true,
+   "min": 1,
+   "max": 4,
+   "why": "modules/fin.md · 2개월 연속 중단이면 해지"
+  },
+  "main.fill.housing": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.edu": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.care": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.green": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.traffic": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.shop": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.industry": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.tech": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.fill.culture": {
+   "value": 1.5,
+   "lever": true,
+   "min": 1.3,
+   "max": 1.8,
+   "why": "modules/mai.md · 집중 기준"
+  },
+  "main.sustain": {
+   "value": 6,
+   "lever": true,
+   "min": 3,
+   "max": 12,
+   "why": "modules/mai.md · 지속 관문"
+  },
+  "main.termMult.housing": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.edu": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.care": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.green": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.traffic": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.shop": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.industry": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.tech": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.termMult.culture": {
+   "value": 5.0,
+   "lever": true,
+   "min": 4,
+   "max": 8,
+   "why": "modules/mai.md · 임기 배수 주력산업"
+  },
+  "main.scoreBonus": {
+   "value": 1.5,
+   "lever": true,
+   "min": 0.75,
+   "max": 3,
+   "why": "modules/mai.md · 기본점수 +50%"
+  },
+  "main.extDemand": {
+   "value": 5,
+   "lever": true,
+   "min": 3,
+   "max": 10,
+   "why": "modules/mai.md · 외부 수요 배율"
+  },
+  "main.inflowBoost": {
+   "value": 2.0,
+   "lever": true,
+   "min": 1.5,
+   "max": 4,
+   "why": "modules/mai.md · 선포 후 유입 배율"
+  },
+  "main.popClamp": {
+   "value": 0.08,
+   "lever": true,
+   "min": 0.04,
+   "max": 0.16,
+   "why": "modules/mai.md · 선포 후 월 인구 변화 상한"
+  },
+  "main.aggThresholdMult": {
+   "value": 0.7,
+   "lever": true,
+   "min": 0.35,
+   "max": 1.4,
+   "why": "modules/mai.md · 연쇄"
+  },
+  "cost.planA": {
+   "value": 1.3,
+   "lever": true,
+   "min": 0.65,
+   "max": 2.6,
+   "why": "modules/pln.md · PLN-03"
+  },
+  "cost.planB": {
+   "value": 0.02,
+   "lever": true,
+   "min": 0.01,
+   "max": 0.04,
+   "why": "modules/pln.md · PLN-03"
+  },
+  "score.planExp": {
+   "value": 0.6,
+   "lever": true,
+   "min": 0.3,
+   "max": 1.2,
+   "why": "modules/pln.md · PLN-04"
+  },
+  "plan.min": {
+   "value": 1,
+   "lever": false,
+   "min": 1,
+   "max": 1,
+   "why": "modules/pln.md · PLN-02 · 축소판"
+  },
+  "plan.max": {
+   "value": 30,
+   "lever": true,
+   "min": 15,
+   "max": 60,
+   "why": "modules/pln.md · PLN-02 · 축소판"
+  },
+  "plan.maxSmall": {
+   "value": 49,
+   "lever": true,
+   "min": 24.5,
+   "max": 98,
+   "why": "modules/pln.md · PLN-02 · 축소판"
+  },
+  "replan": {
+   "value": {
+    "reviewMonths": 3,
+    "feeRate": 0.05,
+    "freeWindow": 3
+   },
+   "lever": true,
+   "min": {
+    "reviewMonths": 1.5,
+    "feeRate": 0.025,
+    "freeWindow": 1.5
+   },
+   "max": {
+    "reviewMonths": 6,
+    "feeRate": 0.1,
+    "freeWindow": 6
+   },
+   "why": "modules/pln.md · PLN-07"
+  },
+  "pop.laborRate": {
+   "value": 0.5,
+   "lever": true,
+   "min": 0.25,
+   "max": 1,
+   "why": "modules/pop.md · 야간 인구 중 일하는 사람"
+  },
+  "pop.jobsPerArea": {
+   "value": {
+    "industry": 25,
+    "tech": 25,
+    "shop": 15,
+    "culture": 15,
+    "edu": 15,
+    "care": 15,
+    "traffic": 4,
+    "green": 4,
+    "housing": 2
+   },
+   "lever": true,
+   "min": {
+    "industry": 12.5,
+    "tech": 12.5,
+    "shop": 7.5,
+    "culture": 7.5,
+    "edu": 7.5,
+    "care": 7.5,
+    "traffic": 2,
+    "green": 2,
+    "housing": 1
+   },
+   "max": {
+    "industry": 50,
+    "tech": 50,
+    "shop": 30,
+    "culture": 30,
+    "edu": 30,
+    "care": 30,
+    "traffic": 8,
+    "green": 8,
+    "housing": 4
+   },
+   "why": "modules/pop.md · POP-02"
+  },
+  "pop.inflowRate": {
+   "value": 0.1,
+   "lever": true,
+   "min": 0.03,
+   "max": 0.3,
+   "why": "modules/pop.md · 일자리 여유 1명당 월 유입"
+  },
+  "pop.settleRate": {
+   "value": 0.002,
+   "lever": true,
+   "min": 0,
+   "max": 0.03,
+   "why": "modules/pop.md · 정착 유입"
+  },
+  "pop.outflowRate": {
+   "value": 0.001,
+   "lever": true,
+   "min": 0.001,
+   "max": 0.008,
+   "why": "modules/pop.md · 월 이탈률"
+  },
+  "pop.outflowLowQ": {
+   "value": 2.0,
+   "lever": true,
+   "min": 1,
+   "max": 4,
+   "why": "modules/pop.md · 정주여건 < 하한선이면 이탈 ×2"
+  },
+  "pop.clamp": {
+   "value": 0.03,
+   "lever": true,
+   "min": 0.015,
+   "max": 0.06,
+   "why": "modules/pop.md · 월 인구 변화 상한"
+  },
+  "pop.commuteRate": {
+   "value": 0.6,
+   "lever": true,
+   "min": 0.3,
+   "max": 1.2,
+   "why": "modules/pop.md · 못 채운 일자리 중 출퇴근 몫"
+  },
+  "pop.era": {
+   "value": {
+    "cliff": 0.5,
+    "normal": 1.0,
+    "boom": 1.5
+   },
+   "lever": true,
+   "min": {
+    "cliff": 0.25,
+    "normal": 0.5,
+    "boom": 0.75
+   },
+   "max": {
+    "cliff": 1,
+    "normal": 2,
+    "boom": 3
+   },
+   "why": "modules/pop.md · 시대 보정"
+  },
+  "absorb.housingPeople": {
+   "value": 48,
+   "lever": true,
+   "min": 24,
+   "max": 96,
+   "why": "modules/pop.md · 한 달 15호 × 2.1명"
+  },
+  "assist.catchUp": {
+   "value": 1.0,
+   "lever": true,
+   "min": 1,
+   "max": 2,
+   "why": "modules/pop.md · POP-10 따라잡기. 1 = 끔"
+  },
+  "absorb.shopStores": {
+   "value": 3,
+   "lever": true,
+   "min": 1,
+   "max": 8,
+   "why": "modules/pop.md · 한 달에 차는 점포"
+  },
+  "absorb.industryM2": {
+   "value": 2000,
+   "lever": true,
+   "min": 800,
+   "max": 6000,
+   "why": "modules/pop.md · 한 달에 차는 공장 연면적"
+  },
+  "shop.m2PerStore": {
+   "value": 60,
+   "lever": true,
+   "min": 30,
+   "max": 120,
+   "why": "modules/pop.md · 점포 환산"
+  },
+  "shop.backPerStore": {
+   "value": 120,
+   "lever": true,
+   "min": 60,
+   "max": 240,
+   "why": "modules/pop.md · 점포 하나에 필요한 배후"
+  },
+  "shop.dayWeight": {
+   "value": 0.5,
+   "lever": true,
+   "min": 0.25,
+   "max": 1,
+   "why": "modules/pop.md · 배후 = 야간 + 주간 × 0.5"
+  },
+  "parcelMin": {
+   "value": {
+    "S": 150,
+    "M": 1200,
+    "L": 4000
+   },
+   "lever": true,
+   "min": {
+    "S": 75,
+    "M": 600,
+    "L": 2000
+   },
+   "max": {
+    "S": 300,
+    "M": 2400,
+    "L": 8000
+   },
+   "why": "modules/prj.md · PRJ-02"
+  },
+  "cost.landmark": {
+   "value": {
+    "perHa": 300,
+    "monthsPerHa": 3,
+    "scorePerHa": 100,
+    "use": {
+     "mid": 0.6,
+     "large": 1.0,
+     "xl": 1.0
+    },
+    "density": {
+     "mid": 1.0,
+     "large": 1.0,
+     "xl": 1.3
+    }
+   },
+   "lever": true,
+   "min": {
+    "perHa": 150,
+    "monthsPerHa": 1.5,
+    "scorePerHa": 50,
+    "use": {
+     "mid": 0.3,
+     "large": 0.5,
+     "xl": 0.5
+    },
+    "density": {
+     "mid": 0.5,
+     "large": 0.5,
+     "xl": 0.65
+    }
+   },
+   "max": {
+    "perHa": 600,
+    "monthsPerHa": 6,
+    "scorePerHa": 200,
+    "use": {
+     "mid": 1.2,
+     "large": 2,
+     "xl": 2
+    },
+    "density": {
+     "mid": 2,
+     "large": 2,
+     "xl": 2.6
+    }
+   },
+   "why": "modules/prj.md · PRJ-03"
+  },
+  "policy.monthlyRate": {
+   "value": 0.02,
+   "lever": true,
+   "min": 0.01,
+   "max": 0.04,
+   "why": "modules/prj.md · PRJ-04"
+  },
+  "event.scale": {
+   "value": [
+    1,
+    2,
+    4
+   ],
+   "lever": true,
+   "min": [
+    0.5,
+    1,
+    2
+   ],
+   "max": [
+    2,
+    4,
+    8
+   ],
+   "why": "modules/prj.md · PRJ-05"
+  },
+  "cost.demolish": {
+   "value": {
+    "small": {
+     "maxM2": 500,
+     "months": 1,
+     "rate": 0.1
+    },
+    "mid": {
+     "maxM2": 5000,
+     "months": 3,
+     "rate": 0.15
+    },
+    "large": {
+     "months": 6,
+     "rate": 0.2
+    }
+   },
+   "lever": true,
+   "min": {
+    "small": {
+     "maxM2": 250,
+     "months": 0.5,
+     "rate": 0.05
+    },
+    "mid": {
+     "maxM2": 2500,
+     "months": 1.5,
+     "rate": 0.075
+    },
+    "large": {
+     "months": 3,
+     "rate": 0.1
+    }
+   },
+   "max": {
+    "small": {
+     "maxM2": 1000,
+     "months": 2,
+     "rate": 0.2
+    },
+    "mid": {
+     "maxM2": 10000,
+     "months": 6,
+     "rate": 0.3
+    },
+    "large": {
+     "months": 12,
+     "rate": 0.4
+    }
+   },
+   "why": "modules/prj.md · PRJ-09"
+  },
+  "cost.buildUnit.housing": {
+   "value": 0.0455,
+   "lever": false,
+   "min": 0.0455,
+   "max": 0.0455,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.edu": {
+   "value": 0.1,
+   "lever": false,
+   "min": 0.1,
+   "max": 0.1,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.care": {
+   "value": 0.0757,
+   "lever": false,
+   "min": 0.0757,
+   "max": 0.0757,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.traffic": {
+   "value": 0.0929,
+   "lever": false,
+   "min": 0.0929,
+   "max": 0.0929,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.shop": {
+   "value": 0.1231,
+   "lever": false,
+   "min": 0.1231,
+   "max": 0.1231,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.industry": {
+   "value": 0.0722,
+   "lever": false,
+   "min": 0.0722,
+   "max": 0.0722,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.tech": {
+   "value": 0.0775,
+   "lever": false,
+   "min": 0.0775,
+   "max": 0.0775,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.buildUnit.culture": {
+   "value": 0.1079,
+   "lever": false,
+   "min": 0.1079,
+   "max": 0.1079,
+   "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
+  },
+  "cost.lifeYears": {
+   "value": 40,
+   "lever": true,
+   "min": 20,
+   "max": 80,
+   "why": "modules/prj.md · 잔존가치"
+  },
+  "shock.vacantShopHit": {
+   "value": 0.05,
+   "lever": true,
+   "min": 0.025,
+   "max": 0.1,
+   "why": "modules/prj.md · 빈 건물이 주변 상권에 주는 피해"
+  },
+  "recruit.base": {
+   "value": {
+    "common": 0.6,
+    "rare": 0.45,
+    "legend": 0.3
+   },
+   "lever": true,
+   "min": {
+    "common": 0.3,
+    "rare": 0.225,
+    "legend": 0.15
+   },
+   "max": {
+    "common": 1.2,
+    "rare": 0.9,
+    "legend": 0.6
+   },
+   "why": "modules/rec.md · REC-03"
+  },
+  "recruit.candidates": {
+   "value": [
+    0.6,
+    0.4
+   ],
+   "lever": true,
+   "min": [
+    0.3,
+    0.2
+   ],
+   "max": [
+    1.2,
+    0.8
+   ],
+   "why": "modules/rec.md · REC-01"
+  },
+  "recruit.taxPerM2Year": {
+   "value": 0.015,
+   "lever": true,
+   "min": 0.0075,
+   "max": 0.03,
+   "why": "modules/rec.md · REC-04"
+  },
+  "recruit.landPerHa": {
+   "value": 150,
+   "lever": true,
+   "min": 75,
+   "max": 300,
+   "why": "modules/rec.md · REC-04"
+  },
+  "recruit.leaveBase": {
+   "value": 0.6,
+   "lever": true,
+   "min": 0.3,
+   "max": 1.2,
+   "why": "modules/rec.md · REC-06"
+  },
+  "recruit.demands": {
+   "value": {
+    "taxYears": [
+     1,
+     5
+    ],
+    "landRequired": 0.5,
+    "roadNeeded": 0.5,
+    "laborShare": 0.6
+   },
+   "lever": true,
+   "min": {
+    "taxYears": [
+     0.5,
+     2.5
+    ],
+    "landRequired": 0.25,
+    "roadNeeded": 0.25,
+    "laborShare": 0.3
+   },
+   "max": {
+    "taxYears": [
+     2,
+     10
+    ],
+    "landRequired": 1,
+    "roadNeeded": 1,
+    "laborShare": 1.2
+   },
+   "why": "modules/rec.md · REC-02"
+  },
+  "goal.t1.bronzeFill": {
+   "value": 1.0,
+   "lever": true,
+   "min": 0.8,
+   "max": 1.2,
+   "why": "modules/run.md · 축소판 🥉 주거 충족률. 보이는 숫자라 0.05 단위. 2026-12-10 사용자 \"게임성 있게 조정하고 밸런스 조정을 위해 모든 값을 변수로 관리해서 최적의 밸런스를 찾을 수 있도록\""
+  },
+  "goal.t1.silverPop": {
+   "value": 1.005,
+   "lever": true,
+   "min": 1,
+   "max": 1.05,
+   "why": "modules/run.md · 축소판 🥈 기준 인구 대비. 0.005 단위"
+  },
+  "goal.t1.failCount": {
+   "value": 2,
+   "lever": true,
+   "min": 1,
+   "max": 3,
+   "why": "modules/run.md · 축소판 실패: 하한선 아래 부문 수(FAL-06). 정수"
+  },
+  "goal.t1.failMonths": {
+   "value": 3,
+   "lever": true,
+   "min": 2,
+   "max": 6,
+   "why": "modules/run.md · 축소판 실패: 연속 달 수(FAL-06). 정수"
+  },
+  "score.stockRate": {
+   "value": 0.1,
+   "lever": true,
+   "min": 0,
+   "max": 0.25,
+   "why": "modules/scr.md · 재고 몫"
+  },
+  "score.yearWeight": {
+   "value": [
+    1,
+    1.4,
+    2.0,
+    2.8
+   ],
+   "lever": true,
+   "min": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "max": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "why": "modules/scr.md · 연차 가중"
+  },
+  "score.abandonPenalty": {
+   "value": 30,
+   "lever": true,
+   "min": 10,
+   "max": 100,
+   "why": "modules/scr.md · 중단 현장 월 감점"
+  },
+  "score.vacantPenalty": {
+   "value": 0.002,
+   "lever": true,
+   "min": 0.0005,
+   "max": 0.01,
+   "why": "modules/scr.md · 빈 건물 월 감점"
+  },
+  "score.synergy": {
+   "value": [
+    {
+     "a": "edu",
+     "b": "green",
+     "m": 1.4
+    },
+    {
+     "a": "shop",
+     "b": "shop",
+     "m": 0.6
+    },
+    {
+     "a": "housing",
+     "b": "green",
+     "m": 1.2
+    },
+    {
+     "a": "housing",
+     "b": "industry",
+     "m": 0.8
+    },
+    {
+     "a": "tech",
+     "b": "edu",
+     "m": 1.2
+    },
+    {
+     "a": "culture",
+     "b": "shop",
+     "m": 1.2
+    },
+    {
+     "a": "care",
+     "b": "housing",
+     "m": 1.1
+    }
+   ],
+   "lever": true,
+   "min": [
+    {
+     "a": "edu",
+     "b": "green",
+     "m": 0.7
+    },
+    {
+     "a": "shop",
+     "b": "shop",
+     "m": 0.3
+    },
+    {
+     "a": "housing",
+     "b": "green",
+     "m": 0.6
+    },
+    {
+     "a": "housing",
+     "b": "industry",
+     "m": 0.4
+    },
+    {
+     "a": "tech",
+     "b": "edu",
+     "m": 0.6
+    },
+    {
+     "a": "culture",
+     "b": "shop",
+     "m": 0.6
+    },
+    {
+     "a": "care",
+     "b": "housing",
+     "m": 0.55
+    }
+   ],
+   "max": [
+    {
+     "a": "edu",
+     "b": "green",
+     "m": 2.8
+    },
+    {
+     "a": "shop",
+     "b": "shop",
+     "m": 1.2
+    },
+    {
+     "a": "housing",
+     "b": "green",
+     "m": 2.4
+    },
+    {
+     "a": "housing",
+     "b": "industry",
+     "m": 1.6
+    },
+    {
+     "a": "tech",
+     "b": "edu",
+     "m": 2.4
+    },
+    {
+     "a": "culture",
+     "b": "shop",
+     "m": 2.4
+    },
+    {
+     "a": "care",
+     "b": "housing",
+     "m": 2.2
+    }
+   ],
+   "why": "modules/scr.md · 입지"
+  },
+  "score.synergyRange": {
+   "value": [
+    0.5,
+    2.0
+   ],
+   "lever": true,
+   "min": [
+    0.25,
+    1
+   ],
+   "max": [
+    1,
+    4
+   ],
+   "why": "modules/scr.md · 입지 범위"
+  },
+  "score.stageFloor": {
+   "value": 0.3,
+   "lever": true,
+   "min": 0.15,
+   "max": 0.6,
+   "why": "modules/scr.md · 도시단계 최저"
+  },
+  "yearMult": {
+   "value": {
+    "agg": 2.0,
+    "supplyCtrl": 1.5,
+    "fillGap": 1.5,
+    "supplyCtrlMax": 2.0
+   },
+   "lever": true,
+   "min": {
+    "agg": 1,
+    "supplyCtrl": 0.75,
+    "fillGap": 0.75,
+    "supplyCtrlMax": 1
+   },
+   "max": {
+    "agg": 4,
+    "supplyCtrl": 3,
+    "fillGap": 3,
+    "supplyCtrlMax": 4
+   },
+   "why": "modules/scr.md · SCR-04"
+  },
+  "termMult.pledge": {
+   "value": [
+    {
+     "min": 90,
+     "m": 2.8
+    },
+    {
+     "min": 80,
+     "m": 2.2
+    },
+    {
+     "min": 70,
+     "m": 1.6
+    },
+    {
+     "min": 60,
+     "m": 1.2
+    }
+   ],
+   "lever": true,
+   "min": [
+    {
+     "min": 45,
+     "m": 1.4
+    },
+    {
+     "min": 40,
+     "m": 1.1
+    },
+    {
+     "min": 35,
+     "m": 0.8
+    },
+    {
+     "min": 30,
+     "m": 0.6
+    }
+   ],
+   "max": [
+    {
+     "min": 180,
+     "m": 5.6
+    },
+    {
+     "min": 160,
+     "m": 4.4
+    },
+    {
+     "min": 140,
+     "m": 3.2
+    },
+    {
+     "min": 120,
+     "m": 2.4
+    }
+   ],
+   "why": "modules/scr.md · SCR-06"
+  },
+  "termMult.pledgeCut": {
+   "value": 0.4,
+   "lever": true,
+   "min": 0.2,
+   "max": 0.8,
+   "why": "modules/scr.md · 재정비 2회째부터"
+  },
+  "termMult.noDemolish": {
+   "value": 1.2,
+   "lever": true,
+   "min": 0.6,
+   "max": 2.4,
+   "why": "modules/scr.md · 무철거"
+  },
+  "termMult.noReplan": {
+   "value": {
+    "m": 1.3,
+    "minPledge": 80
+   },
+   "lever": true,
+   "min": {
+    "m": 0.65,
+    "minPledge": 40
+   },
+   "max": {
+    "m": 2.6,
+    "minPledge": 160
+   },
+   "why": "modules/scr.md · 계획 안 바꿈"
+  },
+  "termMult.balance": {
+   "value": [
+    {
+     "min": 0.7,
+     "m": 1.3
+    },
+    {
+     "min": 0.9,
+     "m": 2.5
+    },
+    {
+     "min": 1.1,
+     "m": 5.0
+    }
+   ],
+   "lever": true,
+   "min": [
+    {
+     "min": 0.35,
+     "m": 0.65
+    },
+    {
+     "min": 0.45,
+     "m": 1.25
+    },
+    {
+     "min": 0.55,
+     "m": 2.5
+    }
+   ],
+   "max": [
+    {
+     "min": 1.4,
+     "m": 2.6
+    },
+    {
+     "min": 1.8,
+     "m": 5
+    },
+    {
+     "min": 2.2,
+     "m": 10
+    }
+   ],
+   "why": "modules/scr.md · 균형"
+  },
+  "reward.cashPerCheck": {
+   "value": 600,
+   "lever": true,
+   "min": 200,
+   "max": 1500,
+   "why": "modules/scr.md · 연차 배수 ✓ 하나당 금고"
+  },
+  "grades": {
+   "value": null,
+   "lever": false,
+   "min": null,
+   "max": null,
+   "why": "modules/scr.md · SCR-10",
+   "pending": "{SA:…,A:…,B:…,C:…,D:0}"
+  },
+  "fill.bands": {
+   "value": [
+    0.4,
+    0.7,
+    1.0,
+    1.6,
+    2.0
+   ],
+   "lever": true,
+   "min": [
+    0.2,
+    0.35,
+    0.5,
+    0.8,
+    1
+   ],
+   "max": [
+    0.8,
+    1.4,
+    2,
+    3.2,
+    4
+   ],
+   "why": "modules/sec.md · SEC-05"
+  },
+  "fill.mult": {
+   "value": [
+    1.5,
+    1.3,
+    1.0,
+    0.5,
+    0.2
+   ],
+   "lever": true,
+   "min": [
+    0.75,
+    0.65,
+    0.5,
+    0.25,
+    0.1
+   ],
+   "max": [
+    3,
+    2.6,
+    2,
+    1,
+    0.4
+   ],
+   "why": "modules/sec.md · SEC-05"
+  },
+  "fill.gainPerCost.housing": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.edu": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.care": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.green": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.traffic": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.shop": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.industry": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.tech": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "fill.gainPerCost.culture": {
+   "value": 6.7e-05,
+   "lever": true,
+   "min": 4e-05,
+   "max": 0.00012,
+   "why": "modules/sec.md · 비용 1당 판정 충족률. 아홉 부문 같은 값에서 출발"
+  },
+  "judge.floor": {
+   "value": 0.7,
+   "lever": true,
+   "min": 0.6,
+   "max": 0.8,
+   "why": "modules/sec.md · 하한선"
+  },
+  "judge.fCut": {
+   "value": 0.4,
+   "lever": true,
+   "min": 0.2,
+   "max": 0.8,
+   "why": "modules/sec.md · F등급 컷"
+  },
+  "display.m2PerUnit": {
+   "value": {
+    "housing": 85,
+    "edu": 70,
+    "care": 40,
+    "shop": 60,
+    "culture": 3,
+    "traffic": 25
+   },
+   "lever": false,
+   "min": {
+    "housing": 85,
+    "edu": 70,
+    "care": 40,
+    "shop": 60,
+    "culture": 3,
+    "traffic": 25
+   },
+   "max": {
+    "housing": 85,
+    "edu": 70,
+    "care": 40,
+    "shop": 60,
+    "culture": 3,
+    "traffic": 25
+   },
+   "why": "modules/sec.md · SEC-06"
+  }
+ }
+}

@@ -66,14 +66,16 @@
   "length":12, "sectorsOn":["housing","shop","traffic"],
   "features":{"main":false,"agg":false,"recruit":false,"replan":false,"landmark":false,"fgrade":false},
   "deck":"fixed",
-  "goals":{ "bronze":[{"t":"fill","s":"housing","op":">=","v":0.9,"at":"end"}],
-            "silver":[{"t":"pop","op":">=","v":1.05,"at":"end"}],
+  "goals":{ "bronze":[{"t":"fill","s":"housing","op":">=","v":"coef:goal.t1.bronzeFill","at":"end"}],
+            "silver":[{"t":"pop","op":">=","v":"coef:goal.t1.silverPop","at":"end"}],
             "gold":[{"t":"score","op":">=","v":"balance"}] },
-  "fail":[{"t":"belowFloor","count":2,"months":3}], "unlock":{"gold":["eduZone"]} }
+  "fail":[{"t":"belowFloor","count":"coef:goal.t1.failCount","months":"coef:goal.t1.failMonths"}], "unlock":{"gold":["eduZone"]} }
 ```
 - 목표 3단: 🥉 기본 / 🥈 + 조건 하나 / 🥇 + 점수. 🥉 를 못 채우면 과제 실패(FAL-06).
 - 조건 종류: `fill`(판정 충족률) · `pop`(기준 인구 대비) · `score` · `belowFloor` · `noStall` · `declared`(주력산업).
 - `"v":"balance"` = 실행기가 정해 숫자로 적는다(BAL-16).
+- 숫자 칸(`v`·`count`·`months`)은 `"coef:키"` 로 적는다 — 과제 숫자도 계수(아래 표)라 실행기가 레버로 맞춘다(ENG-06).
+- 플레이어에게 보이는 목표 숫자는 깔끔한 단위(충족률 0.05, 인구 0.005, 개월·개수 1)로만 둔다(BAL-14 반올림).
 - 시작 상태 = 표준 `start.json` + 과제의 `startPatch`(있으면).
 
 ### RUN-04 첫 과제 판은 축소판
@@ -160,3 +162,10 @@
 
 - 엔진: `web/game/engine/init.js`(새 판·연임) · `tick.js` · `advance.js` · 자료 `web/game/data/tasks.json`
 - 함수는 `engine.md` ENG-03.
+
+| 키 | 출발값 | 레버 | 근거 |
+|---|---|---|---|
+| `goal.t1.bronzeFill` | 1.0 | ✓ 0.8~1.2 | 축소판 🥉 주거 충족률. 보이는 숫자라 0.05 단위. 2026-12-10 사용자 "게임성 있게 조정하고 밸런스 조정을 위해 모든 값을 변수로 관리해서 최적의 밸런스를 찾을 수 있도록" |
+| `goal.t1.silverPop` | 1.005 | ✓ 1~1.05 | 축소판 🥈 기준 인구 대비. 0.005 단위 |
+| `goal.t1.failCount` | 2 | ✓ 1~3 | 축소판 실패: 하한선 아래 부문 수(FAL-06). 정수 |
+| `goal.t1.failMonths` | 3 | ✓ 2~6 | 축소판 실패: 연속 달 수(FAL-06). 정수 |

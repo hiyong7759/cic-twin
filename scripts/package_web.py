@@ -12,7 +12,7 @@ from common import *
 WEB = ROOT / "web"
 OUT = ROOT / "dist/site"
 TOP = re.compile(r"^[\w.-]+\.(html|js|css)$|^fx-config\.json$|^og\.jpg$")   # web/ 바로 아래에서 담는 것
-DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"}}   # field/ = 현장 입력 들어가는 곳(Access 로 막힘)               # 하위 폴더와 담는 확장자
+DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"}, "game": {".js", ".json", ".css"}}   # 하위 폴더와 담는 확장자. field/ = 현장 입력 들어가는 곳(Access 로 막힘), game/ = /sim 게임(SCN-01)
 
 ap = argparse.ArgumentParser(); ap.add_argument("--url", default=""); a = ap.parse_args()
 if OUT.exists(): shutil.rmtree(OUT)
@@ -35,7 +35,9 @@ if a.url:
                         + (f'\n<meta property="og:image" content="{base}/og.jpg">' if (OUT / "og.jpg").exists() else ""))
     (OUT / "index.html").write_text(html)
 # index.html 안의 <script>(importmap·로딩 오류 표시)는 내용 해시로만 허용 — 바뀌면 이 스크립트를 다시 돌려야 한다
-hashes = [base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S)]
+# sim.html(/sim 게임, SCN-01)의 인라인 스크립트(importmap)도 같은 방식으로 허용한다
+inline = html + ((OUT / "sim.html").read_text() if (OUT / "sim.html").exists() else "")
+hashes = sorted({base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", inline, re.S)})
 csp = "; ".join([
     "default-src 'self'",
     "script-src 'self' " + " ".join(f"'sha256-{h}'" for h in hashes),
