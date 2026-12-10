@@ -2,7 +2,13 @@
  "v": 1,
  "fixed": {
   "agg.types": null,
+  "block": {
+   "landmarkMinHa": 2,
+   "landmarkMinRoad": 12,
+   "nbrM": 400
+  },
   "useGuess": null,
+  "pop.m2PerResident": 40,
   "unlock.start": [
    "house",
    "rowhouse",
@@ -52,6 +58,22 @@
   "era": null,
   "outside": null,
   "plan.min": 1,
-  "grades": null
+  "cost.buildUnit.housing": 0.0455,
+  "cost.buildUnit.edu": 0.1,
+  "cost.buildUnit.care": 0.0757,
+  "cost.buildUnit.traffic": 0.0929,
+  "cost.buildUnit.shop": 0.1231,
+  "cost.buildUnit.industry": 0.0722,
+  "cost.buildUnit.tech": 0.0775,
+  "cost.buildUnit.culture": 0.1079,
+  "grades": null,
+  "display.m2PerUnit": {
+   "housing": 85,
+   "edu": 70,
+   "care": 40,
+   "shop": 60,
+   "culture": 3,
+   "traffic": 25
+  }
  }
 }

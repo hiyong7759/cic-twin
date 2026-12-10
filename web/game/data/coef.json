@@ -36,16 +36,16 @@
     "landmarkMinRoad": 12,
     "nbrM": 400
    },
-   "lever": true,
+   "lever": false,
    "min": {
-    "landmarkMinHa": 1,
-    "landmarkMinRoad": 6,
-    "nbrM": 200
+    "landmarkMinHa": 2,
+    "landmarkMinRoad": 12,
+    "nbrM": 400
    },
    "max": {
-    "landmarkMinHa": 4,
-    "landmarkMinRoad": 24,
-    "nbrM": 800
+    "landmarkMinHa": 2,
+    "landmarkMinRoad": 12,
+    "nbrM": 400
    },
    "why": "modules/blk.md · BLK-02·03"
   },
@@ -96,9 +96,9 @@
   },
   "pop.m2PerResident": {
    "value": 40,
-   "lever": true,
-   "min": 20,
-   "max": 80,
+   "lever": false,
+   "min": 40,
+   "max": 40,
    "why": "modules/blk.md · 85㎡ 한 호에 약 2.1명"
   },
   "pop.dayBase": {
@@ -1319,58 +1319,58 @@
   },
   "cost.buildUnit.housing": {
    "value": 0.0455,
-   "lever": true,
-   "min": 0.02275,
-   "max": 0.091,
+   "lever": false,
+   "min": 0.0455,
+   "max": 0.0455,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.edu": {
    "value": 0.1,
-   "lever": true,
-   "min": 0.05,
-   "max": 0.2,
+   "lever": false,
+   "min": 0.1,
+   "max": 0.1,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.care": {
    "value": 0.0757,
-   "lever": true,
-   "min": 0.03785,
-   "max": 0.1514,
+   "lever": false,
+   "min": 0.0757,
+   "max": 0.0757,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.traffic": {
    "value": 0.0929,
-   "lever": true,
-   "min": 0.04645,
-   "max": 0.1858,
+   "lever": false,
+   "min": 0.0929,
+   "max": 0.0929,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.shop": {
    "value": 0.1231,
-   "lever": true,
-   "min": 0.06155,
-   "max": 0.2462,
+   "lever": false,
+   "min": 0.1231,
+   "max": 0.1231,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.industry": {
    "value": 0.0722,
-   "lever": true,
-   "min": 0.0361,
-   "max": 0.1444,
+   "lever": false,
+   "min": 0.0722,
+   "max": 0.0722,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.tech": {
    "value": 0.0775,
-   "lever": true,
-   "min": 0.03875,
-   "max": 0.155,
+   "lever": false,
+   "min": 0.0775,
+   "max": 0.0775,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.buildUnit.culture": {
    "value": 0.1079,
-   "lever": true,
-   "min": 0.05395,
-   "max": 0.2158,
+   "lever": false,
+   "min": 0.1079,
+   "max": 0.1079,
    "why": "modules/prj.md · 가상 신축비(억/㎡) = 그 부문 건물 카드(`build`)의 Σ비용 ÷ Σ연면적(연면적 0 인 카드 제외, `dck-cards.md`). 녹지환경은 건물이 없어 없음. 2026-12-10 사용자 \"제가 근거 붙여 제안\"·\"카드에서 유도\" 선택"
   },
   "cost.lifeYears": {
@@ -1962,22 +1962,22 @@
     "culture": 3,
     "traffic": 25
    },
-   "lever": true,
+   "lever": false,
    "min": {
-    "housing": 42.5,
-    "edu": 35,
-    "care": 20,
-    "shop": 30,
-    "culture": 1.5,
-    "traffic": 12.5
+    "housing": 85,
+    "edu": 70,
+    "care": 40,
+    "shop": 60,
+    "culture": 3,
+    "traffic": 25
    },
    "max": {
-    "housing": 170,
-    "edu": 140,
-    "care": 80,
-    "shop": 120,
-    "culture": 6,
-    "traffic": 50
+    "housing": 85,
+    "edu": 70,
+    "care": 40,
+    "shop": 60,
+    "culture": 3,
+    "traffic": 25
    },
    "why": "modules/sec.md · SEC-06"
   }
