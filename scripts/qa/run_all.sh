@@ -8,6 +8,7 @@ cd "$ROOT"
 OUT=${OUT:-/tmp/cic-qa}; mkdir -p $OUT
 PY=$(pick_python)
 curl -sf -o /dev/null http://localhost:8000/ || { echo "서버가 꺼져 있습니다: ./serve.sh"; exit 1; }
+echo "▶ 설계안 시안 = 설계안";   "$PY" scripts/docs/build_sian.py --check
 echo "▶ 클릭·검색·토글";   "$PY" scripts/qa/func_test.py
 echo "▶ 층별 안내·출처 범례";   "$PY" scripts/qa/floor_test.py $OUT/floor
 echo "▶ 통합검색·필터·링크"; "$PY" scripts/qa/search_test.py $OUT/search

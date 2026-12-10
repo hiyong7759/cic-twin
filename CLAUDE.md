@@ -29,4 +29,5 @@
 
 # 기록
 
+- `docs/sim-plan-sian.html` 은 `docs/sim-plan.md` 에서 `python3 scripts/docs/build_sian.py` 로 만든다. 시안을 직접 고치지 않고, 설계안을 고쳤으면 다시 만든다(`--check` 가 검수에서 돈다).
 - 의미 있는 변경 후에는 `PROGRESS.md` 에 버전 항목을 추가한다.
