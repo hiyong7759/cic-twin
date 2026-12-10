@@ -25,7 +25,7 @@
       "t": "fill",
       "s": "housing",
       "op": ">=",
-      "v": 1.0,
+      "v": "coef:goal.t1.bronzeFill",
       "at": "end"
      }
     ],
@@ -33,7 +33,7 @@
      {
       "t": "pop",
       "op": ">=",
-      "v": 1.005,
+      "v": "coef:goal.t1.silverPop",
       "at": "end"
      }
     ],
@@ -48,8 +48,8 @@
    "fail": [
     {
      "t": "belowFloor",
-     "count": 2,
-     "months": 3
+     "count": "coef:goal.t1.failCount",
+     "months": "coef:goal.t1.failMonths"
     }
    ],
    "unlock": {

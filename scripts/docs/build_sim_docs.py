@@ -761,6 +761,31 @@ def parse_coef(cards):
     return coef, design
 
 
+def parse_balance():
+    """balance.md 「설정 값」 표 → balance.json (BAL-14·16, 실행기 전용). 이름 칸(점 포함)은 따옴표 없이 적는다."""
+    import json
+    out = {}
+    for r in table_rows((D / "balance.md").read_text(encoding="utf-8"), "키"):
+        if len(r) < 2:
+            continue
+        k = re.findall(r"`([^`]+)`", r[0])
+        s = r[1].strip().strip("`").strip()
+        if len(k) != 1:
+            continue
+        ok, v = parse_value(s)
+        if not ok and s[:1] in "[{":
+            js = re.sub(r"([{\[,])\s*([A-Za-z_][\w.]*)\s*(?=[:,\]}])", r'\1"\2"', s)
+            try:
+                ok, v = True, json.loads(js)
+            except ValueError:
+                ok = False
+        if not ok:
+            err(f"balance.md: {k[0]} 값 '{s}' 를 읽을 수 없다")
+            continue
+        out[k[0]] = v
+    return out
+
+
 def gen_game_data():
     import json
     cards = parse_cards()
@@ -768,7 +793,8 @@ def gen_game_data():
     dump = lambda o: json.dumps(o, ensure_ascii=False, indent=1) + "\n"
     return {GAME_DATA / "cards.json": dump({"v": 1, "cards": cards}),
             GAME_DATA / "coef.json": dump({"v": 1, "coef": coef}),
-            GAME_DATA / "coef.design.json": dump({"v": 1, "fixed": design})}
+            GAME_DATA / "coef.design.json": dump({"v": 1, "fixed": design}),
+            GAME_DATA / "balance.json": dump({"v": 1, "balance": parse_balance()})}
 
 
 # ---------------------------------------------------------------- 실행

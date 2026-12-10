@@ -2,11 +2,12 @@
 // 규칙: BAL-11(봇 목록) · ENG-04 · ENG-02(봇 난수는 줄기 「bot」 만).
 import { preview } from "../../web/game/engine/index.js";
 import { rng } from "../../web/game/engine/rng.js";
+import { ctxOf } from "../../web/game/engine/ctx.js";
+import { taskNum } from "../../web/game/engine/judge.js";
+// 봇 설정(bot.boostBelow·bot.topK·bot.maxPerMonth)은 balance.json(BAL-11 「설정 값」)에서 읽는다
 
 const SECTOR_ORDER = ["housing", "edu", "care", "green", "traffic", "shop", "industry", "tech", "culture"];
-const MAX_PER_MONTH = 6; // 한 달에 확정하는 건수 상한 — 봇이 한 달에 끝없이 확정하지 않게 하는 실행기 설정(근거 없음)
 const TRIES = 4;         // 카드당 살펴보는 필지 수(근거 없음). 많을수록 느려진다
-const BOOST_BELOW = 0.75; // BAL-11 「나머지가 0.75 아래면 보강」
 
 const mainOf = (card) => Object.entries(card.w).sort((a, b) => b[1] - a[1])[0][0];
 
@@ -88,8 +89,8 @@ export function makeBots(data) {
         const u = rngOf(state);
         const key = [state.month, ix];
         // 판의 🥉 목표가 정한 충족 선(예: 주거 0.9)은 0.75 보다 우선한다 — 봇은 할 일을 안다
-        const goalFill = Object.fromEntries((data.tasks.find((t) => t.id === state.taskId)?.goals?.bronze ?? []).filter((g) => g.t === "fill").map((g) => [g.s, g.v]));
-        const low = state.sectorsOn.filter((x) => x !== s && state.sector[x].fill < Math.max(BOOST_BELOW, goalFill[x] ?? 0));
+        const goalFill = Object.fromEntries((data.tasks.find((t) => t.id === state.taskId)?.goals?.bronze ?? []).filter((g) => g.t === "fill").map((g) => [g.s, taskNum(ctxOf(state).coef, g.v)]));
+        const low = state.sectorsOn.filter((x) => x !== s && state.sector[x].fill < Math.max(data.balance["bot.boostBelow"], goalFill[x] ?? 0));
         let list;
         if (low.length) {
           // 나머지가 0.75 아래면 그 부문 가장 싼 카드로 보강
@@ -108,7 +109,7 @@ export function makeBots(data) {
 
   return {
     focus: (s) => focusLike(`focus(${s})`, s, 1),
-    normal: (s) => focusLike(`normal(${s})`, s, 3),
+    normal: (s) => focusLike(`normal(${s})`, s, data.balance["bot.topK"]),
     greedy: {
       name: "greedy",
       plan: (state) => evenPlan(state.sectorsOn, state.sectorsOn[0], Math.round(100 / state.sectorsOn.length)),
@@ -154,4 +155,4 @@ export function makeBots(data) {
   };
 }
 
-export { MAX_PER_MONTH, SECTOR_ORDER };
+export { SECTOR_ORDER };

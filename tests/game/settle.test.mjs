@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { taskNum } from "../../web/game/engine/judge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ready, readyStd, open, data, coef, findParcel, build, runMonths, task } from "./helpers.mjs";
@@ -12,10 +13,12 @@ const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} vs ${b}`)
 function coefWithGrades(g) {
   const c = structuredClone(data.coefJson), d = structuredClone(data.design);
   c.coef.grades = { value: g, lever: false, min: g, max: g, why: "시험용" };
+  c.coef["assist.graceMonths"].value = 0; // 패배 시점 시험은 FAL-08 유예를 끄고 본다
   d.fixed.grades = g;
   return makeCoef(c, d);
 }
 const GR = { SA: 1000, A: 500, B: 200, C: 100, D: 0 };
+const NOGRACE = (() => { const c = structuredClone(data.coefJson); c.coef["assist.graceMonths"].value = 0; return makeCoef(c, data.design); })();
 const to = (s, k) => { while (s.phase === "run" && s.month < k) s = advance(s, 1).state; return s; };
 
 test("EVT-01 사건표는 판 시작에 통째로 펴지고 같은 판 번호면 같다, 행동이 바꾸지 못한다", () => {
@@ -224,8 +227,8 @@ test("SCR-08 다음 해 집계가 초기화되고 연초 판정 = 지금 판정"
 
 // 과제 t1 의 목표 문턱(tasks.json)을 읽는다 — 숫자를 시험에 또 쓰지 않는다
 const T1 = JSON.parse(readFileSync(new URL("../../web/game/data/tasks.json", import.meta.url))).tasks.find((x) => x.id === "t1");
-const FILL_OK = T1.goals.bronze[0].v + 0.05;
-const POP_OK = T1.goals.silver[0].v;
+const FILL_OK = taskNum(coef, T1.goals.bronze[0].v) + 0.05;
+const POP_OK = taskNum(coef, T1.goals.silver[0].v);
 
 test("SCR-09 최종 점수 = 연점수 합 × 임기 배수, 판이 끝나고 목표·등급이 나온다(축소판 임기 끝)", () => {
   let s = ready();
@@ -297,7 +300,7 @@ test("RUN-04 축소판: 12개월 · 켜진 세 부문 · 기능 전부 꺼짐 ·
 });
 
 test("FAL-06 축소판 실패: 켜진 세 부문 중 둘 이상이 하한선 아래인 달이 3개월 연속이면 과제 실패", () => {
-  let s = ready();
+  let s = ready({ coefOverride: NOGRACE });
   s.sector.housing.fill = 0.5; s.sector.shop.fill = 0.5;
   const r = advance(s, 3);
   assert.equal(r.state.ended.reason, "taskFail");
@@ -331,7 +334,7 @@ test("FAL-02 재정위기: 채무비율 40% 초과가 6개월 연속이면 끝, 
 });
 
 test("FAL-03 소멸위험: 야간 인구가 기준의 70% 미만으로 6개월 연속이면 끝", () => {
-  let s = ready();
+  let s = ready({ coefOverride: NOGRACE });
   s.pop.night = s.pop0.night * 0.5;
   while (s.phase === "run") s = advance(s, 3).state;
   assert.equal(s.ended.reason, "extinct");
@@ -339,7 +342,7 @@ test("FAL-03 소멸위험: 야간 인구가 기준의 70% 미만으로 6개월 �
 });
 
 test("FAL-04 지면 그 자리에서 끝나고, 진행 중이던 해도 그 시점까지로 연점수에 센다", () => {
-  let s = ready();
+  let s = ready({ coefOverride: NOGRACE });
   s.sector.housing.fill = 0.5; s.sector.shop.fill = 0.5;
   s.year.completedScore = 100;
   s = advance(s, 12).state;
@@ -373,4 +376,41 @@ test("FAL-07 실패 한 줄: {달}개월차 · {원인} · {등급}, 해지가 �
 
 test("ENG-08 끝까지 간 판도 불변식을 통과한다", () => {
   validate(to(ready(), 12));
+});
+
+test("FAL-08 처음 assist.graceMonths 달은 패배 연속 달 수를 세지 않는다", () => {
+  const g = coef.get("assist.graceMonths");
+  let s = ready();
+  for (let m = 0; m < g; m++) {
+    for (const x of s.sectorsOn) s.sector[x].fill = 0.1;
+    s = advance(s, 1).state;
+    assert.equal(s.fail.floor, 0);
+  }
+  for (const x of s.sectorsOn) s.sector[x].fill = 0.1;
+  s = advance(s, 1).state;
+  assert.ok(s.fail.floor >= 1);
+});
+
+test("POP-10 야간 인구가 기준보다 적으면 유입 희망량 × assist.catchUp", async () => {
+  const { popStep } = await import("../../web/game/engine/pop.js");
+  const { withLevers } = await import("../../web/game/engine/coef.js");
+  const base = ready();
+  const run = (k, below) => {
+    const s = structuredClone(base);
+    s.pop.night = s.pop0.night * (below ? 0.9 : 1.1);
+    s.sector.housing.m2 *= 2; // 주거 수용이 막지 않게
+    const c = withLevers(coef, { "assist.catchUp": k, "absorb.housingPeople": coef.entries["absorb.housingPeople"].max, "pop.settleRate": 0.0005, "pop.laborRate": 1, "pop.jobsPerArea": coef.entries["pop.jobsPerArea"].min }); // 일자리 여유 0 · 정착 유입만 — 희망량이 상한에 안 걸리게
+    const before = s.pop.night;
+    popStep(s, c);
+    return s.pop.night - before;
+  };
+  assert.ok(run(2, true) > run(1, true));
+  assert.equal(run(2, false), run(1, false));
+});
+
+test("RUN-03 과제 숫자 칸은 \"coef:키\" 로 계수를 가리킨다", () => {
+  assert.equal(taskNum(coef, "coef:goal.t1.bronzeFill"), coef.get("goal.t1.bronzeFill"));
+  assert.equal(taskNum(coef, 0.5), 0.5);
+  assert.equal(taskNum(coef, "balance"), "balance");
+  assert.throws(() => taskNum(coef, "coef:없는.키"));
 });

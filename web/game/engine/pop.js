@@ -1,5 +1,5 @@
 // 인구·공실 — 지은 것의 결과로 사람이 오고 가게가 찬다. 사람을 한 명씩 돌리지 않고 도시 단위로 계산한다.
-// 규칙: POP-02(일자리) · POP-03(정주여건) · POP-04(유입·이탈) · POP-05(주간) · POP-07(공실) · POP-08(공급과잉).
+// 규칙: POP-02(일자리) · POP-03(정주여건) · POP-04(유입·이탈) · POP-05(주간) · POP-07(공실) · POP-08(공급과잉) · POP-10(따라잡기).
 import { felt } from "./fill.js";
 
 const PRIVATE_FULL = ["housing", "shop", "industry"]; // 차 있는 비율이 따로 있는 부문(POP-07)
@@ -52,7 +52,8 @@ export function popStep(state, coef) {
   const labor = state.events.mods.labor && slack > 0 ? coef.get("news.labor") : 1;
   const wish =
     (slack * coef.get("pop.inflowRate") * Q + state.pop0.night * coef.get("pop.settleRate") * Q) *
-    eraMult(state, coef) * labor * (state.pop.inflowMult ?? 1);
+    eraMult(state, coef) * labor * (state.pop.inflowMult ?? 1) *
+    (state.pop.night < state.pop0.night ? coef.get("assist.catchUp") : 1); // POP-10 따라잡기
   const inflow = Math.max(0, Math.min(cap - state.pop.night, coef.get("absorb.housingPeople"), wish));
   const outflow = state.pop.night * coef.get("pop.outflowRate") * (Q < coef.get("judge.floor") ? coef.get("pop.outflowLowQ") : 1);
   const lim = state.pop.night * coef.get("pop.clamp");

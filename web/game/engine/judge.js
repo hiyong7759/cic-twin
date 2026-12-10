@@ -1,5 +1,5 @@
 // 판정 — 지는 법과 목표. 재정위기·소멸위험·축소판 실패, 공약이행률, 과제 목표.
-// 규칙: FAL-02·03·06 · PLN-06(공약이행률) · RUN-03(목표 3단) · FAL-07(실패 한 줄).
+// 규칙: FAL-02·03·06·08 · PLN-06(공약이행률) · RUN-03(목표 3단, 숫자 칸 "coef:키") · FAL-07(실패 한 줄).
 import { debtRatio } from "./money.js";
 import { SECTOR_ORDER } from "./init.js";
 
@@ -7,6 +7,7 @@ import { SECTOR_ORDER } from "./init.js";
 export function judgeStep(state, ctx, stops) {
   const coef = ctx.coef;
   const f = state.fail;
+  if (state.month <= coef.get("assist.graceMonths")) return; // FAL-08 처음 몇 달은 세지 않는다
   // FAL-02 재정위기: 채무비율 > crisis.debtRatio 가 crisis.months 연속
   f.debt = debtRatio(state, coef) > coef.get("crisis.debtRatio") ? f.debt + 1 : 0;
   // FAL-03 소멸위험: 야간 인구 < 기준 × popRatio 가 crisis.months 연속
@@ -15,8 +16,8 @@ export function judgeStep(state, ctx, stops) {
   for (const r of ctx.task.fail ?? []) {
     if (r.t !== "belowFloor") continue;
     const below = state.sectorsOn.filter((s) => state.sector[s].fill < coef.get("judge.floor")).length;
-    f.floor = below >= r.count ? f.floor + 1 : 0;
-    if (f.floor >= r.months) state.pendingEnd ??= "taskFail";
+    f.floor = below >= taskNum(coef, r.count) ? f.floor + 1 : 0;
+    if (f.floor >= taskNum(coef, r.months)) state.pendingEnd ??= "taskFail";
   }
   if (f.debt >= coef.get("crisis.months")) state.pendingEnd ??= "crisis";
   if (f.pop >= coef.get("crisis.months")) state.pendingEnd ??= "extinct";
@@ -41,10 +42,16 @@ export function pledgeRate(state) {
   return den ? num / den : 0;
 }
 
+// RUN-03 과제 숫자 칸: 숫자 그대로 또는 "coef:키"
+export function taskNum(coef, x) {
+  return typeof x === "string" && x.startsWith("coef:") ? coef.get(x.slice(5)) : x;
+}
+
 const OPS = { ">=": (a, b) => a >= b, ">": (a, b) => a > b, "<=": (a, b) => a <= b, "<": (a, b) => a < b };
 
 // RUN-03 목표 한 줄. score 의 v 가 아직 숫자가 아니면(실행기가 정하기 전) 판정하지 않는다(null).
-function condMet(state, c, finalScore, grade, ctx) {
+function condMet(state, c0, finalScore, grade, ctx) {
+  const c = { ...c0, v: taskNum(ctx.coef, c0.v) };
   const cmp = OPS[c.op ?? ">="];
   switch (c.t) {
     case "fill": return cmp(state.sector[c.s].fill, c.v);
