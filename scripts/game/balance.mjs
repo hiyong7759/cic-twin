@@ -126,10 +126,15 @@ export function tune(data, { taskId = "t1", log = () => {} } = {}) {
   const evalX = (P, x) => {
     const ch = concrete(data, P, x);
     const key = JSON.stringify(ch);
-    if (!cache.has(key)) { const m = measure(data, withLevers(data.coef, ch), seeds, taskId); cache.set(key, { m, mm: mismatch(m, crit), ch }); }
+    if (!cache.has(key)) {
+      let r;
+      try { const m = measure(data, withLevers(data.coef, ch), seeds, taskId); r = { m, mm: mismatch(m, crit), ch }; }
+      catch (e) { r = { m: null, mm: { sum: Infinity, score: Infinity, per: {} }, ch, error: e.message }; } // 판이 시작되지 못하는 조합 = 불가
+      cache.set(key, r);
+    }
     return cache.get(key);
   };
-  const same = (a, b) => crit.every((c) => Math.abs(a.m[c.id] - b.m[c.id]) < 1e-9);
+  const same = (a, b) => (a.m && b.m ? crit.every((c) => Math.abs(a.m[c.id] - b.m[c.id]) < 1e-9) : false);
 
   // 1. 살아 있는 레버 — 최소·최대로 바꿔도 기준 값이 안 변하면 뺀다
   const base = evalX(all, all.map((p) => p.x0));

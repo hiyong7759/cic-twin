@@ -76,6 +76,7 @@
    한 바퀴에 나아진 게 없으면 걸음을 반으로. 걸음 < tune.minStep 이거나 tune.rounds 바퀴면 끝.
 4. 확인 — tune.finalSeeds 시드로 다시 잰다.
 ```
+- 판이 시작되지 못하는 조합(예: 배분 상한으로 합 100 이 안 됨)은 「불가」로 버린다.
 - 묶음 값(객체·배열)은 배율 하나(×0.5~×2)로 움직이고 원소마다 그 레버 범위로 자른다.
 - 보이는 숫자는 반올림한다 — `tune.round` 에 적힌 키는 그 단위로, `tune.int` 의 키·`tune.intFields` 의 칸은 정수로(RUN-03).
 
@@ -121,7 +122,7 @@
 | `tune.minStep` | 0.03 | 마지막 걸음 |
 | `tune.rounds` | 6 | 좁히기 최대 바퀴 |
 | `tune.round` | `{goal.t1.bronzeFill:0.05,goal.t1.silverPop:0.005}` | 보이는 숫자 단위 |
-| `tune.int` | `[goal.t1.failCount,goal.t1.failMonths,assist.graceMonths,money.startCash,judge.fMonths,judge.fFrom,crisis.months]` | 정수 키 |
+| `tune.int` | `[plan.min,plan.max,plan.maxSmall,goal.t1.failCount,goal.t1.failMonths,assist.graceMonths,money.startCash,judge.fMonths,judge.fFrom,crisis.months]` | 정수 키 |
 | `tune.intFields` | `[months,deadline,rank,costYears]` | 묶음 값 안 정수 칸 |
 
 ### BAL-17 AI 에이전트로 밸런스를 검토하지 않는다

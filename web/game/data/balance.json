@@ -35,6 +35,9 @@
    "goal.t1.silverPop": 0.005
   },
   "tune.int": [
+   "plan.min",
+   "plan.max",
+   "plan.maxSmall",
    "goal.t1.failCount",
    "goal.t1.failMonths",
    "assist.graceMonths",
