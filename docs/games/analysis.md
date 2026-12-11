@@ -57,6 +57,17 @@
 - 「스킬과 숙련을 나눠서」, 「쉬운 반복은 문제」, 「조합 수가 복잡도」: 근거 없는 판단이라 철회. 복잡도는 외울 규칙의 수이고, 조합은 추론 가능하면 발견하는 맛이다.
 - 「지식 소급 반영」(늦게 얻어도 같은 결과): 사용자가 늦게 얻는 쪽은 깊이 가는 다른 장점이라고 해서 철회.
 - 체득 대신 「지식 없이 올린 스킬은 숙련 상한이 더 높다」: 보상이 먼 미래라 체감이 약하다는 판단으로 기각(사용자는 체득을 선택).
+- 「공공기관 점령」 설정과 「오류 침식」으로 이름만 바꾸는 안: 이름을 바꿔도 같은 이야기라 해석 문제가 남아 철회. 「생소해서 장점」이라던 말도 과장이라 철회했다.
+- 「건물 앞 입구에 40m 규칙·삭제 창구」를 포켓몬 고에서 그대로 가져오는 것: 그 민원은 사람이 직접 방문해서 생긴 것이라 화면에서 하는 우리에게는 맞지 않아 축소했다(삭제 요청 창구만 유지).
+- 건물 자체를 던전 입구로 쓰는 안, 공원만 입구로 쓰는 안: 앞은 건물주 민감성, 뒤는 재미(현실 연결·다양성·밀도)가 줄어 기각하고 「건물은 재료, 입구는 공공 공간」으로 정함.
+
+## 7. 배경·무대 검토 (검색 확인)
+- 페르소나 5: 현실 장소를 비튼 던전. 매력은 현실과 던전의 연결. 단 현실 쪽 탐험이 던전보다 재밌다는 비판도 있음.
+- Ingress·포켓몬 고: 실제 랜드마크 위에 가상 내용을 얹은 지도 게임. 포켓몬 고는 삭제 요청 양식을 두고 주거지 40m 이내·응급 방해를 삭제 사유로 둠.
+- 던전밥: 익숙한 판타지 틀 위에서 현실의 이치(요리 원리)를 비튼 것이 매력.
+- 보안 방어 소재 게임: Cyber Defender(타워 디펜스, 교육용), Malware Crusher(정화·격리). 핵앤슬래시와 지도 결합 선례는 확인 못 함.
+- 비살상 진행: 언더테일·울티마 4 등 비살상 경로가 있는 게임이 많음. 대부분 폭력 게임에 덧붙인 경로.
+- 포켓몬 고 삭제 요청 등: [Niantic 공식](https://niantic.helpshift.com/hc/en/5-report-an-issue-with-a-pokestop-gym/faq/1008-request-modification-or-removal-of-a-pokestop-or-gym/), [AP 보도](https://phys.org/news/2016-07-irked-owners-pry-pokemon-clutch.pdf), [Ingress](https://en.Wikipedia.com/wiki/Ingress_(video_game)), [Cyber Defender](https://education.minecraft.net/en-us/blog/cyber-defender), [Malware Crusher](https://malwarebytesgames.itch.io/malware-crusher), [비폭력 게임](https://www.wikipedia.org/wiki/Nonviolent_game)
 
 ## 출처
 - Path of Exile 2: [Wikipedia](https://en.wikipedia.org/wiki/Path_of_Exile_2), [N4G](https://n4g.com/path-of-exile-2-1-0-release-december-11-details), [Maxroll 스킬](https://maxroll.gg/poe2/resources/skills-in-path-of-exile-2), [0.3.0 공식](https://www.pathofexile.com/forum/view-thread/3826682), [아틀라스 70노드](https://www.poe-vault.com/poe2/news/path-of-exile-2-1-0-cuts-the-atlas-tree-to-70-nodes-and-adds-25-new-endgame-maps), [감독 인터뷰](https://techradar.com/gaming/six-things-we-learned-about-path-of-exile-2-from-game-director-jonathan-rogers-including-how-there-really-isnt-an-engine-limitation-with-what-the-studio-can-achieve-technically)
