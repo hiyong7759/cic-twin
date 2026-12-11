@@ -34,8 +34,8 @@ header{padding:16px 24px;background:#fff;border-bottom:1px solid #d2d2d7}h1{marg
   <div class="b" style="left:480px;top:50px;width:170px;height:130px;background:#3d8bfd">업무·공공</div>
   <div class="b" style="left:80px;top:310px;width:200px;height:120px;background:#9d6bff">공장</div>
   <div class="b" style="left:500px;top:300px;width:150px;height:130px;background:#ffc93c;color:#2b2d42">교육</div>
-  <div class="mob" data-k="a" style="left:135px;top:70px">🐀 떼쥐 ×6</div>
-  <div class="mob" data-k="b" style="left:315px;top:100px">🦇 박쥐</div>
+  <div class="mob" data-k="a" style="left:135px;top:70px">🫧 점액 무리 ×6</div>
+  <div class="mob" data-k="b" style="left:315px;top:100px">👻 그림자</div>
   <div class="mob" data-k="c" style="left:565px;top:60px">🗿 석상</div>
   <div class="mob" data-k="d" style="left:180px;top:320px">⚙️ 기계 거인</div>
   <div class="mob boss" data-k="boss" style="left:575px;top:310px">👑 구역 보스</div>
@@ -46,7 +46,7 @@ header{padding:16px 24px;background:#fff;border-bottom:1px solid #d2d2d7}h1{marg
   <div class="result" id="r"><b id="rt"></b><span id="rs"></span><button class="go" style="width:160px" onclick="r.style.display='none'">확인</button></div>
 </div></div>
 <script>
-const D={a:["🐀 떼쥐 ×6 · 공동주택 주차장","약점: 넓게 휘두르는 근접","melee"],b:["🦇 박쥐 · 상점가","약점: 원거리","range"],c:["🗿 석상 · 사무실","약점: 느린 큰 공격(근접)","melee"],d:["⚙️ 기계 거인 · 기계실","약점: 방어로 버티다 반격","guard"],boss:["👑 구역 보스 · 교육 강당","약점: 원거리, 방어 병행","range"]};
+const D={a:["🫧 점액 무리 ×6 · 공동주택 주차장","약점: 넓게 휘두르는 근접","melee"],b:["👻 그림자 · 상점가","약점: 원거리","range"],c:["🗿 석상 · 사무실","약점: 느린 큰 공격(근접)","melee"],d:["⚙️ 기계 거인 · 기계실","약점: 방어로 버티다 반격","guard"],boss:["👑 구역 보스 · 교육 강당","약점: 원거리, 방어 병행","range"]};
 let pick="melee",cur="a";
 const N={melee:"⚔️ 근접",range:"🏹 원거리",guard:"🛡️ 방어"};
 function show(k){cur=k;const d=D[k];c.innerHTML=`<h3>${d[0]}</h3><div class="weak">${d[1]}</div>기술 고르기<div class="sk">${Object.keys(N).map(x=>`<button class="${x==pick?'on':''}" data-p="${x}">${N[x]}</button>`).join("")}</div><button class="go">들어간다 (약 2분)</button>`;
