@@ -52,6 +52,11 @@
 - 죽음 처리의 처음 권장(그 판에서 얻은 것만 잃음)은 "잃은 걸 찾으러 가는 반복"이 생겨서 철회. 사용자 말씀대로 "가진 것 유지, 그 도전의 보상만 없음 + 바로 재도전"으로 바뀜.
 - 죽음 처리에서 요즘 게임의 시체 회수 방식(경험치 외 전부 잃고 죽은 자리에서 찾음)을 사용자가 "불필요하다"고 했다.
 
+- 「성장」이라는 이름: POE2 같은 게임의 공통 축(경험치→레벨→스탯)에서 내가 붙인 이름이었다. 사용자가 말한 것은 스킬을 연결하는 통찰이라 이름이 맞지 않아 쓰지 않는다.
+- 「스킬을 함께 써 보면 통찰이 쌓인다」: 실행만으로는 통찰이 안 된다는 사용자 결론과 충돌해 철회. 통찰은 원리가 열린 뒤 함께 써 볼 때 생긴다.
+- 「스킬과 숙련을 나눠서」, 「쉬운 반복은 문제」, 「조합 수가 복잡도」: 근거 없는 판단이라 철회. 복잡도는 외울 규칙의 수이고, 조합은 추론 가능하면 발견하는 맛이다.
+- 「지식 소급 반영」(늦게 얻어도 같은 결과): 사용자가 늦게 얻는 쪽은 깊이 가는 다른 장점이라고 해서 철회.
+
 ## 출처
 - Path of Exile 2: [Wikipedia](https://en.wikipedia.org/wiki/Path_of_Exile_2), [N4G](https://n4g.com/path-of-exile-2-1-0-release-december-11-details), [Maxroll 스킬](https://maxroll.gg/poe2/resources/skills-in-path-of-exile-2), [0.3.0 공식](https://www.pathofexile.com/forum/view-thread/3826682), [아틀라스 70노드](https://www.poe-vault.com/poe2/news/path-of-exile-2-1-0-cuts-the-atlas-tree-to-70-nodes-and-adds-25-new-endgame-maps), [감독 인터뷰](https://techradar.com/gaming/six-things-we-learned-about-path-of-exile-2-from-game-director-jonathan-rogers-including-how-there-really-isnt-an-engine-limitation-with-what-the-studio-can-achieve-technically)
 - 뱀서: [Substack 분석](https://jboger.substack.com/p/the-secret-sauce-of-vampire-survivors), [Epic](https://store.epicgames.com/news/vampire-survivors-built-genre-autoshooter-bullet-heaven)
