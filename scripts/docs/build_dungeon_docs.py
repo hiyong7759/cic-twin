@@ -26,7 +26,7 @@ MOD = D / "modules"
 RID = r"(?:[A-Z]{3}|DG)-\d{2}"
 LAYERS = ["바탕", "판 밖", "판 안", "성장"]
 DOCS = [("README.md", "입구 · 공통 원칙"), ("decisions.md", "결정 · 승인 대기"), ("flows.md", "흐름"),
-        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사"), ("worldview.md", "세계관 초안")]
+        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사"), ("worldview.md", "세계관 초안"), ("skills-draft.md", "스킬·상성 초안")]
 OWNER = {"DG": "README.md", "DGE": "engine.md"}
 EXT = {"지도 자료": ("MAP", "지도 자료")}
 ORDER = ["CTY", "FLD", "RFT", "CBT", "KNW", "SKL", "GER"]  # 연계도에서 선이 덜 꼬이는 순서
