@@ -26,7 +26,7 @@ MOD = D / "modules"
 RID = r"(?:[A-Z]{3}|DG)-\d{2}"
 LAYERS = ["판 밖", "판 안", "성장", "바탕"]
 DOCS = [("README.md", "입구 · 공통 원칙"), ("decisions.md", "결정 · 승인 대기"), ("flows.md", "흐름"),
-        ("links.md", "연계 표"), ("engine.md", "엔진")]
+        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사")]
 OWNER = {"DG": "README.md", "DGE": "engine.md"}
 EXT = {"지도 자료": ("MAP", "지도 자료")}
 ORDER = ["SPN", "PRG", "FLD", "CRF", "ECO", "CHL", "CBT", "KNW", "SKL", "INS", "GER", "WLD"]  # 연계도에서 선이 덜 꼬이는 순서
@@ -34,20 +34,20 @@ ERR = []
 
 # 전체 그림에 쓰는 요약. 글은 짧게, 근거는 규칙 번호로만 단다(번호는 검사한다).
 LOOP = [
-    ("동네를 돌아다닌다", "가상 스틱으로 걷고, 건물에 머물러 조사한다. 지식이 없을 수도 여러 개일 수도", ["FLD-02", "FLD-03"]),
-    ("마주친 몹과 싸우거나 도망친다", "가까이 가면 몹이 쫓아온다. 누르는 것 없이 그 자리에서. 약점은 맞혀 봐야 안다", ["FLD-04", "KNW-05"]),
-    ("균열을 찾아 들어간다", "건물 밖 넓은 바닥에 입구, 안은 지하 던전. 정리할 때까지 그 자리에", ["SPN-01", "SPN-02", "SPN-05"]),
-    ("방을 하나씩 정리한다", "이동만 조작, 스킬은 자동. 죽으면 그 방 앞에서 다시", ["CHL-01", "CBT-01", "CHL-03"]),
+    ("동네를 돌아다닌다", "스틱으로 걷고, 건물에 머물러 조사한다. 조사는 늘 지식 조각 하나 이상, 가끔 좋은 것", ["FLD-02", "FLD-03"]),
+    ("마주친 몹과 싸우거나 피한다", "몹이 알아채면 쫓아온다. 약점은 「?」, 맞히면 열린다. 같은 몹을 계속 잡으면 연구가 깊어진다", ["FLD-04", "KNW-07", "KNW-06"]),
+    ("균열을 찾아 등급을 고른다", "건물 밖 넓은 바닥에 입구. 입구에 등급이 보이고 고른다. 정리할 때까지 그 자리에", ["SPN-01", "SPN-02", "SPN-03"]),
+    ("공간 하나에서 보스까지", "졸개 무리 → 엘리트 → 보스. 이동만 조작, 스킬은 자동. 죽으면 보스 앞에서 다시", ["CHL-01", "CBT-04", "CHL-03"]),
     ("쌓이고, 갈고닦는다", "보상·지식·행동 수치가 쌓여 새 스킬이 생기고, 숙련·스킬 트리·원리·통찰·장비로 키운다", ["CHL-04", "SKL-02", "SKL-07", "INS-02"]),
-    ("구역이 밝아진다", "정화도가 오르고, 일정 이상이면 보스 균열이 열린다", ["PRG-03", "PRG-04"]),
+    ("구역이 밝아진다", "정화도가 오를수록 구역이 단계별로 밝아지고, 일정 이상이면 보스 균열이 열린다", ["PRG-03", "PRG-04"]),
 ]
 POWER = [
-    ("무기 강도", "등급·강화·내구성", "GER-02"),
+    ("무기 강도", "등급·강화", "GER-02"),
     ("스킬 위력", "스킬마다 정해진 값", "SKL-01"),
     ("숙련 배율", "반복한 만큼", "SKL-04"),
-    ("지식 보정", "그 태그 지식이 있으면", "KNW-03"),
+    ("지식 보정", "그 태그 지식이 있으면", "KNW-04"),
     ("무기 계열", "날·충격·사출·장치", "GER-03"),
-    ("약점", "몹 약점 태그와 같으면", "CBT-02"),
+    ("약점", "몹 약점 태그와 같으면", "KNW-07"),
     ("시너지", "통찰한 두 스킬을 함께 장착", "INS-04"),
 ]
 
@@ -246,8 +246,8 @@ def overview(mods, links, defs, cv):
 
 <h2>5. 조합 — 시너지가 생기는 길</h2>
 <ol class="chain">
-<li><b>같은 태그 지식 {cv["knw.principle_n"]}개</b><span>조사·드랍·탐색으로 모은다</span>{chip("KNW-01", defs)}</li>
-<li><b>원리가 열린다</b><span>혼자서는 효과 없음</span>{chip("KNW-04", defs)}</li>
+<li><b>같은 태그 지식 {cv["knw.principle_n"]}개</b><span>조사 조각을 모으거나 같은 몹 연구로 깨닫는다</span>{chip("KNW-01", defs)}</li>
+<li><b>원리가 열린다</b><span>혼자서는 효과 없음</span>{chip("KNW-05", defs)}</li>
 <li><b>그 태그 스킬 둘을 함께 장착</b><span>장착 칸 {cv["ins.slots"]}</span>{chip("INS-01", defs)}</li>
 <li><b>몹 무리 하나를 정리 → 통찰</b><span>조합당 한 번</span>{chip("INS-02", defs)}</li>
 <li><b>이후 함께 장착하면 늘 시너지</b><span>한쪽을 빼면 꺼짐</span>{chip("INS-03", defs)}</li>
@@ -260,7 +260,7 @@ def overview(mods, links, defs, cv):
 
 <h2>6. 태그 하나가 모듈을 꿰는 방식</h2>
 <p class="lead">같은 태그가 건물(어디서 지식을 얻나) · 균열(어디서 그 몹을 만나나) · 시너지(무엇을 얻나)를 잇는다.
-몹 약점도 이 태그 중 하나({chip("CBT-02", defs)}).</p>
+몹 약점도 이 태그 중 하나({chip("KNW-07", defs)}). 이웃 태그는 스킬 트리에서 함께 펼쳐진다({chip("SKL-07", defs)}).</p>
 <div class="tbl"><table class="stack"><thead><tr><th>태그</th><th>건물 용도 {chip("KNW-02", defs)}</th><th>균열 유형 {chip("SPN-06", defs)}</th>
 <th>시너지 {chip("INS-04", defs)}</th><th>종류</th></tr></thead><tbody>{tags}</tbody></table></div>
 
@@ -319,7 +319,11 @@ def rule_index(rids, defs):
 
 
 def render(p, defs):
-    return badge_html("".join(S.blocks(p.read_text(encoding="utf-8").splitlines(), {r: 1 for r in defs})))
+    h = badge_html("".join(S.blocks(p.read_text(encoding="utf-8").splitlines(), {r: 1 for r in defs})))
+    # 선례 조사(research.md)의 R 번호: 갈래 제목에 id, 규칙의 「근거:」 줄에서 링크
+    h = re.sub(r'<h2>R([1-9]) ', r'<h2 id="rs-R\1">R\1 ', h)
+    return re.sub(r"근거: [^<]*", lambda m: re.sub(
+        r"\bR([1-9])\b", r'<a class="rid" href="#rs-R\1">R\1</a>', m.group(0)), h)
 
 
 def build(mods, links, defs, cv):
@@ -425,6 +429,7 @@ svg.addEventListener('click',e=>{const n=e.target.closest('.n');if(n)pick(n.data
 svg.addEventListener('keydown',e=>{const n=e.target.closest('.n');if(n&&e.key==='Enter')pick(n.dataset.id)});
 function show(){const h=location.hash.slice(1)||'overview';let page=h,anchor=null;
  if(h.startsWith('r-')){page=R[h.slice(2)];anchor=h}
+ if(h.startsWith('rs-')){page='d-research';anchor=h}
  let el=document.getElementById(page);if(!el||!el.classList.contains('page')){page='overview';el=document.getElementById(page)}
  document.querySelectorAll('.page').forEach(s=>s.classList.toggle('on',s===el));
  document.querySelectorAll('nav.side a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+page));
