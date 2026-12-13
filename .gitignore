@@ -14,6 +14,8 @@ __pycache__/
 dist/
 .DS_Store
 *.glb
+!scripts/dungeon_art/preview/*.glb
+scripts/dungeon_art/out/
 /tmp/
 
 # 조각 데이터(생활권 포함 150MB+): build_all.sh --local 로 생성

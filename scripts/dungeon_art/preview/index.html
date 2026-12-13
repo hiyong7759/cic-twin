@@ -1,0 +1,271 @@
+<meta charset="utf-8">
+<title>NEON-V 구역과 러너</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="던전 게임 1장 시안. 네온 사이버펑크 미래 도시 한 구역과 몸을 개조한 러너 캐릭터를 three.js 로 돌려 보는 3D 미리 보기. 도시는 돌려 보고 시점을 고르고, 러너는 걷기·달리기와 팔·피부·골격·신경 부품을 갈아 끼워 본다.">
+<style>
+/* 배치: 화면 가득 3D 장면 + 아래 얇은 조작 띠. 단일 어두운 세계라 테마를 하나로 고정(선택). */
+:root {
+  --bg: #07041a;
+  --panel: rgba(14, 8, 38, .82);
+  --line: #3a2a7a;
+  --fg: #e6e4ff;
+  --dim: #8c86c0;
+  --mag: #ff2bd6;
+  --cya: #19f0ff;
+  --vio: #9a5bff;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root { color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--font); overflow: hidden; }
+#view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+.bar { position: fixed; left: 0; right: 0; z-index: 5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top { top: env(safe-area-inset-top, 0px); padding-block: 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bottom { bottom: 0; padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.tabs, .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); padding: 7px 12px; border-radius: 4px; cursor: pointer; }
+button:hover { border-color: var(--cya); }
+button[aria-pressed="true"] { border-color: var(--cya); color: var(--cya); box-shadow: 0 0 10px rgba(25, 240, 255, .35) inset; }
+button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
+.title { font-weight: 600; letter-spacing: .06em; color: var(--cya); margin-right: 6px; }
+.note { color: var(--dim); font-size: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; backdrop-filter: blur(6px); }
+.panel .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.panel .lab { color: var(--dim); min-width: 5.2em; font-size: 12px; }
+#runnerUI { display: none; max-height: 40vh; overflow: auto; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+#cityUI { display: none; }
+#msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--dim); z-index: 4; text-align: center; padding: 0 16px; }
+.sw { width: 18px; height: 18px; padding: 0; border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<canvas id="view" aria-label="3D 미리 보기"></canvas>
+<div id="msg">불러오는 중…</div>
+
+<div class="bar top">
+  <span class="title">NEON-V</span>
+  <div class="tabs" role="tablist">
+    <button id="tabCity" role="tab" aria-pressed="true">도시 구역</button>
+    <button id="tabRunner" role="tab" aria-pressed="false">러너</button>
+  </div>
+  <span class="note" id="hint">끌어서 돌리기 · 두 손가락/휠로 확대</span>
+</div>
+
+<div class="bar bottom">
+  <div class="panel" id="cityUI">
+    <div class="grp"><span class="lab">시점</span>
+      <button data-cam="hero" aria-pressed="true">옥상에서 중심탑</button>
+      <button data-cam="street" aria-pressed="false">거리 눈높이</button>
+      <button data-cam="aerial" aria-pressed="false">위에서 구역</button>
+    </div>
+    <div class="grp"><span class="lab">효과</span>
+      <button id="bBloom" aria-pressed="true">빛 번짐</button>
+      <button id="bFog" aria-pressed="true">안개</button>
+      <button id="bFar" aria-pressed="true">먼 배경</button>
+      <button id="bSpin" aria-pressed="false">천천히 돌기</button>
+    </div>
+  </div>
+  <div class="panel" id="runnerUI">
+    <div class="grp"><span class="lab">동작</span>
+      <button data-anim="idle" aria-pressed="false">서 있기</button>
+      <button data-anim="walk" aria-pressed="true">걷기</button>
+      <button data-anim="run" aria-pressed="false">달리기</button>
+    </div>
+    <div class="grp"><span class="lab">팔 (왼)</span><span class="row" id="gArmL"></span></div>
+    <div class="grp"><span class="lab">팔 (오른)</span><span class="row" id="gArmR"></span></div>
+    <div class="grp"><span class="lab">피부·골격</span><span class="row" id="gSkin"></span></div>
+    <div class="grp"><span class="lab">신경</span><span class="row" id="gNerve"></span></div>
+    <div class="grp"><span class="lab">NEON-V 칩</span><span class="row" id="gChip"></span></div>
+    <div class="grp"><span class="lab">속성 칩 색</span><span class="row" id="gAttr"></span>
+      <span class="note">팔 부품의 칩 구멍 (GER-13)</span></div>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const $ = (s) => document.querySelector(s);
+const canvas = $("#view"), msg = $("#msg");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+// Blender(Z 위, -Y 앞) → glTF(Y 위) 좌표: (x, y, z) → (x, z, -y)
+const b2g = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
+
+const cityScene = new THREE.Scene();
+const runScene = new THREE.Scene();
+const FOGC = new THREE.Color(0x24104f);
+cityScene.background = new THREE.Color(0x0a0524);
+cityScene.fog = new THREE.FogExp2(FOGC, 0.0011);
+runScene.background = new THREE.Color(0x120726);
+
+const camCity = new THREE.PerspectiveCamera(55, 1, 0.5, 9000);
+const camRun = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
+const ctlCity = new OrbitControls(camCity, canvas);
+const ctlRun = new OrbitControls(camRun, canvas);
+ctlCity.enableDamping = ctlRun.enableDamping = true;
+ctlCity.maxDistance = 2500; ctlRun.minDistance = 1.2; ctlRun.maxDistance = 8;
+ctlRun.target.set(0, 0.95, 0); camRun.position.set(0, 1.2, 5.0);
+
+const composer = new EffectComposer(renderer);
+const rp = new RenderPass(cityScene, camCity);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.35, 0.35);
+composer.addPass(rp); composer.addPass(bloom); composer.addPass(new OutputPass());
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  camCity.aspect = camRun.aspect = w / h; camCity.updateProjectionMatrix();
+  camRun.setViewOffset(w, h, 0, Math.round(h * 0.17), w, h);   // 러너를 위로 올려 아래 조작판에 가리지 않게
+  camRun.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+// 재질 이름별 빛 세기: glb 는 emissive 1.0 기준이라 화면에서 키운다
+function tune(root, boost) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = !o.isSkinnedMesh;
+    const m = o.material; if (!m) return;
+    const n = m.name || "";
+    if (m.emissiveMap || (m.emissive && m.emissive.getHex() !== 0)) {
+      m.emissiveIntensity = n.startsWith("fac_") ? boost.fac : n === "ground" ? boost.ground : n === "signs" ? boost.signs : boost.neon;
+    }
+    if (n === "ground") { m.roughness = 0.28; m.metalness = 0.15; }
+    m.needsUpdate = true;
+  });
+}
+
+const loader = new GLTFLoader();
+const load = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
+let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
+const slots = {};   // slot → variant → [Object3D]
+const clock = new THREE.Clock();
+
+// 시점: 렌더와 같은 위치(views.json 은 Blender 좌표)
+const FALLBACK = {
+  hero: { loc: [-239, 280, 179], tgt: [0, 0, 95], lens: 24 },
+  street: { loc: [-330, 60, 2.4], tgt: [-20, -150, 30], lens: 20 },
+  aerial: { loc: [-470, -560, 230], tgt: [30, 20, 110], lens: 27 },
+};
+function setView(name) {
+  const v = (views && views[name]) || FALLBACK[name];
+  const p = b2g(v.loc), t = b2g(v.tgt);
+  camCity.position.copy(p); ctlCity.target.copy(t);
+  camCity.fov = 2 * Math.atan(10.1 / v.lens) * 180 / Math.PI; camCity.updateProjectionMatrix();
+  ctlCity.update();
+  document.querySelectorAll("[data-cam]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cam === name));
+}
+
+try {
+  try { views = await (await fetch("views.json")).json(); } catch (e) { views = null; }
+  const gc = await load("city_zone.glb");
+  cityScene.add(gc.scene);
+  tune(gc.scene, { fac: 1.1, ground: 1.0, signs: 1.3, neon: 1.8 });
+  gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); });
+  setView("hero");
+  msg.textContent = "러너 불러오는 중…";
+  const gr = await load("runner.glb");
+  runner = gr.scene; runScene.add(runner);
+  tune(runner, { fac: 1, ground: 1, signs: 1, neon: 1 });
+  runner.traverse((o) => {
+    const sl = o.userData && o.userData.nv_slot, va = o.userData && o.userData.nv_variant;
+    if (sl) { ((slots[sl] ||= {})[va] ||= []).push(o); }
+  });
+  mixer = new THREE.AnimationMixer(runner);
+  gr.animations.forEach((a) => { clips[a.name.replace(/\..*$/, "").toLowerCase()] = a; });
+  play("walk");
+  buildRunnerUI();
+  buildRunnerStage();
+  msg.hidden = true;
+} catch (e) {
+  msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
+  console.error(e);
+}
+
+function play(name) {
+  const clip = clips[name] || Object.values(clips)[0]; if (!clip) return;
+  const next = mixer.clipAction(clip);
+  if (curAction && curAction !== next) { next.reset().play(); curAction.crossFadeTo(next, .25, false); } else next.play();
+  curAction = next;
+  document.querySelectorAll("[data-anim]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.anim === name));
+}
+
+function pick(slot, variant) {
+  const keys = slot === "skin" ? ["skin_torso", "skin_legs"] : [slot];
+  keys.forEach((k) => Object.entries(slots[k] || {}).forEach(([v, objs]) => objs.forEach((o) => { o.visible = v === variant; })));
+}
+function group(id, slot, options, def) {
+  const box = $(id); box.innerHTML = "";
+  options.forEach(([val, label]) => {
+    const b = document.createElement("button"); b.textContent = label; b.setAttribute("aria-pressed", val === def);
+    b.addEventListener("click", () => { pick(slot, val); box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+    box.appendChild(b);
+  });
+  pick(slot, def);
+}
+function buildRunnerUI() {
+  group("#gArmL", "arm_L", [["stock", "기본"], ["cyber", "사이버"]], "stock");
+  group("#gArmR", "arm_R", [["stock", "기본"], ["cyber", "사이버"], ["blade", "칼날"]], "stock");
+  group("#gSkin", "skin", [["stock", "재킷"], ["frame", "드러난 골격"]], "stock");
+  group("#gNerve", "nerve", [["stock", "기본"], ["lattice", "격자"]], "stock");
+  group("#gChip", "chip", [["neonv", "장착"], ["none", "없음"]], "neonv");
+  const box = $("#gAttr");
+  const attrs = [["전기", 0x19f0ff], ["물", 0x3a6bff], ["불", 0xff6b35], ["독", 0x66ff3a], ["빛", 0xffffff]];
+  const gemMats = new Set();
+  runner.traverse((o) => { if (o.isMesh && o.material && o.material.name === "chip_gem") gemMats.add(o.material); });
+  attrs.forEach(([name, hex], i) => {
+    const b = document.createElement("button"); b.className = "sw"; b.title = name; b.style.background = "#" + hex.toString(16).padStart(6, "0");
+    b.setAttribute("aria-label", name + " 칩");
+    b.addEventListener("click", () => gemMats.forEach((m) => m.color.setHex(hex)));
+    box.appendChild(b);
+  });
+}
+function buildRunnerStage() {
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.4, 64), new THREE.MeshStandardMaterial({ color: 0x0a0618, roughness: .25, metalness: .6 }));
+  floor.rotation.x = -Math.PI / 2; runScene.add(floor);
+  runScene.add(new THREE.HemisphereLight(0x6a5cff, 0x1a0733, 0.9));
+  const l1 = new THREE.PointLight(0x19f0ff, 40, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
+  const l2 = new THREE.PointLight(0xff2bd6, 40, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
+  const l3 = new THREE.PointLight(0xb08cff, 18, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
+}
+
+// 조작
+let mode = "city";
+function setMode(m) {
+  mode = m;
+  rp.scene = m === "city" ? cityScene : runScene; rp.camera = m === "city" ? camCity : camRun;
+  ctlCity.enabled = m === "city"; ctlRun.enabled = m === "runner";
+  $("#cityUI").style.display = m === "city" ? "grid" : "none";
+  $("#runnerUI").style.display = m === "runner" ? "grid" : "none";
+  $("#tabCity").setAttribute("aria-pressed", m === "city"); $("#tabRunner").setAttribute("aria-pressed", m === "runner");
+  bloom.strength = m === "city" && bBloomOn ? 0.5 : 0;   // 러너에는 빛 번짐 없음(네온은 건물에만)
+}
+let bBloomOn = true;
+$("#tabCity").onclick = () => setMode("city"); $("#tabRunner").onclick = () => setMode("runner");
+document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
+document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
+const tog = (id, fn) => { const b = $(id); b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); }); };
+tog("#bBloom", (on) => { bBloomOn = on; setMode(mode); });
+tog("#bFog", (on) => { cityScene.fog = on ? new THREE.FogExp2(FOGC, 0.0011) : null; });
+tog("#bFar", (on) => far.forEach((o) => { o.visible = on; }));
+tog("#bSpin", (on) => { ctlCity.autoRotate = on; ctlCity.autoRotateSpeed = 0.5; });
+setMode("city");
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mixer) mixer.update(dt);
+  (mode === "city" ? ctlCity : ctlRun).update();
+  composer.render();
+});
+</script>
