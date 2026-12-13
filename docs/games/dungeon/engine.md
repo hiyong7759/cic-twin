@@ -4,7 +4,7 @@
 
 ### DGE-01 같은 입력이면 같은 결과 〔제안〕
 - 상태 바꾸기는 순수 함수: `next = step(state, action, coef)`.
-- 무작위는 `rng(seed, stream, keys)` 하나만 쓴다. stream 이름: `spawn`(균열·필드 몹 위치·균열 등급), `mob`(무리 구성·보스 패턴 조합), `drop`(장비 드랍), `survey`(조사 등급과 어느 조각인지). 비가 오는 때를 seed 로 정하기로 하면 `weather` 를 더한다(CBT-08, 검토 중). 운 보정 횟수(FLD-03, GER-05)는 상태에 둔다.
+- 무작위는 `rng(seed, stream, keys)` 하나만 쓴다. stream 이름: `spawn`(균열·필드 몹 위치·균열 등급), `mob`(무리 구성·보스 패턴 조합), `drop`(장비 드랍), `survey`(조사 등급과 어느 조각인지). 운 보정 횟수(FLD-03, GER-05)는 상태에 둔다.
 - 필드와 균열 모두 `cbt.tick_ms` 틱마다 `tick(world, stick)`. 입력은 틱마다 스틱 값 하나(방향·세기). seed + 입력 목록이면 전부 다시 재생된다.
 
 ### DGE-02 상태는 JSON 하나 〔제안〕
