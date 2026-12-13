@@ -22,14 +22,14 @@
   equipped: [ skillId, ... ],        // skl.slots 까지
   job: null,                         // 전직(SKL-14)
   knowledge: [ id, ... ],
-  pieces: { [속성]: 수 },            // KNW-03
+  pieces: { [원소]: 수 },            // KNW-03
   research: { [몹 종류]: 정리 수 },   // KNW-06
-  weakSeen: [ 몹 종류, ... ],         // KNW-07
+  traitSeen: [ 몹 종류, ... ],        // KNW-07 성질
   surveyed: [ 건물번호, ... ],
   pity: { survey, drop },            // FLD-03, GER-05
   insights: [ "skillA+skillB", ... ],
   gear: { weapon, armor, trinket, bag: [ ... ] },   // { base, family, grade, up }
-  materials: { [속성]: 수 },
+  materials: { [원소]: 수 },
   credit, craft: { level, xp },
   settings: { assist },
   log: [ action, ... ]
