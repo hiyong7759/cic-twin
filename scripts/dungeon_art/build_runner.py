@@ -367,13 +367,17 @@ def hair_hem(phi, sx):
     return z
 
 
+def sm_(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+
+
 def hair_parts(p):
     """얼굴 없는 얼굴 + 눈을 덮는 둥근 단발. 머리 단면(runner_body.head_ring)을 따라 감싸는 판을 직접 만든다.
     왜: 머리 몸 면을 떠서 띄우면 투구처럼 각지고 밑단이 납작했다(사용자 2026-12-13 "머리카락 맞추고, 시안 이미지랑 똑같이" / 시트: 둥글게 부푼 단발, 일자 앞머리, 끝은 안쪽으로 말려 마젠타)."""
     H = runner_body.HEAD
     GR = .016                                          # 머리카락이 머리 위로 뜨는 두께
     ztop = H["zt"] + GR
-    NA, NR = 72, 14
+    NA, NR = 44, 11
     us = [((k + 1) / NR) ** 1.5 for k in range(NR)]        # 정수리 쪽은 촘촘히(둥글게)
     rings = []
     for k, u in enumerate(us):
@@ -383,10 +387,12 @@ def hair_parts(p):
             phi = a if a <= math.pi else 2 * math.pi - a
             sx = 1 if 0 < a < math.pi else -1              # a 가 (0,π) 이면 +X(왼쪽)
             hem = hair_hem(phi, sx)
+            if phi > .5:                                   # 옆·뒤 머리 끝은 가닥마다 길이가 조금씩 다르다(시트: 들쭉날쭉한 끝)
+                hem -= (.016, .004, .011, 0.0)[j % 4]
             z = ztop - (ztop - hem) * u
             wx, cyk, ry = runner_body.head_ring(z, GR)         # 머리보다 한 겹 큰 같은 모양
             rf = min(1.0, max(0.0, (u - .4) / .3)); wx = max(wx, (H["W"] + GR) * .94 * rf); ry = max(ry, (H["Dh"] + GR) * .9 * rf)     # 턱선 쪽에서 좁아지지 않게(단발은 아래가 둥글게 넓다)
-            o = (.014 + .05 * min(1.0, phi / .9)) * u ** 1.6                     # 밑단으로 갈수록 부풀어 둥근 단발 모양
+            o = (.014 + .05 * min(1.0, phi / .9)) * u ** 1.6 + .014 * (1 - sm_(.35, .6, phi))       # 앞머리는 한 겹 더 두껍게 얹혀 옆머리와 층이 진다                     # 밑단으로 갈수록 부풀어 둥근 단발 모양
             if k == NR - 1:
                 o -= .014                                  # 끝은 안쪽으로 살짝 말린다
             wx, ry = wx + o, ry + o
@@ -395,8 +401,8 @@ def hair_parts(p):
 
     def mat_of(c):
         phi = abs(math.atan2(c.x, -(c.y - H["cy"])))
-        return "maghair" if (c.z < hair_hem(phi, 1 if c.x > 0 else -1) + .032 and phi > .7) else "hair"
-    p.rings("head", "hair", rings, top=Vector((0, H["cy"], ztop)), mat_of=mat_of)
+        return "maghair" if (c.z < hair_hem(phi, 1 if c.x > 0 else -1) + .026 and phi > .6) else "hair"
+    p.rings("head", "hair", rings, top=Vector((0, H["cy"], ztop)), mat_of=mat_of, smooth=True)         # 시트는 각진 저폴리 결이라 면을 꺾어 보이게 둔다
 
 
 base = Part("base", "body")
@@ -466,7 +472,11 @@ def part_jacket():
     def pred(r, c, n):
         if r in NOT_TORSO: return False
         return z0 < c.z < ZSH + .035 and side_in(pl, c) and side_in(pr, c) and (n.y > 0 or abs(c.x) > .055)
-    p.take(shell(pred, .022, (Z(z0), Z(ZSH + .035), pl, pr, X(.055), X(-.055))), "cloth2")
+    sp = bh("spine_03"); sL = (bt("spine_03") - sp).length
+    dash = [("stripe", "spine_03", (0, -1, 0), sx * .08, .022, (ZSH - .112 - sp.z) / sL, (ZSH - .104 - sp.z) / sL, "cyan") for sx in (1, -1)]
+    p.take(shell(pred, .026, (Z(z0), Z(ZSH + .035), pl, pr, X(.055), X(-.055))), "cloth2", dash)
+    # 오른쪽 어깨 위 회색 덧판(시트: 어깨에 청회색 판)
+    p.take(shell(lambda r, c, n: r not in NOT_TORSO and c.x < -.1 and c.x > -.215 and ZSH + .0 < c.z < ZSH + .06 and n.z > .2, lambda v: .06 + .01, (Z(ZSH), Z(ZSH + .06), X(-.1), X(-.215))), "dgray")
     # 선 깃: 목을 둘러 위로 벌어지는 높은 깃(앞은 열림)
     cy_ = bh("neck_01").y + .008; zb, zt = ZSH - .005, ZCHIN - .004      # neck_01 뼈는 목 가운데라 깃 바닥은 어깨선에서 잡는다
     rr = []
@@ -477,8 +487,9 @@ def part_jacket():
     ze = bh("lowerarm_r").z
     zs_top = ZSH + .04
 
-    def off_r(v):
-        return .02 + .032 * min(1.0, max(0.0, (zs_top - v.co.z) / .1))
+    def off_r(v):                           # 어깨에서 팔꿈치 쪽 단까지 가운데가 크게 부푸는 풍선 소매
+        t = min(1.0, max(0.0, (zs_top - v.co.z) / (zs_top - ze)))
+        return .016 + .036 * math.sin(math.pi * min(1.0, t * 1.15)) ** .8
     p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pr, c) and ze + .012 < c.z < zs_top,
                  off_r, (Z(ze + .012), Z(zs_top), pr)), "cloth")
     p.take(shell(lambda r, c, n: r == "farr" and ze - .05 < c.z < ze + .012, .026, (Z(ze - .05), Z(ze + .012))), "dgray")        # 소매 끝 단
@@ -498,7 +509,7 @@ def part_sleeve():
     p = Part("sleeve_l", "puff")
     zt_, zb_ = zarm("l", .3), zarm("l", .8)
     pa = PL(1, (.115, ZSH + .04), (.165, ZSH - .2))
-    p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pa, c) and zb_ < c.z < zt_, lambda v: .05 - .012 * abs(v.co.z - (zt_ + zb_) / 2) / ((zt_ - zb_) / 2), (Z(zt_), Z(zb_), pa)), "cloth")
+    p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pa, c) and zb_ < c.z < zt_, lambda v: .016 + .034 * math.sin(math.pi * min(1.0, max(0.0, (zt_ - v.co.z) / (zt_ - zb_)))) ** .8, (Z(zt_), Z(zb_), pa)), "cloth")
     p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pa, c) and zb_ < c.z < zb_ + .03, .04, (Z(zb_ + .03), Z(zb_), pa)), "dgray")
     return p
 
@@ -613,7 +624,7 @@ REST = {pb.name: pb.bone.matrix_local.to_3x3() for pb in P}
 for pb in P:
     pb.rotation_mode = "QUATERNION"
 RIG.animation_data_create()
-ARM_DROP = 0.55           # 시트처럼 팔을 몸 쪽으로 내린다(몸은 A자 자세로 만들어져 있다)
+ARM_DROP = float(os.environ.get('NV_DROP', .4)); FORE = float(os.environ.get('NV_FORE', .32)); FING = float(os.environ.get('NV_FING', .5))           # 시트처럼 팔을 몸 쪽으로 내린다(몸은 A자 자세로 만들어져 있다)
 
 
 def clear_pose():
@@ -660,12 +671,21 @@ def gait(ph, leg=.5, arm=.45, knee=1.0, lean=0.0, bob=.03):
         rot("calf_" + sfx, "X", knee * max(0.0, math.sin(s_ + 1.0)) + .05)
         rot("foot_" + sfx, "X", leg * math.sin(s_) * .3 - .05 * knee * max(0.0, math.sin(s_ + 1.0)))
         rot("upperarm_" + sfx, "X", arm * math.sin(s_))
-        rot("lowerarm_" + sfx, "X", -(.15 + .35 * max(0, -math.sin(s_)) + lean * .8))
+        rot("lowerarm_" + sfx, "X", FORE - (.05 + .35 * max(0, -math.sin(s_)) + lean * .8))
+    relax_hands()
     move("pelvis", (0, 0, -bob * abs(math.cos(ph)) + bob * .4))
     rot("pelvis", "Z", .08 * math.sin(ph))
     rot("spine_02", "Z", -.12 * math.sin(ph))
     rot("pelvis", "X", lean)
     rot("head", "Z", .04 * math.sin(ph))
+
+
+def relax_hands():
+    """손가락을 살짝 말아 쥔 편한 손(시트: 힘 뺀 손)."""
+    for sfx in "lr":
+        for fb in ("index", "middle", "ring", "pinky"):
+            for k in (1, 2, 3):
+                rot(f"{fb}_0{k}_{sfx}", "X", FING * (.6 + .2 * k))
 
 
 def idle(ph):
@@ -675,7 +695,8 @@ def idle(ph):
     rot("head", "Z", .05 * math.sin(ph))
     for sfx in "lr":
         rot("upperarm_" + sfx, "X", .03 * math.sin(ph + .5))
-        rot("lowerarm_" + sfx, "X", -.1)
+        rot("lowerarm_" + sfx, "X", FORE)
+    relax_hands()
     move("pelvis", (0, 0, .004 * math.sin(2 * ph)))
 
 
