@@ -24,31 +24,31 @@ ROOT = Path(__file__).resolve().parents[2]
 D = ROOT / "docs/games/dungeon"
 MOD = D / "modules"
 RID = r"(?:[A-Z]{3}|DG)-\d{2}"
-LAYERS = ["판 밖", "판 안", "성장", "바탕"]
+LAYERS = ["바탕", "판 밖", "판 안", "성장"]
 DOCS = [("README.md", "입구 · 공통 원칙"), ("decisions.md", "결정 · 승인 대기"), ("flows.md", "흐름"),
-        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사")]
+        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사"), ("worldview.md", "세계관 초안")]
 OWNER = {"DG": "README.md", "DGE": "engine.md"}
 EXT = {"지도 자료": ("MAP", "지도 자료")}
-ORDER = ["SPN", "PRG", "FLD", "CRF", "ECO", "CHL", "CBT", "KNW", "SKL", "INS", "GER", "WLD"]  # 연계도에서 선이 덜 꼬이는 순서
+ORDER = ["CTY", "FLD", "RFT", "CBT", "KNW", "SKL", "GER"]  # 연계도에서 선이 덜 꼬이는 순서
 ERR = []
 
 # 전체 그림에 쓰는 요약. 글은 짧게, 근거는 규칙 번호로만 단다(번호는 검사한다).
 LOOP = [
-    ("동네를 돌아다닌다", "스틱으로 걷고, 건물에 머물러 조사한다. 조사는 늘 지식 조각 하나 이상, 가끔 좋은 것", ["FLD-02", "FLD-03"]),
+    ("동네를 돌아다닌다", "스틱으로 걷고, 건물을 조사한다. 조사는 늘 지식 조각 하나 이상, 가끔 좋은 것", ["FLD-02", "FLD-03"]),
     ("마주친 몹과 싸우거나 피한다", "몹이 알아채면 쫓아온다. 약점은 「?」, 맞히면 열린다. 같은 몹을 계속 잡으면 연구가 깊어진다", ["FLD-04", "KNW-07", "KNW-06"]),
-    ("균열을 찾아 등급을 고른다", "건물 밖 넓은 바닥에 입구. 입구에 등급이 보이고 고른다. 정리할 때까지 그 자리에", ["SPN-01", "SPN-02", "SPN-03"]),
-    ("공간 하나에서 보스까지", "졸개 무리 → 엘리트 → 보스. 이동만 조작, 스킬은 자동. 죽으면 보스 앞에서 다시", ["CHL-01", "CBT-04", "CHL-03"]),
-    ("쌓이고, 갈고닦는다", "보상·지식·행동 수치가 쌓여 새 스킬이 생기고, 숙련·스킬 트리·원리·통찰·장비로 키운다", ["CHL-04", "SKL-02", "SKL-07", "INS-02"]),
-    ("구역이 밝아진다", "정화도가 오를수록 구역이 단계별로 밝아지고, 일정 이상이면 보스 균열이 열린다", ["PRG-03", "PRG-04"]),
+    ("균열을 찾아 등급을 고른다", "건물 밖 넓은 바닥에 입구. 입구에 등급이 보이고 고른다. 정리할 때까지 그 자리에", ["RFT-01", "RFT-02", "RFT-03"]),
+    ("공간 하나에서 보스까지", "졸개 무리 → 엘리트 → 보스. 이동만 조작, 스킬은 자동. 죽으면 보스 앞에서 다시", ["RFT-05", "CBT-05", "RFT-08"]),
+    ("쌓이고, 갈고닦는다", "보상·지식·행동 수치가 쌓여 새 스킬이 생기고, 숙련·스킬 트리·시너지·장비로 키운다. 많이 쓴 쪽으로 직업이 생긴다", ["RFT-09", "SKL-02", "SKL-07", "SKL-10"]),
+    ("구역이 밝아진다", "정화도가 오를수록 구역이 단계별로 밝아지고, 일정 이상이면 보스 균열이 열린다", ["CTY-04", "CTY-05"]),
 ]
 POWER = [
     ("무기 강도", "등급·강화", "GER-02"),
     ("스킬 위력", "스킬마다 정해진 값", "SKL-01"),
     ("숙련 배율", "반복한 만큼", "SKL-04"),
-    ("지식 보정", "그 태그 지식이 있으면", "KNW-04"),
+    ("지식 보정", "그 속성 지식이 있으면", "KNW-04"),
     ("무기 계열", "날·충격·사출·장치", "GER-03"),
-    ("약점", "몹 약점 태그와 같으면", "KNW-07"),
-    ("시너지", "통찰한 두 스킬을 함께 장착", "INS-04"),
+    ("약점", "몹 약점 속성과 같으면", "KNW-07"),
+    ("시너지", "통찰한 두 스킬을 함께 장착", "SKL-12"),
 ]
 
 
@@ -150,8 +150,8 @@ def read_links(mods):
 
 
 def tag_table():
-    k = S.table_rows((MOD / "knw.md").read_text(encoding="utf-8"), "태그")
-    i = {r[0]: r for r in S.table_rows((MOD / "ins.md").read_text(encoding="utf-8"), "태그")}
+    k = S.table_rows((MOD / "knw.md").read_text(encoding="utf-8"), "속성")
+    i = {r[0]: r for r in S.table_rows((MOD / "skl.md").read_text(encoding="utf-8"), "속성")}
     return [{"tag": r[0], "use": r[1], "rift": r[2], "syn": i.get(r[0], ["", "", ""])[1],
              "kind": i.get(r[0], ["", "", ""])[2]} for r in k]
 
@@ -209,27 +209,16 @@ def overview(mods, links, defs, cv):
                          f'<span class="nm">{html.escape(m["name"])}</span><span class="why">{html.escape(m["why"])}</span>'
                          f'<span class="cnt">규칙 {len(rids)} · 받는 값 {nin} · 주는 값 {nout}</span>{status_bar(rids, defs)}</a>')
         cols.append(f'<div class="layer"><h3>{layer}</h3>{"".join(cards)}</div>')
-    codes = list(mods)
-    pairs = defaultdict(list)
-    for l in links:
-        pairs[(l["a"], l["b"])].append(l["v"])
-    head = "".join(f'<th class="v"><a href="#{page_id(mods[c]["file"])}">{c}</a></th>' for c in codes)
-    rows = []
-    for a in ["MAP"] + codes:
-        tds = "".join((f'<td class="hit" title="{html.escape(" · ".join(pairs[(a, b)]))}">{len(pairs[(a, b)])}</td>'
-                       if pairs.get((a, b)) else "<td></td>") for b in codes)
-        lab = "지도" if a == "MAP" else f'<a href="#{page_id(mods[a]["file"])}">{a}</a>'
-        rows.append(f"<tr><th>{lab}</th>{tds}</tr>")
     return f"""
 <h1>전체 그림</h1>
-<p class="lead">동네 지도 위 가상 레이어에서 오류 균열을 정리하는 게임. 위에서 아래로 — 한 판이 도는 고리, 모듈이 값을 주고받는 지도,
-강해지는 식, 시너지가 생기는 조합, 태그가 모듈을 꿰는 방식. 무엇이든 누르면 그 모듈의 깊은 그림으로 간다.</p>
+<p class="lead">현실 동네의 위치·지형 위 미래 도시에서 균열을 봉인하는 게임. 위에서 아래로 — 한 판이 도는 고리, 모듈이 값을 주고받는 지도,
+강해지는 식, 시너지가 생기는 조합, 속성이 모듈을 꿰는 방식. 무엇이든 누르면 그 모듈의 깊은 그림으로 간다.</p>
 <div class="legend"><span class="st dec">결정</span> 사용자가 정함 <span class="st mix">결정 + 제안</span> 방향은 정함, 방식은 제안
 <span class="st std">사용자 기준</span> 기준을 규칙으로 옮김(승인 대기) <span class="st prop">제안</span> 승인 대기 <span class="st open">검토 중</span> 사용자가 나중에 정함</div>
 
 <h2>1. 한 판이 도는 고리</h2>
 <ol class="loop">{loop}</ol>
-<p class="note">마지막 칸에서 다시 첫 칸으로. 정리한 균열은 사라지고 다른 자리에 새로 생긴다 — 언제 생기는지, 등급을 무엇에 맞출지는 검토 중({chip("SPN-02", defs)}, {chip("SPN-03", defs)}).</p>
+<p class="note">마지막 칸에서 다시 첫 칸으로. 정리한 균열은 사라지고 다른 자리에 새로 생긴다 — 언제 생기는지는 검토 중({chip("RFT-02", defs)}). 등급은 입구에 보이고 플레이어가 고른다({chip("RFT-03", defs)}).</p>
 
 <h2>2. 모듈 지도 — 누가 누구에게 값을 주나</h2>
 <p class="lead">모듈을 누르면 오가는 값이 아래에 뜨고, 두 번 누르면 깊은 그림으로 간다. 선 = 값이 간다(정본: 연계 표).</p>
@@ -246,11 +235,11 @@ def overview(mods, links, defs, cv):
 
 <h2>5. 조합 — 시너지가 생기는 길</h2>
 <ol class="chain">
-<li><b>같은 태그 지식 {cv["knw.principle_n"]}개</b><span>조사 조각을 모으거나 같은 몹 연구로 깨닫는다</span>{chip("KNW-01", defs)}</li>
+<li><b>같은 속성 지식 {cv["knw.principle_n"]}개</b><span>조사 조각을 모으거나 같은 몹 연구로 깨닫는다</span>{chip("KNW-01", defs)}</li>
 <li><b>원리가 열린다</b><span>혼자서는 효과 없음</span>{chip("KNW-05", defs)}</li>
-<li><b>그 태그 스킬 둘을 함께 장착</b><span>장착 칸 {cv["ins.slots"]}</span>{chip("INS-01", defs)}</li>
-<li><b>몹 무리 하나를 정리 → 통찰</b><span>조합당 한 번</span>{chip("INS-02", defs)}</li>
-<li><b>이후 함께 장착하면 늘 시너지</b><span>한쪽을 빼면 꺼짐</span>{chip("INS-03", defs)}</li>
+<li><b>그 속성 스킬 둘을 함께 장착</b><span>장착 칸 {cv["skl.slots"]}</span>{chip("SKL-09", defs)}</li>
+<li><b>몹 무리 하나를 정리 → 통찰</b><span>조합당 한 번</span>{chip("SKL-10", defs)}</li>
+<li><b>이후 함께 장착하면 늘 시너지</b><span>한쪽을 빼면 꺼짐</span>{chip("SKL-11", defs)}</li>
 </ol>
 <div class="two">
 <div><h4>지식 먼저</h4><p>지식을 얻고 스킬을 연습한다. 처음부터 지식 보정 ×{kb:g}.</p></div>
@@ -258,15 +247,12 @@ def overview(mods, links, defs, cv):
 나중에 지식을 얻는 순간 보정이 ×{deep:g} 로 커진다(체득 {chip("SKL-06", defs)}).</p></div>
 </div>
 
-<h2>6. 태그 하나가 모듈을 꿰는 방식</h2>
-<p class="lead">같은 태그가 건물(어디서 지식을 얻나) · 균열(어디서 그 몹을 만나나) · 시너지(무엇을 얻나)를 잇는다.
-몹 약점도 이 태그 중 하나({chip("KNW-07", defs)}). 이웃 태그는 스킬 트리에서 함께 펼쳐진다({chip("SKL-07", defs)}).</p>
-<div class="tbl"><table class="stack"><thead><tr><th>태그</th><th>건물 용도 {chip("KNW-02", defs)}</th><th>균열 유형 {chip("SPN-06", defs)}</th>
-<th>시너지 {chip("INS-04", defs)}</th><th>종류</th></tr></thead><tbody>{tags}</tbody></table></div>
+<h2>6. 속성 하나가 모듈을 꿰는 방식</h2>
+<p class="lead">같은 속성이 건물(어디서 지식을 얻나) · 균열(어디서 그 몹을 만나나) · 시너지(무엇을 얻나)를 잇는다.
+몹 약점·장비 옵션도 이 속성 중 하나({chip("KNW-07", defs)}, {chip("GER-06", defs)}). 이웃 속성은 스킬 트리에서 함께 펼쳐진다({chip("SKL-07", defs)}).</p>
+<div class="tbl"><table class="stack"><thead><tr><th>속성</th><th>건물 용도 {chip("KNW-02", defs)}</th><th>균열 유형 {chip("RFT-06", defs)}</th>
+<th>시너지 {chip("SKL-12", defs)}</th><th>종류</th></tr></thead><tbody>{tags}</tbody></table></div>
 
-<h2>7. 연계 행렬</h2>
-<p class="lead">행 = 주는 곳, 열 = 받는 곳, 칸 = 값의 수. 칸에 올리면 값 이름.</p>
-<div class="tbl"><table class="matrix"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>
 """
 
 
@@ -321,9 +307,9 @@ def rule_index(rids, defs):
 def render(p, defs):
     h = badge_html("".join(S.blocks(p.read_text(encoding="utf-8").splitlines(), {r: 1 for r in defs})))
     # 선례 조사(research.md)의 R 번호: 갈래 제목에 id, 규칙의 「근거:」 줄에서 링크
-    h = re.sub(r'<h2>R([1-9]) ', r'<h2 id="rs-R\1">R\1 ', h)
+    h = re.sub(r'<h2>R(\d+) ', r'<h2 id="rs-R\1">R\1 ', h)
     return re.sub(r"근거: [^<]*", lambda m: re.sub(
-        r"\bR([1-9])\b", r'<a class="rid" href="#rs-R\1">R\1</a>', m.group(0)), h)
+        r"\bR(\d+)\b", r'<a class="rid" href="#rs-R\1">R\1</a>', m.group(0)), h)
 
 
 def build(mods, links, defs, cv):
@@ -443,7 +429,7 @@ PAGE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>핵앤슬래시 설계 구조</title>
-<meta name="claude:search" content="게임 설계 문서를 구조로 보는 페이지. 전체 그림에서 한 판의 고리, 모듈 연계도, 강해지는 식, 시너지 조합, 태그 연결표를 보고, 모듈을 누르면 그 모듈의 규칙과 이웃 모듈을 깊게 본다. 설계 지도, 모듈 관계도.">
+<meta name="claude:search" content="게임 설계 문서를 구조로 보는 페이지. 전체 그림에서 한 판의 고리, 모듈 연계도, 강해지는 식, 시너지 조합, 속성 연결표를 보고, 모듈을 누르면 그 모듈의 규칙과 이웃 모듈을 깊게 본다. 설계 지도, 모듈 관계도.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
