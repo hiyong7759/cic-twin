@@ -28,7 +28,7 @@
 | [KNW](modules/knw.md) | 지식 | 속성, 조사로 얻는 지식, 사냥으로 깨닫는 연구, 원리, 약점 | 성장 |
 | [GER](modules/ger.md) | 장비·제작 | 장비 = 신체 개조(팔·피부·신경), 옵션, 강화·합성, 재화 | 성장 |
 
-세계관 초안은 `worldview.md`, 스킬·개조·상성 초안은 `skills-draft.md`(둘 다 승인 전), 선례 조사는 `research.md`, 규칙 계산부(엔진)는 `engine.md`, 모듈 사이 값은 `links.md`, 시간 흐름은 `flows.md`.
+세계관 초안은 `worldview.md`, 스킬·원소 초안은 `skills-draft.md`(둘 다 승인 전), 선례 조사는 `research.md`, 규칙 계산부(엔진)는 `engine.md`, 모듈 사이 값은 `links.md`, 시간 흐름은 `flows.md`.
 
 구조 보기 `sian.html`(전체 그림 / 모듈별 깊은 그림)은 md 를 고친 뒤 `python3 scripts/docs/build_dungeon_docs.py` 로 다시 만든다. 직접 고치지 않는다(`--check` 가 검수에서 돈다).
 

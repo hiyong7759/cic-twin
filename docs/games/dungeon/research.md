@@ -19,6 +19,7 @@
 | R13 | 웹 게임 엔진 · 건물 안 처리 | DGE, FLD |
 | R14 | 상성(속성 유불리)과 옵션 과다 비판 | GER, KNW |
 | R15 | 상성을 납득시키는 방식 — 스타크래프트·롤·롤토체스·에이지·토탈 워·파이어 엠블렘 | GER, KNW, CBT |
+| R16 | 상식으로 원소 상호작용 — 야숨·디비니티 | GER, KNW, CBT |
 
 
 ## R1 조사·탐색 보상 — 최소는 보장, 질은 다르게
@@ -713,4 +714,16 @@
 - 고리가 생기는 곳은 **맞바꿈**이 있을 때다: 빠르면 약하고, 단단하면 느리고, 멀리 치면 가까이 약하다(S3·S4·S7). 세 게임(토탈 워 역사, 롤 역할군, 에이지)이 같은 꼴로 모인다: **단단함 → 돌진 → 원거리 → 단단함**.
 - 스타크래프트 식(공격 방식 × 몸 크기·장갑)은 고리가 아니라 표다. 고리 위에 덧붙이는 2층으로는 쓸 수 있다.
 - 롤토체스 식은 고정표 대신 상대를 보고 배치·아이템을 바꾸는 것. 우리 게임의 「균열 입구에 주 유형 표시 → 들어가기 전 개조 바꾸기」와 같다.
+
+## R16 상식으로 원소 상호작용 — 야숨·디비니티
+
+조사일 2026-12-13. 방법: WebSearch 만 씀(본문 직접 확인 0건). 배경: R15 의 역할 상성(장갑·돌진·원거리)이 스킬과 따로 놀고 해킹 테마와 무관해 보류.
+
+| # | 게임 | 구조 | 출처 |
+|---|---|---|---|
+| E1 | 젤다 야숨 | 화학 엔진(물리 엔진과 따로): 불·물·얼음·바람·전기가 물체 상태를 바꿈. 규칙 셋 — 원소가 물체 상태를 바꾼다, 원소끼리 상태를 바꾼다, 물체끼리는 못 바꾼다(GDC 2017 발표) | https://gamesbeat.com/the-legend-of-zelda-breath-of-the-wild-makes-chemistry-just-as-important-as-physics/ · https://zeldauniverse.net/features/simple-complexity-how-breath-of-the-wilds-simple-systems-generate-infinite-fun/ · https://zeldawiki.wiki/wiki/Element |
+| E2 | 젤다 야숨 | 전기: 쇠 무기는 벼락을 끌어들임, 감전되면 무기를 떨어뜨림 | https://saschb2b.github.io/game-mechanics/games/zelda-botw/chemistry-engine |
+| E3 | 디비니티: 오리지널 신 1·2 | 바닥 상태: 물에 번개 → 감전 바닥(모두 감전·기절), 물에 불 → 김(불붙음 해제), 기름·독에 불 → 불붙음·폭발, 비 → 물 바닥·구름 제거 | https://larian.com/support/faqs/what-is-environment-interaction_35 · https://www.gamepressure.com/originalsinii/environmental-effects-and-combinations/zea274 · https://divinityoriginalsin.wiki.fextralife.com/Environmental+Effects |
+
+**정리**: 두 게임 모두 상성표가 아니라 **원소가 상태를 바꾸는 짧은 규칙**을 쓰고, 규칙은 현실 상식(물에 전기가 통한다, 물을 부으면 불이 꺼지고 김이 난다)이다. 앞선 R14 의 원신 반응·PoE 상태이상과 같은 결이다.
 
