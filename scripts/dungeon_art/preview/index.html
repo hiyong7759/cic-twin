@@ -68,6 +68,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
     </div>
   </div>
   <div class="panel" id="runnerUI">
+    <div class="grp"><span class="lab">캐릭터</span><button data-gen="f" aria-pressed="true">여</button><button data-gen="m" aria-pressed="false">남</button></div>
     <div class="grp"><span class="lab">동작</span>
       <button data-anim="idle" aria-pressed="false">서 있기</button>
       <button data-anim="walk" aria-pressed="true">걷기</button>
@@ -75,9 +76,13 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
     </div>
     <div class="grp"><span class="lab">팔 (왼)</span><span class="row" id="gArmL"></span></div>
     <div class="grp"><span class="lab">팔 (오른)</span><span class="row" id="gArmR"></span></div>
-    <div class="grp"><span class="lab">피부·골격</span><span class="row" id="gSkin"></span></div>
+    <div class="grp"><span class="lab">겉옷</span><span class="row" id="gJacket"></span></div>
+    <div class="grp"><span class="lab">상의</span><span class="row" id="gTop"></span></div>
+    <div class="grp"><span class="lab">하의</span><span class="row" id="gBottom"></span></div>
+    <div class="grp"><span class="lab">부츠</span><span class="row" id="gBoots"></span></div>
+    <div class="grp"><span class="lab">다리</span><span class="row" id="gLegs"></span></div>
     <div class="grp"><span class="lab">신경</span><span class="row" id="gNerve"></span></div>
-    <div class="grp"><span class="lab">NEON-V 칩</span><span class="row" id="gChip"></span></div>
+    <div class="grp"><span class="lab">귀 장치</span><span class="row" id="gChip"></span></div>
     <div class="grp"><span class="lab">속성 칩 색</span><span class="row" id="gAttr"></span>
       <span class="note">팔 부품의 칩 구멍 (GER-13)</span></div>
   </div>
@@ -108,7 +113,7 @@ const runScene = new THREE.Scene();
 const FOGC = new THREE.Color(0x24104f);
 cityScene.background = new THREE.Color(0x0a0524);
 cityScene.fog = new THREE.FogExp2(FOGC, 0.0011);
-runScene.background = new THREE.Color(0x15161a);
+runScene.background = new THREE.Color(0x0b0a24);
 
 // 반사용 하늘빛 환경(유리 창·바닥이 하늘과 주변을 비추게). 밤/낮/러너용 세 가지를 미리 만든다.
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -122,7 +127,7 @@ function makeEnv(top, mid, bot) {
   })));
   return pmrem.fromScene(s).texture;
 }
-const ENV_NIGHT = makeEnv(0x0b0630, 0x6a2a8a, 0x120a24), ENV_DAY = makeEnv(0x4f86dc, 0xdfe8f5, 0x666b78), ENV_RUN = makeEnv(0x35373c, 0x8a8c90, 0x1c1d20);
+const ENV_NIGHT = makeEnv(0x0b0630, 0x6a2a8a, 0x120a24), ENV_DAY = makeEnv(0x4f86dc, 0xdfe8f5, 0x666b78), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
 cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.9;
 runScene.environment = ENV_RUN; runScene.environmentIntensity = 0.55;
 
@@ -192,6 +197,57 @@ async function load(url) {
   throw new Error(url + " 를 읽지 못했습니다");
 }
 let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
+let slots = {};   // slot → variant → [Object3D]
+const runners = {};
+let curAnim = "walk";
+const clock = new THREE.Clock();
+
+// 시점: 렌더와 같은 위치(views.json 은 Blender 좌표)
+const FALLBACK = {
+  hero: { loc: [-239, 280, 179], tgt: [0, 0, 95], lens: 24 },
+  street: { loc: [-330, 60, 2.4], tgt: [-20, -150, 30], lens: 20 },
+  aerial: { loc: [-470, -560, 230], tgt: [30, 20, 110], lens: 27 },
+};
+function setView(name) {
+  const v = (views && views[name]) || FALLBACK[name];
+  const p = b2g(v.loc), t = b2g(v.tgt);
+  camCity.position.copy(p); ctlCity.target.copy(t);
+  camCity.fov = 2 * Math.atan(10.1 / v.lens) * 180 / Math.PI; camCity.updateProjectionMatrix();
+  ctlCity.update();
+  document.querySelectorAll("[data-cam]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cam === name));
+}
+
+try {
+  try { views = await (await fetch("views.json")).json(); } catch (e) { views = null; }
+  const gc = await load("city_zone.glb");
+  cityScene.add(gc.scene);
+  tune(gc.scene, { fac: 1.1, ground: 1.0, signs: 1.3, neon: 1.8 });
+  const seen = new Set();
+  gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
+  gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); });
+  setView("hero");
+  msg.textContent = "러너 불러오는 중…";
+  for (const [g, file] of [["f", "runner.glb"], ["m", "runner_m.glb"]]) {
+    const gr = await load(file);
+    const R = { scene: gr.scene, slots: {}, clips: {}, gems: new Set() };
+    tune(gr.scene, { fac: 1, ground: 1, signs: 1, neon: 2.2 });
+    gr.scene.traverse((o) => {
+      const sl = o.userData && o.userData.nv_slot, va = o.userData && o.userData.nv_variant;
+      if (sl) { ((R.slots[sl] ||= {})[va] ||= []).push(o); }
+      if (o.isMesh && o.material && o.material.name === "chip_gem") R.gems.add(o.material);
+    });
+    R.mixer = new THREE.AnimationMixer(gr.scene);
+    gr.animations.forEach((a) => { R.clips[a.name.replace(/\..*$/, "").toLowerCase()] = a; });
+    runners[g] = R;
+  }
+  buildRunnerStage();
+  useRunner("f");
+  msg.hidden = true;
+} catch (e) { /* 다음 후보 */ }
+  }
+  throw new Error(url + " 를 읽지 못했습니다");
+}
+let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
 const slots = {};   // slot → variant → [Object3D]
 const clock = new THREE.Clock();
 
@@ -238,7 +294,15 @@ try {
   console.error(e);
 }
 
+function useRunner(g) {
+  if (runner) runScene.remove(runner);
+  const R = runners[g]; runner = R.scene; slots = R.slots; mixer = R.mixer; clips = R.clips; curAction = null;
+  runScene.add(runner);
+  play(curAnim); buildRunnerUI(R);
+  document.querySelectorAll("[data-gen]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.gen === g));
+}
 function play(name) {
+  curAnim = name;
   const clip = clips[name] || Object.values(clips)[0]; if (!clip) return;
   const next = mixer.clipAction(clip);
   if (curAction && curAction !== next) { next.reset().play(); curAction.crossFadeTo(next, .25, false); } else next.play();
@@ -247,7 +311,7 @@ function play(name) {
 }
 
 function pick(slot, variant) {
-  const keys = slot === "skin" ? ["skin_torso", "skin_legs"] : [slot];
+  const keys = slot === "legs" ? ["skin_legs"] : [slot];
   keys.forEach((k) => Object.entries(slots[k] || {}).forEach(([v, objs]) => objs.forEach((o) => { o.visible = v === variant; })));
 }
 function group(id, slot, options, def) {
@@ -259,30 +323,35 @@ function group(id, slot, options, def) {
   });
   pick(slot, def);
 }
-function buildRunnerUI() {
+function buildRunnerUI(R) {
+  // 기본 선택 = 캐릭터 시트 그림 그대로(오른팔·오른다리 사이버, 왼팔 기본)
   group("#gArmL", "arm_L", [["stock", "기본"], ["cyber", "사이버"]], "stock");
-  group("#gArmR", "arm_R", [["stock", "기본"], ["cyber", "사이버"], ["blade", "칼날"]], "stock");
-  group("#gSkin", "skin", [["stock", "재킷"], ["frame", "드러난 골격"]], "stock");
+  group("#gArmR", "arm_R", [["stock", "기본"], ["cyber", "사이버"], ["blade", "칼날"]], "cyber");
+  const one = (slot) => Object.keys(R.slots[slot] || {})[0];     // 상의·하의 변형 이름은 캐릭터마다 다르다(crop/shirt, shorts/pants)
+  group("#gJacket", "jacket", [["open", "열린 재킷"], ["none", "없음"]], "open");
+  group("#gTop", "top", [[one("top"), "상의"], ["none", "없음"]], one("top"));
+  group("#gBottom", "bottom", [[one("bottom"), "하의"], ["none", "없음"]], one("bottom"));
+  group("#gBoots", "boots", [["platform", "부츠"], ["none", "없음"]], "platform");
+  group("#gLegs", "legs", [["stock", "기본"], ["frame", "사이버 다리"]], "frame");
   group("#gNerve", "nerve", [["stock", "기본"], ["lattice", "격자"]], "stock");
   group("#gChip", "chip", [["neonv", "장착"], ["none", "없음"]], "neonv");
   const box = $("#gAttr");
-  const attrs = [["전기", 0xd9b13b], ["물", 0x4fa79a], ["불", 0xc8602a], ["독", 0x7a9a3a], ["빛", 0xe8e4d8]];   // 핑크·파랑 제외(사용자 지시)
-  const gemMats = new Set();
-  runner.traverse((o) => { if (o.isMesh && o.material && o.material.name === "chip_gem") gemMats.add(o.material); });
+  const attrs = [["전기", 0x19f0ff], ["물", 0x3a6bff], ["불", 0xff6b35], ["독", 0x66ff3a], ["빛", 0xffffff]];
+  const gemMats = R.gems; box.innerHTML = "";
   attrs.forEach(([name, hex], i) => {
     const b = document.createElement("button"); b.className = "sw"; b.title = name; b.style.background = "#" + hex.toString(16).padStart(6, "0");
     b.setAttribute("aria-label", name + " 칩");
-    b.addEventListener("click", () => gemMats.forEach((m) => m.color.setHex(hex)));
+    b.addEventListener("click", () => gemMats.forEach((m) => m.emissive.setHex(hex)));
     box.appendChild(b);
   });
 }
 function buildRunnerStage() {
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.4, 64), new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: .3, metalness: .5 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.4, 64), new THREE.MeshStandardMaterial({ color: 0x0b0d22, roughness: .3, metalness: .5 }));
   floor.rotation.x = -Math.PI / 2; runScene.add(floor);
-  runScene.add(new THREE.HemisphereLight(0x9aa0a8, 0x202020, 0.9));
-  const l1 = new THREE.PointLight(0xdfe8ff, 40, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
-  const l2 = new THREE.PointLight(0xffd9b0, 40, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
-  const l3 = new THREE.PointLight(0xffffff, 18, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
+  runScene.add(new THREE.HemisphereLight(0x6f78c8, 0x1a1030, 0.9));
+  const l1 = new THREE.PointLight(0x19f0ff, 40, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
+  const l2 = new THREE.PointLight(0xff2bd6, 40, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
+  const l3 = new THREE.PointLight(0xc8c8ff, 18, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
 }
 
 // 조작
@@ -294,12 +363,13 @@ function setMode(m) {
   $("#cityUI").style.display = m === "city" ? "grid" : "none";
   $("#runnerUI").style.display = m === "runner" ? "grid" : "none";
   $("#tabCity").setAttribute("aria-pressed", m === "city"); $("#tabRunner").setAttribute("aria-pressed", m === "runner");
-  bloom.strength = m === "city" && bBloomOn && !dayOn ? 0.5 : 0;   // 러너에는 빛 번짐 없음(네온은 건물에만)
+  bloom.strength = bBloomOn && !(m === "city" && dayOn) ? 0.5 : 0;
 }
 let bBloomOn = true;
 $("#tabCity").onclick = () => setMode("city"); $("#tabRunner").onclick = () => setMode("runner");
 document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
 document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
+document.querySelectorAll("[data-gen]").forEach((b) => b.addEventListener("click", () => useRunner(b.dataset.gen)));
 const tog = (id, fn) => { const b = $(id); b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); }); };
 tog("#bBloom", (on) => { bBloomOn = on; setMode(mode); });
 let dayOn = false;
