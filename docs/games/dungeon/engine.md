@@ -28,7 +28,8 @@
   surveyed: [ 건물번호, ... ],
   pity: { survey, drop },            // FLD-03, GER-05
   insights: [ "skillA+skillB", ... ],
-  gear: { weapon, armor, trinket, bag: [ ... ] },   // { base, family, grade, up }
+  gear: { arm, skin, nerve, bag: [ ... ] },   // 개조 부품 { base, family, grade, up, chip }(GER-01, 13)
+  chips: [ { element, grade, up } ],          // 원소 칩(GER-13)
   materials: { [원소]: 수 },
   credit, craft: { level, xp },
   settings: { assist },
