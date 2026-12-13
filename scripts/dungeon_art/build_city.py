@@ -21,6 +21,7 @@ ap.add_argument("--w", type=int, default=1280)
 ap.add_argument("--h", type=int, default=720)
 ap.add_argument("--seed", type=int, default=7)
 ap.add_argument("--no-glb", action="store_true")
+ap.add_argument("--day", action="store_true", help="낮 렌더: 네온·창·가로등 빛을 모두 끄고 해와 하늘빛만으로 그린다(사용자 \"낮에는 어떻게 되는지 … 조명 없는 상태\")")
 ap.add_argument("--tex", type=int, default=4096, help="바닥 그림 크기")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -68,6 +69,8 @@ mats["deck"] = make_mat("deck", base=(0.05, 0.04, 0.12), rough=0.3)
 mats["car"] = make_mat("car", base=(0.07, 0.07, 0.15), rough=0.3, metal=0.7)
 for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BLU), ("vio", VIO), ("red", RED)):
     mats["neon_" + nm] = make_mat("neon_" + nm, base=(0, 0, 0), emit=c, emit_strength=1.0, double=True)
+mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.82, 0.95, 1.0), emit_strength=1.0, double=True)   # 가로등: 차갑고 흰 빛(네온 색이 아님)
+mats["lamp"]["nv_rb"] = 3.0
 mats["skel"] = make_mat("skel", base=(0.02, 0.03, 0.05), emit=(0.35, 0.6, 0.75), emit_strength=0.6)
 mats["skel"]["nv_rb"] = 0.3
 mats["tear"] = make_mat("tear", base=(0, 0, 0), emit=(1, 0.15, 0.9), emit_strength=1.0, double=True)
@@ -680,6 +683,33 @@ for _ in range(46):      # 공중 차량 + 꼬리 빛
     glow = rng.choice(["cya", "mag", "ora"])
     car(MBN, x, y, z, ang, "neon_" + glow)
 
+
+# 가로등: 길 가장자리마다 기둥 + 길 쪽으로 뻗은 팔 + 선처럼 긴 막대 등(둥근 등이 아님, 기준 그림의 거리 사진처럼).
+# 간격 30 m · 막대 길이 3.4 m · 굵기 0.45 m 는 눈으로 맞춘 값(근거 없음).
+def lamps_along(ring_coords):
+    ls = LineString(ring_coords)
+    s = rng.uniform(0, 20)
+    while s < ls.length:
+        p = ls.interpolate(s); a, c = ls.interpolate(max(0, s - 1.5)), ls.interpolate(min(ls.length, s + 1.5))
+        tx, ty = c.x - a.x, c.y - a.y; tl = math.hypot(tx, ty) or 1
+        nx, ny = -ty / tl, tx / tl
+        if not ROADS.contains(Point(p.x + nx * 2.5, p.y + ny * 2.5)):
+            nx, ny = -nx, -ny
+            if not ROADS.contains(Point(p.x + nx * 2.5, p.y + ny * 2.5)):
+                s += 30; continue
+        px, py = p.x + nx * 0.7, p.y + ny * 0.7
+        H = rng.choice([8.5, 9.0, 9.5]); yaw = math.atan2(ny, nx)
+        MBN.box("conc", (px, py, H / 2), (.28, .28, H))
+        MBN.box("conc", (px + nx * 1.7, py + ny * 1.7, H), (3.4, .2, .2), yaw)
+        MBN.box("lamp", (px + nx * 2.3, py + ny * 2.3, H - .26), (3.4, .45, .18), yaw)
+        s += 30 * rng.uniform(.85, 1.15)
+
+
+for r in plan["roads"]:
+    lamps_along(r["ext"])
+    for h in r["holes"]:
+        lamps_along(h)
+
 # 먼 배경: 구역 바깥 빽빽한 탑들(안개 속 실루엣)
 for _ in range(330):
     a = rng.uniform(0, 2 * math.pi); r = rng.uniform(HALF * 1.0, 1900)
@@ -718,18 +748,27 @@ if not args.no_glb:
 # ───────── 렌더 ─────────
 views = [v for v in args.views.split(",") if v]
 if views:
-    sky_world(sc, zenith=(0.006, 0.012, 0.07), horizon=(0.17, 0.07, 0.40), strength=1.0)
-    setup_cycles(sc, args.w, args.h, args.samples)
-    set_mist(sc, 80, 1900)
-    boost_emission(4.0)
-    # 보조 빛(번짐 대신): 거리 높이에서 분홍·시안 은은한 면광 두 개
-    for loc, col, e in (((-300, -300, 220), (0.5, 0.2, 1.0), 6e5), ((350, 250, 260), (0.15, 0.5, 1.0), 6e5)):
-        ld = bpy.data.lights.new("fill", "POINT"); ld.energy = e; ld.color = col; ld.shadow_soft_size = 60
-        lo = bpy.data.objects.new("fill", ld); lo.location = loc; sc.collection.objects.link(lo)
-    # 앞 옥상의 러너와 바닥이 까맣게 묻히지 않도록 약한 차가운 보조 빛(빛줄이 아니라 조명)
-    ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 9000; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 6
-    lo = bpy.data.objects.new("roof", ld); lo.location = (rx - fx * 4.0 - lx * 2.0, ry - fy * 4.0 - ly * 2.0, rz + 4.0); sc.collection.objects.link(lo)
-    gl = compositor_glow(sc, fog_color=(0.14, 0.06, 0.34), fog_mist=0.5, bloom=0.5)
+    if args.day:
+        sky_world(sc, zenith=(0.22, 0.42, 0.85), horizon=(0.78, 0.84, 0.93), strength=1.0)
+        setup_cycles(sc, args.w, args.h, args.samples)
+        set_mist(sc, 150, 2600)
+        boost_emission(0.0)                      # 빛나는 재질 전부 끔
+        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.0; sun.angle = 0.03; sun.color = (1.0, 0.95, 0.85)
+        so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(55), math.radians(10), math.radians(-40)); sc.collection.objects.link(so)
+        gl = compositor_glow(sc, fog_color=(0.72, 0.80, 0.92), fog_mist=0.55, bloom=0.0, threshold=2.0)
+    else:
+        sky_world(sc, zenith=(0.006, 0.012, 0.07), horizon=(0.17, 0.07, 0.40), strength=1.0)
+        setup_cycles(sc, args.w, args.h, args.samples)
+        set_mist(sc, 80, 1900)
+        boost_emission(4.0)
+        # 보조 빛(번짐 대신): 거리 높이에서 분홍·시안 은은한 면광 두 개
+        for loc, col, e in (((-300, -300, 220), (0.5, 0.2, 1.0), 6e5), ((350, 250, 260), (0.15, 0.5, 1.0), 6e5)):
+            ld = bpy.data.lights.new("fill", "POINT"); ld.energy = e; ld.color = col; ld.shadow_soft_size = 60
+            lo = bpy.data.objects.new("fill", ld); lo.location = loc; sc.collection.objects.link(lo)
+        # 앞 옥상의 러너와 바닥이 까맣게 묻히지 않도록 약한 차가운 보조 빛(빛줄이 아니라 조명)
+        ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 9000; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 6
+        lo = bpy.data.objects.new("roof", ld); lo.location = (rx - fx * 4.0 - lx * 2.0, ry - fy * 4.0 - ly * 2.0, rz + 4.0); sc.collection.objects.link(lo)
+        gl = compositor_glow(sc, fog_color=(0.14, 0.06, 0.34), fog_mist=0.5, bloom=0.5)
     def on_ave(x, off=0.0, z=2.5):
         """큰 대각 길 위의 한 점(길을 따라 x, 길 옆으로 off m)."""
         dy = -0.58; L = math.hypot(1, dy); nx, ny = -dy / L, 1 / L
@@ -747,6 +786,6 @@ if views:
         loc, tgt, lens = VIEWS[v]
         cam = camera(v, loc, tgt, lens)
         sc.camera = cam
-        sc.render.filepath = os.path.join(OUT, f"render_city_{v}.png")
+        sc.render.filepath = os.path.join(OUT, f"render_city_{'day_' if args.day else ''}{v}.png")
         t = time.time(); bpy.ops.render.render(write_still=True)
         print("render", v, round(time.time() - t), "s")
