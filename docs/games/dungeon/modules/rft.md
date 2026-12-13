@@ -56,7 +56,7 @@
 ### RFT-09 정리하면 받는 것 〔결정: 방향 / 제안: 값〕
 | 받는 것 | 양 |
 |---|---|
-| 재화 | `rft.reward_credit` × 등급 배수 |
+| 재화 | `rft.reward_credit` × 등급 배수(`cty.tier_weight`) |
 | 재료 | `rft.reward_mat` 개, 균열 유형의 속성 |
 | 장비 | 보스 상자에서 `rft.drop_chance` 확률, 운 보정(GER-05) |
 | 숙련 경험 | SKL-03 |

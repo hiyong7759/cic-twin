@@ -4,7 +4,7 @@
 
 ### DGE-01 같은 입력이면 같은 결과 〔제안〕
 - 상태 바꾸기는 순수 함수: `next = step(state, action, coef)`.
-- 무작위는 `rng(seed, stream, keys)` 하나만 쓴다. stream 이름: `spawn`(균열·필드 몹 위치·균열 등급), `mob`(무리 구성·보스 패턴 조합), `drop`(장비 드랍), `survey`(조사 등급과 어느 조각인지). 운 보정 횟수(FLD-03, GER-05)는 상태에 둔다.
+- 무작위는 `rng(seed, stream, keys)` 하나만 쓴다. stream 이름: `spawn`(균열·필드 몹 위치·균열 등급), `mob`(무리 구성·보스 패턴 조합), `drop`(장비 드랍), `survey`(조사 등급과 어느 조각인지). 비가 오는 때를 seed 로 정하기로 하면 `weather` 를 더한다(CBT-08, 검토 중). 운 보정 횟수(FLD-03, GER-05)는 상태에 둔다.
 - 필드와 균열 모두 `cbt.tick_ms` 틱마다 `tick(world, stick)`. 입력은 틱마다 스틱 값 하나(방향·세기). seed + 입력 목록이면 전부 다시 재생된다.
 
 ### DGE-02 상태는 JSON 하나 〔제안〕
@@ -18,7 +18,7 @@
   run: { rift, wave, atBoss } | null,   // 판 진행(RFT-05, 보스 앞 다시 RFT-08)
   fieldMobs: [ { id, zone, home, pos, tier, hp, chasing } ],
   acts: { [행동 수치]: 값 },          // SKL-02
-  skills: { [id]: { level, xp, embodied, branch } },
+  skills: { [id]: { level, xp, xpBy: { [속성]: 경험 }, embodied, branch } },   // xpBy: SKL-03 속성별
   equipped: [ skillId, ... ],        // skl.slots 까지
   job: null,                         // 전직(SKL-14)
   knowledge: [ id, ... ],
@@ -27,9 +27,9 @@
   traitSeen: [ 몹 종류, ... ],        // KNW-07 성질
   surveyed: [ 건물번호, ... ],
   pity: { survey, drop },            // FLD-03, GER-05
-  insights: [ "skillA+skillB", ... ],
-  gear: { arm, skin, nerve, bag: [ ... ] },   // 개조 부품 { base, family, grade, up, chip }(GER-01, 13)
-  chips: [ { element, grade, up } ],          // 속성 칩(GER-13)
+  insights: [ "skillA+skillB:속성", ... ],   // 짝·속성마다 한 번(SKL-10)
+  gear: { arm, skin, nerve, bag: [ ... ] },   // 개조 부품 { base, family, grade, up, opts, chips: [] }(GER-01, 06, 13)
+  chips: [ { attr, grade, up } ],             // 가진 속성 칩(GER-13)
   materials: { [속성]: 수 },
   credit, craft: { level, xp },
   settings: { assist },
@@ -46,18 +46,22 @@
 | `stick(dir, power)` | 틱마다 이동(FLD-02). 필드 몹 어그로·도망·전투도 이 안에서(FLD-04) |
 | `open(box)` | 건물 안 상자 열기(FLD-03, FLD-06) |
 | `enter(rift, tier)` / `leave()` / `retryBoss()` | 균열 들어가기·나가기(RFT-05), 보스 앞에서 다시(RFT-08) |
-| `branch(skill, pick)` | 스킬 트리 갈림(SKL-07) |
+| `pickArm(part)` | 시작 팔 부품 고르기(SKL-14) |
+| `branch(skill, pick)` | 스킬 트리 갈림·다시 고르기(SKL-07) |
+| `job(pick)` | 전직 고르기·바꾸기(SKL-14) |
 | `equip(slots)` | SKL-09 |
 | `fit(part)` | 개조 부품 끼우기(GER-01) |
 | `plug(chip, part)` | 속성 칩 꽂기·빼기(GER-13) |
 | `upgrade(item)` / `merge(a, b)` | GER-08 / GER-09 |
+| `reroll(item, line, pick)` | 옵션 바꾸기(GER-06) |
+| `assist(on)` | 보조 모드(CBT-06) |
 | `spawnTime(t)` | 새 균열이 생기는 때를 정하면 쓴다(RFT-02, 검토 중) |
 
 ### DGE-05 싸움 함수 〔제안〕
 | 함수 | 하는 일 |
 |---|---|
 | `startRun(state, rift)` | 공간 하나에 졸개 무리·엘리트·보스(패턴 조합) 만들기(RFT-05, CBT-02, 05) |
-| `tick(world, stick)` | 이동·어그로·자동 발동·피해·죽음 판정, 행동 수치 쌓기(CBT-01, 04, FLD-04, SKL-02) |
+| `tick(world, stick)` | 이동·어그로·자동 발동·피해·속성 상호작용·죽음 판정, 행동 수치 쌓기(CBT-01, 04, 08, FLD-04, SKL-02) |
 | `clearGroup(state, group)` | 보상·숙련·연구·통찰·새 스킬 확인(RFT-09, SKL-02, 03, KNW-06, SKL-10) |
 
 ### DGE-06 헤드리스 실행기 〔제안〕
