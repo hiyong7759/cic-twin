@@ -147,7 +147,18 @@ function tune(root, boost) {
 }
 
 const loader = new GLTFLoader();
-const load = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
+// 아티팩트는 .glb 를 올릴 수 없어 같은 파일을 .glb.wasm 로도 올린다. 바이트는 그대로라 arrayBuffer 로 읽어 parse 한다.
+async function load(url) {
+  for (const u of [url + ".wasm", url]) {
+    try {
+      const r = await fetch(u); if (!r.ok) continue;
+      const buf = await r.arrayBuffer();
+      if (new TextDecoder().decode(buf.slice(0, 4)) !== "glTF") continue;
+      return await new Promise((res, rej) => loader.parse(buf, "", res, rej));
+    } catch (e) { /* 다음 후보 */ }
+  }
+  throw new Error(url + " 를 읽지 못했습니다");
+}
 let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
 const slots = {};   // slot → variant → [Object3D]
 const clock = new THREE.Clock();
