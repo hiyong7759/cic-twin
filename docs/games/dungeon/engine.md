@@ -11,7 +11,7 @@
 ```
 {
   seed,
-  agent: { pos, hp },
+  runner: { pos, hp },
   openTier,                          // 열린 가장 높은 등급(CTY-06)
   zones: { [구역]: { tier, purify, bossOpen, bossDone } },
   rifts: [ { id, zone, pos, type, tier, shape, cleared } ],
@@ -22,15 +22,15 @@
   equipped: [ skillId, ... ],        // skl.slots 까지
   job: null,                         // 전직(SKL-14)
   knowledge: [ id, ... ],
-  pieces: { [원소]: 수 },            // KNW-03
+  pieces: { [속성]: 수 },            // KNW-03
   research: { [몹 종류]: 정리 수 },   // KNW-06
   traitSeen: [ 몹 종류, ... ],        // KNW-07 성질
   surveyed: [ 건물번호, ... ],
   pity: { survey, drop },            // FLD-03, GER-05
   insights: [ "skillA+skillB", ... ],
   gear: { arm, skin, nerve, bag: [ ... ] },   // 개조 부품 { base, family, grade, up, chip }(GER-01, 13)
-  chips: [ { element, grade, up } ],          // 원소 칩(GER-13)
-  materials: { [원소]: 수 },
+  chips: [ { element, grade, up } ],          // 속성 칩(GER-13)
+  materials: { [속성]: 수 },
   credit, craft: { level, xp },
   settings: { assist },
   log: [ action, ... ]
@@ -44,11 +44,12 @@
 | 행동 | 규칙 |
 |---|---|
 | `stick(dir, power)` | 틱마다 이동(FLD-02). 필드 몹 어그로·도망·전투도 이 안에서(FLD-04) |
-| `survey(building)` | 머문 시간이 차면 끝(FLD-03) |
+| `open(box)` | 건물 안 상자 열기(FLD-03, FLD-06) |
 | `enter(rift, tier)` / `leave()` / `retryBoss()` | 균열 들어가기·나가기(RFT-05), 보스 앞에서 다시(RFT-08) |
 | `branch(skill, pick)` | 스킬 트리 갈림(SKL-07) |
 | `equip(slots)` | SKL-09 |
-| `wear(item)` | GER-01 |
+| `fit(part)` | 개조 부품 끼우기(GER-01) |
+| `plug(chip, part)` | 속성 칩 꽂기·빼기(GER-13) |
 | `upgrade(item)` / `merge(a, b)` | GER-08 / GER-09 |
 | `spawnTime(t)` | 새 균열이 생기는 때를 정하면 쓴다(RFT-02, 검토 중) |
 

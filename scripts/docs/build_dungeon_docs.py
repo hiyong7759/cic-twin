@@ -26,7 +26,7 @@ MOD = D / "modules"
 RID = r"(?:[A-Z]{3}|DG)-\d{2}"
 LAYERS = ["바탕", "판 밖", "판 안", "성장"]
 DOCS = [("README.md", "입구 · 공통 원칙"), ("decisions.md", "결정 · 승인 대기"), ("flows.md", "흐름"),
-        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사"), ("worldview.md", "세계관 초안"), ("skills-draft.md", "스킬·원소 초안")]
+        ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사"), ("worldview.md", "세계관 초안"), ("skills-draft.md", "스킬 갈래 초안")]
 OWNER = {"DG": "README.md", "DGE": "engine.md"}
 EXT = {"지도 자료": ("MAP", "지도 자료")}
 ORDER = ["CTY", "FLD", "RFT", "CBT", "KNW", "SKL", "GER"]  # 연계도에서 선이 덜 꼬이는 순서
@@ -35,18 +35,18 @@ ERR = []
 # 전체 그림에 쓰는 요약. 글은 짧게, 근거는 규칙 번호로만 단다(번호는 검사한다).
 LOOP = [
     ("동네를 돌아다닌다", "스틱으로 걷고, 건물을 조사한다. 조사는 늘 지식 조각 하나 이상, 가끔 좋은 것", ["FLD-02", "FLD-03"]),
-    ("마주친 몹과 싸우거나 피한다", "몹이 알아채면 쫓아온다. 원소는 상식대로 번지고 멈추고 꺼진다. 몹 성질은 「?」, 맞는 원소로 열린다", ["FLD-04", "CBT-08", "KNW-07"]),
+    ("마주친 몹과 싸우거나 피한다", "몹이 알아채면 쫓아온다. 속성은 상식대로 번지고 멈추고 꺼진다. 몹 성질은 「?」, 맞는 속성으로 열린다", ["FLD-04", "CBT-08", "KNW-07"]),
     ("균열을 찾아 등급을 고른다", "건물 밖 넓은 바닥에 입구. 입구에 등급이 보이고 고른다. 정리할 때까지 그 자리에", ["RFT-01", "RFT-02", "RFT-03"]),
     ("공간 하나에서 보스까지", "졸개 무리 → 엘리트 → 보스. 이동만 조작, 스킬은 자동. 죽으면 보스 앞에서 다시", ["RFT-05", "CBT-05", "RFT-08"]),
     ("쌓이고, 갈고닦는다", "보상·지식·행동 수치가 쌓여 새 스킬이 생기고, 숙련·스킬 트리·시너지·장비로 키운다. 많이 쓴 쪽으로 직업이 생긴다", ["RFT-09", "SKL-02", "SKL-07", "SKL-10"]),
     ("구역이 밝아진다", "정화도가 오를수록 구역이 단계별로 밝아지고, 일정 이상이면 보스 균열이 열린다", ["CTY-04", "CTY-05"]),
 ]
 POWER = [
-    ("무기 강도", "등급·강화", "GER-02"),
+    ("팔 부품 강도", "등급·강화", "GER-02"),
     ("스킬 위력", "스킬마다 정해진 값", "SKL-01"),
     ("숙련 배율", "반복한 만큼", "SKL-04"),
-    ("지식 보정", "그 원소 지식이 있으면", "KNW-04"),
-    ("무기 계열", "날·충격·사출·장치", "GER-03"),
+    ("지식 보정", "그 속성 지식이 있으면", "KNW-04"),
+    ("팔 부품 계열", "날·충격·사출·장치", "GER-03"),
     ("시너지", "통찰한 두 스킬을 함께 장착", "SKL-12"),
 ]
 
@@ -149,8 +149,8 @@ def read_links(mods):
 
 
 def tag_table():
-    k = S.table_rows((MOD / "knw.md").read_text(encoding="utf-8"), "원소")
-    i = {r[0]: r for r in S.table_rows((MOD / "skl.md").read_text(encoding="utf-8"), "원소")}
+    k = S.table_rows((MOD / "knw.md").read_text(encoding="utf-8"), "속성")
+    i = {r[0]: r for r in S.table_rows((MOD / "skl.md").read_text(encoding="utf-8"), "속성")}
     return [{"tag": r[0], "use": r[1], "rift": r[2], "syn": i.get(r[0], ["", "", ""])[1],
              "kind": i.get(r[0], ["", "", ""])[2]} for r in k]
 
@@ -211,7 +211,7 @@ def overview(mods, links, defs, cv):
     return f"""
 <h1>전체 그림</h1>
 <p class="lead">현실 동네의 위치·지형 위 미래 도시에서 균열을 봉인하는 게임. 위에서 아래로 — 한 판이 도는 고리, 모듈이 값을 주고받는 지도,
-강해지는 식, 시너지가 생기는 조합, 원소가 모듈을 꿰는 방식. 무엇이든 누르면 그 모듈의 깊은 그림으로 간다.</p>
+강해지는 식, 시너지가 생기는 조합, 속성이 모듈을 꿰는 방식. 무엇이든 누르면 그 모듈의 깊은 그림으로 간다.</p>
 <div class="legend"><span class="st dec">결정</span> 사용자가 정함 <span class="st mix">결정 + 제안</span> 방향은 정함, 방식은 제안
 <span class="st std">사용자 기준</span> 기준을 규칙으로 옮김(승인 대기) <span class="st prop">제안</span> 승인 대기 <span class="st open">검토 중</span> 사용자가 나중에 정함</div>
 
@@ -234,9 +234,9 @@ def overview(mods, links, defs, cv):
 
 <h2>5. 조합 — 시너지가 생기는 길</h2>
 <ol class="chain">
-<li><b>같은 원소 지식 {cv["knw.principle_n"]}개</b><span>조사 조각을 모으거나 같은 몹 연구로 깨닫는다</span>{chip("KNW-01", defs)}</li>
+<li><b>같은 속성 지식 {cv["knw.principle_n"]}개</b><span>조사 조각을 모으거나 같은 몹 연구로 깨닫는다</span>{chip("KNW-01", defs)}</li>
 <li><b>원리가 열린다</b><span>혼자서는 효과 없음</span>{chip("KNW-05", defs)}</li>
-<li><b>그 원소 스킬 둘을 함께 장착</b><span>장착 칸 {cv["skl.slots"]}</span>{chip("SKL-09", defs)}</li>
+<li><b>그 속성 스킬 둘을 함께 장착</b><span>장착 칸 {cv["skl.slots"]}</span>{chip("SKL-09", defs)}</li>
 <li><b>몹 무리 하나를 정리 → 통찰</b><span>조합당 한 번</span>{chip("SKL-10", defs)}</li>
 <li><b>이후 함께 장착하면 늘 시너지</b><span>한쪽을 빼면 꺼짐</span>{chip("SKL-11", defs)}</li>
 </ol>
@@ -246,10 +246,10 @@ def overview(mods, links, defs, cv):
 나중에 지식을 얻는 순간 보정이 ×{deep:g} 로 커진다(체득 {chip("SKL-06", defs)}).</p></div>
 </div>
 
-<h2>6. 원소 하나가 모듈을 꿰는 방식</h2>
-<p class="lead">같은 원소가 건물(어디서 지식을 얻나) · 균열(어디서 그 원소를 쓰나) · 시너지(무엇을 얻나)를 잇는다.
-원소끼리는 상성표 대신 상식으로 상태를 바꾼다({chip("CBT-08", defs)}). 몹 성질·장비 옵션도 원소와 짝을 이룬다({chip("KNW-07", defs)}, {chip("GER-06", defs)}). 이웃 원소는 스킬 트리에서 함께 펼쳐진다({chip("SKL-07", defs)}).</p>
-<div class="tbl"><table class="stack"><thead><tr><th>원소</th><th>건물 용도 {chip("KNW-02", defs)}</th><th>균열 유형 {chip("RFT-06", defs)}</th>
+<h2>6. 속성 하나가 모듈을 꿰는 방식</h2>
+<p class="lead">같은 속성이 건물(어디서 지식을 얻나) · 균열(어디서 그 속성을 쓰나) · 시너지(무엇을 얻나)를 잇는다.
+속성끼리는 상성표 대신 상식으로 상태를 바꾼다({chip("CBT-08", defs)}). 몹 성질·장비 옵션도 속성과 짝을 이룬다({chip("KNW-07", defs)}, {chip("GER-06", defs)}). 이웃 속성은 스킬 트리에서 함께 펼쳐진다({chip("SKL-07", defs)}).</p>
+<div class="tbl"><table class="stack"><thead><tr><th>속성</th><th>건물 용도 {chip("KNW-02", defs)}</th><th>균열 유형 {chip("RFT-06", defs)}</th>
 <th>시너지 {chip("SKL-12", defs)}</th><th>종류</th></tr></thead><tbody>{tags}</tbody></table></div>
 
 """
@@ -428,7 +428,7 @@ PAGE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>핵앤슬래시 설계 구조</title>
-<meta name="claude:search" content="게임 설계 문서를 구조로 보는 페이지. 전체 그림에서 한 판의 고리, 모듈 연계도, 강해지는 식, 시너지 조합, 원소 연결표를 보고, 모듈을 누르면 그 모듈의 규칙과 이웃 모듈을 깊게 본다. 설계 지도, 모듈 관계도.">
+<meta name="claude:search" content="게임 설계 문서를 구조로 보는 페이지. 전체 그림에서 한 판의 고리, 모듈 연계도, 강해지는 식, 시너지 조합, 속성 연결표를 보고, 모듈을 누르면 그 모듈의 규칙과 이웃 모듈을 깊게 본다. 설계 지도, 모듈 관계도.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
