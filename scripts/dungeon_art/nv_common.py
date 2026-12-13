@@ -1,0 +1,293 @@
+"""Blender(bpy) 공통 도구 — 재질 만들기 · 메시 모으기 · glb 내보내기 · 렌더 설정.
+
+왜: 도시 구역(build_city.py)과 러너(build_runner.py)가 같은 팔레트·같은 재질 규칙을 쓰게 하려고 한 곳에 모았다.
+    재질은 glb(three.js 게임 화면)와 Blender 렌더가 같은 모양이 되도록 '바탕색 + 빛(emission)' 두 가지만 쓴다.
+    같은 재질의 조각은 한 메시로 합쳐(draw call 적게) 모바일에서 가볍게 한다.
+"""
+import math, os, random
+import bpy, bmesh
+from mathutils import Vector, Matrix, geometry
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
+TEX = os.path.join(OUT, "tex"); os.makedirs(TEX, exist_ok=True)
+
+# media-art-writer data/artists.json 의 NEON-V 팔레트(#FF00FF #00FFFF #1A0033 #FF6B35)
+MAG, CYA, IND, ORA, WHT = (1, 0, 1), (0, 1, 1), (0.102, 0, 0.2), (1, 0.42, 0.21), (0.9, 0.93, 1.0)
+BLU, VIO, RED = (0.27, 0.47, 1.0), (0.59, 0.27, 1.0), (1.0, 0.08, 0.08)
+
+
+def srgb2lin(c):
+    return tuple(((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c)
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.unit_settings.system = "METRIC"
+    return sc
+
+
+# ───────── 재질 ─────────
+_IMG = {}
+
+
+def load_img(path, srgb=True):
+    if path in _IMG:
+        return _IMG[path]
+    im = bpy.data.images.load(path)
+    im.colorspace_settings.name = "sRGB" if srgb else "Non-Color"
+    im.pack()
+    _IMG[path] = im
+    return im
+
+
+def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_tex=None, emit_tex=None,
+             rough=0.6, metal=0.0, double=False, alpha=None, mr_tex=None):
+    """재질 하나. base/emit 은 sRGB 0~1. 그림이 있으면 그림이 색을 대신한다."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metal
+    if base_tex:
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(base_tex, True)
+        nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
+    else:
+        bsdf.inputs["Base Color"].default_value = (*srgb2lin(base), 1)
+    if mr_tex:      # 금속·거칠기 그림(G=거칠기, B=금속): 벽은 거칠고 창은 유리처럼 반사
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(mr_tex, False)
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(t.outputs["Color"], sep.inputs["Color"])
+        nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+        nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
+    if emit_tex:
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(emit_tex, True)
+        nt.links.new(t.outputs["Color"], bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = emit_strength
+        m["nv_emit"] = emit_strength
+    elif emit is not None:
+        bsdf.inputs["Emission Color"].default_value = (*srgb2lin(emit), 1)
+        bsdf.inputs["Emission Strength"].default_value = emit_strength
+        m["nv_emit"] = emit_strength
+    if double:
+        m.use_backface_culling = False
+    return m
+
+
+def boost_emission(k):
+    """렌더 때만 빛을 키운다(glb 는 1.0 기준 그대로 내보낸다)."""
+    for m in bpy.data.materials:
+        if "nv_emit" in m and m.use_nodes:
+            b = m.node_tree.nodes.get("Principled BSDF")
+            if b:
+                b.inputs["Emission Strength"].default_value = float(m["nv_emit"]) * k * float(m.get("nv_rb", 1.0))
+
+
+# ───────── 메시 모으기 ─────────
+class MB:
+    """재질 이름별로 면을 모았다가 한 번에 메시 오브젝트로 만든다."""
+
+    def __init__(self, prefix=""):
+        self.prefix = prefix
+        self.bm = {}
+        self.mats = {}
+
+    def _b(self, mat):
+        if mat not in self.bm:
+            b = bmesh.new(); b.loops.layers.uv.new("UVMap"); self.bm[mat] = b
+        return self.bm[mat]
+
+    def quad(self, mat, p, uv=None):
+        b = self._b(mat); uvl = b.loops.layers.uv.active
+        vs = [b.verts.new(Vector(q)) for q in p]
+        try:
+            f = b.faces.new(vs)
+        except ValueError:
+            return None
+        uv = uv or [(0, 0), (1, 0), (1, 1), (0, 1)]
+        for l, t in zip(f.loops, uv):
+            l[uvl].uv = t
+        return f
+
+    def poly(self, mat, pts, up=True, uv_scale=None):
+        """볼록하지 않아도 되는 평평한 다각형(지붕 등). up=True 면 위를 향하게."""
+        if len(pts) < 3:
+            return
+        b = self._b(mat); uvl = b.loops.layers.uv.active
+        vs3 = [Vector(p) for p in pts]
+        tris = geometry.tessellate_polygon([vs3])
+        vs = [b.verts.new(v) for v in vs3]
+        for t in tris:
+            try:
+                f = b.faces.new([vs[i] for i in t])
+            except ValueError:
+                continue
+            f.normal_update()
+            if (f.normal.z < 0) == up:
+                f.normal_flip()
+            for l in f.loops:
+                l[uvl].uv = ((l.vert.co.x * 0.05) % 1.0, (l.vert.co.y * 0.05) % 1.0)
+
+    def box(self, mat, c, size, yaw=0.0, bottom=False):
+        """상자. c=가운데(바닥 높이가 아니라 몸통 가운데), size=(가로,세로,높이). 옆·위(+옵션 아래)."""
+        sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
+        cs, sn = math.cos(yaw), math.sin(yaw)
+        def P(x, y, z):
+            return (c[0] + x * cs - y * sn, c[1] + x * sn + y * cs, c[2] + z)
+        v = {(i, j, k): P(i * sx, j * sy, k * sz) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)}
+        self.quad(mat, [v[-1, -1, -1], v[1, -1, -1], v[1, -1, 1], v[-1, -1, 1]])     # -y
+        self.quad(mat, [v[1, -1, -1], v[1, 1, -1], v[1, 1, 1], v[1, -1, 1]])         # +x
+        self.quad(mat, [v[1, 1, -1], v[-1, 1, -1], v[-1, 1, 1], v[1, 1, 1]])         # +y
+        self.quad(mat, [v[-1, 1, -1], v[-1, -1, -1], v[-1, -1, 1], v[-1, 1, 1]])     # -x
+        self.quad(mat, [v[-1, -1, 1], v[1, -1, 1], v[1, 1, 1], v[-1, 1, 1]])         # 위
+        if bottom:
+            self.quad(mat, [v[-1, 1, -1], v[1, 1, -1], v[1, -1, -1], v[-1, -1, -1]])
+
+    def sphere(self, mat, c, r, segs=12, rings=8):
+        """구(빛 공 · 머리 등). 위도 rings × 경도 segs 사각형."""
+        pts = [[(c[0] + r * math.sin(math.pi * j / rings) * math.cos(2 * math.pi * i / segs),
+                 c[1] + r * math.sin(math.pi * j / rings) * math.sin(2 * math.pi * i / segs),
+                 c[2] + r * math.cos(math.pi * j / rings)) for i in range(segs)] for j in range(rings + 1)]
+        for j in range(rings):
+            for i in range(segs):
+                i2 = (i + 1) % segs
+                self.quad(mat, [pts[j][i], pts[j][i2], pts[j + 1][i2], pts[j + 1][i]])
+
+    def ring(self, mat, c, z, r, h, n=24, w=None):
+        """수평 고리 띠(원통 옆면): 가운데 c, 높이 z~z+h, 반지름 r."""
+        for s in range(n):
+            a0, a1 = 2 * math.pi * s / n, 2 * math.pi * (s + 1) / n
+            self.quad(mat, [(c[0] + r * math.cos(a0), c[1] + r * math.sin(a0), z), (c[0] + r * math.cos(a1), c[1] + r * math.sin(a1), z),
+                            (c[0] + r * math.cos(a1), c[1] + r * math.sin(a1), z + h), (c[0] + r * math.cos(a0), c[1] + r * math.sin(a0), z + h)])
+
+    def beam(self, mat, a, b, w=0.4):
+        """두 점 사이 가는 막대(축은 가까운 쪽으로 눕힘 — 골격·난간용)."""
+        a, b = Vector(a), Vector(b); d = b - a; L = d.length
+        if L < 1e-3:
+            return
+        mid = (a + b) / 2
+        d.normalize()
+        up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
+        s = d.cross(up).normalized() * (w / 2); u = d.cross(s).normalized() * (w / 2)
+        ends = (a, b)
+        ring = [(-s - u), (s - u), (s + u), (-s + u)]
+        for i in range(4):
+            j = (i + 1) % 4
+            self.quad(mat, [a + ring[i], b + ring[i], b + ring[j], a + ring[j]])
+
+    def build(self, mats, collection=None):
+        objs = []
+        for name, b in self.bm.items():
+            if not b.faces:
+                continue
+            me = bpy.data.meshes.new(self.prefix + name)
+            b.to_mesh(me); b.free()
+            me.materials.append(mats[name])
+            ob = bpy.data.objects.new(self.prefix + name, me)
+            (collection or bpy.context.scene.collection).objects.link(ob)
+            objs.append(ob)
+        self.bm = {}
+        return objs
+
+
+# ───────── 내보내기 · 렌더 ─────────
+def export_glb(path, objs=None, selected_only=True, anim=False, jpeg_q=82):
+    bpy.ops.object.select_all(action="DESELECT")
+    if objs:
+        for o in objs:
+            o.select_set(True)
+    kw = dict(filepath=path, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=jpeg_q,
+              use_selection=bool(objs and selected_only), export_apply=True, export_yup=True,
+              export_cameras=False, export_lights=False, export_animations=anim,
+              export_materials="EXPORT")
+    if anim:
+        kw.update(export_animation_mode="ACTIONS", export_force_sampling=True, export_optimize_animation_size=False)
+    bpy.ops.export_scene.gltf(**kw)
+    print("glb", path, round(os.path.getsize(path) / 1e6, 2), "MB")
+
+
+def setup_cycles(sc, w, h, samples=64):
+    sc.render.engine = "CYCLES"
+    cy = sc.cycles
+    cy.device = "CPU"; cy.samples = samples
+    cy.use_denoising = True
+    try:
+        cy.denoiser = "OPENIMAGEDENOISE"
+    except Exception:
+        pass
+    cy.max_bounces = 6; cy.diffuse_bounces = 3; cy.glossy_bounces = 4; cy.transmission_bounces = 2
+    cy.sample_clamp_indirect = 8.0
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.resolution_percentage = 100
+    sc.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in sc.view_settings.bl_rna.properties["view_transform"].enum_items] else "Standard"
+    sc.view_settings.look = "None"
+
+
+def sky_world(sc, zenith=(0.02, 0.0, 0.06), horizon=(0.55, 0.08, 0.45), strength=1.0):
+    """하늘: 위는 짙은 남보라, 지평선 쪽은 분홍 안개색. 노드로 세로 그라데이션."""
+    w = bpy.data.worlds.new("NV"); sc.world = w; w.use_nodes = True
+    nt = w.node_tree; nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputWorld"); bg = nt.nodes.new("ShaderNodeBackground")
+    tc = nt.nodes.new("ShaderNodeTexCoord"); sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    mp = nt.nodes.new("ShaderNodeMapRange"); ramp = nt.nodes.new("ShaderNodeValToRGB")
+    nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
+    # Generated 의 z 는 구 위쪽이 1, 아래쪽이 0. 지평선(0.5)을 아래로 두고 조금만 올라가도 어둡게
+    nt.links.new(sep.outputs["Z"], mp.inputs["Value"])
+    mp.inputs["From Min"].default_value = 0.0; mp.inputs["From Max"].default_value = 0.6
+    nt.links.new(mp.outputs["Result"], ramp.inputs["Fac"])
+    ramp.color_ramp.elements[0].color = (*srgb2lin(horizon), 1)
+    ramp.color_ramp.elements[1].color = (*srgb2lin(zenith), 1)
+    nt.links.new(ramp.outputs["Color"], bg.inputs["Color"]); bg.inputs["Strength"].default_value = strength
+    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+
+
+def _sock(node, ident):
+    for i in node.inputs:
+        if i.identifier == ident:
+            return i
+    raise KeyError(ident)
+
+
+def compositor_glow(sc, fog_color=(0.75, 0.15, 0.6), fog_mist=0.35, bloom=0.6, threshold=0.9, size=0.6):
+    """렌더 뒤처리: 거리 안개(Mist) + 빛 번짐(Bloom).
+    EEVEE 가 서버에 없어 Cycles 로 그리므로, 번짐·안개는 합성 단계에서 만든다(Blender 5.x 합성 노드)."""
+    sc.view_layers[0].use_pass_mist = True
+    ng = bpy.data.node_groups.new("NVComp", "CompositorNodeTree"); sc.compositing_node_group = ng
+    sc.render.compositor_device = "CPU"      # GPU 합성은 EGL 이 필요한데 이 서버에는 없다
+    ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    N = ng.nodes
+    rl = N.new("CompositorNodeRLayers")
+    fogc = N.new("CompositorNodeRGB"); fogc.outputs[0].default_value = (*srgb2lin(fog_color), 1)
+    mul = N.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = fog_mist
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MIX"
+    gl = N.new("CompositorNodeGlare")
+    gl.inputs["Type"].default_value = "Bloom"
+    gl.inputs["Threshold"].default_value = threshold
+    gl.inputs["Strength"].default_value = bloom
+    gl.inputs["Size"].default_value = size
+    out = N.new("NodeGroupOutput")
+    L = ng.links.new
+    L(rl.outputs["Mist"], mul.inputs[0])
+    L(mul.outputs[0], _sock(mix, "Factor_Float"))
+    L(rl.outputs["Image"], _sock(mix, "A_Color"))
+    L(fogc.outputs[0], _sock(mix, "B_Color"))
+    L(mix.outputs["Result_Color"] if "Result_Color" in mix.outputs else mix.outputs[2], gl.inputs["Image"])
+    L(gl.outputs["Image"], out.inputs[0])
+    return gl
+
+
+def camera(name, loc, target, lens=28, roll=0.0):
+    cam = bpy.data.cameras.new(name); cam.lens = lens; cam.clip_end = 6000
+    ob = bpy.data.objects.new(name, cam); bpy.context.scene.collection.objects.link(ob)
+    ob.location = loc
+    d = Vector(target) - Vector(loc)
+    ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    return ob
+
+
+def set_mist(sc, start, depth):
+    sc.world.mist_settings.start = start
+    sc.world.mist_settings.depth = depth
+    sc.world.mist_settings.falloff = "QUADRATIC"
