@@ -36,11 +36,12 @@
 | `modules/*.md` | 모듈 7개의 규칙 | 규칙마다 〔결정〕/〔제안〕/〔검토 중〕 |
 | `worldview.md` | 세계관(세계·작가·NEON-V·러너·인물) | 초안 |
 | `skills-draft.md` | 스킬 갈래 초안(NEON-V 일곱 갈래) | 초안, 해 보고 정함 |
+| `party-draft.md` | 동료 초안(서브 캐릭터를 함께 키우고 데리고 다니기) | 제안, 승인 전 |
 | `engine.md` | 규칙부(엔진) 공통 규칙(DGE) | 제안 |
 | `links.md` | 모듈 사이 값(정본) | — |
 | `flows.md` | 시간 흐름(처음·필드·균열 안) | — |
 | `decisions.md` | 사용자 말로 정해진 것, 검토 중, 승인 대기, 바뀐 흐름 | — |
-| `research.md` | 선례 조사 R1~R16 | — |
+| `research.md` | 선례 조사 R1~R17 | — |
 
 구조 보기 `sian.html`(전체 그림 / 모듈별 깊은 그림)은 md 를 고친 뒤 `python3 scripts/docs/build_dungeon_docs.py` 로 다시 만든다. 직접 고치지 않는다(`--check` 가 검수에서 돈다).
 

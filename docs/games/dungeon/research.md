@@ -20,6 +20,7 @@
 | R14 | 상성(속성 유불리)과 옵션 과다 비판 | GER, KNW |
 | R15 | 상성을 납득시키는 방식 — 스타크래프트·롤·롤토체스·에이지·토탈 워·파이어 엠블렘 | GER, KNW, CBT |
 | R16 | 상식으로 원소 상호작용 — 야숨·디비니티 | GER, KNW, CBT |
+| R17 | 동료·서브 캐릭터 육성 — 경험치 나누기·장비 넘기기·동료 시너지 | `party-draft.md` |
 
 
 ## R1 조사·탐색 보상 — 최소는 보장, 질은 다르게
@@ -727,3 +728,65 @@
 
 **정리**: 두 게임 모두 상성표가 아니라 **원소가 상태를 바꾸는 짧은 규칙**을 쓰고, 규칙은 현실 상식(물에 전기가 통한다, 물을 부으면 불이 꺼지고 김이 난다)이다. 앞선 R14 의 원신 반응·PoE 상태이상과 같은 결이다.
 
+
+## R17 동료·서브 캐릭터 육성 — 경험치 나누기, 장비 넘기기, 동료 시너지
+
+조사일 2026-12-13. 방법: WebSearch 만 씀(본문 직접 확인 0건, 게임 사이트가 네트워크에서 막힘 — 모두 검색 요약 근거). 배경: 러너 한 명이 아니라 서브 캐릭터 여럿을 함께 키우고 데리고 다니며 시너지를 내는 안. 가챠는 원하지 않음. 안 맞는 장비를 서브에게 주어 키우고 싶음. 레벨을 플레이 시간 대비로 할지, 데리고 다니는 여럿 모두에게 시간을 쳐 줄지 고민.
+
+### 가. 동료가 크는 방식(경험치)
+
+| # | 게임 | 방식 | 평가 | 출처 |
+|---|---|---|---|---|
+| C1 | 디아블로 2 용병 | 용병이 잡으면 많이, 플레이어가 잡으면 적게 받음. 용병 레벨은 플레이어를 넘지 못함 | 용병 레벨이 뒤처진다는 포럼 글 | diablo2.wiki.fextralife.com/Mercenaries · classic.battle.net/diablo2exp/basics/hirelings.shtml |
+| C2 | 포켓몬 6세대 이후 학습장치 | 싸우지 않은 포켓몬도 50%씩. 8세대부터 끌 수 없음 | 팀 레벨이 너무 높아져 너무 쉽다는 불만이 많음. 끌 수 있던 때는 난이도를 고를 수 있어 옹호 | pokecommunity.com/threads/310010 · gamerant.com(스칼렛·바이올렛 자동 전투와 학습장치) |
+| C3 | 포켓몬 키우미집 | 맡긴 포켓몬이 플레이어 걸음마다 경험치 | 평가 자료 없음 | bulbapedia(Daycare center) |
+| C4 | 페르소나 5 로열 | 대기 멤버 경험치가 관계 랭크에 따라 늘다가 10랭크면 전투 멤버와 같음 | 관계를 쌓으면 대기 멤버도 크는 해금형 | gamerant.com(P5R 경험치) · megamitensei.fandom.com/wiki/Party_Switch |
+| C5 | 드래곤 퀘스트 11 | 대기 멤버도 경험치를 받음(양은 확인 못 함) | 평가 자료 없음 | kamigame.jp(控えキャラの経験値) |
+| C6 | 파이널 판타지 12 | 대기 멤버는 레벨 경험치는 없고 기술 해금 점수만 받음 | 레벨과 기술 해금을 나눈 예 | finalfantasy.fandom.com/wiki/Final_Fantasy_XII_stats |
+| C7 | 파이어 엠블렘 창염의 궤적 | 장 목표 보너스 경험치를 모아 거점에서 아무에게나 나눠 줌 | 플레이어가 고르는 「경험치 주머니」 | fireemblemwiki.org/wiki/Bonus_experience |
+| C8 | 파이어 엠블렘 풍화설월 | 처치 경험치가 큼 | 강한 캐릭터가 다 잡아 후열이 안 큰다(한 명 쏠림) | samurai-gamers.com(Three Houses leveling) |
+| C9 | 제노블레이드 3 | 보너스 경험치를 휴식처에서 원하는 멤버에게 | 공략마다 설명이 달라 확정 못 함 | goombastomp.com(XC3 bonus exp) |
+| C10 | 몬스터 헌터 라이즈 동료 도장 | 파티에 없는 동료만 포인트로 훈련 | 약한 동료 따라잡기용 방치 훈련. 평가 자료 없음 | monsterhunterrise.wiki.fextralife.com/Buddy+Dojo |
+| C11 | 어쌔신 크리드 브라더후드 | 견습생을 임무에 보내 경험치, 성공 확률 표시 | 새롭고 보람 있다 / 깊이 부족, 안 써도 깰 수 있음 | gamesradar.com(Brotherhood review) · cgmagonline.com |
+| C12 | WoW 주둔지 추종자 | 시간제 임무에 보냄 | 하루에 여러 번 접속하게 함(「팜빌 같다」), 다른 놀이를 밀어냄 → 다음 확장팩에서 현역 수 제한 | engadget.com(2014 garrisons) · massivelyop.com(2016 garrisons) |
+| C13 | 파이널 판타지 14 집사 | 탐사로 경험치, 집사 레벨은 플레이어의 그 직업 레벨을 넘지 못함 | 평가 자료 없음 | ffxiv.consolegameswiki.com/wiki/Retainer_Ventures |
+| C14 | 드래곤즈 도그마 폰 | 다른 플레이어 세계에서 지식을 배워 옴 | 2편 핵심이라는 호평 / 대사 반복, 배움이 체감되지 않음 | shacknews.com(pawn quests) · gamesradar.com(pawns repeating) |
+| C15 | 디아블로 4 용병(증오의 그릇) | 경험치 대신 친밀도. 고용 용병은 다 받고 지원군은 절반. 단계마다 기술 포인트, 5단계에 거래 | 데리고 다닌 정도에 따라 차등 | kotaku.com(VoH mercenaries guide) · game8.co(Diablo 4 477738) |
+| C16 | 가디언 테일즈 | 무기 스킬은 리더만. 영웅마다 체인 스킬로 앞 상태이상을 이어받아 연계 | 동료 AI 불만 평가는 못 찾음 | guardian-tales.fandom.com/wiki/Party |
+| C17 | 원신 | 교체식 파티, 캐릭터끼리 원소 반응. 레벨은 전투 + 경험치 책 | 교체·반응이 가장 만족스럽다 / 새 캐릭터 키우는 재료 반복이 고되다, 몇 명으로 쏠림 | pcgamer.com(Genshin grind) · thegamer.com(elemental switch) |
+| C18 | 아처로 정령 | 최대 2마리가 따라다니며 자동 공격, 리더 공격력 일부를 물려받음 | 한 손 모바일에서 동료 수를 적게 둔 예 | gamezebo.com(Archero pet guide) |
+| C19 | 뱀파이어 서바이버즈 | — | 후반 화면이 너무 복잡하다, 효과 숨기기 요청·모드 | steamcommunity.com/app/1794680(discussions) |
+| C20 | 따라잡기 사례 | 새 동료를 파티 레벨에 자동으로 맞춤(Rise of the Third Power) / 늦게 합류한 동료가 1레벨(옥토패스 2) | 1레벨 합류는 불만 | steamcommunity.com/app/1971650(discussions) |
+
+### 나. 장비 넘기기·여러 캐릭터·동료 시너지·얻는 법
+
+| # | 게임 | 방식 | 평가 | 출처 |
+|---|---|---|---|---|
+| G1 | 패스 오브 엑자일 1·2 | 공유 보관함, 본캐가 주운 장비를 부캐가 꺼내 씀 | 부캐를 빨리 키움 / 캐릭터마다 캠페인을 처음부터 다시 해 지루하다는 불만이 수년째 | pcgamer.com(PoE campaign skip) · steamcommunity.com/app/2694490(discussions) |
+| G2 | 디아블로 2 용병 장비 | 용병에게 갑옷·투구·무기. 오라 룬워드가 본캐 약점을 메움(번개 소서리스 + Infinity) | 시리즈에서 사랑받아 D4에 다시 들어옴 / 고용을 바꾸면 장비를 먼저 벗겨야 | gamesradar.com(D4 VoH mercenary) · gamerguides.com(D2R mercenaries) |
+| G3 | 디아블로 3 추종자 | 시즌 23 개편으로 장비 칸 14개, 일부 효과가 플레이어에게 퍼짐 | 혼자 하는 사람 동기가 크게 늘었다 / 무적 유물이 사실상 필수(정답 하나로 몰림) | mein-mmo.de(season 23 solo) · icy-veins.com/d3/follower-skills-and-gearing-guide |
+| G4 | 디아블로 4 용병 | 장비를 못 입힘, 친밀도·스킬 트리 | 가장 흥미로운 재도입 / D2·D3보다 줄었다 | stevivor.com(VoH review) · gamerguides.com(VoH review) |
+| G5 | 디아블로 4 계정 명성 | 명성 보상이 계정 단위 | 부캐 부담 줄임 | maxroll.gg/d4/resources/renown |
+| G6 | WoW 계승품 | 계정 공유 장비 + 경험치 보너스 → 뒤에 보너스 삭제 | 바뀐 뒤 쓸모가 없다 | us.forums.blizzard.com(heirloom changes) |
+| G7 | WoW 전투부대 | 공유 은행, 평판 계정 단위, 부캐 반복 보상 줄임 | 다시 쌓기 괴로움이 줄었다 / 부캐를 할 이유가 남나 | worldofwarcraft.blizzard.com/news/24061008 · pcgamer.com(warbands) |
+| G8 | 보더랜드 | 은행으로 캐릭터끼리 장비 넘김 | BL4 은행 구조에 반발 기사 | opencritic.com/news/21646 |
+| G9 | 발더스 게이트 3 | 캠프에서 동료 교체·장비 나눔, 대화·퀘스트로 합류, 동료 최대 3명 | 공유 보관함 불편 → 패치로 보완 | bg3.wiki/wiki/Camp |
+| G10 | 다키스트 던전 | 스트레스로 쉬는 영웅이 생겨 번갈아 씀 | 분위기 호평 / 다시 키우는 반복이 플레이를 억지로 늘린다 | honestgamers.com(Darkest Dungeon review) |
+| G11 | XCOM 2 선택된 자의 전쟁 | 같이 출전한 병사끼리 유대 → 능력, 피로 | 병사에게 정이 든다 | pcgamesn.com(war of the chosen relationship) |
+| G12 | 파이어 엠블렘 지원 | 가까이서 함께 싸우면 지원 수치 → 보너스·대화 | 캐릭터에 애착 / 보너스가 작다 | gamedeveloper.com(Fire Emblem support system) |
+| G13 | 원신 원소 반응 | 다른 캐릭터의 물과 전기가 만나 감전, 젖은 적에게 번짐(획득은 가챠 — 피할 예) | 팀 짜는 재미가 큼 | icy-veins.com/genshin-impact/electro-charged-elemental-reaction |
+| G14 | 디비니티: 원죄 2 | 한 동료가 물 바닥을 깔고 다른 동료가 전기로 터뜨림 | 대표 장점 | gamepressure.com/originalsinii/environmental-effects-and-combinations/zea274 |
+| G15 | 롤토체스(TFT) | 같은 특성 유닛을 모으면 시너지 | 상점·아이템 운이 짜증 난다 | pcgamer.com(TFT overview) |
+| G16 | 뱀파이어 서바이버즈 | 정해진 조합표로 무기 진화 | 이동만 조작해도 조합 찾는 재미 | vampire-survivors.fandom.com/wiki/Evolution |
+| G17 | Yet Another Zombie Survivors / Tri Survive | 판 중 동료 2명 모집해 셋이 다님 / 탱커·딜러·힐러 시너지 | Cubed3 8/10 | cubed3.com(Yet Another Zombie Survivors) · store.steampowered.com/app/3072970 |
+| G18 | 환상수호전 | 108명이 이야기·조건으로 합류 | 짧은 대화로도 개성 / 놓치면 영영 못 얻음, 게임 안 목록 없음 | gamespot.com(Suikoden V review) |
+| G19 | 매스 이펙트 2 | 모집 미션으로 합류, 동료마다 충성 미션 | 게임의 최고 부분이라는 평 | rpgsite.net(ME2 loyalty missions) |
+
+**정리**
+- 경험치는 「나누면 한 명 쏠림(C1, C8), 다 주면 너무 쉬움(C2)」. 중간 해법은 데리고 다닌 동료는 다 받되 **본캐를 넘지 못하게**(C1, C13), 안 데리고 다닌 동료는 일부 + 따라잡기(C4, C15, C20).
+- 키우는 재미는 레벨보다 다른 축(장비·기술 해금·관계)에 둔 예가 많다(C6, C15, G11, G12).
+- 장비를 동료에게 입히는 방식은 호평(G2, G3), 못 입히게 한 D4 는 「줄었다」(G4). 다만 정답 하나로 몰리면 안 된다(G3).
+- 부캐를 따로 처음부터 키우는 반복이 가장 큰 불만(G1, G7).
+- 동료 시너지는 서로 다른 캐릭터의 속성이 만나는 반응이 대표(G13, G14) — 우리 CBT-08 과 같은 결.
+- 방치 임무는 자주 접속하게 만들어 비판(C12), 피로·스트레스로 교대 강제는 억지 반복 비판(G10).
+- 한 손 모바일은 동료를 적게(C18), 화면 복잡 대비(C19).
