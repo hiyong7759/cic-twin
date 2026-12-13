@@ -18,6 +18,7 @@
 | R12 | 시즌 | DG, CTY |
 | R13 | 웹 게임 엔진 · 건물 안 처리 | DGE, FLD |
 | R14 | 상성(속성 유불리)과 옵션 과다 비판 | GER, KNW |
+| R15 | 상성을 납득시키는 방식 — 스타크래프트·롤·롤토체스·에이지·토탈 워·파이어 엠블렘 | GER, KNW, CBT |
 
 
 ## R1 조사·탐색 보상 — 최소는 보장, 질은 다르게
@@ -690,4 +691,26 @@
 
 ---
 막힌 곳: news.blizzard.com · wowhead.com · icy-veins.com · gamedeveloper.com 본문 열기 불가(이 세션 네트워크 허용 목록 밖). 블리자드 1.4.0 패치 노트의 '삭제된 조건부 옵션 목록'과 하데스 1 원소 미채택 의도, Halls of Torment 구조는 확인 못 해 뺐다.
+
+## R15 상성을 납득시키는 방식 — 스타크래프트·롤·롤토체스·에이지·토탈 워·파이어 엠블렘
+
+조사일 2026-12-13. 방법: WebSearch 만 씀(본문 직접 확인 0건, 검색 요약으로 판단). 배경: 원소·물질로 짠 상성 넷(전기·기계·전파·코드, 살·쇠·코드, 열·전기·냉각, 해킹 셋)이 모두 인과가 맞지 않아 기각됨.
+
+| # | 게임 | 상성의 축 | 이유가 납득되는 방식 | 출처 |
+|---|---|---|---|---|
+| S1 | 스타크래프트 1 | 공격 방식 3(일반·진동·폭발) × 몸 크기 3(소·중·대). 폭발은 대형 100%·중형 75%·소형 50%, 진동은 소형 100%·중형 50%·대형 25%. 고리 아님(표) | 크기와 장갑이라는 **몸의 성질**과 공격 방식이 맞물림. 블리자드: 적 유닛 종류와 보너스 피해를 보고 뽑으라 | https://liquipedia.net/starcraft/Damage_Type · https://classic.battle.net/scc/GS/damage.shtml · https://news.blizzard.com/en-us/article/5740272/game-guide-terran-unit-combos |
+| S2 | 스타크래프트 2 | 몸 성질 태그(경장갑·중장갑·생체·거대) + 태그별 추가 피해(예: 불곰 +중장갑, 화염차 +경장갑) | 「중장갑엔 관통」 같은 몸 성질 기준. 커뮤니티 일부는 1편보다 단조롭다고 봄 `[포럼]` | https://liquipedia.net/starcraft2/Marauder · https://starcraft.fandom.com/wiki/Light · https://tl.net/forum/starcraft-2/160624-broodwar-starcraft2-damage-types-and-inflation?view=all |
+| S3 | 스타크래프트 종족 | 종족마다 장단점(테란 느리지만 다재다능, 저그 싸고 빨리 불어남, 프로토스 단단하지만 느림) | 종족 상성은 고정 배율이 아니라 **장단점의 대가**에서 생김 | https://news.blizzard.com/en-gb/starcraft/20961942/ · https://guildorder.com/games/sc2/wiki/race-overview |
+| S4 | 리그 오브 레전드 | 역할군: 암살자는 원딜·마법사에 강함, 탱커·전사는 원거리에 고전, 근접한 마법사는 탱커에 짐. 위키: 각 역할군은 앞선 두 역할군에 카운터 | **거리·속도·단단함**의 맞바꿈. 라이엇은 카운터를 「위협을 줄이거나 넘는 행동·선택·전략」으로 봄 | https://leagueoflegends.fandom.com/wiki/Champion_classes · https://www.leagueoflegends.com/en-us/news/dev/quick-gameplay-thoughts-may-14/ · https://progameguides.com/league-of-legends-wild-rift/league-of-legends-wild-rift-all-classes-explained |
+| S5 | 롤토체스(TFT) | 고정 상성표 없음. 상대를 정찰하고 **배치·아이템**으로 맞춤(암살자엔 뒷줄 보호, 회복 많은 상대엔 치유 감소) | 「무엇이 무엇을 이긴다」가 아니라 「상대가 하는 일을 막는 수」 | https://mobalytics.gg/blog/tft-positioning-guide-how-to-get-the-most-from-your-units/ · https://mobalytics.gg/blog/tft/tft-how-to-counter-assassin-shade-comps/ |
+| S6 | 에이지 오브 엠파이어 2·4 | 공격 등급 × 방어 등급. 창병 → 기병, 산병 → 궁수, 궁수 → 창병. 4편: 창병은 기병에 3배, 궁수에게 2배로 맞음 | 무기와 몸(갑옷·말)의 성질로 설명됨 | https://liquipedia.net/ageofempires/Armor_class · https://ageofempires.fandom.com/wiki/Attack_(Age_of_Empires_IV) · https://divy1211.github.io/AoE2DE_UGC_Guide/general/damage_calculation/ |
+| S7 | 토탈 워 | 창 → 기병 → (칼·궁수) → 창. 아카데미: 기병은 창에 막히고, 창은 칼에 밀리고, 칼은 궁수에 약하고, 궁수는 기병에 약함 | **실제 역사**: 창벽이 기병 돌격을 멈춤. 다만 단순화라는 역사가 비판 있음 | https://academy.totalwar.com/?p=210 · https://wiki.totalwar.com/w/Pikemen_(M2TW_unit).html · https://acoup.blog/2022/04/01/collection-total-wars-missing-infantry-type/ |
+| S8 | 파이어 엠블렘 | 검 → 도끼 → 창 → 검 | 디렉터(풍화설월): 「양식화된 장치이고 현실적이지 않다」. 풍화설월은 삼각을 뺌 | https://fireemblemwiki.org/wiki/Weapon_Triangle · https://nintendoeverything.com/fire-emblem-three-houses-director-on-why-the-game-doesnt-use-the-weapon-triangle/ |
+| S9 | 설계 일반 | 가위바위보 = 비이행 게임. 순환이면 「한 가지가 다 이기는」 일이 없음 | 대처 수단 없는 상대는 짜증, 고정 순환은 「정답 외우기」로 무너질 수 있음 | https://en.wikipedia.org/wiki/Intransitive_game · https://www.gamedeveloper.com/design/rock-paper-scissors---and-why-games-don-t-really-get-it |
+
+**정리**
+- 납득되는 상성은 원소·물질이 아니라 **몸의 성질과 싸우는 방식**에서 나온다(S1·S2·S4·S6·S7). 원소 고리는 파이어 엠블렘 제작진도 「현실적이지 않다」고 함(S8).
+- 고리가 생기는 곳은 **맞바꿈**이 있을 때다: 빠르면 약하고, 단단하면 느리고, 멀리 치면 가까이 약하다(S3·S4·S7). 세 게임(토탈 워 역사, 롤 역할군, 에이지)이 같은 꼴로 모인다: **단단함 → 돌진 → 원거리 → 단단함**.
+- 스타크래프트 식(공격 방식 × 몸 크기·장갑)은 고리가 아니라 표다. 고리 위에 덧붙이는 2층으로는 쓸 수 있다.
+- 롤토체스 식은 고정표 대신 상대를 보고 배치·아이템을 바꾸는 것. 우리 게임의 「균열 입구에 주 유형 표시 → 들어가기 전 개조 바꾸기」와 같다.
 
