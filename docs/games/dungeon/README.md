@@ -26,7 +26,7 @@
 | [CBT](modules/cbt.md) | 전투 | 필드와 균열이 같이 쓰는 싸움 규칙. 이동만 조작, 몹·보스는 큰 틀만 | 판 안 |
 | [SKL](modules/skl.md) | 스킬 | 행동이 쌓여 생기고 반복으로 강해짐, 스킬 트리, 시너지, 직업 | 성장 |
 | [KNW](modules/knw.md) | 지식 | 속성, 조사로 얻는 지식, 사냥으로 깨닫는 연구, 원리, 약점 | 성장 |
-| [GER](modules/ger.md) | 장비·제작 | 무기·방어구·장신구, 옵션, 강화·합성, 재화 | 성장 |
+| [GER](modules/ger.md) | 장비·제작 | 장비 = 신체 개조(팔·피부·신경), 옵션, 강화·합성, 재화 | 성장 |
 
 세계관 초안은 `worldview.md`, 스킬·개조·상성 초안은 `skills-draft.md`(둘 다 승인 전), 선례 조사는 `research.md`, 규칙 계산부(엔진)는 `engine.md`, 모듈 사이 값은 `links.md`, 시간 흐름은 `flows.md`.
 
