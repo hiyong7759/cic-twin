@@ -34,6 +34,8 @@
 
 엔진 공통 규칙은 `engine.md`, 모듈 사이 값은 `links.md`, 시간 흐름은 `flows.md`.
 
+구조 보기 `sian.html`(전체 그림 / 모듈별 깊은 그림)은 md 를 고친 뒤 `python3 scripts/docs/build_dungeon_docs.py` 로 다시 만든다. 직접 고치지 않는다(`--check` 가 검수에서 돈다).
+
 ## 공통 원칙 (DG)
 
 ### DG-01 무대는 현실, 내용물은 가상 〔결정〕
