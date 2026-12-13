@@ -81,7 +81,6 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
     <div class="grp"><span class="lab">하의</span><span class="row" id="gBottom"></span></div>
     <div class="grp"><span class="lab">부츠</span><span class="row" id="gBoots"></span></div>
     <div class="grp"><span class="lab">다리</span><span class="row" id="gLegs"></span></div>
-    <div class="grp"><span class="lab">신경</span><span class="row" id="gNerve"></span></div>
     <div class="grp"><span class="lab">귀 장치</span><span class="row" id="gChip"></span></div>
     <div class="grp"><span class="lab">속성 칩 색</span><span class="row" id="gAttr"></span>
       <span class="note">팔 부품의 칩 구멍 (GER-13)</span></div>
@@ -228,7 +227,7 @@ try {
   setView("hero");
   msg.textContent = "러너 불러오는 중…";
   for (const [g, file] of [["f", "runner.glb"], ["m", "runner_m.glb"]]) {
-    const gr = await load(file);
+    let gr; try { gr = await load(file); } catch (e) { if (g === "f") throw e; const b = document.querySelector('[data-gen="m"]'); if (b) b.style.display = "none"; continue; }   // 남자는 아직 없을 수 있다
     const R = { scene: gr.scene, slots: {}, clips: {}, gems: new Set() };
     tune(gr.scene, { fac: 1, ground: 1, signs: 1, neon: 2.2 });
     gr.scene.traverse((o) => {
@@ -242,52 +241,6 @@ try {
   }
   buildRunnerStage();
   useRunner("f");
-  msg.hidden = true;
-} catch (e) { /* 다음 후보 */ }
-  }
-  throw new Error(url + " 를 읽지 못했습니다");
-}
-let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
-const slots = {};   // slot → variant → [Object3D]
-const clock = new THREE.Clock();
-
-// 시점: 렌더와 같은 위치(views.json 은 Blender 좌표)
-const FALLBACK = {
-  hero: { loc: [-239, 280, 179], tgt: [0, 0, 95], lens: 24 },
-  street: { loc: [-330, 60, 2.4], tgt: [-20, -150, 30], lens: 20 },
-  aerial: { loc: [-470, -560, 230], tgt: [30, 20, 110], lens: 27 },
-};
-function setView(name) {
-  const v = (views && views[name]) || FALLBACK[name];
-  const p = b2g(v.loc), t = b2g(v.tgt);
-  camCity.position.copy(p); ctlCity.target.copy(t);
-  camCity.fov = 2 * Math.atan(10.1 / v.lens) * 180 / Math.PI; camCity.updateProjectionMatrix();
-  ctlCity.update();
-  document.querySelectorAll("[data-cam]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cam === name));
-}
-
-try {
-  try { views = await (await fetch("views.json")).json(); } catch (e) { views = null; }
-  const gc = await load("city_zone.glb");
-  cityScene.add(gc.scene);
-  tune(gc.scene, { fac: 1.1, ground: 1.0, signs: 1.3, neon: 1.8 });
-  const seen = new Set();
-  gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
-  gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); });
-  setView("hero");
-  msg.textContent = "러너 불러오는 중…";
-  const gr = await load("runner.glb");
-  runner = gr.scene; runScene.add(runner);
-  tune(runner, { fac: 1, ground: 1, signs: 1, neon: 1 });
-  runner.traverse((o) => {
-    const sl = o.userData && o.userData.nv_slot, va = o.userData && o.userData.nv_variant;
-    if (sl) { ((slots[sl] ||= {})[va] ||= []).push(o); }
-  });
-  mixer = new THREE.AnimationMixer(runner);
-  gr.animations.forEach((a) => { clips[a.name.replace(/\..*$/, "").toLowerCase()] = a; });
-  play("walk");
-  buildRunnerUI();
-  buildRunnerStage();
   msg.hidden = true;
 } catch (e) {
   msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
@@ -325,15 +278,14 @@ function group(id, slot, options, def) {
 }
 function buildRunnerUI(R) {
   // 기본 선택 = 캐릭터 시트 그림 그대로(오른팔·오른다리 사이버, 왼팔 기본)
-  group("#gArmL", "arm_L", [["stock", "기본"], ["cyber", "사이버"]], "stock");
-  group("#gArmR", "arm_R", [["stock", "기본"], ["cyber", "사이버"], ["blade", "칼날"]], "cyber");
+  group("#gArmL", "arm_l", [["stock", "기본"], ["cyber", "사이버"]], "stock");
+  group("#gArmR", "arm_r", [["stock", "기본"], ["cyber", "사이버"], ["blade", "칼날"]], "cyber");
   const one = (slot) => Object.keys(R.slots[slot] || {})[0];     // 상의·하의 변형 이름은 캐릭터마다 다르다(crop/shirt, shorts/pants)
   group("#gJacket", "jacket", [["open", "열린 재킷"], ["none", "없음"]], "open");
   group("#gTop", "top", [[one("top"), "상의"], ["none", "없음"]], one("top"));
   group("#gBottom", "bottom", [[one("bottom"), "하의"], ["none", "없음"]], one("bottom"));
   group("#gBoots", "boots", [["platform", "부츠"], ["none", "없음"]], "platform");
   group("#gLegs", "legs", [["stock", "기본"], ["frame", "사이버 다리"]], "frame");
-  group("#gNerve", "nerve", [["stock", "기본"], ["lattice", "격자"]], "stock");
   group("#gChip", "chip", [["neonv", "장착"], ["none", "없음"]], "neonv");
   const box = $("#gAttr");
   const attrs = [["전기", 0x19f0ff], ["물", 0x3a6bff], ["불", 0xff6b35], ["독", 0x66ff3a], ["빛", 0xffffff]];

@@ -9,7 +9,9 @@
 |---|---|
 | `zone_plan.py` | 지적도 '도(도로)' 필지에서 큰 길 줄기·덩어리만 뽑아 구역 계획 저장(CTY-01). 건물·상호는 가져오지 않음 |
 | `build_city.py` | 도시 구역을 Blender(bpy)로 절차 생성 → `city_zone.glb` + 렌더 |
-| `build_runner.py` | 러너를 Blender 에서 직접 모델링·리깅 → `runner.glb`(부품 따로, 동작 idle/walk/run) + 렌더 |
+| `runner_body.py` | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
+| `build_runner.py` | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
+| `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
 | `nv_textures.py` · `nv_common.py` | 창·간판·바닥 질감을 코드로 그림 / 공통 도구 |
 | `preview/` | three.js 미리 보기(`index.html`) + glb + `views.json` |
 | `renders/` | Blender 렌더(JPEG) |
@@ -17,7 +19,7 @@
 
 ## 만들기
 ```
-python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely scikit-image
+python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely scikit-image   # 러너는 MPFB 2 가 깔린 Blender 에서: blender -b --python build_runner.py
 ./scripts/get_raw_data.sh                       # data/raw/parcels.geojson
 .venv_art/bin/python scripts/dungeon_art/zone_plan.py
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
@@ -29,14 +31,17 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 `slot_<칸>_<변형>` — glb 노드 이름이자 extras(`nv_slot`, `nv_variant`).
 | 칸 | 변형 |
 |---|---|
-| arm_L | stock · cyber |
-| arm_R | stock · cyber · blade |
-| skin_torso / skin_legs (피부·골격) | stock · frame |
-| nerve (신경) | stock · lattice |
-| chip | neonv (머리의 NEON-V 칩 + 바이저) |
-속성 칩 구멍(GER-13) = 팔 부품의 `chip_gem` 재질(색만 바꾸면 됨).
+| base | body (몸 + 머리 + 단발) — 항상 보임 |
+| jacket | open (앞이 열린 크롭 재킷 + 부푼 소매) |
+| top | crop (목 높은 민소매 크롭탑) |
+| bottom | shorts (반바지 + 벨트 + 왼쪽 허벅지 끈) |
+| boots | platform (굽 두꺼운 부츠, 시안 밑창) |
+| arm_l / arm_r | stock · cyber (오른팔은 blade 도) |
+| skin_legs | stock · frame (오른쪽 아랫다리 사이버) |
+| chip | neonv (귀 장치) |
+속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다. 남자 버전은 아직 없다.
 
 ## 한계
-- MPFB 2 는 확장 저장소(extensions.blender.org)가 이 서버에서 막혀 설치하지 못해 러너는 직접 모델링했다.
+- MPFB 2 확장(2.0.18, extensions.blender.org)이 Blender 에 설치되어 있어야 러너를 다시 만들 수 있다(`blender --command extension install-file -r user_default --enable mpfb.zip`).
+- 러너는 아직 시트와 많이 다르다(2026-12-13 비교 그림 기준): 다리가 짧고 굵음, 머리카락이 헬멧처럼 보임, 재킷·소매 디테일 부족.
 - 지형은 평평하게 두었다(구역 크기에서 현실 고저차가 작음, 확인 안 함).
-- 러너는 마디마다 뼈에 붙인(rigid) 방식이라 관절이 로봇처럼 움직인다. 스킨 가중치 부드럽게 하기는 안 했다.
