@@ -36,9 +36,10 @@ M["dgray"] = make_mat("dgray", base=(0.14, 0.15, 0.19), rough=0.4, metal=0.6, do
 M["hair"] = make_mat("hair", base=(0.02, 0.016, 0.035), rough=0.6, double=True)
 M["cyan"] = make_mat("cyan", base=(0, 0, 0), emit=CYA, emit_strength=1.0)
 M["mag"] = make_mat("mag", base=(0, 0, 0), emit=MAG, emit_strength=1.0)
+M["maghair"] = make_mat("maghair", base=(0.10, 0.015, 0.13), rough=0.6, emit=MAG, emit_strength=0.12, double=True)    # 머리 끝: 은은히 빛나는 마젠타
 M["chip_gem"] = make_mat("chip_gem", base=(0, 0, 0), emit=CYA, emit_strength=1.0)    # 속성 칩 구멍(색을 바꿔 쓴다, GER-13)
 for k, c in (("skin", (.6, .45, .55)), ("cloth", (.03, .03, .04)), ("cloth2", (.07, .07, .1)), ("gray", (.55, .6, .7)), ("dgray", (.16, .17, .21)),
-             ("hair", (.03, .02, .04)), ("cyan", (0, 1, 1)), ("mag", (1, 0, 1)), ("chip_gem", (0, 1, 1))):
+             ("hair", (.03, .02, .04)), ("maghair", (.5, .05, .5)), ("cyan", (0, 1, 1)), ("mag", (1, 0, 1)), ("chip_gem", (0, 1, 1))):
     M[k].diffuse_color = (*c, 1)          # Workbench 빠른 확인용
 
 BODY, RIG = runner_body.make_body(M["skin"])
@@ -73,6 +74,19 @@ def face_region(f, lay):
         for gi, w in v[lay].items():
             r = region_of(GN[gi]); acc[r] = acc.get(r, 0) + w
     return max(acc, key=acc.get) if acc else "none"
+
+
+def PL(sx, p0, p1):
+    """x-z 면에서 (p0 → p1) 선을 지나는 세로 평면. 바깥(sx 쪽)을 향한 법선과 거리 (shell 의 planes 용). 비스듬한 선이라 어깨·겨드랑이 경계가 계단 없이 잘린다."""
+    t = Vector((p1[0] - p0[0], 0, p1[1] - p0[1]))
+    n = Vector((t.z, 0, -t.x)).normalized()
+    if n.x * sx < 0: n = -n
+    return ((n.x, 0, n.z), n.dot(Vector((p0[0], 0, p0[1]))))
+
+
+def side_in(pl, c):
+    """점 c 가 평면 pl 의 안쪽(몸 가운데 쪽)인가."""
+    n, d = pl; return Vector(n).dot(c) < d
 
 
 def Z(z): return ((0, 0, 1), z)
@@ -267,6 +281,33 @@ class Part:
         bmesh.ops.recalc_face_normals(t, faces=t.faces)
         self._rigid(t, bone, mat, smooth)
 
+    def rings(self, bone, mat, rings, top=None, closed=True, smooth=True, mat_of=None):
+        """링(점 목록)을 위에서 아래로 이어 면을 만든다. top = 맨 위 꼭짓점(있으면 부채꼴로 닫는다). closed=False 면 둘레가 열린 판.
+        mat_of(면 중심) 이 재질 이름을 주면 그것을 쓴다(머리카락 끝 마젠타 등)."""
+        t = bmesh.new()
+        rv = [[t.verts.new(p) for p in r] for r in rings]
+        tv = t.verts.new(top) if top is not None else None
+        fm = []
+        n = len(rv[0])
+        for i in range(len(rv) - 1):
+            for k in range(n if closed else n - 1):
+                k2 = (k + 1) % n
+                f = t.faces.new([rv[i][k], rv[i][k2], rv[i + 1][k2], rv[i + 1][k]])
+                fm.append(f)
+        if tv is not None:
+            for k in range(n if closed else n - 1):
+                fm.append(t.faces.new([tv, rv[0][(k + 1) % n], rv[0][k]]))
+        bmesh.ops.recalc_face_normals(t, faces=t.faces)
+        cen = [f.calc_center_median().copy() for f in t.faces]
+        me = bpy.data.meshes.new("tmp"); t.to_mesh(me); t.free()
+        n0, f0 = len(self.bm.verts), len(self.bm.faces)
+        self.bm.from_mesh(me); bpy.data.meshes.remove(me)
+        self.bm.verts.ensure_lookup_table(); self.bm.faces.ensure_lookup_table()
+        for f, c in zip(self.bm.faces[f0:], cen):
+            f.material_index = self._mi(mat_of(c) if mat_of else mat); f.smooth = smooth
+        for i in range(n0, len(self.bm.verts)):
+            self.wts[i] = {bone: 1.0}
+
     def build(self, thick=0.0):
         me = bpy.data.meshes.new(self.name)
         for lay in list(self.bm.verts.layers.deform):      # 몸에서 딸려 온 옛 가중치 번호가 새 정점 그룹과 섞이지 않게 지운다
@@ -314,23 +355,48 @@ ZSH = bh("upperarm_l").z
 
 
 # ───────── 몸 바탕(항상 보임): 몸 + 머리카락 ─────────
+def hair_hem(phi, sx):
+    """머리카락 밑단 높이. phi = 앞(0)에서 잰 각도(0~π), sx = +1 이면 캐릭터 왼쪽.
+    앞: 눈 아래까지 일자로 덮는 앞머리 / 옆: 턱선까지 내려옴 / 뒤: 목덜미 위. 귀 장치는 머리카락 겉에 단다."""
+    def sm(a, b, x):
+        t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+    zt = runner_body.HEAD["zt"]; zc = runner_body.HEAD["zc"]
+    zf, zs, zbk = zt - .150, zc + .012, zc + .045
+    z = zf + (zs - zf) * sm(.42, .9, phi)
+    z += (zbk - zs) * sm(1.4, 2.6, phi)
+    return z
+
+
 def hair_parts(p):
-    """얼굴 없는 얼굴 + 눈을 덮는 단발. 머리 몸 메시에서 두피 쪽 면을 떠서(머리 모양을 그대로 따른다) 아래로 갈수록 살짝 벌어지게 띄운다.
-    앞은 눈 아래(zb)까지만 덮어 코·입·턱 자리는 드러내고, 옆·뒤는 턱선(zbob)까지 내려온다. 끝 3 cm 는 마젠타(시트)."""
-    ymid = (min(v.co.y for v in BODY.data.vertices if v.co.z > ZNECK + .05) + max(v.co.y for v in BODY.data.vertices if v.co.z > ZNECK + .05)) / 2
-    zb = ZEYE - .03
-    zbob = ZEYE - .085
+    """얼굴 없는 얼굴 + 눈을 덮는 둥근 단발. 머리 단면(runner_body.head_ring)을 따라 감싸는 판을 직접 만든다.
+    왜: 머리 몸 면을 떠서 띄우면 투구처럼 각지고 밑단이 납작했다(사용자 2026-12-13 "머리카락 맞추고, 시안 이미지랑 똑같이" / 시트: 둥글게 부푼 단발, 일자 앞머리, 끝은 안쪽으로 말려 마젠타)."""
+    H = runner_body.HEAD
+    GR = .016                                          # 머리카락이 머리 위로 뜨는 두께
+    ztop = H["zt"] + GR
+    NA, NR = 72, 14
+    us = [((k + 1) / NR) ** 1.5 for k in range(NR)]        # 정수리 쪽은 촘촘히(둥글게)
+    rings = []
+    for k, u in enumerate(us):
+        ring = []
+        for j in range(NA):
+            a = 2 * math.pi * j / NA                       # 0=앞, 시계 방향으로 돌아 뒤(π)를 지나 다시 앞
+            phi = a if a <= math.pi else 2 * math.pi - a
+            sx = 1 if 0 < a < math.pi else -1              # a 가 (0,π) 이면 +X(왼쪽)
+            hem = hair_hem(phi, sx)
+            z = ztop - (ztop - hem) * u
+            wx, cyk, ry = runner_body.head_ring(z, GR)         # 머리보다 한 겹 큰 같은 모양
+            rf = min(1.0, max(0.0, (u - .4) / .3)); wx = max(wx, (H["W"] + GR) * .94 * rf); ry = max(ry, (H["Dh"] + GR) * .9 * rf)     # 턱선 쪽에서 좁아지지 않게(단발은 아래가 둥글게 넓다)
+            o = (.014 + .05 * min(1.0, phi / .9)) * u ** 1.6                     # 밑단으로 갈수록 부풀어 둥근 단발 모양
+            if k == NR - 1:
+                o -= .014                                  # 끝은 안쪽으로 살짝 말린다
+            wx, ry = wx + o, ry + o
+            ring.append(Vector((wx * math.sin(a), cyk - ry * math.cos(a), z)))
+        rings.append(ring)
 
-    def pred(r, c, n):
-        if r not in ("head", "neck") or c.z < zbob:
-            return False
-        return c.z > zb or c.y > ymid - .005 or abs(c.x) > .045        # 옆머리는 뺨 앞까지 내려와 얼굴을 감싼다
-
-    def off(v):
-        return .016 + max(0.0, HEAD_ZT - .09 - v.co.z) * .28            # 아래로 갈수록 벌어진다
-    planes = (Z(zbob), Z(zbob + .03), Z(zb))
-    p.take(shell(lambda r, c, n: pred(r, c, n) and c.z > zbob + .03, off, planes), "hair")
-    p.take(shell(lambda r, c, n: pred(r, c, n) and c.z <= zbob + .03, off, planes), "mag")
+    def mat_of(c):
+        phi = abs(math.atan2(c.x, -(c.y - H["cy"])))
+        return "maghair" if (c.z < hair_hem(phi, 1 if c.x > 0 else -1) + .032 and phi > .7) else "hair"
+    p.rings("head", "hair", rings, top=Vector((0, H["cy"], ztop)), mat_of=mat_of)
 
 
 base = Part("base", "body")
@@ -342,15 +408,19 @@ BODY_OBJ = BODY          # 몸 메시는 base 조각이 대신하므로 아래�
 
 
 # ───────── 상의: 목이 높은 민소매 크롭탑 ─────────
+NOT_TORSO = ("head", "handl", "handr", "farl", "farr", "thighl", "thighr", "calfl", "calfr", "footl", "footr")
+
+
 def part_top():
     p = Part("top", "crop")
     zlo = ZPEL + .21
 
+    pl, pr = PL(1, (.10, ZSH + .03), (.14, ZSH - .14)), PL(-1, (-.10, ZSH + .03), (-.14, ZSH - .14))
+
     def pred(r, c, n):
-        if r == "neck": return c.z < ZCHIN
-        if r in ("torso", "clavl", "clavr"): return c.z > zlo and abs(c.x) < (.115 if c.z > ZSH - .02 else .3)
-        return False
-    p.take(shell(pred, .010, (Z(zlo), Z(ZCHIN), X(.115), X(-.115))), "cloth")
+        if r in NOT_TORSO: return False
+        return zlo < c.z < ZCHIN and side_in(pl, c) and side_in(pr, c)     # 부위(뼈 가중치)가 아니라 위치로 골라야 어깨 경계가 들쭉날쭉하지 않다
+    p.take(shell(pred, .010, (Z(zlo), Z(ZCHIN), pl, pr)), "cloth")
     return p
 
 
@@ -369,55 +439,87 @@ def part_bottom():
     p.take(shell(lambda r, c, n: r == "torso" and zb - .04 < c.z < zb + .02 and abs(c.x) < .3, .019, (Z(zb - .04), Z(zb + .02))), "dgray")        # 벨트
     p.box("pelvis", "gray", (0, -.115, zb - .01), (.06, .014, .045), bevel=.004)
     p.box("pelvis", "dgray", (0, -.122, zb - .01), (.03, .01, .022), bevel=.002)
-    # 오른쪽 엉덩이 옆 회색 끈(시트: 벨트에서 허벅지로 내려오는 끈)
-    p.along("thigh_r", "gray", 0.0, .55, (-1, -.15, 0), .012, .018, .012)
-    p.along("thigh_r", "cyan", .05, .45, (-1, -.15, 0), .02, .007, .006)
-    # 왼쪽 허벅지 끈
+    # 왼쪽 엉덩이 옆 회색 끈(시트 앞모습 오른쪽: 벨트에서 허벅지로 내려오는 끈)
+    p.along("thigh_l", "gray", 0.0, .5, (1, -.55, 0), .012, .018, .012)
+    p.along("thigh_l", "cyan", .05, .42, (1, -.55, 0), .02, .007, .006)
+    # 오른쪽 허벅지 끈(시트 앞모습 왼쪽 다리)
     zs = ZPEL - .27
-    p.take(shell(lambda r, c, n: r == "thighl" and zs - .018 < c.z < zs + .018, .017, (Z(zs - .018), Z(zs + .018))), "cloth")
-    p.box("thigh_l", "gray", (bh("thigh_l").x + .045, -.075, zs), (.03, .012, .03), bevel=.003)
+    p.take(shell(lambda r, c, n: r == "thighr" and zs - .018 < c.z < zs + .018, .017, (Z(zs - .018), Z(zs + .018))), "cloth")
     return p
 
 
 add(part_bottom())
 
 
-# ───────── 겉옷: 앞이 열린 크롭 재킷 + 큰 부푼 소매 ─────────
+# ───────── 겉옷: 앞이 열린 크롭 재킷 + 오른쪽만 붙은 큰 부푼 소매 ─────────
+def zarm(sfx, t):
+    """윗팔 뼈를 따라 t(0=어깨, 1=팔꿈치)만큼 간 곳의 높이."""
+    return bh("upperarm_" + sfx).z + (bt("upperarm_" + sfx).z - bh("upperarm_" + sfx).z) * t
+
+
 def part_jacket():
     p = Part("jacket", "open")
     z0 = ZPEL + .27
+    pl = PL(1, (.125, ZSH + .035), (.15, ZSH - .14))        # 왼쪽은 어깨 끝까지, 오른쪽은 소매가 이어받는다(시트: 왼쪽 어깨는 드러난다)
+    pr = PL(-1, (-.115, ZSH + .04), (-.16, ZSH - .14))
 
     def pred(r, c, n):
-        if abs(c.x) < .075 and ZNECK - .08 < c.z < ZCHIN and r in ("neck", "torso", "clavl", "clavr"):
-            return True                                   # 선 깃
-        if r in ("torso", "clavl", "clavr"):
-            return z0 < c.z < ZSH + .035 and abs(c.x) < .17 and (n.y > 0 or abs(c.x) > .055)
-        return False
-    p.take(shell(pred, .022, (Z(z0), Z(ZNECK - .08), Z(ZCHIN), Z(ZSH + .035), X(.17), X(-.17), X(.055), X(-.055))), "cloth2")
-    # 부푼 소매: 어깨 아래에서 팔꿈치 위까지, 큰 주름이 지게 부풀린다
-    for sfx, s in SIDES:
-        ue = bt("upperarm_" + sfx).z
-        ze = bh("lowerarm_" + sfx).z
-        p.take(shell(lambda r, c, n, sfx=sfx, ze=ze: r == "uarm" + sfx and ze + .012 < c.z < ZSH - .05, .048, (Z(ZSH - .05), Z(ze + .012))), "cloth")
-        p.take(shell(lambda r, c, n, sfx=sfx, ze=ze: r == "farm" + sfx and ze - .05 < c.z < ze + .012, .026, (Z(ze - .05), Z(ze + .012))), "dgray")       # 소매 끝 단
+        if r in NOT_TORSO: return False
+        return z0 < c.z < ZSH + .035 and side_in(pl, c) and side_in(pr, c) and (n.y > 0 or abs(c.x) > .055)
+    p.take(shell(pred, .022, (Z(z0), Z(ZSH + .035), pl, pr, X(.055), X(-.055))), "cloth2")
+    # 선 깃: 목을 둘러 위로 벌어지는 높은 깃(앞은 열림)
+    cy_ = bh("neck_01").y + .008; zb, zt = ZSH - .005, ZCHIN - .004      # neck_01 뼈는 목 가운데라 깃 바닥은 어깨선에서 잡는다
+    rr = []
+    for z, r in ((zb, .082), ((zb + zt) / 2, .084), (zt, .092)):
+        rr.append([Vector((r * math.sin(a), cy_ - r * .95 * math.cos(a), z)) for a in [.55 + (2 * math.pi - 1.1) * j / 13 for j in range(14)]])
+    p.rings("neck_01", "cloth", rr, closed=False)
+    # 오른쪽 부푼 소매(재킷에 붙음): 어깨 덮개에서 팔꿈치 위까지
+    ze = bh("lowerarm_r").z
+    zs_top = ZSH + .04
+
+    def off_r(v):
+        return .02 + .032 * min(1.0, max(0.0, (zs_top - v.co.z) / .1))
+    p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pr, c) and ze + .012 < c.z < zs_top,
+                 off_r, (Z(ze + .012), Z(zs_top), pr)), "cloth")
+    p.take(shell(lambda r, c, n: r == "farr" and ze - .05 < c.z < ze + .012, .026, (Z(ze - .05), Z(ze + .012))), "dgray")        # 소매 끝 단
+    # 재킷 앞단에서 벨트로 내려오는 검은 끈 두 줄(시트)
+    zb_ = ZPEL + .05
+    for sx in (1, -1):
+        p.take(shell(lambda r, c, n, sx=sx: r == "torso" and n.y < -.15 and zb_ < c.z < z0 + .012 and .082 < c.x * sx < .104, .007,
+                     (Z(zb_), Z(z0 + .012), X(sx * .082), X(sx * .104))), "cloth")
     return p
 
 
 add(part_jacket())
 
 
+def part_sleeve():
+    """왼쪽 윗팔에 따로 걸린 부푼 소매 토시(시트: 왼쪽은 어깨가 드러나고 소매만 팔 가운데에 떠 있다)."""
+    p = Part("sleeve_l", "puff")
+    zt_, zb_ = zarm("l", .3), zarm("l", .8)
+    pa = PL(1, (.115, ZSH + .04), (.165, ZSH - .2))
+    p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pa, c) and zb_ < c.z < zt_, lambda v: .05 - .012 * abs(v.co.z - (zt_ + zb_) / 2) / ((zt_ - zb_) / 2), (Z(zt_), Z(zb_), pa)), "cloth")
+    p.take(shell(lambda r, c, n: r not in NOT_TORSO and not side_in(pa, c) and zb_ < c.z < zb_ + .03, .04, (Z(zb_ + .03), Z(zb_), pa)), "dgray")
+    return p
+
+
+add(part_sleeve())
+
+
 # ───────── 부츠 ─────────
+BOOT_Z = .245          # 부츠 윗단 높이(시트: 키의 14% 안팎의 발목 부츠, 눈으로 맞춘 값)
+
+
 def part_boots():
     p = Part("boots", "platform")
     for sfx, s in SIDES:
-        zt = ZANK + .12
-        p.take(shell(lambda r, c, n, sfx=sfx: r in ("calf" + sfx, "foot" + sfx) and c.z < zt, .022, (Z(zt),)), "cloth")
+        zt = BOOT_Z
+        p.take(shell(lambda r, c, n, sfx=sfx: r in ("calf" + sfx, "foot" + sfx) and c.z < zt, .03, (Z(zt),)), "cloth")
         # 굽 높은 밑창(시안 밑줄)
         f = bh("foot_" + sfx); bl = bt("foot_" + sfx)
         p.box("foot_" + sfx, "cloth2", (f.x, (f.y + bl.y) / 2 - .02, .03), (.098, .27, .06), bevel=.012)
         p.box("foot_" + sfx, "cyan", (f.x, (f.y + bl.y) / 2 - .02, .006), (.104, .276, .012), bevel=0)
         p.box("foot_" + sfx, "cloth2", (f.x, f.y + .095, .035), (.1, .1, .07), bevel=.01)
-        p.box("calf_" + sfx, "dgray", (f.x, f.y - .095, zt - .03), (.07, .018, .035), bevel=.003)
     return p
 
 
@@ -442,14 +544,14 @@ def arm_cyber(sfx, s, blade=False):
     ua, fa = "upperarm_" + sfx, "lowerarm_" + sfx
     out = (s, 0, 0)
     back = (0, 1, 0)
-    paint = [("band", ua, .85, 1.0, "dgray"), ("band", fa, .0, .14, "dgray"), ("band", fa, .86, 1.0, "dgray"),
-             ("stripe", ua, out, 0, .02, .1, .8, "cyan"),
+    paint = [("band", ua, .8, 1.0, "dgray"), ("band", fa, .0, .14, "dgray"), ("band", fa, .86, 1.0, "dgray"),
+             ("stripe", ua, out, 0, .02, .45, .8, "cyan"),
              ("stripe", fa, out, 0, .026, .16, .84, "cyan"), ("stripe", fa, (0, -1, .1), 0, .014, .2, .8, "cyan"),
-             ("stripe", fa, back, 0, .03, .2, .8, "dgray")]
-    p.take(shell(lambda r, c, n: r in ("uarm" + sfx, "farm" + sfx), .017), "gray", paint)
+             ("stripe", fa, back, 0, .03, .2, .8, "gray"), ("stripe", fa, (0, -1, .1), 0, .035, .22, .8, "gray")]
+    zc_ = zarm(sfx, .4)                    # 윗팔 위쪽은 소매·맨어깨라 사이버 팔은 그 아래부터
+    p.take(shell(lambda r, c, n: (r == "uarm" + sfx and c.z < zc_) or r == "farm" + sfx, .017, (Z(zc_),)), "dgray", paint)
     glove(p, sfx, "dgray")
-    p.sphere(ua, "dgray", tuple(bh(ua)), (.05, .05, .05), 8)
-    p.sphere(fa, "dgray", tuple(bh(fa)), (.04, .04, .04), 8)
+    p.sphere(fa, "dgray", tuple(bh(fa)), (.032, .032, .032), 8)
     if blade:
         h = bt(fa); d = (bt(fa) - bh(fa)).normalized(); up = Vector((0, 0, 1))
         bs = Matrix((d.cross(up).normalized(), d, up)).transposed()
@@ -469,19 +571,18 @@ def skin_legs(variant):
     p = Part("skin_legs", variant)
     for sfx, s in SIDES:
         if variant == "stock":
-            p.take(shell(lambda r, c, n, sfx=sfx: r == "calf" + sfx and c.z < ZANK + .16, .008, (Z(ZANK + .16),)), "cloth")             # 발목 양말
+            p.take(shell(lambda r, c, n, sfx=sfx: r == "calf" + sfx and c.z < BOOT_Z, .008, (Z(BOOT_Z),)), "cloth")             # 발목 양말
             continue
-        if s == 1:
-            continue
+        if s == -1:
+            continue                         # 시트: 앞모습 오른쪽 = 캐릭터 왼쪽 다리가 사이버
         ca = "calf_" + sfx
         front = (0, -1, 0)
-        paint = [("stripe", ca, front, 0, .07, .12, .86, "gray"), ("stripe", ca, front, 0, .016, .14, .84, "cyan"),
-                 ("stripe", ca, (-1, 0, 0), 0, .018, .16, .9, "cyan"), ("stripe", ca, (0, 1, 0), 0, .06, .2, .86, "gray"),
+        paint = [("stripe", ca, front, 0, .07, .12, .86, "gray"), ("stripe", ca, front, 0, .01, .14, .84, "cyan"),
+                 ("stripe", ca, (1, 0, 0), 0, .011, .16, .9, "cyan"), ("stripe", ca, (0, 1, 0), 0, .06, .2, .86, "gray"),
                  ("band", ca, .0, .1, "gray"), ("band", ca, .9, 1.0, "dgray")]
-        p.take(shell(lambda r, c, n: r == "calfr" and ZANK + .1 < c.z < bh(ca).z - .035, .02, (Z(ZANK + .1), Z(bh(ca).z - .035))), "dgray", paint)
-        kz = bh(ca) + Vector((0, -(surface_r(ca, .0, .3, Vector((0, -1, 0))) + .035), -.06))
-        p.hexplate(ca, "gray", tuple(kz), .042, .03, squash=1.05)
-        p.box(ca, "cyan", tuple(bh("foot_" + sfx) + Vector((0, -.045, .02))), (.07, .006, .01), bevel=0)
+        p.take(shell(lambda r, c, n: r == "calfl" and BOOT_Z - .012 < c.z < bh(ca).z - .035, .02, (Z(BOOT_Z - .012), Z(bh(ca).z - .035))), "dgray", paint)
+        kz = bh(ca) + Vector((0, -(surface_r(ca, .0, .3, Vector((0, -1, 0))) + .022), -.045))
+        p.hexplate(ca, "dgray", tuple(kz), .036, .03, squash=1.05)
     return p
 
 
@@ -493,9 +594,9 @@ for v in ("stock", "frame"):
 def chip_neonv():
     p = Part("chip", "neonv")
     ez = ZEYE - .012
-    p.hexplate("head", "dgray", (HEAD_XW + .034, HEAD_C.y + .02, ez), .034, .014, rot=(0, 0, math.pi / 2))
-    p.hexplate("head", "cyan", (HEAD_XW + .044, HEAD_C.y + .02, ez), .019, .006, rot=(0, 0, math.pi / 2))
-    p.box("head", "gray", (HEAD_XW + .034, HEAD_C.y + .06, ez + .035), (.01, .012, .05), (.3, 0, 0), bevel=.002)
+    hx = runner_body.head_ring(ez, .016)[0] + .014 + .064 * .55 - .004; hy = runner_body.HEAD["cy"] + .012
+    p.hexplate("head", "dgray", (hx, hy, ez), .034, .014, rot=(0, 0, math.pi / 2))
+    p.hexplate("head", "cyan", (hx + .008, hy, ez), .02, .006, rot=(0, 0, math.pi / 2))
     return p
 
 
@@ -606,11 +707,11 @@ def show(slots):
         ob.hide_render = not on; ob.hide_viewport = not on
 
 
-CONF = {   # ref = 시트 그림 그대로(오른팔·오른다리 사이버, 왼팔 기본), aug = 더 개조한 모습
-    "ref": {"arm_l": "stock", "arm_r": "cyber", "top": "crop", "bottom": "shorts", "jacket": "open", "boots": "platform", "legs": "frame", "chip": "neonv"},
-    "aug": {"arm_l": "cyber", "arm_r": "blade", "top": "crop", "bottom": "shorts", "jacket": "open", "boots": "platform", "legs": "frame", "chip": "neonv"},
+CONF = {   # ref = 시트 그림 그대로(양팔 사이버, 왼쪽 윗팔 소매, 왼쪽 아랫다리 사이버), aug = 더 개조한 모습
+    "ref": {"arm_l": "cyber", "arm_r": "cyber", "sleeve_l": "puff", "top": "crop", "bottom": "shorts", "jacket": "open", "boots": "platform", "legs": "frame", "chip": "neonv"},
+    "aug": {"arm_l": "cyber", "arm_r": "blade", "sleeve_l": "puff", "top": "crop", "bottom": "shorts", "jacket": "open", "boots": "platform", "legs": "frame", "chip": "neonv"},
     "body": {"arm_l": "stock", "arm_r": "stock", "legs": "stock", "chip": "neonv"},
-    "p_jacket": {"base": False, "jacket": "open"}, "p_top": {"base": False, "top": "crop"}, "p_bottom": {"base": False, "bottom": "shorts"},
+    "p_jacket": {"base": False, "jacket": "open"}, "p_sleeve": {"base": False, "sleeve_l": "puff"}, "p_top": {"base": False, "top": "crop"}, "p_bottom": {"base": False, "bottom": "shorts"},
     "p_boots": {"base": False, "boots": "platform"}, "p_armL": {"base": False, "arm_l": "stock"}, "p_armR": {"base": False, "arm_r": "cyber"},
     "p_blade": {"base": False, "arm_r": "blade"}, "p_legs": {"base": False, "legs": "frame"}, "p_chip": {"base": False, "chip": "neonv"},
     "p_base": {},

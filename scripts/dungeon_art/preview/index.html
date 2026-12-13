@@ -76,6 +76,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
     </div>
     <div class="grp"><span class="lab">팔 (왼)</span><span class="row" id="gArmL"></span></div>
     <div class="grp"><span class="lab">팔 (오른)</span><span class="row" id="gArmR"></span></div>
+    <div class="grp"><span class="lab">왼쪽 소매</span><span class="row" id="gSleeve"></span></div>
     <div class="grp"><span class="lab">겉옷</span><span class="row" id="gJacket"></span></div>
     <div class="grp"><span class="lab">상의</span><span class="row" id="gTop"></span></div>
     <div class="grp"><span class="lab">하의</span><span class="row" id="gBottom"></span></div>
@@ -277,8 +278,9 @@ function group(id, slot, options, def) {
   pick(slot, def);
 }
 function buildRunnerUI(R) {
-  // 기본 선택 = 캐릭터 시트 그림 그대로(오른팔·오른다리 사이버, 왼팔 기본)
-  group("#gArmL", "arm_l", [["stock", "기본"], ["cyber", "사이버"]], "stock");
+  // 기본 선택 = 캐릭터 시트 그림 그대로(양팔 사이버, 왼쪽 윗팔에 떠 있는 소매, 왼쪽 아랫다리 사이버)
+  group("#gArmL", "arm_l", [["stock", "기본"], ["cyber", "사이버"]], "cyber");
+  group("#gSleeve", "sleeve_l", [["puff", "부푼 소매"], ["none", "없음"]], "puff");
   group("#gArmR", "arm_r", [["stock", "기본"], ["cyber", "사이버"], ["blade", "칼날"]], "cyber");
   const one = (slot) => Object.keys(R.slots[slot] || {})[0];     // 상의·하의 변형 이름은 캐릭터마다 다르다(crop/shirt, shorts/pants)
   group("#gJacket", "jacket", [["open", "열린 재킷"], ["none", "없음"]], "open");

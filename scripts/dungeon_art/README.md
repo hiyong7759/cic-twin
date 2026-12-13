@@ -34,10 +34,11 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 | base | body (몸 + 머리 + 단발) — 항상 보임 |
 | jacket | open (앞이 열린 크롭 재킷 + 부푼 소매) |
 | top | crop (목 높은 민소매 크롭탑) |
-| bottom | shorts (반바지 + 벨트 + 왼쪽 허벅지 끈) |
+| bottom | shorts (반바지 + 벨트 + 오른쪽 허벅지 끈) |
 | boots | platform (굽 두꺼운 부츠, 시안 밑창) |
-| arm_l / arm_r | stock · cyber (오른팔은 blade 도) |
-| skin_legs | stock · frame (오른쪽 아랫다리 사이버) |
+| arm_l / arm_r | stock · cyber (오른팔은 blade 도). 시트 기본은 양팔 사이버 |
+| sleeve_l | puff (왼쪽 윗팔에 따로 걸린 부푼 소매. 오른쪽 소매는 jacket 에 붙어 있다) |
+| skin_legs | stock · frame (왼쪽 아랫다리 사이버 — 시트 앞모습의 오른쪽 다리) |
 | chip | neonv (귀 장치) |
 속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다. 남자 버전은 아직 없다.
 

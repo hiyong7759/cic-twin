@@ -2,7 +2,7 @@
 
 왜: 사용자가 "비교는 하는 거냐"고 물었다(2026-12-13). 말로만 비교했다고 하지 않고, 시트와 내 렌더를 한 장에 놓고 눈으로 대 보게 한다.
     시트는 사용자 저작물이고 이 저장소는 공개라 시트가 들어간 비교 그림은 out/ 에만 만든다(커밋하지 않는다).
-사용: python3 -I compose_runner_compare.py <시트.png> <출력.png>
+사용: python3 -I compose_runner_compare.py <시트.png> <출력.png> [parts]   (parts = 파츠 전체 시트)
 """
 import sys, os
 from PIL import Image, ImageDraw
@@ -19,7 +19,7 @@ def fit(im, h=H):
 
 sheet = Image.open(sheet_path).convert("RGB")
 # 시트(턴어라운드, 1536x1024)의 여자 앞·옆·뒤 세 그림 부분
-crop = sheet.crop((20, 70, 555, 985))
+crop = sheet.crop((60, 0, 760, 680)) if sheet.size == (1536, 1024) and len(sys.argv) > 3 else sheet.crop((20, 70, 555, 985))     # 세 번째 인자가 있으면 '파츠 전체' 시트의 여자 앞·옆·뒤
 top = fit(crop)
 mine = [Image.open(os.path.join(OUT, f"render_runner_{n}.png")).convert("RGB") for n in ("ref_front", "ref_side", "ref_back")]
 # 렌더 가운데만 잘라(위아래 빈 곳 제거) 높이를 맞춘다

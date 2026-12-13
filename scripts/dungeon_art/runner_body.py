@@ -52,6 +52,62 @@ def _lift_to_ground(bm, rig):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
+LEG_K = 1.32           # 다리 늘림 배수(시트: 다리가 키의 55% 안팎으로 아주 길다. 눈으로 맞춘 값)
+ARM_K = 1.12           # 팔 늘림 배수(시트의 팔은 손끝이 허벅지 가운데까지 내려온다)
+LEG_SLIM = .86         # 다리 굵기 배수(시트의 다리는 가늘다)
+ARM_BONES = ("upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb")
+
+
+def _is_arm(name):
+    return name[:-2] in ARM_BONES or name.split("_")[0] in ARM_BONES
+
+
+def _proportion(bm, rig):
+    """시트 비율에 맞춰 다리를 늘리고 가늘게, 팔을 길게 한 뒤 키를 1.72 m 로 되돌린다. 몸과 뼈대를 같은 식으로 옮긴다.
+    왜: 기본 몸은 다리가 키의 46% 라 시트(55%)보다 짧고 굵었다(사용자 2026-12-13 "다리 비율이랑 머리카락 다 맞추고, 그냥 시안 이미지랑 똑같이")."""
+    zc = rig.data.bones["thigh_l"].head_local.z - .07      # 사타구니 높이
+    S = {sf: Vector(rig.data.bones["upperarm_" + sf].head_local) for sf in "lr"}
+    cx = {sf: rig.data.bones["thigh_" + sf].head_local.x for sf in "lr"}
+    cyl = rig.data.bones["thigh_l"].head_local.y
+
+    def warp_z(z):
+        return z * LEG_K if z < zc else z + (LEG_K - 1) * zc
+
+    def pt(p, arm_w=0.0, is_bone_arm=False, sf="l"):
+        p = Vector(p)
+        k = 1 + (ARM_K - 1) * (1.0 if is_bone_arm else arm_w)
+        if arm_w > 0 or is_bone_arm:
+            p = S[sf] + (p - S[sf]) * k if (p - S[sf]).length > 1e-9 else p
+        z = warp_z(p.z)
+        if p.z < zc + .08 and not (arm_w > 0 or is_bone_arm):         # 다리 가늘게(사타구니 위로는 서서히 원래 굵기)
+            t = 1.0 if p.z < zc else 1 - (p.z - zc) / .08
+            f = 1 - (1 - LEG_SLIM) * t
+            c = cx["l"] if p.x > 0 else cx["r"]
+            p = Vector((c + (p.x - c) * f, cyl + (p.y - cyl) * f, p.z))
+        return Vector((p.x, p.y, z))
+
+    gn = {g.index: g.name for g in bm.vertex_groups}
+    for v in bm.data.vertices:
+        w = sum(g.weight for g in v.groups if _is_arm(gn[g.group]))
+        sf = "l" if v.co.x > 0 else "r"
+        v.co = pt(v.co, min(1.0, w), False, sf)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for eb in rig.data.edit_bones:
+        ia = _is_arm(eb.name); sf = eb.name[-1] if eb.name[-2:] in ("_l", "_r") else "l"
+        h, t = pt(eb.head, 0, ia, sf), pt(eb.tail, 0, ia, sf)
+        eb.head, eb.tail = h, t
+    bpy.ops.object.mode_set(mode="OBJECT")
+    zmax = max(v.co.z for v in bm.data.vertices)
+    k = HEIGHT / zmax
+    bm.data.transform(Matrix.Scale(k, 4))
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for eb in rig.data.edit_bones:
+        eb.head *= k; eb.tail *= k
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def make_body(skin_mat):
     _enable_mpfb()
     bm, rig = _create(0.1)
@@ -61,6 +117,7 @@ def make_body(skin_mat):
     bm, rig = _create(0.1 * k)
     bm.name = "slot_base_body"; rig.name = "RunnerRig"
     _lift_to_ground(bm, rig)
+    _proportion(bm, rig)
     _replace_head(bm, rig)
     bpy.context.view_layer.objects.active = bm      # 뼈 편집 뒤에는 활성 오브젝트가 뼈대라 모디파이어 이동이 끝나지 않는다
     m = bm.modifiers.new("dec", "DECIMATE"); m.ratio = TRIS_RATIO
@@ -75,6 +132,18 @@ def make_body(skin_mat):
     for g in [g for g in bm.vertex_groups if g.name not in rig.data.bones]:
         bm.vertex_groups.remove(g)
     return bm, rig
+
+
+HEAD = {}
+
+
+def head_ring(z, grow=0.0):
+    """매끈한 머리의 높이 z 에서의 단면: (가운데 x=0 기준 반너비, 가운데 y, 앞뒤 반길이). 머리카락이 머리를 따라 감싸게 build_runner 가 쓴다."""
+    h = HEAD
+    t = max(0.0, min(1.0, (z - h["zc"]) / (h["H"] + grow)))
+    f = (.46 + .54 * (t / .55) ** .75) if t < .55 else math.sqrt(max(0.0, 1 - ((t - .55) / .45) ** 2))
+    g = (.8 + .2 * f) if t < .55 else f ** .9          # 윗머리는 앞뒤도 같이 좁아져야 둥근 정수리가 된다
+    return (h["W"] + grow) * f, h["cy"] + (1 - g) * h["Dh"] * .35, (h["Dh"] + grow) * g
 
 
 def _replace_head(bm_ob, rig):
@@ -95,12 +164,13 @@ def _replace_head(bm_ob, rig):
     cy = (yb + yf) / 2; Dh = (yb - yf) / 2
     W = max(W * 1.22, .074); Dh = W * 1.2        # 머리 반너비 7.4 cm 이상, 깊이는 너비의 1.2배(일반 머리 비율, 눈으로 맞춘 값)
     H = zt - zc
+    HEAD.update(zc=zc, H=H, W=W, Dh=Dh, cy=cy, zt=zt)
     n_lv = 16
     levels = []
     for k in range(1, n_lv):
         t = k / n_lv                                              # 0=턱 아래, 1=정수리
         f = (.46 + .54 * (t / .55) ** .75) if t < .55 else math.sqrt(max(0.0, 1 - ((t - .55) / .45) ** 2))   # 턱은 좁게, 윗머리는 둥글게
-        g = .8 + .2 * f
+        g = (.8 + .2 * f) if t < .55 else f ** .9
         levels.append((zc + H * t, W * f, cy + (1 - g) * Dh * .35, Dh * g))
     # 자르기
     bmesh.ops.bisect_plane(b, geom=list(b.verts) + list(b.edges) + list(b.faces), plane_co=Vector((0, 0, zc)), plane_no=Vector((0, 0, 1)))
