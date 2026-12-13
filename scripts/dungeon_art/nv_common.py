@@ -43,7 +43,7 @@ def load_img(path, srgb=True):
 
 
 def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_tex=None, emit_tex=None,
-             rough=0.6, metal=0.0, double=False, alpha=None):
+             rough=0.6, metal=0.0, double=False, alpha=None, mr_tex=None):
     """재질 하나. base/emit 은 sRGB 0~1. 그림이 있으면 그림이 색을 대신한다."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -56,6 +56,12 @@ def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_
         nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
     else:
         bsdf.inputs["Base Color"].default_value = (*srgb2lin(base), 1)
+    if mr_tex:      # 금속·거칠기 그림(G=거칠기, B=금속): 벽은 거칠고 창은 유리처럼 반사
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(mr_tex, False)
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(t.outputs["Color"], sep.inputs["Color"])
+        nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+        nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
     if emit_tex:
         t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(emit_tex, True)
         nt.links.new(t.outputs["Color"], bsdf.inputs["Emission Color"])

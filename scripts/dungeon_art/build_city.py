@@ -51,12 +51,15 @@ t0 = time.time()
 sc = reset_scene()
 mats = {}
 for i, th in enumerate(NT.THEMES):
-    b, e = NT.facade_tile(th, seed=11 + i)
-    b.save(f"{TEX}/fac_{th}_b.png"); e.save(f"{TEX}/fac_{th}_e.png")
-    mats["fac_" + th] = make_mat("fac_" + th, base_tex=f"{TEX}/fac_{th}_b.png", emit_tex=f"{TEX}/fac_{th}_e.png", rough=0.55, metal=0.25)
+    b, e, m = NT.facade_tile(th, seed=11 + i)
+    b.save(f"{TEX}/fac_{th}_b.png"); e.save(f"{TEX}/fac_{th}_e.png"); m.save(f"{TEX}/fac_{th}_m.png")
+    mats["fac_" + th] = make_mat("fac_" + th, base_tex=f"{TEX}/fac_{th}_b.png", emit_tex=f"{TEX}/fac_{th}_e.png", mr_tex=f"{TEX}/fac_{th}_m.png")
 NT.sign_atlas().save(f"{TEX}/signs.png")
 for _t in NT.THEMES:
     mats["fac_" + _t]["nv_rb"] = 0.65     # 렌더 때 창 빛은 네온보다 약하게(그림처럼 어두운 벽 + 도드라지는 네온)
+NT.led_atlas().save(f"{TEX}/led.png")
+mats["led"] = make_mat("led", base=(0.01, 0.01, 0.01), emit_tex=f"{TEX}/led.png", rough=0.3, metal=0.0)    # LED 화면(이미지가 점으로 보임)
+mats["led"]["nv_rb"] = 0.6
 mats["signs"] = make_mat("signs", base=(0.01, 0.01, 0.02), emit_tex=f"{TEX}/signs.png", rough=0.4, double=True)
 gb, ge = NT.ground_textures(plan, px=args.tex)
 gb.save(f"{TEX}/ground_b.png"); ge.save(f"{TEX}/ground_e.png")
@@ -67,7 +70,7 @@ mats["void"] = make_mat("void", base=(0.03, 0.02, 0.07), rough=0.35)
 mats["conc"] = make_mat("conc", base=(0.07, 0.06, 0.12), rough=0.8)
 mats["deck"] = make_mat("deck", base=(0.05, 0.04, 0.12), rough=0.3)
 mats["car"] = make_mat("car", base=(0.07, 0.07, 0.15), rough=0.3, metal=0.7)
-for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BLU), ("vio", VIO), ("red", RED)):
+for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BLU), ("vio", VIO), ("red", RED), ("ylw", (1.0, 0.85, 0.3)), ("grn", (0.4, 1.0, 0.55))):
     mats["neon_" + nm] = make_mat("neon_" + nm, base=(0, 0, 0), emit=c, emit_strength=1.0, double=True)
 mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.82, 0.95, 1.0), emit_strength=1.0, double=True)   # 가로등: 차갑고 흰 빛(네온 색이 아님)
 mats["lamp"]["nv_rb"] = 3.0
@@ -84,6 +87,8 @@ for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA)):
     mats["trail_" + nm] = make_mat("trail_" + nm, base=(0, 0, 0), emit_tex=f"{TEX}/trail_{nm}.png", double=True)
 print("재질·질감", round(time.time() - t0, 1), "s")
 
+FRONTS = ["neon_wht", "neon_wht", "neon_ylw", "neon_ora"]          # 앞등: 분홍·파랑에 묶지 않음(사용자 "조명색은 꼭 핑크나 블루가 아니어도")
+REARS = ["neon_red", "neon_red", "neon_ora", "neon_red", "neon_grn", "neon_wht"]
 MBN, MBF = MB(""), MB("far_")        # 구역 안 / 먼 배경
 
 
@@ -127,19 +132,19 @@ def band(mb, mat, ring, z, hgt=0.7, off=0.12):
             mb.quad(mat, [(a[0] + nx, a[1] + ny, zz), (b[0] + nx, b[1] + ny, zz), (b[0] + nx, b[1] + ny, zz + .1), (a[0] + nx, a[1] + ny, zz + .1)])
 
 
-def sign(mb, a, b, t0, t1, z, h, normal, cell, off=0.3, vertical=False):
+def sign(mb, a, b, t0, t1, z, h, normal, cell, off=0.3, vertical=False, led=False):
     """벽 위 간판 한 장(홀로그램 판). a→b 선분 위 t0~t1(0~1) 구간, 바닥 z, 높이 h. vertical=True 면 그림을 눕혀 세로 간판."""
     L = math.hypot(b[0] - a[0], b[1] - a[1])
     if L < 1:
         return
     ax, ay = a[0] + (b[0] - a[0]) * t0 + normal[0] * off, a[1] + (b[1] - a[1]) * t0 + normal[1] * off
     bx, by = a[0] + (b[0] - a[0]) * t1 + normal[0] * off, a[1] + (b[1] - a[1]) * t1 + normal[1] * off
-    u0, v0, u1, v1 = NT.sign_uv(cell)
+    u0, v0, u1, v1 = NT.led_uv(cell % 32) if led else NT.sign_uv(cell)
     if vertical:
         uv = [(u0, v1), (u0, v0), (u1, v0), (u1, v1)]
     else:
         uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
-    mb.quad("signs", [(ax, ay, z), (bx, by, z), (bx, by, z + h), (ax, ay, z + h)], uv)
+    mb.quad("led" if led else "signs", [(ax, ay, z), (bx, by, z), (bx, by, z + h), (ax, ay, z + h)], uv)
 
 
 def front_edge(mid, setback):
@@ -151,10 +156,10 @@ PAIRS = [("neon_blu", "neon_mag"), ("neon_vio", "neon_cya"), ("neon_cya", "neon_
 
 def pick_theme(d, tall):
     if d < 220 and tall:
-        return rng.choices(["glass", "blu", "vio", "mix", "cya"], [3, 4, 3, 2, 2])[0]
+        return rng.choices(["glass", "blu", "vio", "slate", "mix", "cya", "mint"], [3, 3, 2, 2, 2, 1, 1])[0]
     if d < 380:
-        return rng.choices(["blu", "vio", "cya", "mix", "mag", "dark"], [4, 3, 2, 2, 1, 1])[0]
-    return rng.choices(["dark", "blu", "vio", "ora"], [3, 3, 2, 1])[0]
+        return rng.choices(["blu", "vio", "slate", "sand", "rust", "mint", "mag", "dark", "ora", "cya"], [3, 2, 3, 3, 2, 2, 1, 2, 1, 1])[0]
+    return rng.choices(["dark", "sand", "rust", "slate", "blu", "vio"], [3, 2, 1, 2, 2, 1])[0]
 
 
 def biggest(g):
@@ -198,7 +203,9 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
                 band(mb, acc[1], ring0[:0] + [a, b, a], 3.2, 0.35, 0.5)
                 w = min(L * .8, 9.0)
                 t0 = .5 - w / L / 2
-                sign(mb, a, b, t0, t0 + w / L, H * .55 + 1.0 if H > 9 else 3.6, w / 2, n, rng.randrange(32), 0.25)
+                sign(mb, a, b, t0, t0 + w / L, H * .55 + 1.0 if H > 9 else 3.6, w / 2, n, rng.randrange(16) if rng.random() < .3 else rng.randrange(32), 0.25, led=False)
+                if rng.random() < .3:
+                    sign(mb, a, b, t0, t0 + w / L, 0.5, w / 2.6, n, rng.randrange(16), 0.25, led=True)
                 if rng.random() < .4:    # 세로 돌출 간판
                     sign(mb, a, b, .08, .08 + 1.8 / L, 3.5, 5.0, n, rng.randrange(32), 0.3, vertical=True)
                 break
@@ -214,7 +221,19 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         if L > 8 and front_edge(mid, setback) and rng.random() < .8:
             w = min(L * .7, 11.0); t0 = rng.uniform(.1, max(.11, 1 - w / L - .1))
-            sign(mb, a, b, t0, t0 + w / L, 3.8, w / 2, n, rng.randrange(32), 0.3)
+            if rng.random() < .4:      # LED 화면(이미지)
+                sign(mb, a, b, t0, t0 + w / L, 3.8, w / 2, n, rng.randrange(16), 0.3, led=True)
+            else:
+                sign(mb, a, b, t0, t0 + w / L, 3.8, w / 2, n, rng.randrange(32), 0.3)
+    if kind == "mid" and H > 28:
+        for a, b, L, n in info:
+            mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            if L > 9 and front_edge(mid, setback) and rng.random() < .4:
+                w = min(L * .6, 14.0); hgt = min(2 * w, H - pod_h - 4)
+                if hgt > 8:
+                    t0 = rng.uniform(.1, max(.11, 1 - w / L - .1))
+                    sign(mb, a, b, t0, t0 + w / L, pod_h + 1, hgt, n, 16 + rng.randrange(16), 0.3, led=True)
+                break
     cur = poly.buffer(-rng.uniform(3, 7) if kind == "tower" else -rng.uniform(1.5, 3), join_style=2)
     cur = biggest(cur)
     if cur is None or cur.area < 30:
@@ -244,6 +263,13 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
                 l1, l2 = math.hypot(*v1), math.hypot(*v2)
                 if l1 > 3 and l2 > 3 and cr > 0 and dot / (l1 * l2) < .6 and rng.random() < .55:
                     mb.box(acc[(i + t) % 2], (p1[0], p1[1], (last + top) / 2), (.14, .14, top - last))
+        # 탑 몸통을 덮는 큰 LED 포스터(기준 사진 2: 벽면 가득 컬러 이미지). 너비 ≤ 벽의 75 %, 높이는 너비의 2배
+        if kind == "tower" and d < 400:
+            for a, b, L, nrm in info:
+                if L > 12 and rng.random() < .5 and top - last > 24:
+                    w = min(L * .75, 26.0); hgt = min(2 * w, top - last - 6, 74.0); w = min(w, hgt / 2)
+                    t0 = rng.uniform(.06, max(.07, 1 - w / L - .06))
+                    sign(mb, a, b, t0, t0 + w / L, last + rng.uniform(2, max(2.1, top - last - hgt - 2)), hgt, nrm, 16 + rng.randrange(16), 0.45, led=True)
         # 큰 세로 간판(탑 몸통)
         if kind == "tower" and d < 330:
             for a, b, L, nrm in info:
@@ -516,7 +542,7 @@ for k, th in enumerate((0.6, 2.2, 3.8, 5.3)):
     rr = CR * (1.0 if k % 2 == 0 else .98)
     a0, a1 = th - .28, th + .28
     A = (C0[0] + rr * math.cos(a0), C0[1] + rr * math.sin(a0)); B = (C0[0] + rr * math.cos(a1), C0[1] + rr * math.sin(a1))
-    sign(MBN, A, B, 0, 1, 160 + 12 * k, 62, (math.cos(th), math.sin(th)), [4, 5, 20, 10][k], 0.6, vertical=True)
+    sign(MBN, A, B, 0, 1, 160 + 12 * k, 62, (math.cos(th), math.sin(th)), [16, 17, 24, 21][k] if True else 0, 0.6, vertical=False, led=True)
 # 쌍둥이 작은 원통탑(그림에서 큰 탑 옆에 붙은 짙은 원통)
 T2 = (C0[0] + CR * 1.9 * math.cos(.9), C0[1] + CR * 1.9 * math.sin(.9)); R2 = CR * .62
 cyl(MBN, "fac_vio", T2, R2, 0, 300, 24, 9)
@@ -544,17 +570,22 @@ print("군중", crowd_n)
 
 
 def hover(mb, x, y, z, yaw, k=1.0, glow=None, tail=None):
-    """공중 차량(그림의 납작한 호버크래프트): 몸통 + 조종석 + 뒷날개 + 꼬리등 + 추진기 빛."""
+    """공중 차량(납작한 호버크래프트). 조종석은 지붕 + 기둥뿐인 빈 틀. 앞등·꼬리등·추진기 빛만 단다."""
     cs, sn = math.cos(yaw), math.sin(yaw)
     def at(f, l, h):
         return (x + (f * cs - l * sn) * k, y + (f * sn + l * cs) * k, z + h * k)
-    mb.box("car", at(0, 0, 0), (15 * k, 4.6 * k, 1.5 * k), yaw)
-    mb.box("car", at(3.2, 0, 1.0), (6.5 * k, 3.2 * k, 1.1 * k), yaw)
-    mb.box("car", at(-5.5, 0, .8), (4.0 * k, 11 * k, .35 * k), yaw)            # 뒷날개
+    mb.box("car", at(0, 0, 0), (15 * k, 4.6 * k, 1.1 * k), yaw)                  # 선체
+    mb.box("car", at(-5.5, 0, .8), (4.0 * k, 11 * k, .35 * k), yaw)              # 뒷날개
     mb.box("car", at(2.5, 0, -.5), (9 * k, 8 * k, .3 * k), yaw)
-    mb.box("conc", at(-7.6, 1.6, .2), (.5 * k, 1.4 * k, .5 * k), yaw)
-    mb.box("conc", at(-7.6, -1.6, .2), (.5 * k, 1.4 * k, .5 * k), yaw)
-    mb.box("conc", at(-7.0, 0, 1.3), (1.2 * k, 7 * k, .25 * k), yaw)       # 꼬리 날개
+    mb.box("car", at(3.2, 0, 1.9), (6.5 * k, 3.2 * k, .15 * k), yaw)             # 조종석 지붕
+    for f in (.4, 6.0):
+        for l in (-1.5, 1.5):
+            mb.box("car", at(f, l, 1.2), (.22 * k, .22 * k, 1.3 * k), yaw)       # 조종석 기둥(안은 빔)
+    fr, rr = rng.choice(FRONTS), rng.choice(REARS)
+    for l in (-1.5, 1.5):
+        mb.box(fr, at(7.6, l, .1), (.25 * k, .9 * k, .22 * k), yaw)                # 앞등 둘
+        mb.box(rr, at(-7.6, l, .2), (.25 * k, 1.2 * k, .26 * k), yaw)              # 꼬리등 둘
+    mb.box(rng.choice(["neon_wht", "neon_ora", "neon_ylw"]), at(-7.7, 0, -.1), (.3 * k, 2.2 * k, .24 * k), yaw)   # 추진기 빛
 
 
 def orb(mb, c, r, mat):
@@ -656,9 +687,19 @@ for p in PARKS:
 
 # 차량: 길 위 땅 차량 · 공중 차량
 def car(mb, x, y, z, yaw, glow=None):
-    """땅·공중 차량. 네온은 건물에만 쓰라는 사용자 지시(2026-12-13)로 차량에는 빛을 달지 않는다."""
-    mb.box("car", (x, y, z + .55), (4.4, 1.9, .75), yaw)
-    mb.box("car", (x - .2 * math.cos(yaw), y - .2 * math.sin(yaw), z + 1.05), (2.3, 1.7, .55), yaw)
+    """땅·공중 차량. 실내는 비워 두어(지붕 + 기둥 네 개) 바깥 빛이 안으로 비친다. 앞등·꼬리등만 단다(사용자 2026-12-13)."""
+    cs, sn = math.cos(yaw), math.sin(yaw)
+    def at(f, l, h):
+        return (x + f * cs - l * sn, y + f * sn + l * cs, z + h)
+    mb.box("car", at(0, 0, .42), (4.4, 1.9, .5), yaw)                         # 차대
+    mb.box("car", at(-.2, 0, 1.38), (2.4, 1.7, .08), yaw)                      # 지붕
+    for f in (-1.2, 1.0):
+        for l in (-.8, .8):
+            mb.box("car", at(f, l, .88), (.08, .08, .98), yaw)                  # 기둥(실내는 빔)
+    fr, rr = rng.choice(FRONTS), rng.choice(REARS)
+    for l in (-.65, .65):
+        mb.box(fr, at(2.2, l, .5), (.1, .5, .16), yaw)                         # 앞등 둘
+    mb.box(rr, at(-2.2, 0, .55), (.1, 1.5, .14), yaw)                          # 꼬리등 한 줄
 
 
 R_DRIVE = ROADS.buffer(-3)
@@ -722,7 +763,7 @@ for _ in range(330):
     if fp.intersects(sbox(-HALF, -HALF, HALF, HALF)):
         continue
     H = rng.uniform(30, 90) + (90 * rng.random() ** 3) * (1 if r < 1200 else .6)
-    th = rng.choice(["dark", "blu", "vio", "cya"])
+    th = rng.choice(["dark", "sand", "slate", "blu", "rust", "vio"])
     ring = ring_of(fp)
     walls(MBF, "fac_" + th, ring, 0, H, rng.uniform(0, 20), 0)
     roof(MBF, ring, H)
@@ -752,7 +793,8 @@ if views:
         sky_world(sc, zenith=(0.22, 0.42, 0.85), horizon=(0.78, 0.84, 0.93), strength=1.0)
         setup_cycles(sc, args.w, args.h, args.samples)
         set_mist(sc, 150, 2600)
-        boost_emission(0.0)                      # 빛나는 재질 전부 끔
+        boost_emission(0.0)                      # 빛나는 재질 전부 끔(LED 화면만 낮에도 보이게 남김: 기준 사진처럼)
+        mats["led"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.0
         sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.0; sun.angle = 0.03; sun.color = (1.0, 0.95, 0.85)
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(55), math.radians(10), math.radians(-40)); sc.collection.objects.link(so)
         gl = compositor_glow(sc, fog_color=(0.72, 0.80, 0.92), fog_mist=0.55, bloom=0.0, threshold=2.0)

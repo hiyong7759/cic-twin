@@ -108,7 +108,23 @@ const runScene = new THREE.Scene();
 const FOGC = new THREE.Color(0x24104f);
 cityScene.background = new THREE.Color(0x0a0524);
 cityScene.fog = new THREE.FogExp2(FOGC, 0.0011);
-runScene.background = new THREE.Color(0x120726);
+runScene.background = new THREE.Color(0x15161a);
+
+// 반사용 하늘빛 환경(유리 창·바닥이 하늘과 주변을 비추게). 밤/낮/러너용 세 가지를 미리 만든다.
+const pmrem = new THREE.PMREMGenerator(renderer);
+function makeEnv(top, mid, bot) {
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { top: { value: new THREE.Color(top) }, mid: { value: new THREE.Color(mid) }, bot: { value: new THREE.Color(bot) } },
+    vertexShader: "varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "varying vec3 v; uniform vec3 top, mid, bot; void main(){ float h = v.y; vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.6)) : mix(mid, bot, pow(-h, 0.6)); gl_FragColor = vec4(c, 1.0); }"
+  })));
+  return pmrem.fromScene(s).texture;
+}
+const ENV_NIGHT = makeEnv(0x0b0630, 0x6a2a8a, 0x120a24), ENV_DAY = makeEnv(0x4f86dc, 0xdfe8f5, 0x666b78), ENV_RUN = makeEnv(0x35373c, 0x8a8c90, 0x1c1d20);
+cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.9;
+runScene.environment = ENV_RUN; runScene.environmentIntensity = 0.55;
 
 const camCity = new THREE.PerspectiveCamera(55, 1, 0.5, 9000);
 const camRun = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
@@ -157,6 +173,7 @@ function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
   sunHemi.visible = sunDir.visible = on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
+  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.2 : 0.9;
   if (cityScene.fog) cityScene.fog.color.copy(on ? DAY_FOG : FOGC);
   renderer.toneMappingExposure = on ? 0.9 : 1.05;
   bloom.strength = on ? 0 : (bBloomOn ? 0.5 : 0);
@@ -199,7 +216,7 @@ try {
   cityScene.add(gc.scene);
   tune(gc.scene, { fac: 1.1, ground: 1.0, signs: 1.3, neon: 1.8 });
   const seen = new Set();
-  gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
+  gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
   gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); });
   setView("hero");
   msg.textContent = "러너 불러오는 중…";
@@ -249,7 +266,7 @@ function buildRunnerUI() {
   group("#gNerve", "nerve", [["stock", "기본"], ["lattice", "격자"]], "stock");
   group("#gChip", "chip", [["neonv", "장착"], ["none", "없음"]], "neonv");
   const box = $("#gAttr");
-  const attrs = [["전기", 0x19f0ff], ["물", 0x3a6bff], ["불", 0xff6b35], ["독", 0x66ff3a], ["빛", 0xffffff]];
+  const attrs = [["전기", 0xd9b13b], ["물", 0x4fa79a], ["불", 0xc8602a], ["독", 0x7a9a3a], ["빛", 0xe8e4d8]];   // 핑크·파랑 제외(사용자 지시)
   const gemMats = new Set();
   runner.traverse((o) => { if (o.isMesh && o.material && o.material.name === "chip_gem") gemMats.add(o.material); });
   attrs.forEach(([name, hex], i) => {
@@ -260,12 +277,12 @@ function buildRunnerUI() {
   });
 }
 function buildRunnerStage() {
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.4, 64), new THREE.MeshStandardMaterial({ color: 0x0a0618, roughness: .25, metalness: .6 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.4, 64), new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: .3, metalness: .5 }));
   floor.rotation.x = -Math.PI / 2; runScene.add(floor);
-  runScene.add(new THREE.HemisphereLight(0x6a5cff, 0x1a0733, 0.9));
-  const l1 = new THREE.PointLight(0x19f0ff, 40, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
-  const l2 = new THREE.PointLight(0xff2bd6, 40, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
-  const l3 = new THREE.PointLight(0xb08cff, 18, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
+  runScene.add(new THREE.HemisphereLight(0x9aa0a8, 0x202020, 0.9));
+  const l1 = new THREE.PointLight(0xdfe8ff, 40, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
+  const l2 = new THREE.PointLight(0xffd9b0, 40, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
+  const l3 = new THREE.PointLight(0xffffff, 18, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
 }
 
 // 조작

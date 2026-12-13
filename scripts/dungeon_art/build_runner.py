@@ -22,15 +22,17 @@ args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv els
 
 sc = reset_scene()
 M = {}
-M["suit"] = make_mat("suit", base=(0.035, 0.03, 0.09), rough=0.55, metal=0.1)
-M["skin"] = make_mat("skin", base=(0.62, 0.50, 0.55), rough=0.5)
-M["metal"] = make_mat("metal", base=(0.07, 0.07, 0.11), rough=0.3, metal=0.9)
-M["plate"] = make_mat("plate", base=(0.12, 0.04, 0.22), rough=0.35, metal=0.6)
-M["hair"] = make_mat("hair", base=(0.03, 0.02, 0.07), rough=0.5)
-M["eye"] = make_mat("eye", base=(0.02, 0.02, 0.04), rough=0.2)
-# 네온사인은 건물에만 쓴다(사용자 지시 2026-12-13). 러너의 줄무늬·칩·바이저는 빛나지 않는 색 재질(이름은 예전 neon_* 키를 그대로 써서 코드가 같다).
-for key, nm, c in (("neon_mag", "accent_mag", (0.75, 0.1, 0.65)), ("neon_cya", "accent_cya", (0.1, 0.65, 0.75)), ("neon_ora", "chip_gem", (0.9, 0.35, 0.12)), ("neon_wht", "accent_wht", (0.8, 0.82, 0.9))):
-    M[key] = make_mat(nm, base=c, rough=0.35, metal=0.3)
+# 러너는 분홍·파랑을 쓰지 않고 빛나지도 않는다(사용자 2026-12-13 "핑크랑 블루 색깔 빼고 다른 은은한 색 … 기계장치처럼만").
+M["suit"] = make_mat("suit", base=(0.045, 0.05, 0.045), rough=0.6, metal=0.1)          # 숯색 속옷
+M["skin"] = make_mat("skin", base=(0.62, 0.50, 0.45), rough=0.5)
+M["metal"] = make_mat("metal", base=(0.14, 0.15, 0.16), rough=0.32, metal=0.9)          # 건메탈
+M["plate"] = make_mat("plate", base=(0.17, 0.16, 0.14), rough=0.42, metal=0.5)          # 어두운 따뜻한 회색 판
+M["hair"] = make_mat("hair", base=(0.05, 0.04, 0.03), rough=0.5)
+M["eye"] = make_mat("eye", base=(0.02, 0.02, 0.03), rough=0.2)
+# 예전 neon_* 키는 그대로 쓰되 빛 없는 기계 색 재질로 바꾼다
+for key, nm, c, ro, me in (("neon_mag", "brass", (0.55, 0.38, 0.16), 0.35, 0.8), ("neon_cya", "sage", (0.30, 0.42, 0.32), 0.45, 0.4),
+                           ("neon_ora", "chip_gem", (0.62, 0.42, 0.14), 0.4, 0.2), ("neon_wht", "steel", (0.55, 0.57, 0.58), 0.3, 0.9)):
+    M[key] = make_mat(nm, base=c, rough=ro, metal=me)
 MATIDX = {}
 
 # ───────── 뼈대 ─────────
@@ -437,21 +439,21 @@ CONF = {
 }
 views = [v for v in args.views.split(",") if v]
 if views:
-    sky_world(sc, zenith=(0.012, 0.0, 0.04), horizon=(0.30, 0.03, 0.30), strength=1.0)
+    sky_world(sc, zenith=(0.02, 0.022, 0.03), horizon=(0.12, 0.13, 0.16), strength=1.0)
     setup_cycles(sc, args.w, args.h, args.samples)
     # 바닥
     bpy.ops.mesh.primitive_circle_add(vertices=64, radius=2.4, fill_type="NGON", location=(0, 0, 0))
-    fl = bpy.context.object; fl.data.materials.append(make_mat("floor", base=(0.02, 0.015, 0.05), rough=0.12))
+    fl = bpy.context.object; fl.data.materials.append(make_mat("floor", base=(0.03, 0.03, 0.035), rough=0.2))
     # 조명: 시안·마젠타 뒤옆 빛 + 은은한 앞 채움
     def area(name, loc, col, e, size=1.2):
         ld = bpy.data.lights.new(name, "AREA"); ld.energy = e; ld.color = col; ld.size = size
         lo = bpy.data.objects.new(name, ld); lo.location = loc; sc.collection.objects.link(lo)
         lo.rotation_euler = (Vector((0, 0, .95)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-    area("rim_c", (2.4, 1.6, 1.9), (0.1, 0.9, 1.0), 900)
-    area("rim_m", (-2.4, 1.2, 1.8), (1.0, 0.12, 0.85), 900)
-    area("key", (0.6, -3.0, 2.0), (0.85, 0.55, 1.0), 220, 2.0)
-    area("under", (0, -1.0, 0.1), (0.4, 0.1, 0.9), 40, 2.0)
-    if os.environ.get("NOCOMP") != "1": compositor_glow(sc, fog_color=(0.3, 0.05, 0.3), fog_mist=0.01, bloom=0.5, threshold=0.7, size=0.45)
+    area("rim_c", (2.4, 1.6, 1.9), (0.85, 0.92, 1.0), 900)
+    area("rim_m", (-2.4, 1.2, 1.8), (1.0, 0.82, 0.62), 900)
+    area("key", (0.6, -3.0, 2.0), (1.0, 0.95, 0.88), 260, 2.0)
+    area("under", (0, -1.0, 0.1), (0.7, 0.7, 0.7), 40, 2.0)
+    if os.environ.get("NOCOMP") != "1": compositor_glow(sc, fog_color=(0.1, 0.1, 0.12), fog_mist=0.01, bloom=0.0, threshold=2.0, size=0.45)
     CAM = {"front": ((0, -4.6, 1.1), 1), "side": ((4.6, 0, 1.1), 1), "back": ((0, 4.6, 1.1), 1)}
     for v in views:
         conf, ang = v.split("_")

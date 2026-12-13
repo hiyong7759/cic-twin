@@ -24,14 +24,19 @@ TILE_W, TILE_H = WIN_W * CELLS, WIN_H * CELLS      # 20.8 m × 25.6 m
 
 # 테마: (켜진 창 비율, 색 가중치 {색:가중}, 세로띠 확률, 가로띠, 벽 기본색)
 THEMES = {
-    "mag":   dict(lit=.30, cols={MAG: 5, ORA: 1, WHT: .4}, strip=.18, band=MAG, wall=(24, 14, 46)),
-    "cya":   dict(lit=.28, cols={CYA: 5, WHT: .6, (60, 120, 255): 2}, strip=.18, band=CYA, wall=(14, 20, 48)),
-    "mix":   dict(lit=.34, cols={MAG: 3, CYA: 3, WHT: .4, ORA: 1}, strip=.22, band=CYA, wall=(20, 16, 46)),
-    "dark":  dict(lit=.10, cols={ORA: 3, MAG: 1, WHT: 1}, strip=.04, band=ORA, wall=(16, 12, 30)),
-    "glass": dict(lit=.0, cols={CYA: 1}, strip=.0, band=CYA, wall=(10, 14, 40), glass=True),
-    "blu":   dict(lit=.34, cols={BLU: 5, CYA: 2, VIO: 2, WHT: .5}, strip=.2, band=BLU, wall=(12, 14, 40)),
-    "vio":   dict(lit=.32, cols={VIO: 5, MAG: 2, BLU: 2, WHT: .4}, strip=.18, band=VIO, wall=(18, 12, 44)),
-    "ora":   dict(lit=.26, cols={ORA: 4, WHT: 2, MAG: 1}, strip=.10, band=MAG, wall=(24, 14, 36)),
+    # wall = 벽 바탕색(2026-12-13 "건물의 색감을 조금 입히고": 어두운 남보라 한 가지에서 여러 톤의 칙칙한 색으로), glassc = 유리 반사색
+    "mag":   dict(lit=.30, cols={MAG: 5, ORA: 1, WHT: .4}, strip=.18, band=MAG, wall=(98, 56, 84), glassc=(130, 85, 130)),
+    "cya":   dict(lit=.28, cols={CYA: 5, WHT: .6, (60, 120, 255): 2}, strip=.18, band=CYA, wall=(38, 84, 96), glassc=(60, 120, 140)),
+    "mix":   dict(lit=.34, cols={MAG: 3, CYA: 3, WHT: .4, ORA: 1}, strip=.22, band=CYA, wall=(62, 64, 92), glassc=(80, 100, 140)),
+    "dark":  dict(lit=.10, cols={ORA: 3, MAG: 1, WHT: 1}, strip=.04, band=ORA, wall=(60, 54, 58), glassc=(70, 70, 85)),
+    "glass": dict(lit=.0, cols={CYA: 1}, strip=.0, band=CYA, wall=(30, 56, 88), glassc=(90, 135, 175), glass=True),
+    "blu":   dict(lit=.34, cols={BLU: 5, CYA: 2, VIO: 2, WHT: .5}, strip=.2, band=BLU, wall=(46, 62, 108), glassc=(70, 95, 150)),
+    "vio":   dict(lit=.32, cols={VIO: 5, MAG: 2, BLU: 2, WHT: .4}, strip=.18, band=VIO, wall=(70, 54, 112), glassc=(95, 80, 150)),
+    "ora":   dict(lit=.26, cols={ORA: 4, WHT: 2, MAG: 1}, strip=.10, band=MAG, wall=(102, 74, 58), glassc=(120, 100, 80)),
+    "sand":  dict(lit=.26, cols={ORA: 3, WHT: 3, CYA: 1}, strip=.06, band=ORA, wall=(110, 101, 86), glassc=(110, 125, 140)),
+    "rust":  dict(lit=.24, cols={ORA: 3, WHT: 2, CYA: 1}, strip=.06, band=ORA, wall=(100, 60, 48), glassc=(110, 90, 80)),
+    "mint":  dict(lit=.28, cols={CYA: 3, WHT: 2, BLU: 1}, strip=.10, band=CYA, wall=(54, 96, 88), glassc=(70, 120, 110)),
+    "slate": dict(lit=.30, cols={BLU: 2, WHT: 3, CYA: 2}, strip=.10, band=BLU, wall=(68, 76, 96), glassc=(90, 105, 130)),
 }
 
 
@@ -40,11 +45,14 @@ def _pick(rng, cols):
 
 
 def facade_tile(theme, seed=1):
-    """창 질감 한 장 → (바탕색 그림, 빛 그림). 둘 다 RGB, TILE_PX 정사각."""
+    """창 질감 한 장 → (바탕색 그림, 빛 그림, 금속·거칠기 그림). 모두 RGB, TILE_PX 정사각.
+    금속·거칠기 그림: G=거칠기, B=금속(glTF 규약). 벽은 거칠고, 창은 유리처럼 매끈하게 반사한다."""
     th = THEMES[theme]; rng = random.Random(seed)
     cp = TILE_PX // CELLS
     base = Image.new("RGB", (TILE_PX, TILE_PX), th["wall"]); bd = ImageDraw.Draw(base)
     emi = Image.new("RGB", (TILE_PX, TILE_PX), (0, 0, 0)); ed = ImageDraw.Draw(emi)
+    mr = Image.new("RGB", (TILE_PX, TILE_PX), (255, 168, 30)); md = ImageDraw.Draw(mr)      # 벽: 거칠기 .66, 금속 .12
+    GL = (255, 22, 230)                                                                      # 유리: 거칠기 .09, 금속 .9
     glass = th.get("glass")
     # 판 이음선(바탕만 살짝 밝게)
     for c in range(CELLS + 1):
@@ -58,9 +66,9 @@ def facade_tile(theme, seed=1):
             x0, y0 = c * cp + 9, r * cp + 11
             x1, y1 = (c + 1) * cp - 9, (r + 1) * cp - 8
             if glass:
-                bd.rectangle([x0 - 9, y0 - 9, x1 + 9, y1 + 7], fill=(8, 12, 34))
+                bd.rectangle([x0 - 7, y0 - 7, x1 + 7, y1 + 5], fill=th["glassc"]); md.rectangle([x0 - 7, y0 - 7, x1 + 7, y1 + 5], fill=GL)
                 continue
-            bd.rectangle([x0, y0, x1, y1], fill=(6, 5, 16))
+            bd.rectangle([x0, y0, x1, y1], fill=th["glassc"]); md.rectangle([x0, y0, x1, y1], fill=GL)
             if c in strip_cols:
                 continue
             if rng.random() < min(.9, th["lit"] * 1.35) * rowk[r]:
@@ -102,7 +110,7 @@ def facade_tile(theme, seed=1):
     a = np.asarray(base, np.float32)
     nz = np.random.RandomState(seed).normal(0, 3.0, a.shape[:2])[..., None]
     base = Image.fromarray(np.clip(a + nz, 0, 255).astype(np.uint8))
-    return base, emi
+    return base, emi, mr
 
 
 # ───────── 간판 모음: 512×256 칸 4열×8행 = 2048×2048 ─────────
@@ -229,3 +237,168 @@ def ground_textures(plan, px=4096, seed=5):
     base = Image.fromarray(np.clip(b + nz, 0, 255).astype(np.uint8))
     emi = Image.fromarray(np.clip(e2, 0, 255).astype(np.uint8))
     return base, emi
+
+
+# ───────── LED 화면: 이미지처럼 보이는 그림을 낮은 해상도로 그린 뒤 점(LED) 격자로 보이게 한다 ─────────
+LED_COLS, LED_ROWS, LED_W, LED_H = 4, 4, 512, 256      # 2048×1024 모음, 한 칸 512×256 (낮은 해상도 64×32 의 8배)
+
+
+def _led_scene(i, rng):
+    """64×32 화면 하나. 사진 대신 코드로 그린 장면(노을·바다·인물 윤곽·행성 등). 색은 분홍·파랑에 묶지 않는다."""
+    W, H = 64, 32
+    im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im)
+    def grad(c0, c1, y0=0, y1=H):
+        for y in range(y0, y1):
+            t = (y - y0) / max(1, y1 - y0 - 1)
+            d.line([(0, y), (W, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(c0, c1)))
+    k = i % 16
+    if k == 0:      # 노을과 산
+        grad((255, 150, 40), (120, 30, 90), 0, 22); d.ellipse([24, 8, 40, 24], fill=(255, 235, 150))
+        d.polygon([(0, 32), (0, 22), (14, 14), (28, 24), (44, 12), (64, 22), (64, 32)], fill=(25, 20, 40))
+    elif k == 1:    # 바다와 물결
+        grad((20, 80, 160), (5, 30, 80))
+        for y in range(6, 32, 4):
+            for x in range(0, 64, 2):
+                d.point((x, y + int(1.5 * math.sin(x / 4 + y))), fill=(190, 230, 255))
+    elif k == 2:    # 인물 윤곽(이목구비 없음)
+        grad((40, 90, 80), (15, 30, 40)); d.ellipse([22, 5, 42, 24], fill=(225, 170, 130))
+        d.pieslice([20, 2, 44, 20], 180, 360, fill=(40, 25, 20)); d.polygon([(8, 32), (16, 25), (48, 25), (56, 32)], fill=(200, 60, 50))
+    elif k == 3:    # 무지개 세로띠
+        for x in range(W):
+            h = int(255 * x / W)
+            r, g, b = [int(255 * v) for v in __import__("colorsys").hsv_to_rgb(h / 255, .9, 1)]
+            d.line([(x, 0), (x, H)], fill=(r, g, b))
+        for y in range(0, H, 6):
+            d.line([(0, y), (W, y)], fill=(0, 0, 0))
+    elif k == 4:    # 행성과 고리
+        grad((5, 5, 25), (20, 10, 50))
+        for _ in range(40): d.point((rng.randrange(W), rng.randrange(H)), fill=(255, 255, 220))
+        d.ellipse([22, 6, 42, 26], fill=(230, 160, 70)); d.arc([10, 12, 54, 20], 0, 360, fill=(250, 230, 180))
+    elif k == 5:    # 소나무 산
+        grad((120, 190, 240), (220, 240, 255), 0, 20); d.polygon([(0, 32), (0, 18), (16, 6), (30, 20), (46, 8), (64, 18), (64, 32)], fill=(250, 250, 255))
+        d.rectangle([0, 24, 64, 32], fill=(30, 100, 60))
+    elif k == 6:    # 잉어
+        grad((10, 60, 110), (5, 30, 70)); d.ellipse([14, 10, 46, 22], fill=(255, 120, 40)); d.polygon([(46, 16), (60, 8), (60, 24)], fill=(255, 180, 70)); d.ellipse([20, 13, 24, 17], fill=(255, 255, 255))
+    elif k == 7:    # 막대 그래프(이퀄라이저)
+        for x in range(2, 62, 4):
+            h = rng.randint(4, 28); col = [(60, 220, 120), (240, 220, 60), (240, 90, 50)][0 if h < 14 else (1 if h < 22 else 2)]
+            d.rectangle([x, 31 - h, x + 2, 31], fill=col)
+    elif k == 8:    # 도시 실루엣과 달
+        grad((20, 30, 70), (90, 60, 110)); d.ellipse([46, 4, 56, 14], fill=(250, 245, 210))
+        x = 0
+        while x < 64:
+            w = rng.randint(4, 9); h = rng.randint(8, 24); d.rectangle([x, 32 - h, x + w, 32], fill=(12, 12, 24)); x += w + 1
+    elif k == 9:    # 꽃
+        grad((30, 110, 70), (15, 60, 40))
+        for a in range(8):
+            ang = a * math.pi / 4; d.ellipse([32 + 8 * math.cos(ang) - 5, 16 + 8 * math.sin(ang) - 5, 32 + 8 * math.cos(ang) + 5, 16 + 8 * math.sin(ang) + 5], fill=(250, 220, 80))
+        d.ellipse([27, 11, 37, 21], fill=(200, 80, 40))
+    elif k == 10:   # 글리치 블록
+        for _ in range(60):
+            x, y = rng.randrange(W), rng.randrange(H); d.rectangle([x, y, x + rng.randint(2, 14), y + rng.randint(0, 2)], fill=tuple(rng.choice((0, 255)) for _ in range(3)))
+    elif k == 11:   # 도로와 차 윤곽
+        grad((255, 190, 90), (240, 120, 60), 0, 16); d.rectangle([0, 16, 64, 32], fill=(40, 40, 50)); d.rectangle([14, 14, 46, 24], fill=(210, 40, 40)); d.rectangle([22, 10, 38, 15], fill=(255, 220, 200))
+    elif k == 12:   # 눈(홍채) 클로즈업
+        grad((15, 15, 20), (15, 15, 20)); d.ellipse([10, 4, 54, 28], fill=(235, 235, 230))
+        for r, c in ((11, (50, 140, 90)), (7, (20, 70, 50)), (4, (0, 0, 0))): d.ellipse([32 - r, 16 - r, 32 + r, 16 + r], fill=c)
+    elif k == 13:   # 하트
+        grad((60, 20, 30), (20, 5, 10)); d.polygon([(32, 28), (14, 14), (20, 6), (32, 12), (44, 6), (50, 14)], fill=(255, 70, 80))
+    elif k == 14:   # 파형
+        for x in range(W):
+            y = 16 + int(9 * math.sin(x / 5.0) * math.sin(x / 17.0)); d.line([(x, y - 1), (x, y + 1)], fill=(120, 255, 150))
+    else:           # 오로라
+        grad((5, 10, 30), (10, 30, 50))
+        for x in range(W):
+            y = 14 + int(6 * math.sin(x / 8.0)); d.line([(x, y), (x, y + 10)], fill=(60 + (x * 2) % 120, 255, 160))
+    return im
+
+
+def _poster(i, rng):
+    """세로 LED 포스터 한 장(64×128 점). 기준 사진처럼 건물 벽면을 덮는 큰 컬러 이미지: 인물 일러스트·그래픽·풍경. 글자는 넣지 않는다."""
+    W, H = 64, 128
+    im = Image.new("RGB", (W, H)); d = ImageDraw.Draw(im)
+    def grad(c0, c1):
+        for y in range(H):
+            t = y / (H - 1); d.line([(0, y), (W, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(c0, c1)))
+    k = i % 16
+    if k < 8:       # 인물 일러스트 8종: 배경·피부·머리색·선글라스·머리 모양만 바꾼다
+        bgs = [((120, 40, 160), (40, 10, 70)), ((250, 160, 40), (200, 60, 50)), ((30, 120, 140), (10, 40, 60)), ((230, 60, 120), (90, 20, 80)),
+               ((250, 220, 90), (230, 120, 50)), ((60, 60, 150), (15, 15, 50)), ((40, 160, 110), (10, 60, 50)), ((200, 50, 50), (60, 10, 30))]
+        skins = [(240, 190, 150), (200, 140, 100), (250, 210, 180), (170, 110, 80)]
+        hairs = [(250, 210, 60), (30, 20, 30), (230, 80, 160), (60, 200, 220), (240, 240, 240), (200, 60, 40), (90, 220, 120), (30, 30, 60)]
+        grad(*bgs[k]); sk = skins[k % 4]; hr = hairs[k]
+        long_ = k % 3 != 1
+        if long_:
+            d.rectangle([14, 30, 50, 100], fill=hr)                                    # 긴 머리
+        d.polygon([(2, 128), (10, 92), (54, 92), (62, 128)], fill=tuple(max(0, v - 40) for v in hairs[(k + 3) % 8]))   # 어깨·옷
+        d.rectangle([27, 78, 37, 94], fill=sk)                                         # 목
+        d.ellipse([18, 26, 46, 84], fill=sk)                                           # 얼굴
+        d.pieslice([14, 16, 50, 62], 180, 360, fill=hr)                                # 앞머리
+        if k % 2 == 0:
+            d.rectangle([18, 48, 46, 58], fill=(20, 20, 30)); d.rectangle([20, 50, 31, 56], fill=(120, 230, 250))   # 선글라스
+        else:
+            d.ellipse([23, 50, 29, 55], fill=(30, 20, 20)); d.ellipse([35, 50, 41, 55], fill=(30, 20, 20))
+        d.line([(27, 72), (37, 72)], fill=(190, 50, 60), width=2)                      # 입
+    elif k == 8:    # 초록·보라 글리치 띠(기준 사진 왼쪽 벽)
+        for x in range(W):
+            d.line([(x, 0), (x, H)], fill=(40 + (x * 5) % 160, 200 - (x * 3) % 140, 120 + (x * 7) % 100))
+        for _ in range(30):
+            y = rng.randrange(H); d.rectangle([0, y, W, y + rng.randint(1, 4)], fill=(rng.randint(0, 255), rng.randint(0, 255), rng.randint(0, 255)))
+    elif k == 9:    # 큰 원 기하
+        grad((250, 240, 200), (240, 150, 70))
+        for r, c in ((46, (220, 60, 50)), (34, (250, 200, 60)), (22, (40, 90, 160)), (10, (250, 250, 240))): d.ellipse([32 - r, 64 - r, 32 + r, 64 + r], fill=c)
+    elif k == 10:   # 무지개 파도
+        for y in range(H):
+            h = (y * 3 + 40 * math.sin(y / 9.0)) % 255
+            r, g, b = [int(255 * v) for v in __import__("colorsys").hsv_to_rgb(h / 255, .85, 1)]
+            d.line([(0, y), (W, y)], fill=(r, g, b))
+    elif k == 11:   # 노을 속 서 있는 사람 윤곽
+        grad((255, 190, 60), (180, 50, 90)); d.ellipse([14, 24, 50, 60], fill=(255, 240, 170))
+        d.rectangle([28, 60, 36, 100], fill=(20, 15, 25)); d.ellipse([27, 54, 37, 64], fill=(20, 15, 25)); d.polygon([(0, 128), (0, 104), (64, 104), (64, 128)], fill=(30, 20, 40))
+    elif k == 12:   # 행성과 별
+        grad((10, 10, 40), (60, 20, 90))
+        for _ in range(60): d.point((rng.randrange(W), rng.randrange(H)), fill=(255, 255, 230))
+        d.ellipse([8, 38, 56, 86], fill=(80, 190, 200)); d.arc([-6, 56, 70, 72], 0, 360, fill=(250, 240, 200))
+    elif k == 13:   # 잉어 두 마리
+        grad((10, 70, 120), (5, 30, 70))
+        for cy, c in ((40, (255, 130, 50)), (90, (250, 250, 250))):
+            d.ellipse([10, cy - 8, 48, cy + 8], fill=c); d.polygon([(48, cy), (62, cy - 12), (62, cy + 12)], fill=c)
+    elif k == 14:   # 도시 실루엣
+        grad((60, 120, 200), (240, 190, 150))
+        x = 0
+        while x < W:
+            w = rng.randint(6, 12); h = rng.randint(30, 100); d.rectangle([x, H - h, x + w, H], fill=(20, 25, 50)); x += w + 1
+    else:           # 로봇 머리
+        grad((40, 40, 50), (10, 10, 20)); d.rectangle([14, 26, 50, 90], fill=(170, 175, 185)); d.rectangle([20, 44, 44, 56], fill=(250, 80, 40)); d.rectangle([22, 70, 42, 78], fill=(60, 60, 70))
+    return im
+
+
+def led_atlas(seed=9):
+    """LED 화면 모음 2048×2048. 위 절반 = 가로 화면 16장(512×256), 아래 절반 = 세로 포스터 16장(256×512).
+    작은 그림을 키워 점(LED) 격자로 보이게 하고 가장자리에 검은 틀을 둔다."""
+    rng = random.Random(seed)
+    atlas = Image.new("RGB", (2048, 2048))
+    def dots(small, w, h, pitch):
+        yy, xx = np.mgrid[0:pitch, 0:pitch]
+        dot = np.clip(1.25 - (np.hypot(xx - (pitch - 1) / 2, yy - (pitch - 1) / 2) / (pitch * .41)) ** 2, 0, 1)[..., None]
+        mask = np.tile(dot, (h // pitch, w // pitch, 1))
+        big = np.asarray(small.resize((w, h), Image.NEAREST), np.float32) * mask
+        cell = Image.fromarray(np.clip(big, 0, 255).astype(np.uint8))
+        ImageDraw.Draw(cell).rectangle([0, 0, w - 1, h - 1], outline=(0, 0, 0), width=4)
+        return cell
+    for i in range(16):
+        small = _led_scene(i, rng).resize((LED_W // 8, LED_H // 8), Image.NEAREST)
+        atlas.paste(dots(small, LED_W, LED_H, 8), ((i % 4) * LED_W, (i // 4) * LED_H))
+    for i in range(16):
+        small = _poster(i, rng).resize((64, 128), Image.NEAREST)
+        atlas.paste(dots(small, 256, 512, 4), ((i % 8) * 256, 1024 + (i // 8) * 512))
+    return atlas
+
+
+def led_uv(idx):
+    """idx 0~15 = 가로 화면, 16~31 = 세로 포스터. (u0, v0, u1, v1)"""
+    if idx < 16:
+        c, r = idx % 4, idx // 4
+        return (c / 4 + .003, 1 - (r + 1) * 256 / 2048 + .003, (c + 1) / 4 - .003, 1 - r * 256 / 2048 - .003)
+    p = idx - 16; c, r = p % 8, p // 8
+    return (c / 8 + .003, 1 - (1024 + (r + 1) * 512) / 2048 + .003, (c + 1) / 8 - .003, 1 - (1024 + r * 512) / 2048 - .003)
