@@ -34,11 +34,11 @@ ERR = []
 
 # 전체 그림에 쓰는 요약. 글은 짧게, 근거는 규칙 번호로만 단다(번호는 검사한다).
 LOOP = [
-    ("동네를 돌아다닌다", "건물을 조사해 지식을 얻고, 몹·균열을 미리 본다", ["FLD-01", "FLD-03", "FLD-05"]),
-    ("무엇을 처리할지 고른다", "균열 위치는 랜덤, 등급은 구역대로. 지나치면 보상도 위험도 없다", ["SPN-01", "FLD-04", "PRG-01"]),
-    ("한 판 = 도전 하나", "이동만 조작, 스킬은 자동 발동. 죽으면 그 앞에서 바로 다시", ["CHL-01", "CBT-01", "CHL-03"]),
-    ("보상을 받는다", "재화·재료·장비·숙련 경험. 보스·마지막 층은 지식·스킬 씨앗", ["CHL-04", "SKL-03"]),
-    ("갈고닦는다", "스킬 숙련, 지식→원리, 함께 장착→통찰→시너지, 장비 수리·강화", ["SKL-04", "KNW-04", "INS-02", "CRF-01"]),
+    ("동네를 돌아다닌다", "가상 스틱으로 걷고, 건물에 머물러 조사한다. 지식이 없을 수도 여러 개일 수도", ["FLD-02", "FLD-03"]),
+    ("마주친 몹과 싸우거나 도망친다", "가까이 가면 몹이 쫓아온다. 누르는 것 없이 그 자리에서. 약점은 맞혀 봐야 안다", ["FLD-04", "KNW-05"]),
+    ("균열을 찾아 들어간다", "건물 밖 넓은 바닥에 입구, 안은 지하 던전. 정리할 때까지 그 자리에", ["SPN-01", "SPN-02", "SPN-05"]),
+    ("방을 하나씩 정리한다", "이동만 조작, 스킬은 자동. 죽으면 그 방 앞에서 다시", ["CHL-01", "CBT-01", "CHL-03"]),
+    ("쌓이고, 갈고닦는다", "보상·지식·행동 수치가 쌓여 새 스킬이 생기고, 숙련·스킬 트리·원리·통찰·장비로 키운다", ["CHL-04", "SKL-02", "SKL-07", "INS-02"]),
     ("구역이 밝아진다", "정화도가 오르고, 일정 이상이면 보스 균열이 열린다", ["PRG-03", "PRG-04"]),
 ]
 POWER = [
@@ -126,6 +126,8 @@ def rules():
 
 
 def kind(status):
+    if "검토 중" in status:
+        return "open"
     if "사용자 기준" in status:
         return "std"
     if "제안" in status and "결정" in status:
@@ -179,7 +181,7 @@ def status_bar(rids, defs):
     for r in rids:
         n[kind(defs[r]["status"])] += 1
     tot = max(1, len(rids))
-    seg = "".join(f'<i class="{k}" style="width:{n[k] * 100 / tot:.1f}%"></i>' for k in ("dec", "mix", "std", "prop") if n[k])
+    seg = "".join(f'<i class="{k}" style="width:{n[k] * 100 / tot:.1f}%"></i>' for k in ("dec", "mix", "std", "prop", "open") if n[k])
     return f'<span class="bar">{seg}</span>'
 
 
@@ -223,11 +225,11 @@ def overview(mods, links, defs, cv):
 <p class="lead">동네 지도 위 가상 레이어에서 오류 균열을 정리하는 게임. 위에서 아래로 — 한 판이 도는 고리, 모듈이 값을 주고받는 지도,
 강해지는 식, 시너지가 생기는 조합, 태그가 모듈을 꿰는 방식. 무엇이든 누르면 그 모듈의 깊은 그림으로 간다.</p>
 <div class="legend"><span class="st dec">결정</span> 사용자가 정함 <span class="st mix">결정 + 제안</span> 방향은 정함, 방식은 제안
-<span class="st std">사용자 기준</span> 기준을 규칙으로 옮김(승인 대기) <span class="st prop">제안</span> 승인 대기</div>
+<span class="st std">사용자 기준</span> 기준을 규칙으로 옮김(승인 대기) <span class="st prop">제안</span> 승인 대기 <span class="st open">검토 중</span> 사용자가 나중에 정함</div>
 
 <h2>1. 한 판이 도는 고리</h2>
 <ol class="loop">{loop}</ol>
-<p class="note">마지막 칸에서 다시 첫 칸으로. 하루가 바뀌면 균열만 다시 놓이고 나머지는 남는다({chip("SPN-03", defs)}).</p>
+<p class="note">마지막 칸에서 다시 첫 칸으로. 정리한 균열은 사라지고 다른 자리에 새로 생긴다 — 언제 생기는지, 등급을 무엇에 맞출지는 검토 중({chip("SPN-02", defs)}, {chip("SPN-03", defs)}).</p>
 
 <h2>2. 모듈 지도 — 누가 누구에게 값을 주나</h2>
 <p class="lead">모듈을 누르면 오가는 값이 아래에 뜨고, 두 번 누르면 깊은 그림으로 간다. 선 = 값이 간다(정본: 연계 표).</p>
@@ -246,8 +248,8 @@ def overview(mods, links, defs, cv):
 <ol class="chain">
 <li><b>같은 태그 지식 {cv["knw.principle_n"]}개</b><span>조사·드랍·탐색으로 모은다</span>{chip("KNW-01", defs)}</li>
 <li><b>원리가 열린다</b><span>혼자서는 효과 없음</span>{chip("KNW-04", defs)}</li>
-<li><b>그 태그 스킬 둘을 함께 장착</b><span>장착 칸 {cv["ins.slots"]}, 둘 다 숙련 1단계 이상</span>{chip("INS-01", defs)}</li>
-<li><b>도전 하나를 해결 → 통찰</b><span>조합당 한 번</span>{chip("INS-02", defs)}</li>
+<li><b>그 태그 스킬 둘을 함께 장착</b><span>장착 칸 {cv["ins.slots"]}</span>{chip("INS-01", defs)}</li>
+<li><b>몹 무리 하나를 정리 → 통찰</b><span>조합당 한 번</span>{chip("INS-02", defs)}</li>
 <li><b>이후 함께 장착하면 늘 시너지</b><span>한쪽을 빼면 꺼짐</span>{chip("INS-03", defs)}</li>
 </ol>
 <div class="two">
@@ -351,6 +353,7 @@ CSS = """
 .legend{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--muted);margin:0 0 6px}
 .st{display:inline-block;font:600 11.5px/1.6 var(--body);padding:0 8px;border-radius:999px;vertical-align:2px;margin-left:4px;letter-spacing:0}
 .st.dec{background:var(--accent);color:var(--surface)}.st.mix{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.st.open{background:transparent;color:#b0453a;box-shadow:inset 0 0 0 1px #b0453a}.bar i.open{background:#b0453a}
 .st.std{background:var(--gold-soft);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.st.prop{background:var(--sunk);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 .bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--sunk);margin-top:6px}
 .bar i{display:block}.bar i.dec{background:var(--accent)}.bar i.mix{background:#8fbf9c}.bar i.std{background:var(--gold)}.bar i.prop{background:var(--faint)}
