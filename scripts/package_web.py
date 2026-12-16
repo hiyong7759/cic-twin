@@ -12,7 +12,9 @@ from common import *
 WEB = ROOT / "web"
 OUT = ROOT / "dist/site"
 TOP = re.compile(r"^[\w.-]+\.(html|js|css)$|^fx-config\.json$|^og\.jpg$")   # web/ 바로 아래에서 담는 것
-DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"}}   # field/ = 현장 입력 들어가는 곳(Access 로 막힘)               # 하위 폴더와 담는 확장자
+DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"},
+        "dungeon": {".html", ".js", ".css", ".json", ".glb"}}   # dungeon/ = 던전 게임 모드(/dungeon). assets/*.glb 는 scripts/dungeon_art/preview 의 그림을 가리키는 바로가기(복사하면 실제 파일이 담긴다)
+# 위: 하위 폴더와 담는 확장자. field/ = 현장 입력 들어가는 곳(Access 로 막힘)
 
 ap = argparse.ArgumentParser(); ap.add_argument("--url", default=""); a = ap.parse_args()
 if OUT.exists(): shutil.rmtree(OUT)
@@ -22,7 +24,7 @@ for p in sorted(WEB.iterdir()):
         (OUT / p.name).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(p, OUT / p.name); n += 1
 for d, exts in DIRS.items():
     for p in sorted((WEB / d).rglob("*")):
-        if p.is_file() and p.suffix in exts and not p.name.endswith(".tmp"):
+        if p.is_file() and p.suffix in exts and not p.name.endswith(".tmp") and p.name != "package.json":
             q = OUT / p.relative_to(WEB); q.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(p, q); n += 1
 if not (OUT / "data/index.json").exists() and not (OUT / "data/tiles/index.json").exists():
     raise SystemExit("web/data 에 빌드 결과가 없습니다: ./scripts/build_all.sh 를 먼저 실행하세요")
@@ -34,8 +36,10 @@ if a.url:
                         f'<meta property="og:type" content="website">\n<meta property="og:url" content="{base}/">'
                         + (f'\n<meta property="og:image" content="{base}/og.jpg">' if (OUT / "og.jpg").exists() else ""))
     (OUT / "index.html").write_text(html)
-# index.html 안의 <script>(importmap·로딩 오류 표시)는 내용 해시로만 허용 — 바뀌면 이 스크립트를 다시 돌려야 한다
-hashes = [base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S)]
+# 화면 html 안의 <script>(importmap·로딩 오류 표시)는 내용 해시로만 허용 — 바뀌면 이 스크립트를 다시 돌려야 한다
+# 지도(index.html)와 던전 게임(dungeon/index.html)의 importmap 을 모두 담는다(보안 헤더는 사이트 전체에 하나)
+pages = [html] + [q.read_text() for q in sorted(OUT.rglob("*.html")) if q != OUT / "index.html"]
+hashes = sorted({base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for pg in pages for s in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", pg, re.S)})
 csp = "; ".join([
     "default-src 'self'",
     "script-src 'self' " + " ".join(f"'sha256-{h}'" for h in hashes),

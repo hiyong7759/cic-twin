@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>NEON-V 균열 — 충북혁신도시 디지털 이세계</title>
+<!-- 던전 게임 모드(/dungeon). 지도(/)와 완전히 나뉜 화면이다(DG-04, DGE-07): 지도 파일을 부르지 않는다.
+     휴대폰 세로·한 손 조작 기준: 위에 체력·스킬, 아래 2/3 어디든 손가락을 대면 그 자리에 스틱이 생긴다(FLD-02). -->
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/jsm/"}}</script>
+<script type="module" src="./main.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="게임 화면"></canvas>
+<div id="hud" hidden>
+  <div class="top">
+    <div class="hp"><div class="hpbar"><i id="hpFill"></i></div><span id="hpText"></span><span id="status"></span></div>
+    <button id="menuBtn" aria-label="메뉴">≡</button>
+  </div>
+  <div id="skillRow" class="skills"></div>
+  <div id="runBar" class="runbar" hidden><span id="runText"></span><div id="bossBar" class="bossbar" hidden><i id="bossFill"></i><b class="phase"></b></div></div>
+  <div id="riftNear" class="hint" hidden></div>
+</div>
+<div id="notice">가상의 미래 도시 — 실제 장소·자료가 아닙니다</div>
+<div id="stick" hidden><i></i></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="nums"></div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="menu" class="menu" hidden></div>
+<div id="msg">불러오는 중…</div>
+</body>
+</html>

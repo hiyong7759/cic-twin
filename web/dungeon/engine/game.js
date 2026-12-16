@@ -1,0 +1,998 @@
+// 규칙부(엔진) — 던전 게임 한 판의 모든 규칙을 계산한다. 화면을 모른다(DGE-01~05, DG-04).
+// 존재 이유: 필드를 걷고(FLD), 균열에 들어가 싸우고(RFT·CBT), 행동이 쌓여 스킬이 생기고(SKL), 지식과 부품이 모이는(KNW·GER)
+//   규칙을 화면과 떼어 둔다. 그래야 화면 없는 실행기(DGE-06)로 같은 판을 돌려 판 길이·죽는 비율을 잴 수 있다.
+// 겉으로 내놓는 것은 둘: step(state, action, ctx) — 메뉴·입구 같은 한 번 행동(DGE-04),
+//   advance(state, sticks, ctx) — 스틱 입력 목록만큼 고정 틱을 돌림(CBT-07). 둘 다 받은 state 를 바꾸지 않고 새 state 를 돌려준다.
+// 숫자는 모두 ctx.C(coef.json = 설계 문서 「구현」 표)에서 읽는다(DG-08). 규칙 원문은 docs/games/dungeon/.
+import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity } from './core.js';
+import * as D from './data.js';
+
+const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
+
+// ───────── 준비 ─────────
+// 계수·도시 자료를 묶는다. 게임 내내 바뀌지 않는 것만 담는다(state 에 넣지 않음)
+export function makeCtx(coef, cityJson) {
+  const city = loadCity(cityJson);
+  const T = coef.tables;
+  const ctx = {
+    C: coef, city,
+    skills: Object.fromEntries(T.skills.map((r) => [r['임시 스킬'], r])),
+    mobs: Object.fromEntries(T.mobs.map((r) => [r['몹 유형'], r])),
+    patterns: Object.fromEntries(T.patterns.map((r) => [r['보스 패턴'], r])),
+    dt: coef['cbt.tick_ms'] / 1000,
+    cache: {},
+  };
+  return ctx;
+}
+const sec = (ctx, s) => Math.max(1, Math.round(s / ctx.dt));           // 초 → 틱 수
+const tw = (ctx, tier) => ctx.C['cty.tier_weight'][tier - 1];          // 등급 배수(CTY 표)
+
+// 건물 안 상자 자리(FLD-03): 건물 번호와 seed 로 정한다. 자리는 늘 같아서 state 에 넣지 않는다
+export function boxesOf(ctx, seed, bid) {
+  const key = seed + ':' + bid;
+  if (ctx.cache[key]) return ctx.cache[key];
+  const b = ctx.city.buildings[bid], [x0, y0, x1, y1] = b.box, out = [];
+  const nb = ctx.C['fld.boxes'];
+  for (let k = 0, tries = 0; out.length < nb && tries < 200; tries++) {
+    const x = x0 + Math.floor(rng(seed, 'survey', bid, 'bx', tries) * (x1 - x0 + 1)) + 0.5 - ctx.city.half;
+    const y = y0 + Math.floor(rng(seed, 'survey', bid, 'by', tries) * (y1 - y0 + 1)) + 0.5 - ctx.city.half;
+    if (ctx.city.at(x, y) !== 2 + bid) continue;
+    if (out.some((o) => len(o[0] - x, o[1] - y) < 2)) continue;
+    out.push([x, y]); k++;
+  }
+  ctx.cache[key] = out;
+  return out;
+}
+
+// 새 판(흐름 「처음 시작」 1~2). 팔 부품은 pickArm 행동으로 고른다(SKL-14)
+export function newGame(seed, ctx) {
+  const C = ctx.C;
+  const s = {
+    v: 1, seed: String(seed), t: 0, mode: 'start',
+    runner: null,
+    openTier: 1,                                                       // CTY-06
+    zones: { z0: { tier: C['cty.zone_tier'], purify: 0, fieldPurify: 0 } },
+    rifts: [], riftSeq: 0,
+    run: null,
+    fieldMobs: [],
+    cb: { mobs: [], shots: [], tele: [], areas: [], seq: 0 },          // 지금 싸움 중인 것(판 안의 몹·탄·예고·장판)
+    acts: {}, skills: {}, equipped: [], job: null,
+    knowledge: [], pieces: {}, research: {}, traitSeen: [],
+    surveyed: {}, pity: { survey: 0, drop: 0 }, insights: [],
+    gear: { arm: null, skin: null, nerve: null, bag: [] }, chips: [], itemSeq: 0,
+    materials: {}, credit: 0, craft: { level: 0, xp: 0 },
+    settings: { assist: false }, deathsAssist: 0,
+    fired: {},                                                          // 무리를 정리할 때까지 스킬마다 발동한 수(SKL-03)
+    fx: [], log: [],
+  };
+  return s;
+}
+
+function newPart(s, slot, family, grade) {
+  return { id: 'p' + (++s.itemSeq), slot, family: slot === 'arm' ? family : null, grade, up: 0, chips: [] };
+}
+const partPower = (ctx, p) => (p ? ctx.C['ger.base_power'][D.PART_BASE_KEY[p.slot]] * ctx.C['ger.grades'][p.grade] * (1 + ctx.C['ger.upgrade_step'] * p.up) : 0); // GER-02
+export const maxHp = (s, ctx) => ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp'];  // GER-01
+const chipOf = (s, slot) => { const p = s.gear[slot]; if (!p || !p.chips.length) return null; return s.chips.find((c) => c.id === p.chips[0]) || null; };
+export const armAttr = (s) => chipOf(s, 'arm')?.attr || null;           // GER-13 팔 칩 = 나가는 속성
+const skinAttr = (s) => chipOf(s, 'skin')?.attr || null;                // GER-13 피부·골격 칩 = 막기
+const nerveBoost = (s, ctx, attr) => (chipOf(s, 'nerve')?.attr === attr ? ctx.C['ger.chip_boost'] : 1);   // GER-13 신경 칩 = 키우기
+const famMod = (s, ctx, what) => ctx.C['ger.family_mod'][s.gear.arm?.family]?.[what] ?? 1;            // GER-03
+const knowCount = (s, attr) => s.knowledge.filter((k) => k.startsWith(attr + '#')).length;
+const fieldBusy = (s) => s.fieldMobs.some((g) => g.chasing);
+
+function note(s, k, o = {}) { s.fx.push({ k, ...o }); }
+
+// ───────── 필드 만들기 ─────────
+function openAround(ctx, x, y, r) {          // 반경 r 안에 건물·벽이 없는 바닥인가(RFT-01)
+  for (let dy = -r; dy <= r; dy += 1) for (let dx = -r; dx <= r; dx += 1) {
+    if (dx * dx + dy * dy > r * r) continue;
+    if (ctx.city.at(x + dx, y + dy) !== 0) return false;
+  }
+  return true;
+}
+function nearestBuilding(ctx, x, y) {
+  let best = null, bd = 1e18;
+  for (const b of ctx.city.buildings) { const d = (b.c[0] - x) ** 2 + (b.c[1] - y) ** 2; if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+// 균열 하나 놓기(RFT-01~03, RFT-06). 위치 = rng(seed, "spawn", 구역, 몇 번째)
+function spawnRift(s, ctx, zone) {
+  const C = ctx.C, h = ctx.city.half, idx = s.riftSeq++;
+  for (let tr = 0; tr < 400; tr++) {
+    const x = Math.floor((rng(s.seed, 'spawn', zone, idx, tr, 'x') * 2 - 1) * (h - 20)) + 0.5;
+    const y = Math.floor((rng(s.seed, 'spawn', zone, idx, tr, 'y') * 2 - 1) * (h - 20)) + 0.5;
+    if (!openAround(ctx, x, y, C['rft.open_m'])) continue;
+    if (s.rifts.some((r) => !r.cleared && len(r.x - x, r.y - y) < C['rft.min_gap'])) continue;
+    if (s.runner && len(s.runner.x - x, s.runner.y - y) < C['rft.enter_r'] * 3) continue;
+    const b = nearestBuilding(ctx, x, y);
+    const type = D.RIFT_TYPES[b?.use] || D.RIFT_TYPES._;
+    const zt = s.zones[zone].tier;
+    s.rifts.push({ id: 'r' + idx, zone, x, y, type: type.name, attr: type.attr, trait: type.trait, tiers: [zt, Math.min(C['cty.tiers'], zt + 1)], cleared: false });
+    return;
+  }
+}
+// 필드 몹 무리(FLD-04). 무리마다 성질 하나·유형 몇 가지
+function spawnFieldGroup(s, ctx, zone, gi) {
+  const C = ctx.C, h = ctx.city.half, tier = s.zones[zone].tier;
+  for (let tr = 0; tr < 400; tr++) {
+    const x = (rng(s.seed, 'spawn', zone, 'g', gi, tr, 'x') * 2 - 1) * (h - 20);
+    const y = (rng(s.seed, 'spawn', zone, 'g', gi, tr, 'y') * 2 - 1) * (h - 20);
+    if (ctx.city.at(x, y) !== 0) continue;
+    if (len(x - s.runner.x, y - s.runner.y) < C['fld.start_safe']) continue;
+    if (s.fieldMobs.some((g) => len(g.home[0] - x, g.home[1] - y) < C['fld.home_gap'])) continue;
+    const trait = pick(D.TRAITS, rng(s.seed, 'mob', zone, 'g', gi, 'trait'));
+    const g = { id: 'g' + gi, zone, home: [x, y], tier, trait, chasing: false, returning: false, cleared: false, fledAt: -1e9, mobs: [] };
+    const types = pickTypes(s, ctx, ['g', gi]);
+    const n = C['cbt.base_count'] + tier * C['cbt.count_per_tier'];
+    for (let i = 0; i < n; i++) {
+      const a = rng(s.seed, 'mob', 'g', gi, i, 'a') * 2 * PI, rr = C['fld.group_r'] * Math.sqrt(rng(s.seed, 'mob', 'g', gi, i, 'r'));
+      let mx = x + dcos(a) * rr, my = y + dsin(a) * rr;
+      if (ctx.city.at(mx, my) !== 0) { mx = x; my = y; }
+      const m = makeMob(s, ctx, types[i % types.length], tier, trait, mx, my);
+      m.g = g.id; m.hx = mx; m.hy = my;
+      g.mobs.push(m);
+    }
+    s.fieldMobs.push(g);
+    return;
+  }
+}
+function pickTypes(s, ctx, key) {          // 한 무리에 섞는 유형(CBT-02, cbt.wave_types 가지)
+  const pool = D.MINION_TYPES.slice(), out = [];
+  for (let i = 0; i < ctx.C['cbt.wave_types'] && pool.length; i++) out.push(pool.splice(Math.floor(rng(s.seed, 'mob', ...key, 'type', i) * pool.length), 1)[0]);
+  return out;
+}
+function makeMob(s, ctx, type, tier, trait, x, y, opt = {}) {
+  const row = ctx.mobs[opt.elite ? '엘리트' : opt.boss ? '보스' : type];
+  const w = tw(ctx, tier);
+  return {
+    id: 'm' + (++s.cb.seq), type, kind: (trait || '오류') + ' ' + (opt.boss ? '보스' : opt.elite ? '엘리트' : type),
+    trait, tier, x, y, hp: row['체력'] * w, max: row['체력'] * w, r: row['반경 m'],
+    spd: ctx.C['fld.mob_speed'] * row['속도 배'], dmg: row['피해'] * w, cdMax: sec(ctx, row['공격 간격 초']), range: row['사거리 m'],
+    cd: 0, st: { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 },
+    mode: 'idle', timer: 0, dx: 0, dy: 0, elite: !!opt.elite, boss: !!opt.boss, weak: false, seal: 0, hitOnce: false,
+    attr: opt.attr || null,
+  };
+}
+
+// ───────── 한 번 행동(DGE-04) ─────────
+export function step(state, action, ctx) {
+  const s = clone(state); s.fx = [];
+  const C = ctx.C, a = action;
+  const menuOk = s.mode === 'field' && !fieldBusy(s);                    // 판 밖·쫓기지 않을 때만(FLD-04, RFT-07)
+  const ok = (cond, why) => { if (!cond) note(s, 'deny', { why }); return cond; };
+  switch (a.t) {
+    case 'pickArm': {                                                   // 시작 팔 부품(SKL-14), 흐름 「처음 시작」 3~5
+      if (!ok(s.mode === 'start' && D.FAMILIES.includes(a.family), '지금은 고를 수 없음')) break;
+      s.gear.arm = newPart(s, 'arm', a.family, 0); s.gear.skin = newPart(s, 'skin', null, 0); s.gear.nerve = newPart(s, 'nerve', null, 0);
+      const st = startPoint(ctx);
+      s.runner = newRunner(s, ctx, st[0], st[1]);
+      s.mode = 'field';
+      for (let i = 0; i < C['rft.per_zone']; i++) spawnRift(s, ctx, 'z0');
+      for (let i = 0; i < C['fld.mobs_per_zone']; i++) spawnFieldGroup(s, ctx, 'z0', i);
+      break;
+    }
+    case 'enter': {                                                     // 입구에서 등급을 고르고 들어간다(RFT-03, RFT-05)
+      const r = s.rifts.find((x) => x.id === a.rift && !x.cleared);
+      if (!ok(s.mode === 'field' && r, '들어갈 수 없음')) break;
+      if (!ok(len(r.x - s.runner.x, r.y - s.runner.y) <= C['rft.enter_r'] * 2, '입구에서 멀다')) break;
+      if (!ok(a.tier >= r.tiers[0] && a.tier <= r.tiers[1] && a.tier <= s.openTier, '잠긴 등급')) break;
+      startRun(s, ctx, r, a.tier);
+      break;
+    }
+    case 'retryBoss': {                                                 // 보스 앞에서 다시(RFT-08)
+      if (!ok(s.run && s.run.dead && s.run.atBoss, '보스 앞이 아님')) break;
+      s.run.dead = false; resetArena(s, ctx); startBoss(s, ctx);
+      break;
+    }
+    case 'restart': {                                                   // 처음부터(RFT-08)
+      if (!ok(s.run && s.run.dead, '판이 끝나지 않음')) break;
+      const r = s.rifts.find((x) => x.id === s.run.rift); const tier = s.run.tier;
+      s.run = null; startRun(s, ctx, r, tier);
+      break;
+    }
+    case 'leave': {                                                     // 나가기(RFT-05). 죽었거나 끝났을 때
+      if (!ok(s.run && (s.run.dead || s.run.phase === 'done'), '판 도중에는 나갈 수 없음')) break;
+      leaveRun(s, ctx);
+      break;
+    }
+    case 'equip': {                                                     // SKL-09
+      if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
+      const list = (a.slots || []).filter((id, i, arr) => s.skills[id] && arr.indexOf(id) === i).slice(0, C['skl.slots']);
+      s.equipped = list;
+      break;
+    }
+    case 'fit': {                                                       // 개조 부품 끼우기(GER-01)
+      if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
+      const i = s.gear.bag.findIndex((p) => p.id === a.item); if (!ok(i >= 0, '없는 부품')) break;
+      const p = s.gear.bag[i], old = s.gear[p.slot];
+      s.gear.bag.splice(i, 1); s.gear[p.slot] = p;
+      if (old) { s.gear.bag.push(old); p.chips = old.chips; old.chips = []; }   // 꽂힌 칩은 새 부품으로 옮긴다
+      s.runner.hp = Math.min(s.runner.hp, maxHp(s, ctx));
+      break;
+    }
+    case 'plug': {                                                      // 속성 칩 꽂기·빼기(GER-13). 판 밖에서 비용 없이
+      if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
+      const part = s.gear[a.part]; if (!ok(part, '없는 부위')) break;
+      for (const k of D.PARTS) if (s.gear[k]) s.gear[k].chips = s.gear[k].chips.filter((c) => c !== a.chip);
+      if (a.chip && s.chips.some((c) => c.id === a.chip)) part.chips = [a.chip].concat(part.chips.filter((c) => c !== a.chip)).slice(0, C['ger.chip_slots']);
+      else part.chips = [];
+      break;
+    }
+    case 'upgrade': {                                                   // 강화는 실패하지 않는다(GER-08)
+      if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
+      const it = findItem(s, a.item); if (!ok(it, '없는 물건')) break;
+      if (!ok(it.up < C['ger.max_upgrade'], '최대 강화')) break;
+      const cost = upgradeCost(s, ctx, it);
+      if (!ok(s.credit >= cost.credit && totalMat(s) >= cost.mat, '재화·재료가 모자람')) break;
+      s.credit -= cost.credit; takeMat(s, cost.mat);
+      it.up += 1;
+      note(s, 'upgrade', { item: it.id, up: it.up });
+      break;
+    }
+    case 'assist': s.settings.assist = !!a.on; s.deathsAssist = 0; break; // CBT-06
+    default: note(s, 'deny', { why: '모르는 행동' });
+  }
+  if (a.t !== 'assist') s.log.push(a);
+  return s;
+}
+function findItem(s, id) {
+  for (const k of D.PARTS) if (s.gear[k]?.id === id) return s.gear[k];
+  return s.gear.bag.find((p) => p.id === id) || s.chips.find((c) => c.id === id) || null;
+}
+// 강화 비용(GER-08): 재화 = ger.upgrade_base × ger.upgrade_growth^강화, 재료 ger.upgrade_mat 개
+export function upgradeCost(s, ctx, it) {
+  return { credit: Math.round(ctx.C['ger.upgrade_base'] * ctx.C['ger.upgrade_growth'] ** it.up), mat: ctx.C['ger.upgrade_mat'] };
+}
+const totalMat = (s) => Object.values(s.materials).reduce((a, b) => a + Math.floor(b), 0);
+function takeMat(s, n) {                     // 가장 많이 가진 속성 재료부터 쓴다(어느 재료를 쓸지는 정해지지 않음 — 보고 「결정할 것」)
+  while (n > 0) {
+    const k = Object.keys(s.materials).sort((a, b) => s.materials[b] - s.materials[a] || (a < b ? -1 : 1))[0];
+    if (!k || s.materials[k] < 1) return;
+    s.materials[k] -= 1; n--;
+  }
+}
+
+function startPoint(ctx) {                   // 시작 자리: 구역 가운데에서 가장 가까운 트인 바닥
+  for (let r = 0; r < 300; r += 2) for (let a = 0; a < 16; a++) {
+    const x = Math.round(dcos(a * PI / 8) * r) + 0.5, y = Math.round(dsin(a * PI / 8) * r) + 0.5;
+    if (openAround(ctx, x, y, 3)) return [x, y];
+  }
+  return [0.5, 0.5];
+}
+function newRunner(s, ctx, x, y) {
+  return { x, y, hp: maxHp(s, ctx), fx: 1, fy: 0, moving: 0, st: { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }, cds: {}, inB: -1, tank: 0, fieldX: x, fieldY: y };
+}
+
+// ───────── 균열 판(RFT-05, 07, 08) ─────────
+function startRun(s, ctx, rift, tier) {
+  const C = ctx.C;
+  s.runner.fieldX = s.runner.x; s.runner.fieldY = s.runner.y;
+  const shape = Math.floor(rng(s.seed, 'mob', rift.id, 'shape') * C['rft.arena_shapes']);
+  s.run = { rift: rift.id, tier, attr: rift.attr, trait: rift.trait, type: rift.type, shape, wave: 0, phase: 'gap', timer: sec(ctx, C['rft.wave_gap_s']), atBoss: false, dead: false, startT: s.t, bossT: 0, deaths: 0, reward: null };
+  s.mode = 'rift';
+  resetArena(s, ctx);
+  note(s, 'enter', { rift: rift.id, tier });
+}
+function resetArena(s, ctx) {
+  s.cb.mobs = []; s.cb.shots = []; s.cb.tele = []; s.cb.areas = [];
+  s.runner.x = 0; s.runner.y = -ctx.C['rft.arena_r'] * 0.6;          // 입구 쪽(공간 아래)에서 시작
+  s.runner.hp = maxHp(s, ctx);                                        // 판 시작·보스 앞 다시는 체력 가득(RFT-08)
+  s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 };
+  s.runner.cds = {}; s.runner.tank = 0;
+  s.fired = {};
+}
+const mobTrait = (s, key) => s.run.trait || pick(D.TRAITS, rng(s.seed, 'mob', s.run.rift, ...key, 'trait'));   // 야생 오류는 섞임
+function arenaSpawnPos(s, ctx, key) {
+  const a = rng(s.seed, 'mob', s.run.rift, ...key, 'a') * 2 * PI, R = ctx.C['rft.arena_r'] * (0.7 + 0.2 * rng(s.seed, 'mob', s.run.rift, ...key, 'r'));
+  return [dcos(a) * R, dsin(a) * R];
+}
+function spawnWave(s, ctx) {                 // 졸개 무리(CBT-02): 수 = cbt.base_count + 등급 × cbt.count_per_tier
+  const C = ctx.C, run = s.run, n = C['cbt.base_count'] + run.tier * C['cbt.count_per_tier'];
+  const types = pickTypes(s, ctx, [run.rift, 'w', run.wave]);
+  for (let i = 0; i < n; i++) {
+    const [x, y] = arenaSpawnPos(s, ctx, ['w', run.wave, i]);
+    const m = makeMob(s, ctx, types[i % types.length], run.tier, mobTrait(s, ['w', run.wave, i]), x, y, { attr: run.attr });
+    m.mode = 'chase'; s.cb.mobs.push(m);
+  }
+  note(s, 'wave', { n: run.wave + 1, of: C['rft.waves'] });
+}
+function spawnElite(s, ctx) {                // 엘리트: 졸개 유형 하나를 강하게(CBT-02)
+  const run = s.run, type = pick(D.MINION_TYPES, rng(s.seed, 'mob', run.rift, 'elite'));
+  const [x, y] = arenaSpawnPos(s, ctx, ['e']);
+  const m = makeMob(s, ctx, type, run.tier, mobTrait(s, ['e']), x, y, { elite: true, attr: run.attr });
+  m.mode = 'chase'; s.cb.mobs.push(m);
+  note(s, 'elite', { type });
+}
+function startBoss(s, ctx) {                 // 보스: 패턴 cbt.boss_patterns 개(CBT-05)
+  const C = ctx.C, run = s.run;
+  run.phase = 'boss'; run.atBoss = true; run.bossT = s.t;
+  const [lo, hi] = C['cbt.boss_patterns'];
+  const nPat = lo + Math.floor(rng(s.seed, 'mob', run.rift, 'npat') * (hi - lo + 1));
+  const pool = D.BOSS_PATTERNS.slice(), pats = [];
+  for (let i = 0; i < nPat; i++) pats.push(pool.splice(Math.floor(rng(s.seed, 'mob', run.rift, 'pat', i) * pool.length), 1)[0]);
+  const extra = pool.length ? pool[Math.floor(rng(s.seed, 'mob', run.rift, 'pat2') * pool.length)] : null;   // 2단계에 더하는 패턴
+  const m = makeMob(s, ctx, '보스', run.tier, mobTrait(s, ['b']), 0, C['rft.arena_r'] * 0.4, { boss: true, attr: run.attr });
+  m.mode = 'chase'; m.pats = pats; m.extra = extra; m.phase = 1; m.pcd = {}; m.busy = 0;
+  pats.forEach((p, i) => (m.pcd[p] = sec(ctx, 1.5 + i)));          // 첫 패턴은 바로 쏟아지지 않게 어긋나게(초 단위 계수가 아님: 순서만 엇갈림)
+  s.cb.mobs.push(m);
+  note(s, 'boss', { pats });
+}
+function leaveRun(s, ctx) {
+  s.mode = 'field';
+  s.cb = { mobs: [], shots: [], tele: [], areas: [], seq: s.cb.seq };
+  s.runner.x = s.runner.fieldX; s.runner.y = s.runner.fieldY;
+  s.runner.hp = maxHp(s, ctx); s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 };
+  s.run = null;
+  note(s, 'leave');
+}
+
+// ───────── 고정 틱(CBT-07) ─────────
+// sticks: 틱마다 {x, y} (길이 0~1 = 기울인 만큼). 받은 state 는 그대로 두고 새 state 를 돌려준다
+export function advance(state, sticks, ctx) {
+  const s = clone(state); s.fx = [];
+  for (const st of sticks) tick(s, st, ctx);
+  return s;
+}
+function tick(s, stick, ctx) {
+  if (s.mode === 'start' || (s.run && (s.run.dead || s.run.phase === 'done'))) return;
+  s.t++;
+  const C = ctx.C, dt = ctx.dt, R = s.runner, inRift = s.mode === 'rift';
+  // 1) 이동(FLD-02): 기울인 방향으로, 기울인 만큼 빠르게. 감전·멈춤·꺼짐이면 못 움직임(CBT-08)
+  let sx = stick?.x || 0, sy = stick?.y || 0; const sl = len(sx, sy);
+  if (sl > 1) { sx /= sl; sy /= sl; }
+  const frozen = R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
+  if (frozen) { sx = 0; sy = 0; }
+  const sp = C['fld.walk_speed'] * dt;
+  const ox = R.x, oy = R.y;
+  moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
+  const moved = len(R.x - ox, R.y - oy);
+  R.moving = moved / dt;
+  if (sl > 0.05) { R.fx = sx / Math.max(sl, 1e-9) * (sl > 1 ? 1 : 1); R.fy = sy / Math.max(sl, 1e-9); }
+  const mobs = activeMobs(s, ctx);
+  // 걷기 행동 수치: 몹이 fld.aggro_m 의 두 배 안에 있을 때만(SKL-02)
+  if (moved > 0 && mobs.some((m) => !m.weak && len(m.x - R.x, m.y - R.y) < C['fld.aggro_m'] * 2)) addAct(s, ctx, '걷기', moved);
+  // 2) 필드: 건물 안·상자·필드 몹 알아챔/포기(FLD-03, 04, 06)
+  if (!inRift) fieldTick(s, ctx);
+  else riftTick(s, ctx);
+  // 3) 몹 움직임과 공격
+  const all = activeMobs(s, ctx);
+  if (!inRift && all.some((m) => m.mode === 'chase')) buildFlow(s, ctx);
+  for (const m of all) mobTick(s, ctx, m, inRift);
+  separate(s, ctx, all);
+  // 4) 러너 스킬 자동 발동(CBT-01)
+  autoFire(s, ctx, all);
+  // 5) 탄·예고·장판
+  shotsTick(s, ctx, all);
+  teleTick(s, ctx, all);
+  areasTick(s, ctx, all);
+  // 6) 상태 시간 줄이기·감염 피해
+  statusTick(s, ctx, R, true);
+  for (const m of all) statusTick(s, ctx, m, false);
+  // 7) 봉인(CBT-03)·정리
+  sealTick(s, ctx, all);
+  // 8) 죽음
+  if (R.hp <= 0) onDeath(s, ctx);
+}
+function activeMobs(s, ctx) {
+  if (s.mode === 'rift') return s.cb.mobs;
+  const out = [], R = s.runner, A = ctx.C['fld.active_m'];
+  for (const g of s.fieldMobs) {
+    if (g.cleared) continue;
+    if (!g.chasing && !g.returning && len(g.home[0] - R.x, g.home[1] - R.y) > A) continue;   // 먼 무리는 계산을 쉰다
+    for (const m of g.mobs) out.push(m);
+  }
+  return out;
+}
+// 몸 하나를 벽·기둥에 막히며 움직인다(축마다 따로 미끄러짐)
+function moveBody(s, ctx, b, dx, dy, r) {
+  if (s.mode === 'rift') {
+    b.x += dx; b.y += dy;
+    const A = ctx.C['rft.arena_r'], d = len(b.x, b.y);
+    if (d > A - r) { b.x *= (A - r) / d; b.y *= (A - r) / d; }
+    for (const [px, py, pr] of D.ARENA_SHAPES[s.run.shape]) {
+      const cx = px * A, cy = py * A, rr = pr * A + r, ex = b.x - cx, ey = b.y - cy, e = len(ex, ey);
+      if (e < rr && e > 1e-9) { b.x = cx + ex / e * rr; b.y = cy + ey / e * rr; }
+    }
+    return;
+  }
+  const c = ctx.city, free = (x, y) => !c.solid(x - r, y - r) && !c.solid(x + r, y - r) && !c.solid(x - r, y + r) && !c.solid(x + r, y + r);
+  if (free(b.x + dx, b.y)) b.x += dx;
+  if (free(b.x, b.y + dy)) b.y += dy;
+}
+function arenaBlocked(s, ctx, x0, y0, x1, y1) {      // 기둥이 탄을 막는가
+  const A = ctx.C['rft.arena_r'];
+  for (const [px, py, pr] of D.ARENA_SHAPES[s.run.shape]) {
+    const cx = px * A, cy = py * A, vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy || 1e-9;
+    const t = clamp(((cx - x0) * vx + (cy - y0) * vy) / L2, 0, 1);
+    if (len(x0 + vx * t - cx, y0 + vy * t - cy) < pr * A) return true;
+  }
+  return false;
+}
+const blocked = (s, ctx, x0, y0, x1, y1) => (s.mode === 'rift' ? arenaBlocked(s, ctx, x0, y0, x1, y1) : ctx.city.blocked(x0, y0, x1, y1));
+const solidAt = (s, ctx, x, y) => (s.mode === 'rift' ? arenaBlocked(s, ctx, x, y, x, y) || len(x, y) > ctx.C['rft.arena_r'] : ctx.city.solid(x, y));
+
+// ───────── 필드(FLD) ─────────
+function fieldTick(s, ctx) {
+  const C = ctx.C, R = s.runner, c = ctx.city;
+  const v = c.at(R.x, R.y); R.inB = v >= 2 ? v - 2 : -1;
+  // 상자: 닿으면 열린다(FLD-03, FLD-06). 쫓기는 동안에도 열 수 있다
+  if (R.inB >= 0) {
+    const bid = R.inB, boxes = boxesOf(ctx, s.seed, bid), got = s.surveyed[bid] || 0;
+    if (got >= 0) boxes.forEach(([bx, by], i) => {
+      if ((s.surveyed[bid] || 0) & (1 << i)) return;
+      if (len(bx - R.x, by - R.y) > C['fld.box_r']) return;
+      s.surveyed[bid] = (s.surveyed[bid] || 0) | (1 << i);
+      note(s, 'box', { bid, i, x: bx, y: by });
+      if (s.surveyed[bid] === (1 << boxes.length) - 1) surveyDone(s, ctx, bid);
+    });
+  }
+  // 필드 몹 무리: 알아채기(fld.aggro_m)·포기(자리 기준 fld.leash_m, FLD-04)
+  for (const g of s.fieldMobs) {
+    if (g.cleared) continue;
+    const live = g.mobs.filter((m) => !m.weak);
+    if (!g.chasing && !g.returning && live.some((m) => len(m.x - R.x, m.y - R.y) < C['fld.aggro_m'])) {
+      g.chasing = true; for (const m of g.mobs) m.mode = 'chase';
+      note(s, 'aggro', { g: g.id, x: g.home[0], y: g.home[1] });
+    }
+    if (g.chasing && live.some((m) => len(m.x - g.home[0], m.y - g.home[1]) > C['fld.leash_m'])) {
+      g.chasing = false; g.returning = true;
+      for (const m of g.mobs) { m.mode = 'return'; m.hp = m.max; m.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; }
+      note(s, 'leash', { g: g.id });
+      if ((s.t - g.fledAt) * ctx.dt >= C['skl.flee_cd']) addAct(s, ctx, '따돌림', 1);   // 같은 무리는 skl.flee_cd 안에 다시 안 셈(SKL-02)
+      g.fledAt = s.t;
+    }
+    if (g.returning && g.mobs.every((m) => m.mode === 'idle')) g.returning = false;
+  }
+}
+// 건물 하나를 다 열었을 때(FLD-03): 그 건물 용도 속성의 지식 조각을 늘 하나 이상
+function surveyDone(s, ctx, bid) {
+  const C = ctx.C, b = ctx.city.buildings[bid];
+  let attr = D.USE_ATTR[b.use];
+  if (knowCount(s, attr) >= C['knw.per_attr']) {             // 이미 다 모은 속성 → 덜 모은 속성으로 바꿔 준다
+    attr = D.ATTRS.slice().sort((a, c) => knowCount(s, a) - knowCount(s, c) || (s.pieces[a] || 0) - (s.pieces[c] || 0))[0];
+  }
+  let grade = pickW(C['fld.survey_grade'], rng(s.seed, 'survey', bid, 'grade'));
+  if (grade === '보통' && s.pity.survey >= C['fld.survey_pity']) grade = '좋음';   // 운 보정
+  s.pity.survey = grade === '보통' ? s.pity.survey + 1 : 0;
+  const res = { bid, grade, attr, pieces: 0, mat: 0, know: false };
+  if (grade === '드묾') { addKnowledge(s, ctx, attr); res.know = true; }
+  else {
+    res.pieces = C['fld.survey_pieces'][grade];
+    addPieces(s, ctx, attr, res.pieces);
+    if (grade === '좋음') { res.mat = C['fld.survey_mat']; s.materials[attr] = (s.materials[attr] || 0) + res.mat; }
+  }
+  addAct(s, ctx, '조사', 1);
+  note(s, 'survey', res);
+}
+function addPieces(s, ctx, attr, n) {      // 조각이 모이면 지식(KNW-03)
+  s.pieces[attr] = (s.pieces[attr] || 0) + n;
+  while (s.pieces[attr] >= ctx.C['knw.pieces'] && knowCount(s, attr) < ctx.C['knw.per_attr']) { s.pieces[attr] -= ctx.C['knw.pieces']; addKnowledge(s, ctx, attr); }
+}
+function addKnowledge(s, ctx, attr) {
+  const n = knowCount(s, attr);
+  if (n >= ctx.C['knw.per_attr']) return;
+  s.knowledge.push(attr + '#' + n);
+  note(s, 'knowledge', { attr, n: n + 1 });
+  if (n + 1 === ctx.C['knw.principle_n']) note(s, 'principle', { attr });   // 원리 = 화면에서 「시너지 준비됨」(KNW-05, KNW-08)
+}
+// 몹이 러너 쪽으로 길을 찾는 거리 지도(필드 건물 사이). 러너 둘레 창만 계산
+function buildFlow(s, ctx) {
+  const c = ctx.city, C = ctx.C, W = Math.ceil(C['fld.leash_m'] + C['fld.aggro_m']) + 4, S = 2 * W + 1;
+  const rx = Math.floor(s.runner.x + c.half), ry = Math.floor(s.runner.y + c.half);
+  const dist = new Int32Array(S * S).fill(-1), q = new Int32Array(S * S);
+  let h = 0, t = 0;
+  const idx = (x, y) => (y - ry + W) * S + (x - rx + W);
+  dist[idx(rx, ry)] = 0; q[t++] = idx(rx, ry);
+  while (h < t) {
+    const i = q[h++], x = (i % S) - W + rx, y = Math.floor(i / S) - W + ry, d = dist[i];
+    for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + ddx, ny = y + ddy;
+      if (Math.abs(nx - rx) > W || Math.abs(ny - ry) > W || nx < 0 || ny < 0 || nx >= c.n || ny >= c.n) continue;
+      const j = idx(nx, ny);
+      if (dist[j] >= 0 || c.g[ny * c.n + nx] === 1) continue;
+      dist[j] = d + 1; q[t++] = j;
+    }
+  }
+  ctx.flow = { dist, W, S, rx, ry };
+}
+function flowDir(ctx, x, y) {               // 거리 지도에서 내려가는 방향
+  const f = ctx.flow, c = ctx.city; if (!f) return null;
+  const gx = Math.floor(x + c.half), gy = Math.floor(y + c.half);
+  const at = (X, Y) => (Math.abs(X - f.rx) > f.W || Math.abs(Y - f.ry) > f.W ? -1 : f.dist[(Y - f.ry + f.W) * f.S + (X - f.rx + f.W)]);
+  const d0 = at(gx, gy); if (d0 < 0) return null;
+  let best = null, bd = d0;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const d = at(gx + dx, gy + dy);
+    if (d >= 0 && d < bd && (dx === 0 || dy === 0 || (at(gx + dx, gy) >= 0 && at(gx, gy + dy) >= 0))) { bd = d; best = [dx, dy]; }
+  }
+  if (!best) return null;
+  const tx = gx + best[0] + 0.5 - c.half - x, ty = gy + best[1] + 0.5 - c.half - y, l = len(tx, ty) || 1;
+  return [tx / l, ty / l];
+}
+
+// ───────── 균열 진행(RFT-05) ─────────
+function riftTick(s, ctx) {
+  const run = s.run, C = ctx.C;
+  const alive = s.cb.mobs.filter((m) => !m.sealed).length;
+  if (run.phase === 'gap') {
+    if (--run.timer <= 0) {
+      if (run.wave < C['rft.waves']) { run.phase = 'wave'; spawnWave(s, ctx); }
+      else if (run.wave === C['rft.waves']) { run.phase = 'elite'; spawnElite(s, ctx); }
+      else startBoss(s, ctx);
+    }
+  } else if ((run.phase === 'wave' || run.phase === 'elite') && alive === 0) {
+    clearGroup(s, ctx, run.tier, false);
+    run.wave += 1; run.phase = 'gap'; run.timer = sec(ctx, C['rft.wave_gap_s']);
+  } else if (run.phase === 'boss' && alive === 0) {
+    clearGroup(s, ctx, run.tier, false);
+    finishRun(s, ctx);
+  }
+}
+// 몹 무리 하나를 정리했을 때(DGE-05 clearGroup): 숙련 경험(SKL-03)
+function clearGroup(s, ctx, tier, field) {
+  const C = ctx.C, tot = Object.values(s.fired).reduce((a, b) => a + b, 0);
+  if (tot > 0 && tier >= s.openTier - C['skl.weak_gap'] + 1 - 1 && !(tier <= s.openTier - C['skl.weak_gap'])) {
+    for (const [id, n] of Object.entries(s.fired)) if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_clear'] * tw(ctx, tier) * (n / tot));
+  }
+  s.fired = {};
+}
+// 판 끝: 보스 정리 → 상자(RFT-09), 정화도(CTY-04), 다음 등급(CTY-06), 균열이 사라지고 새 균열(RFT-02)
+function finishRun(s, ctx) {
+  const C = ctx.C, run = s.run, rift = s.rifts.find((r) => r.id === run.rift);
+  const attr = run.attr || pick(D.ATTRS, rng(s.seed, 'drop', run.rift, 'mat'));
+  const rw = { credit: Math.round(C['rft.reward_credit'] * tw(ctx, run.tier)), mat: C['rft.reward_mat'], attr, item: null, minutes: (s.t - run.startT) * ctx.dt / 60 };
+  s.credit += rw.credit; s.materials[attr] = (s.materials[attr] || 0) + rw.mat;
+  // 장비: 보스 상자에서 rft.drop_chance, 운 보정 ger.pity(GER-05)
+  const roll = rng(s.seed, 'drop', run.rift, run.tier, 'roll');
+  if (roll < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropItem(s, ctx, run.tier, run.rift); s.pity.drop = 0; }
+  else s.pity.drop += 1;
+  const z = s.zones[rift.zone];
+  z.purify = Math.min(100, z.purify + C['cty.purify_per_rift']);
+  if (run.tier >= s.openTier && s.openTier < C['cty.tiers']) { s.openTier = run.tier + 1; rw.opened = s.openTier; }
+  rift.cleared = true;
+  s.rifts = s.rifts.filter((r) => !r.cleared);
+  spawnRift(s, ctx, rift.zone);             // 새 균열이 생기는 때는 검토 중(RFT-02) — 지금은 바로 (보고 「결정할 것」)
+  run.phase = 'done'; run.reward = rw;
+  note(s, 'clear', rw);
+}
+function dropItem(s, ctx, tier, key) {       // GER-04, GER-05, GER-13
+  const C = ctx.C, r = (k) => rng(s.seed, 'drop', key, tier, k);
+  const odds = C['ger.grade_odds'][tier - 1];
+  let a = r('grade'), grade = 0;
+  for (let i = 0; i < odds.length; i++) { a -= odds[i]; if (a < 0) { grade = i; break; } }
+  const smart = r('smart') < C['ger.smart_share'];
+  if (r('chip') < C['ger.chip_share']) {
+    const attr = smart && armAttr(s) ? armAttr(s) : pick(D.ATTRS, r('attr'));
+    const chip = { id: 'c' + (++s.itemSeq), attr, grade, up: 0 };
+    s.chips.push(chip);
+    return { kind: 'chip', ...chip };
+  }
+  const slot = pick(D.PARTS, r('slot'));
+  const fam = slot === 'arm' ? (smart ? s.gear.arm.family : pick(D.FAMILIES, r('fam'))) : null;
+  const p = newPart(s, slot, fam, grade);
+  s.gear.bag.push(p);
+  return { kind: 'part', ...p };
+}
+
+// ───────── 몹(CBT-02, CBT-05) ─────────
+function mobTick(s, ctx, m, inRift) {
+  if (m.weak || m.sealed) return;
+  const C = ctx.C, R = s.runner, dt = ctx.dt;
+  if (m.cd > 0) m.cd--;
+  if (m.st.stun > 0 || m.st.off > 0 || m.st.shock > 0) return;          // 멈춤·꺼짐·감전(CBT-08)
+  const dx = R.x - m.x, dy = R.y - m.y, d = len(dx, dy) || 1e-9, ux = dx / d, uy = dy / d;
+  let spd = m.spd * dt;
+  if (m.elite && m.hp < m.max * C['cbt.boss_phase_at']) spd *= C['cbt.elite_rage'];   // 엘리트: 체력이 줄면 빨라짐(CBT-02)
+  if (m.mode === 'idle') return;
+  if (m.mode === 'return') {                // 자리로 돌아간다(FLD-04)
+    const hx = m.hx - m.x, hy = m.hy - m.y, hd = len(hx, hy);
+    if (hd < 0.5) { m.mode = 'idle'; return; }
+    const f = !ctx.city.blocked(m.x, m.y, m.hx, m.hy) ? [hx / hd, hy / hd] : null;
+    if (f) moveBody(s, ctx, m, f[0] * spd * 1.5, f[1] * spd * 1.5, m.r);
+    else { m.x = m.hx; m.y = m.hy; m.mode = 'idle'; }
+    return;
+  }
+  // 김 속에 있는 러너는 몹이 보지 못한다(CBT-08 5 「시야를 가린다」)
+  const hidden = s.cb.areas.some((a) => a.kind === 'steam' && len(a.x - R.x, a.y - R.y) < a.r);
+  const toward = () => {
+    let dir = [ux, uy];
+    if (!inRift && ctx.city.blocked(m.x, m.y, R.x, R.y)) dir = flowDir(ctx, m.x, m.y) || dir;
+    moveBody(s, ctx, m, dir[0] * spd, dir[1] * spd, m.r);
+  };
+  if (m.boss) return bossTick(s, ctx, m, d, ux, uy, spd, hidden);
+  switch (m.type) {
+    case '돌진': {                          // 바닥에 줄을 예고한 뒤 직선 돌진
+      if (m.mode === 'dash') {
+        const step = C['cbt.dash_speed'] * dt;
+        const bx = m.x, by = m.y; moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r);
+        m.timer -= step;
+        if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr); }
+        if (m.timer <= 0 || len(m.x - bx, m.y - by) < step * 0.3) { m.mode = 'chase'; m.cd = m.cdMax; }
+        return;
+      }
+      if (m.mode === 'windup') { if (--m.timer <= 0) { m.mode = 'dash'; m.timer = m.range * 1.3; m.hitOnce = false; } return; }
+      if (d < m.range && m.cd <= 0 && !hidden && !blocked(s, ctx, m.x, m.y, R.x, R.y)) {
+        m.mode = 'windup'; m.timer = sec(ctx, C['cbt.telegraph_s']); m.dx = ux; m.dy = uy;
+        addTele(s, ctx, { kind: 'line', x: m.x, y: m.y, dx: ux, dy: uy, l: m.range * 1.3, w: m.r * 2 + C['cbt.runner_r'] * 2, t: m.timer, dmg: 0, src: m.id, follow: true });
+        return;
+      }
+      if (!hidden) toward();
+      return;
+    }
+    case '원거리': {                        // 멀리서 쏨. 너무 가까우면 물러남
+      if (hidden) return;
+      const see = !blocked(s, ctx, m.x, m.y, R.x, R.y);
+      if (d > m.range * 0.9 || !see) toward();
+      else if (d < m.range * 0.45) moveBody(s, ctx, m, -ux * spd, -uy * spd, m.r);
+      if (see && d <= m.range && m.cd <= 0) {
+        m.cd = m.cdMax;
+        s.cb.shots.push({ x: m.x, y: m.y, vx: ux * C['cbt.shot_speed'], vy: uy * C['cbt.shot_speed'], r: C['cbt.shot_r'], dmg: m.dmg, attr: m.attr, t: sec(ctx, m.range * 1.5 / C['cbt.shot_speed']) });
+      }
+      return;
+    }
+    default: {                              // 추격·무리: 곧장 다가와 닿으면 때림
+      if (hidden) return;
+      if (d > m.range + m.r) toward();
+      if (d <= m.range + m.r + C['cbt.runner_r'] && m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr); }
+    }
+  }
+}
+function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
+  const C = ctx.C, R = s.runner, P = ctx.patterns;
+  if (m.phase === 1 && m.hp <= m.max * C['cbt.boss_phase_at']) {     // 2단계: 패턴 하나를 더한다(CBT-05)
+    m.phase = 2; if (m.extra) { m.pats.push(m.extra); m.pcd[m.extra] = sec(ctx, C['cbt.telegraph_s']); }
+    note(s, 'phase2', { pat: m.extra });
+  }
+  if (m.mode === 'dash') {
+    const step = C['cbt.dash_speed'] * ctx.dt;
+    moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r); m.timer -= step;
+    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg * P['돌진']['피해 배'], m.attr); }
+    if (m.timer <= 0) m.mode = 'chase';
+    return;
+  }
+  if (m.busy > 0) { if (--m.busy === 0 && m.pending) { firePattern(s, ctx, m, m.pending, ux, uy); m.pending = null; } return; }
+  for (const p of m.pats) if (m.pcd[p] > 0) m.pcd[p]--;
+  const ready = m.pats.find((p) => m.pcd[p] <= 0);
+  if (ready && !hidden) { startPattern(s, ctx, m, ready, ux, uy); m.pcd[ready] = sec(ctx, P[ready]['간격 초']); return; }
+  if (d > m.range + m.r) moveBody(s, ctx, m, ux * spd, uy * spd, m.r);
+  else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr); }
+}
+// 큰 공격은 바닥에 범위를 cbt.telegraph_s 먼저 보인다(CBT-05)
+function startPattern(s, ctx, m, p, ux, uy) {
+  const C = ctx.C, P = ctx.patterns[p], T = sec(ctx, C['cbt.telegraph_s']), R = s.runner, A = C['rft.arena_r'];
+  note(s, 'pattern', { p });
+  if (p === '돌진') {
+    m.dx = ux; m.dy = uy; m.busy = T; m.pending = p;
+    addTele(s, ctx, { kind: 'line', x: m.x, y: m.y, dx: ux, dy: uy, l: A * 1.6, w: P['크기 m'], t: T, dmg: 0, src: m.id });
+  } else if (p === '장판') {
+    for (let i = 0; i < P['수']; i++) {
+      const a = rng(s.seed, 'mob', s.run.rift, 'zone', s.t, i) * 2 * PI, rr = i === 0 ? 0 : P['크기 m'] * 1.5;
+      addTele(s, ctx, { kind: 'circle', x: R.x + dcos(a) * rr, y: R.y + dsin(a) * rr, r: P['크기 m'], t: T, dmg: m.dmg * P['피해 배'], attr: m.attr, src: m.id });
+    }
+  } else { m.busy = Math.max(1, Math.round(T / 2)); m.pending = p; }   // 탄막·소환·따라붙기는 짧게 모은 뒤 바로
+}
+function firePattern(s, ctx, m, p, ux, uy) {
+  const C = ctx.C, P = ctx.patterns[p];
+  if (p === '돌진') { m.mode = 'dash'; m.timer = C['rft.arena_r'] * 1.6; m.hitOnce = false; }
+  else if (p === '탄막') {
+    const n = P['수'], off = rng(s.seed, 'mob', s.run.rift, 'bar', s.t) * 2 * PI;
+    for (let i = 0; i < n; i++) {
+      const a = off + i * 2 * PI / n;
+      s.cb.shots.push({ x: m.x, y: m.y, vx: dcos(a) * C['cbt.shot_speed'], vy: dsin(a) * C['cbt.shot_speed'], r: C['cbt.shot_r'] * 1.5, dmg: m.dmg * P['피해 배'], attr: m.attr, t: sec(ctx, C['rft.arena_r'] * 2 / C['cbt.shot_speed']) });
+    }
+  } else if (p === '소환') {
+    for (let i = 0; i < P['수']; i++) {
+      const a = i * 2 * PI / P['수'];
+      const mm = makeMob(s, ctx, '무리', s.run.tier, m.trait, m.x + dcos(a) * (m.r + 1.5), m.y + dsin(a) * (m.r + 1.5), { attr: m.attr });
+      mm.mode = 'chase'; s.cb.mobs.push(mm);
+    }
+  } else if (p === '따라붙기') {
+    for (let i = 0; i < P['수']; i++) {
+      const a = i * 2 * PI / P['수'];
+      s.cb.shots.push({ x: m.x + dcos(a) * m.r, y: m.y + dsin(a) * m.r, vx: 0, vy: 0, r: P['크기 m'] * 0.5, dmg: m.dmg * P['피해 배'], attr: m.attr, t: sec(ctx, P['지속 초']), homing: C['fld.mob_speed'] });
+    }
+  }
+}
+function addTele(s, ctx, t) { t.id = ++s.cb.seq; t.wasIn = false; s.cb.tele.push(t); }
+function separate(s, ctx, mobs) {           // 몹끼리 겹치지 않게 살짝 민다
+  const live = mobs.filter((m) => !m.weak && !m.sealed && m.mode !== 'idle');
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j], dx = b.x - a.x, dy = b.y - a.y, d = len(dx, dy), rr = a.r + b.r;
+    if (d < rr && d > 1e-6) {
+      const push = (rr - d) * 0.5, ux = dx / d, uy = dy / d;
+      if (!a.boss) moveBody(s, ctx, a, -ux * push, -uy * push, a.r);
+      if (!b.boss) moveBody(s, ctx, b, ux * push, uy * push, b.r);
+    }
+  }
+}
+
+// ───────── 러너 공격(CBT-01, CBT-04, SKL) ─────────
+// 스킬 피해 = 팔 강도 × 스킬 위력 × 숙련 배율 × 지식 보정 × 계열 보정 × 시너지(CBT-04). 무작위 없음
+export function skillDamage(s, ctx, id) {
+  const C = ctx.C, sk = ctx.skills[id], lv = s.skills[id]?.level || 0, attr = armAttr(s);
+  const mastery = 1 + C['skl.power_per_level'] * lv;                                            // SKL-04
+  const embodied = !!s.skills[id]?.embodied;
+  const know = attr && knowCount(s, attr) > 0 ? 1 + (C['knw.bonus'] - 1) * (embodied ? C['skl.embody_mult'] : 1) : 1;  // KNW-04
+  return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해');
+}
+export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * famMod(s, ctx, '재사용');
+const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리');
+const skillDur = (s, ctx, id) => ctx.skills[id]['지속 초'] * famMod(s, ctx, '지속');
+function autoFire(s, ctx, mobs) {
+  const R = s.runner, C = ctx.C;
+  if (R.st.off > 0 || R.st.stun > 0) return;
+  const live = mobs.filter((m) => !m.weak && !m.sealed && (s.mode === 'rift' || m.mode !== 'idle' || len(m.x - R.x, m.y - R.y) < C['fld.aggro_m']));
+  if (!live.length) return;
+  const near = (rng0) => {
+    let best = null, bd = 1e18;
+    for (const m of live) { const d = len(m.x - R.x, m.y - R.y) - m.r; if (d < bd && d <= rng0 && !blocked(s, ctx, R.x, R.y, m.x, m.y)) { bd = d; best = m; } }
+    return best;
+  };
+  for (const id of ['기본 공격', ...s.equipped]) {
+    R.cds[id] = (R.cds[id] || 0) - 1;
+    if (R.cds[id] > 0) continue;
+    const sk = ctx.skills[id], dmg = skillDamage(s, ctx, id), attr = armAttr(s);
+    let fired = false;
+    if (id === '기본 공격') {                // 가장 가까운 적 한 명(FLD-02)
+      const t = near(skillRange(s, ctx, id));
+      if (t) { hitMob(s, ctx, t, dmg, attr); note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y }); fired = true; }
+    } else if (id === '파동') {              // 가장 가까운 적 쪽으로 곧게 뚫고 나감
+      const L = skillRange(s, ctx, id), t = near(L);
+      if (t) {
+        const dx = t.x - R.x, dy = t.y - R.y, d = len(dx, dy) || 1, ux = dx / d, uy = dy / d;
+        for (const m of live) { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; if (p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < sk['반경 m'] + m.r) hitMob(s, ctx, m, dmg, attr); }
+        note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: sk['반경 m'] }); fired = true;
+      }
+    } else if (id === '잔상') {              // 지금 자리에 장판을 남김
+      const r0 = sk['반경 m'];
+      if (live.some((m) => len(m.x - R.x, m.y - R.y) < r0 * 2.5)) {
+        s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+        note(s, 'skill', { id, x: R.x, y: R.y, r: r0 }); fired = true;
+      }
+    } else {                                 // 휩쓸기·반격막: 러너 둘레 원
+      const r0 = sk['반경 m'], hit = live.filter((m) => len(m.x - R.x, m.y - R.y) < r0 + m.r);
+      if (hit.length) {
+        for (const m of hit) {
+          hitMob(s, ctx, m, dmg, attr);
+          if (id === '반격막' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
+        }
+        note(s, 'skill', { id, x: R.x, y: R.y, r: r0 }); fired = true;
+      }
+    }
+    if (fired) {
+      R.cds[id] = sec(ctx, skillCd(s, ctx, id));
+      s.fired[id] = (s.fired[id] || 0) + 1;
+      if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_use']);   // 반복(SKL-03)
+    } else R.cds[id] = 0;
+  }
+}
+// 몹이 맞음 — 속성 상호작용(CBT-08 1~6)과 성질 알아내기(KNW-07)
+function hitMob(s, ctx, m, dmg, attr, depth = 0) {
+  if (m.weak || m.sealed) return;
+  const C = ctx.C;
+  let react = null;
+  const reveal = () => { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } };
+  if (attr === '물') {
+    if (m.st.heat > 0) { react = '김'; steam(s, ctx, m); }                                         // 5 물 + 과열
+    else {
+      if (m.trait === '드러난 회로') { m.st.stun = sec(ctx, C['cbt.stun_s'] * nerveBoost(s, ctx, '물')); react = D.REACT_NAME[m.trait]; reveal(); }  // 3 합선
+      m.st.wet = sec(ctx, C['cbt.wet_s']);
+    }
+  } else if (attr === '전기') {
+    m.st.shock = sec(ctx, C['cbt.shock_s']);
+    if (depth === 0) {
+      if (m.st.wet > 0) {                                                                         // 1 전기 + 젖음 → 번짐
+        const r = C['cbt.spread_r'] * nerveBoost(s, ctx, '전기');
+        for (const o of activeMobs(s, ctx)) if (o !== m && o.st.wet > 0 && len(o.x - m.x, o.y - m.y) < r) hitMob(s, ctx, o, dmg, '전기', 1);
+        react = react || '감전!';
+      }
+      if (m.trait === '쇠 몸') {                                                                   // 2 전기 + 쇠 → 이어짐
+        let cur = m; const done = new Set([m.id]); const n = Math.round(C['cbt.chain_n'] * nerveBoost(s, ctx, '전기'));
+        for (let k = 0; k < n; k++) {
+          let nx = null, nd = C['cbt.chain_r'];
+          for (const o of activeMobs(s, ctx)) if (!done.has(o.id) && !o.weak && o.trait === '쇠 몸') { const dd = len(o.x - cur.x, o.y - cur.y); if (dd < nd) { nd = dd; nx = o; } }
+          if (!nx) break;
+          done.add(nx.id); hitMob(s, ctx, nx, dmg, '전기', 1); note(s, 'chain', { x0: cur.x, y0: cur.y, x1: nx.x, y1: nx.y }); cur = nx;
+        }
+        react = D.REACT_NAME[m.trait]; reveal();
+      }
+    }
+  } else if (attr === '열') {
+    if (m.st.wet > 0) { react = '김'; steam(s, ctx, m); }                                          // 5 열 + 젖음
+    else {
+      const fast = m.trait === '냉각 약함' ? C['cbt.heat_fast'] : 1;
+      if (fast > 1) { reveal(); react = D.REACT_NAME[m.trait]; }
+      m.st.heat += C['cbt.heat_per_hit'] * fast * nerveBoost(s, ctx, '열');
+      if (m.st.heat >= C['cbt.heat_max']) { m.st.heat = 0; m.st.off = sec(ctx, C['cbt.off_s']); react = '꺼짐!'; }   // 4 과열 → 꺼짐
+    }
+  } else if (attr === '바이러스') {
+    m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']);
+    if (depth === 0 && (m.trait === '연결됨' || m.type === '무리')) {                               // 6 바이러스 + 연결됨·무리 → 퍼짐
+      const r = C['cbt.link_r'] * nerveBoost(s, ctx, '바이러스');
+      for (const o of activeMobs(s, ctx)) if (o !== m && !o.weak && (o.trait === '연결됨' || o.type === '무리') && len(o.x - m.x, o.y - m.y) < r && o.st.off <= 0) {
+        o.st.inf = sec(ctx, C['cbt.infect_s']); o.st.infDps = Math.max(o.st.infDps, dmg * C['cbt.infect_frac']); note(s, 'chain', { x0: m.x, y0: m.y, x1: o.x, y1: o.y, attr });
+      }
+      if (m.trait === '연결됨') { react = D.REACT_NAME[m.trait]; reveal(); }
+    }
+  }
+  m.hp -= dmg;
+  note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react, id: m.id });
+  if (m.hp <= 0) weaken(s, ctx, m);
+}
+function steam(s, ctx, m) {                 // 김: 젖음·과열이 서로 풀리고 시야를 가린다(CBT-08 5)
+  m.st.wet = 0; m.st.heat = 0;
+  s.cb.areas.push({ kind: 'steam', x: m.x, y: m.y, r: ctx.C['cbt.steam_r'], t: sec(ctx, ctx.C['cbt.steam_s']) });
+}
+function weaken(s, ctx, m) {                // 약화 → 봉인(CBT-03). 졸개는 바로, 엘리트·보스는 가까이서 cbt.seal_s
+  m.weak = true; m.hp = 0;
+  if (!m.elite && !m.boss) sealMob(s, ctx, m);
+  else note(s, 'weak', { id: m.id, x: m.x, y: m.y });
+}
+function sealTick(s, ctx, mobs) {
+  const C = ctx.C, R = s.runner;
+  for (const m of mobs) {
+    if (!m.weak || m.sealed) continue;
+    if (len(m.x - R.x, m.y - R.y) < C['cbt.seal_r'] + m.r) { m.seal += 1; if (m.seal >= sec(ctx, C['cbt.seal_s'])) sealMob(s, ctx, m); }
+  }
+  if (s.mode === 'rift') s.cb.mobs = s.cb.mobs.filter((m) => !m.sealed);
+  else for (const g of s.fieldMobs) {
+    if (g.cleared) continue;
+    if (g.mobs.length && g.mobs.every((m) => m.sealed)) {   // 필드 무리 정리(RFT-09 필드 몫, CTY-04)
+      g.cleared = true; g.chasing = false;
+      const C2 = ctx.C, sc = C2['rft.field_scale'], attr = pick(D.ATTRS, rng(s.seed, 'drop', g.id, 'mat'));
+      const credit = C2['rft.reward_credit'] * tw(ctx, g.tier) * sc, mat = C2['rft.reward_mat'] * sc;
+      s.credit += credit; s.materials[attr] = (s.materials[attr] || 0) + mat;
+      const z = s.zones[g.zone]; const add = Math.max(0, Math.min(C2['cty.purify_per_field'], C2['cty.field_cap'] - z.fieldPurify));
+      z.fieldPurify += add; z.purify = Math.min(100, z.purify + add);
+      clearGroup(s, ctx, g.tier, true);
+      note(s, 'fieldClear', { g: g.id, credit, mat, attr });
+    }
+  }
+}
+function sealMob(s, ctx, m) {
+  const C = ctx.C;
+  m.sealed = true; m.weak = true;
+  note(s, 'seal', { x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
+  if (m.tier <= s.openTier - C['skl.weak_gap']) return;   // 너무 약한 몹은 세지 않는다(SKL-02, KNW-06)
+  addAct(s, ctx, '처치:' + s.gear.arm.family, 1);
+  const attr = armAttr(s); if (attr) addAct(s, ctx, '속성 처치:' + attr, 1);
+  // 몹 연구 단계(KNW-06)
+  const n = (s.research[m.kind] = (s.research[m.kind] || 0) + 1), st = C['knw.research'];
+  if (n === st[0]) { if (m.trait && !s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } note(s, 'research', { kind: m.kind, stage: 1 }); }
+  if (n === st[1]) note(s, 'research', { kind: m.kind, stage: 2, habit: D.HABIT[m.elite ? '엘리트' : m.type] || '' });
+  if (n === st[2]) { if (m.trait) addKnowledge(s, ctx, D.TRAIT_ATTR[m.trait]); note(s, 'research', { kind: m.kind, stage: 3 }); }
+}
+
+// ───────── 러너가 맞음(CBT-08 러너 쪽, GER-13 막기, CBT-06 보조) ─────────
+function hurtRunner(s, ctx, dmg, attr) {
+  const C = ctx.C, R = s.runner, guard = skinAttr(s);
+  if (s.settings.assist) dmg *= 1 - Math.min(C['cbt.assist_max'], C['cbt.assist_start'] + C['cbt.assist_step'] * s.deathsAssist);
+  if (attr === '전기' && guard !== '전기') { R.st.shock = sec(ctx, C['cbt.shock_s']); if (R.st.wet > 0) dmg *= 1; }   // 절연이면 감전 없음
+  if (attr === '물' && guard !== '물') { if (R.st.heat > 0) { R.st.heat = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); } else R.st.wet = sec(ctx, C['cbt.wet_s']); }
+  if (attr === '열') {
+    if (R.st.wet > 0) { R.st.wet = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); }
+    else { R.st.heat += C['cbt.heat_per_hit'] * (guard === '열' ? C['ger.chip_guard'] : 1); if (R.st.heat >= C['cbt.heat_max']) { R.st.heat = 0; R.st.off = sec(ctx, C['cbt.off_s']); } }
+  }
+  if (attr === '바이러스' && guard !== '바이러스') { R.st.inf = sec(ctx, C['cbt.infect_s']); R.st.infDps = Math.max(R.st.infDps, dmg * C['cbt.infect_frac']); }
+  R.hp -= dmg;
+  // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
+  const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
+  R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
+  note(s, 'hurt', { v: dmg, attr });
+}
+function statusTick(s, ctx, b, isRunner) {
+  const st = b.st;
+  for (const k of ['wet', 'shock', 'stun', 'off']) if (st[k] > 0) st[k]--;
+  if (st.heat > 0) st.heat = Math.max(0, st.heat - ctx.C['cbt.heat_decay'] * ctx.dt);
+  if (st.inf > 0) {
+    st.inf--;
+    const d = st.infDps * ctx.dt;
+    if (isRunner) b.hp -= d;
+    else if (!b.weak) { b.hp -= d; if (b.hp <= 0) weaken(s, ctx, b); }
+    if (st.inf === 0) st.infDps = 0;
+  }
+}
+
+// ───────── 탄·예고·장판 ─────────
+function shotsTick(s, ctx, mobs) {
+  const R = s.runner, C = ctx.C, dt = ctx.dt, keep = [];
+  for (const b of s.cb.shots) {
+    if (b.homing) { const dx = R.x - b.x, dy = R.y - b.y, d = len(dx, dy) || 1; b.vx = dx / d * b.homing; b.vy = dy / d * b.homing; }
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (!b.homing && solidAt(s, ctx, nx, ny)) continue;       // 벽·기둥이 막는다(FLD-06)
+    b.x = nx; b.y = ny;
+    if (len(R.x - b.x, R.y - b.y) < b.r + C['cbt.runner_r']) { hurtRunner(s, ctx, b.dmg, b.attr); continue; }
+    if (--b.t > 0) keep.push(b);
+  }
+  s.cb.shots = keep;
+}
+function inTele(t, x, y, pad) {
+  if (t.kind === 'circle') return len(x - t.x, y - t.y) < t.r + pad;
+  const px = x - t.x, py = y - t.y, along = px * t.dx + py * t.dy, side = Math.abs(px * t.dy - py * t.dx);
+  return along > -pad && along < t.l + pad && side < t.w / 2 + pad;
+}
+function teleTick(s, ctx, mobs) {
+  const R = s.runner, C = ctx.C, keep = [];
+  for (const t of s.cb.tele) {
+    if (t.follow) { const m = mobs.find((x) => x.id === t.src); if (m && m.mode === 'windup') { t.x = m.x; t.y = m.y; } }
+    const inside = inTele(t, R.x, R.y, C['cbt.runner_r']);
+    if (inside) t.wasIn = true;
+    if (--t.t > 0) { keep.push(t); continue; }
+    // 터지는 순간: 안에 있으면 맞고, 들어갔다 빠져나왔으면 「피한 예고」(SKL-02, 같은 공격은 한 번)
+    if (inside && t.dmg > 0) hurtRunner(s, ctx, t.dmg, t.attr);
+    else if (t.wasIn && !inside) { addAct(s, ctx, '피한 예고', 1); note(s, 'dodge', { x: R.x, y: R.y }); }
+    if (t.kind === 'line' && t.dmg === 0) {   // 돌진 줄: 맞았는지는 돌진하는 몸이 판정. 피함만 여기서 센다
+      const m = mobs.find((x) => x.id === t.src); if (m) m._lineIn = inside;
+    }
+    note(s, 'boom', { kind: t.kind, x: t.x, y: t.y, r: t.r });
+  }
+  s.cb.tele = keep;
+}
+function areasTick(s, ctx, mobs) {
+  const keep = [];
+  for (const a of s.cb.areas) {
+    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { m.hp -= a.dps * ctx.dt; if (m.hp <= 0) weaken(s, ctx, m); }
+    if (--a.t > 0) keep.push(a);
+  }
+  s.cb.areas = keep;
+}
+
+// ───────── 죽음(FLD-04, RFT-08) ─────────
+function onDeath(s, ctx) {
+  const C = ctx.C, R = s.runner;
+  if (s.settings.assist) s.deathsAssist += 1;          // 죽을 때마다 보조가 조금 더(CBT-06)
+  note(s, 'dead', { mode: s.mode });
+  if (s.mode === 'rift') { s.run.dead = true; s.run.deaths += 1; R.hp = 0; return; }   // 가진 것은 그대로, 그 판 보상만 없음
+  // 필드: 몹이 없는 가까운 곳에서 체력 가득으로(FLD-04)
+  for (const g of s.fieldMobs) if (g.chasing) { g.chasing = false; g.returning = true; for (const m of g.mobs) { m.mode = 'return'; if (!m.weak) m.hp = m.max; } }
+  const safe = (x, y) => ctx.city.at(x, y) === 0 && s.fieldMobs.every((g) => g.cleared || g.mobs.every((m) => m.weak || len(m.x - x, m.y - y) > C['fld.aggro_m'] * 2 && len(m.hx - x, m.hy - y) > C['fld.aggro_m'] * 2));
+  let spot = null;
+  for (let r = 0; r < 400 && !spot; r += 4) for (let a = 0; a < 16 && !spot; a++) { const x = R.x + dcos(a * PI / 8) * r, y = R.y + dsin(a * PI / 8) * r; if (safe(x, y)) spot = [x, y]; }
+  if (spot) { R.x = spot[0]; R.y = spot[1]; }
+  R.hp = maxHp(s, ctx); R.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 };
+  s.cb.shots = []; s.cb.tele = [];
+}
+
+// ───────── 행동 수치 → 스킬(SKL-02), 숙련(SKL-03, 04) ─────────
+function addAct(s, ctx, key, n) {
+  s.acts[key] = (s.acts[key] || 0) + n;
+  checkEmerge(s, ctx);
+}
+// 행동 수치를 스킬마다 「생기는 조건」 막대 값으로(skl.act_unit 을 곱한 값, 기준 skl.emerge_base)
+export function emergeProgress(s, ctx) {
+  const C = ctx.C, out = {};
+  for (const sk of ctx.C.tables.skills) {
+    const id = sk['임시 스킬'], from = sk['생기는 행동'], f = D.ACT_OF_SKILL[from];
+    if (!f) continue;
+    out[id] = { from, value: f(s.acts) * C['skl.act_unit'][D.ACT_UNIT_KEY[from]], need: C['skl.emerge_base'], have: !!s.skills[id] };
+  }
+  return out;
+}
+function checkEmerge(s, ctx) {
+  for (const [id, p] of Object.entries(emergeProgress(s, ctx))) {
+    if (p.have || p.value < p.need) continue;
+    s.skills[id] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };      // 기준값을 넘으면 반드시(확률 없음)
+    if (s.equipped.length < ctx.C['skl.slots']) s.equipped.push(id);                  // 빈 칸이 있으면 바로 장착
+    note(s, 'newSkill', { id });
+  }
+}
+export const xpNeed = (ctx, lv) => ctx.C['skl.xp_base'] * ctx.C['skl.xp_growth'] ** lv;   // SKL-04
+function addXp(s, ctx, id, xp) {
+  const sk = s.skills[id], C = ctx.C; if (!sk || sk.level >= C['skl.max_level']) return;
+  sk.xp += xp;
+  const attr = armAttr(s) || '없음'; sk.xpBy[attr] = (sk.xpBy[attr] || 0) + xp;      // 속성별로도 적는다(SKL-03)
+  while (sk.level < C['skl.max_level'] && sk.xp >= xpNeed(ctx, sk.level)) { sk.xp -= xpNeed(ctx, sk.level); sk.level += 1; note(s, 'level', { id, level: sk.level }); }
+}
+
+// 화면 없는 실행기용(DGE-06): 틱마다 policy(state) 가 스틱 값을 정한다. 받은 state 는 그대로 두고 끝난 state 를 돌려준다
+export function runPolicy(state, policy, maxTicks, ctx, until) {
+  const s = clone(state); s.fx = [];
+  for (let i = 0; i < maxTicks; i++) {
+    const st = policy(s, ctx);          // policy 는 바로 앞 틱의 fx 를 볼 수 있다
+    s.fx = [];
+    tick(s, st, ctx);
+    if (until && until(s)) break;
+  }
+  return s;
+}
