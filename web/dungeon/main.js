@@ -7,6 +7,7 @@ import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, sk
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
+import { SFX, sfxOn, setSfx } from './sfx.js';
 import { loadSave, writeSave, clearSave } from './store.js';
 
 const $ = (q) => document.querySelector(q);
@@ -113,7 +114,7 @@ function curInput(first) {
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   const k = held[held.length - 1];
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null };
-  if (first) { if (pendDodge) inp.dodge = true; if (pendFlask !== null) inp.flask = pendFlask; pendDodge = false; pendFlask = null; }
+  if (first) { if (pendDodge) { inp.dodge = true; SFX.roll(); }  if (pendFlask !== null) inp.flask = pendFlask; pendDodge = false; pendFlask = null; }
   return inp;
 }
 // 칸 번호 → 스킬. 0 = 기본 공격, 1.. = 장착 순서(SKL-09). 장착 칸 수(skl.slots)를 넘는 칸은 잠김
@@ -254,6 +255,7 @@ function bindInput() {
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
+    else if (c === 'KeyM') { setSfx(!sfxOn()); toast(sfxOn() ? '소리 켬' : '소리 끔'); if (sfxOn()) SFX.ui(); renderPanels(); }
     else if (c === 'KeyH' || (c === 'Slash' && e.shiftKey)) togglePanel('help');
     else if (c === 'AltLeft' || c === 'AltRight') { e.preventDefault(); view.altShow = true; }   // 누르는 동안 모든 몹 이름·체력 보기
     else if (c === 'Tab') { e.preventDefault(); view.bigMap = !view.bigMap; }   // 큰 지도 겹쳐 보기
@@ -274,31 +276,33 @@ function handleFx(fx) {
   view.pushFx(fx);
   for (const f of fx) {
     switch (f.k) {
-      case 'hit': { if (f.react) num(f.x, f.y, f.react); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
+      case 'skill': (f.id === '기본 공격' ? SFX.shot : SFX.skill)(); break;
+      case 'flask': SFX.flask(); break;
+      case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;
       case 'newSkill': toast(`새 스킬: ${f.id} — 빈 칸에 저절로 들어감 (K)`, 'mag'); break;
       case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
       case 'knowledge': toast(`${f.attr} 지식 ${f.n}개`); break;
       case 'principle': toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
       case 'survey': toast(`조사 ${f.grade}: ${f.attr} ${f.know ? '지식 하나' : '조각 ' + f.pieces}${f.mat ? ' · 재료 ' + f.mat : ''}`); break;
-      case 'weak': num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
-      case 'seal': num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
+      case 'weak': SFX.weak(); num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
+      case 'seal': SFX.seal(); num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
       case 'aggro': toast('몹 무리가 알아챘다'); break;
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
-      case 'fieldClear': toast(`무리 정리 · 크롬 +${fmt(f.credit)}`); break;
+      case 'fieldClear': SFX.loot(); toast(`무리 정리 · 크롬 +${fmt(f.credit)}`); break;
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'wave': toast(`졸개 무리 ${f.n}/${f.of}`); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
-      case 'boss': banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
+      case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': num(state.runner.x, state.runner.y, '피함'); break;
-      case 'hurt': { const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
+      case 'hurt': { SFX.hurt(); const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
       case 'noMana': toast('마나가 모자라다'); break;
       case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
       case 'deny': toast(f.why); break;
-      case 'dead': if (f.mode === 'rift') deathBox(); else { banner('쓰러졌다', '가진 것은 그대로 — 가까운 안전한 곳에서 다시', false, 'dead'); const v = $('#vig'); v.classList.remove('dead'); void v.offsetWidth; v.classList.add('dead'); } break;   // 들판에서 쓰러지면 화면이 어둡게 붉어지고 큰 글자(장르 관례: 쓰러진 걸 놓치지 않게)
-      case 'clear': clearBox(f); break;
+      case 'dead': SFX.dead(); if (f.mode === 'rift') deathBox(); else { banner('쓰러졌다', '가진 것은 그대로 — 가까운 안전한 곳에서 다시', false, 'dead'); const v = $('#vig'); v.classList.remove('dead'); void v.offsetWidth; v.classList.add('dead'); } break;   // 들판에서 쓰러지면 화면이 어둡게 붉어지고 큰 글자(장르 관례: 쓰러진 걸 놓치지 않게)
+      case 'clear': SFX.loot(); clearBox(f); break;
       case 'upgrade': toast('강화 +' + f.up); break;
     }
   }
@@ -609,6 +613,8 @@ function knowPanel() {
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
+    el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
+      el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),
       el('button', { class: state.settings.assist ? 'primary' : '', on: () => { act({ t: 'assist', on: !state.settings.assist }); renderPanels(); } }, state.settings.assist ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '새로 시작'), el('p', {}, '이 브라우저에 저장된 진행을 지우고 처음부터 한다.'),
