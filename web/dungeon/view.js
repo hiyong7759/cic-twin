@@ -96,7 +96,7 @@ export class View {
         .replace('void main() {', `void main() {
   if (vWp.y > uRoom.w && distance(vWp.xz, uRoom.xy) < uRoom.z) discard;
   vec2 a = uRun.xz, b = uCam.xz, p = vWp.xz, ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-  if (vWp.y > 2.6 && t > 0.02 && distance(p, a + ab * t) < 2.6) discard;`);
+  if (vWp.y > 2.6 && t > 0.02 && distance(p, a + ab * t) < 2.6 + t * 9.0) discard;`);   // 러너→카메라 사이 건물은 카메라 쪽으로 갈수록 넓게 걷어 낸다(가까운 벽이 화면을 덮지 않게)
     };
     m.needsUpdate = true;
   }
@@ -231,6 +231,10 @@ export class View {
       const ht = this.hitT.get(m.id) || 0; if (ht > 0) this.hitT.set(m.id, ht - dt);
       for (const mt of o.mains) { mt.color.copy(o.main.color); }
       for (const mt of o.all) { if (ht > 0) { mt.emissive.setHex(0xffffff); mt.emissiveIntensity = 0.9 * (ht / 0.12); } else if (o.mains.includes(mt)) { mt.emissive.copy(o.main.emissive); mt.emissiveIntensity = o.main.emissiveIntensity; } else mt.emissive.setHex(0); }
+      // 큰 몹(보스·엘리트)이 러너와 카메라 사이에 서면 반쯤 비친다 — 러너와 바닥 예고가 가려지지 않게
+      const big = m.boss || m.elite, cover = big && y < ry && y > ry - (m.boss ? 9 : 5) && Math.abs(x - rx) < (m.boss ? 3.5 : 2);
+      o.op = (o.op ?? 1) + ((cover ? 0.3 : 1) - (o.op ?? 1)) * Math.min(1, dt * 8);
+      if (big) for (const mt of o.all) { if (!mt.transparent) { mt.transparent = true; mt.needsUpdate = true; } mt.opacity = o.op; mt.depthWrite = o.op > 0.95; }
       if (len2(x - rx, y - ry) < 32 * 32) bars.push([m, x, y]);
     }
     for (const [id, o] of this.mobObjs) if (!keep.has(id)) { this.scene.remove(o.root); this.mobObjs.delete(id); }

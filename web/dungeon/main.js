@@ -516,6 +516,9 @@ function showTip(t, anchor) {
   const r = anchor.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   let x = r.left + r.width / 2 - w / 2, y = r.top - h - 8;
   if (y < 8) y = r.bottom + 8;
+  // 옆 창(가방·기술) 안의 칸이면 설명은 창 바깥 화면 쪽에 칸 높이로 띄운다 — 다른 장비 칸을 덮지 않게(PoE2 와 같은 자리)
+  const pn = anchor.closest('.panel');
+  if (pn) { const pr = pn.getBoundingClientRect(); x = pn.classList.contains('right') ? pr.left - w - 10 : pr.right + 10; y = r.top + r.height / 2 - h / 2; }
   tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px'; tip.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px';
 }
 function hideTip() { $('#tip').hidden = true; }
