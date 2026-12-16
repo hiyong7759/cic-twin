@@ -13,8 +13,8 @@ const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const ATTR_COLOR = { 전기: 0x5fd8ff, 물: 0x3c7bff, 열: 0xff6a2a, 바이러스: 0x6bff6b, null: 0xe6e4ff };
 const TRAIT_COLOR = { '쇠 몸': 0x9aa7c7, '드러난 회로': 0x19f0ff, '냉각 약함': 0xff7a3a, '연결됨': 0x7dff6a, null: 0xd06bff };
 const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥과 확실히 대비되는 노랑(CBT-05)
-const CAM = { h: 15, back: 10.5, ahead: 0.6, fov: 50 };     // 필드: 남쪽 위 약 55° 에서 내려다봄, 러너가 화면 가운데
-const CAM_RIFT = { h: 19, back: 13.5, ahead: 1.5, fov: 50 }; // 균열 안: 싸움 공간이 조금 더 넓게
+const CAM = { h: 10, back: 14, ahead: 2.5, fov: 50 };       // 필드: 남쪽에서 약 35° 로 비스듬히 — 건물 벽면이 보이게(사용자 2026-12-16 "너무 내려다보니까 건물이 하나도 안보이네")
+const CAM_RIFT = { h: 14, back: 17, ahead: 3, fov: 50 };     // 균열 안: 싸움 공간이 조금 더 넓게
 
 export class View {
   constructor(canvas, over, minimap) {
@@ -22,13 +22,13 @@ export class View {
     this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.35;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0a0524);
     this.scene.fog = new THREE.FogExp2(0x24104f, 0.006);
     this.cam = new THREE.PerspectiveCamera(CAM.fov, 1, 0.3, 1500);
-    this.scene.add(new THREE.HemisphereLight(0xb0a4ff, 0x403080, 3.0));
-    this.runLight = new THREE.PointLight(0xc8d8ff, 40, 22, 1.1); this.scene.add(this.runLight);   // 러너 둘레 빛 반경(장르 관례): 가까운 바닥·몹이 또렷하게
+    this.scene.add(new THREE.HemisphereLight(0x9a8cff, 0x2a1858, 2.1));
+    this.runLight = new THREE.PointLight(0x9fd8ff, 6, 7, 2); this.scene.add(this.runLight);   // 러너 둘레만 살짝(세게 하면 바닥·몸이 하얗게 번짐 — 사용자 2026-12-16 "바닥이 하얗고 … 눈부시고")
     const sun = new THREE.DirectionalLight(0xffd8f0, 1.2); sun.position.set(-40, 80, 30); this.scene.add(sun);
     this.cityG = new THREE.Group(); this.arenaG = new THREE.Group(); this.fxG = new THREE.Group();
     this.scene.add(this.cityG, this.arenaG, this.fxG);
@@ -65,7 +65,7 @@ export class View {
     this.runner.traverse((o) => {
       const m = /^slot_(.+)_([^_]+)$/.exec(o.name || '');
       if (m) ((this.slots[m[1]] ||= {})[m[2]] ||= []).push(o);
-      if (o.isMesh) { o.frustumCulled = false; if (o.material?.name === 'chip_gem') this.gems.add(o.material); }
+      if (o.isMesh) { o.frustumCulled = false; if (o.material?.name === 'chip_gem') this.gems.add(o.material); if (o.material?.name === 'skin' && !o.material.userData.dim) { o.material.color.multiplyScalar(0.55); o.material.userData.dim = 1; } }   // 임시 모델 피부가 바닥 위에서 하얗게 떠 보여 어둡게(모델 파일은 안 고침)
     });
     this.mixer = new THREE.AnimationMixer(this.runner);
     this.clips = {}; runner.animations.forEach((a) => (this.clips[a.name.replace(/\..*$/, '').toLowerCase()] = a));
@@ -83,7 +83,7 @@ export class View {
         .replace('void main() {', `void main() {
   if (vWp.y > uRoom.w && distance(vWp.xz, uRoom.xy) < uRoom.z) discard;
   vec2 a = uRun.xz, b = uCam.xz, p = vWp.xz, ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-  if (vWp.y > 2.6 && t > 0.02 && distance(p, a + ab * t) < 7.0) discard;`);
+  if (vWp.y > 2.6 && t > 0.02 && distance(p, a + ab * t) < 2.6) discard;`);
     };
     m.needsUpdate = true;
   }
@@ -161,7 +161,7 @@ export class View {
     this.runner.rotation.y = this.runner.rotation.y + angDiff(this.runner.rotation.y, face) * Math.min(1, dt * 12);
     this.play(R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
     this.mixer.update(dt);
-    this.foot.position.copy(V(rx, ry, 0.05)); this.runLight.position.copy(V(rx, ry, 8));
+    this.foot.position.copy(V(rx, ry, 0.05)); this.runLight.position.copy(V(rx, ry, 3));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
     // 카메라: 러너를 따라 남쪽 위에서
