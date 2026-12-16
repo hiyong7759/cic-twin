@@ -450,7 +450,7 @@ export class View {
       else if (f.k === 'skill') this.flashes.push({ kind: 'bolt', x0: f.x, y0: f.y, x1: f.tx, y1: f.ty, t: 0.14, T: 0.14, c: 0x5ff6ff });   // 기본 공격: 날아가는 빛 탄
       else if (f.k === 'hit') { this.hitT.set(f.id, 0.12); this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.react ? 1.4 : 0.8, t: 0.16, T: 0.16, c: f.react ? 0xffffff : (ATTR_COLOR[f.attr] ?? 0xffe08a), shrink: true }); }
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
-      else if (f.k === 'seal') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.boss ? 5 : f.elite ? 3 : 1.4, t: 0.45, c: 0xff2bd6, grow: true });   // 봉인 = 강제 재부팅 고리(CBT-03)
+      else if (f.k === 'seal') { this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.boss ? 4 : 1.8, t: 0.3, T: 0.3, c: 0xff2bd6, shrink: true }); this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.boss ? 5 : f.elite ? 3 : 1.4, t: 0.45, c: 0xff2bd6, grow: true }); }   // 봉인 = 강제 재부팅 고리(CBT-03) + 안쪽 빛 덩이
       else if (f.k === 'boom') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + 0.5); }
       else if (f.k === 'fieldClear' || f.k === 'clear') {
         const L = [[`크롬 ${Math.round(f.credit)}`, '#e8e2ff', 0], [`${f.attr} 재료 ${Math.round(f.mat * 10) / 10}`, ATTR_CSS[f.attr] || '#c9c4ee', 0]];
