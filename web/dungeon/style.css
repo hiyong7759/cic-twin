@@ -136,3 +136,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 @keyframes up { to { transform: translate(-50%, -160%); opacity: 0; } }
 #notice { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); font-size: 10px; color: #5a5488; pointer-events: none; }
 #msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--dim); text-align: center; }
+
+/* 동네 사람 대화 창 */
+.centerbox.npc { border-color: #7dffb0; }
+.centerbox.npc .role { color: #9a94c8; font-size: 12px; margin-top: -6px; }

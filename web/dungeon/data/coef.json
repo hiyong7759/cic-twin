@@ -74,6 +74,8 @@
  "fld.leash_m": 40.0,
  "fld.mob_speed": 5.0,
  "fld.mobs_per_zone": 5.0,
+ "fld.npc_r": 3.0,
+ "fld.npc_ring": 8.0,
  "fld.start_safe": 40.0,
  "fld.survey_grade": {
   "드묾": 0.05,

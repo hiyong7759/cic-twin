@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed } from './engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots } from './engine/game.js';
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View } from './view.js';
 import { loadSave, writeSave, clearSave } from './store.js';
@@ -109,6 +109,10 @@ function riftUnderCursor() {
   if (state?.mode !== 'field' || mouse.overUi) return null;
   return state.rifts.find((r) => Math.hypot(r.x - mouse.gx, r.y - mouse.gy) < ctx.C['rft.enter_r']) || null;
 }
+function npcUnderCursor() {
+  if (state?.mode !== 'field' || mouse.overUi) return null;
+  return npcSpots(ctx).find((n) => Math.hypot(n.x - mouse.gx, n.y - mouse.gy) < 1.4) || null;
+}
 function hoverMob() {
   if (!state?.runner || mouse.overUi) return null;
   const mobs = state.mode === 'rift' ? state.cb.mobs : state.fieldMobs.flatMap((g) => g.mobs);
@@ -127,6 +131,8 @@ function bindInput() {
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
     hidePicker();
     const gate = k === 'LMB' && riftUnderCursor();                 // 균열 입구를 누르면 등급 고르기(RFT-03)
+    const npc = k === 'LMB' && npcUnderCursor();                    // 동네 사람을 누르면 말 걸기(장르 관례)
+    if (npc) { if (Math.hypot(npc.x - state.runner.x, npc.y - state.runner.y) <= ctx.C['fld.npc_r']) npcBox(npc); else toast(`${npc.name}에게 걸어가서 누르기`); return; }
     if (gate) { if (Math.hypot(gate.x - state.runner.x, gate.y - state.runner.y) <= ctx.C['rft.enter_r'] * 2) riftBox(gate); else toast('균열 입구로 걸어가서 누르기'); return; }
     pushHeld(k); cv.setPointerCapture(e.pointerId);
   });
@@ -169,6 +175,7 @@ function handleFx(fx) {
       case 'principle': toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
       case 'survey': toast(`조사 ${f.grade}: ${f.attr} ${f.know ? '지식 하나' : '조각 ' + f.pieces}${f.mat ? ' · 재료 ' + f.mat : ''}`); break;
       case 'aggro': toast('몹 무리가 알아챘다'); break;
+      case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
       case 'fieldClear': toast(`무리 정리 · 크롬 +${fmt(f.credit)}`); break;
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
@@ -264,7 +271,7 @@ function renderHud(force) {
   const near = state.mode === 'field' ? state.rifts.find((r) => Math.hypot(r.x - R.x, r.y - R.y) <= C['rft.enter_r'] * 2) : null;
   if (!near && $('#center').dataset.kind === 'rift') closeCenter();
   if (near && state.mode === 'field') ob.append(el('div', { style: 'color:#ffc8f2' }, '균열 입구 — 눌러서 들어가기'));
-  $('#view').style.cursor = riftUnderCursor() ? 'pointer' : 'crosshair';
+  $('#view').style.cursor = riftUnderCursor() || npcUnderCursor() ? 'pointer' : 'crosshair';
   if (openL || openR) renderPanelsLive();
 }
 
@@ -278,6 +285,15 @@ function riftBox(r) {
     el('p', {}, `속성 ${r.attr || '섞임'} · 몹 성질 ${r.trait ? (traitKnown ? r.trait : '?') : '섞임'}`),
     el('p', {}, '졸개 무리 → 엘리트 → 보스. 들어가면 나올 때까지 장비·스킬 칸을 바꿀 수 없다.'),
     el('div', { class: 'row' }, tiers.map((t) => el('button', { class: 'primary', disabled: t > state.openTier, on: () => { closeCenter(); act({ t: 'enter', rift: r.id, tier: t }); } }, t > state.openTier ? `${t}등급 (잠김)` : `${t}등급 들어가기`))));
+}
+// 동네 사람 대화 창: 공방 = 가방 열기, 쉼터 = 쉬기(체력·물약 채움), 소식 = 가까운 균열 알려 주기
+function npcBox(n) {
+  const near = [...state.rifts].sort((a, b) => Math.hypot(a.x - state.runner.x, a.y - state.runner.y) - Math.hypot(b.x - state.runner.x, b.y - state.runner.y))[0];
+  const btns = n.role === '공방' ? [el('button', { class: 'primary', on: () => { closeCenter(); if (!openR) togglePanel('inv'); } }, '부품 손보기 (가방)')]
+    : n.role === '쉼터' ? [el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'talk', npc: n.id }); } }, '쉬기 — 체력·물약 채움')]
+    : [el('button', { class: 'primary', on: () => closeCenter() }, '고마워')];
+  const news = n.role === '소식' && near ? el('p', {}, `가장 가까운 균열은 「${near.type}」, ${Math.round(Math.hypot(near.x - state.runner.x, near.y - state.runner.y))} m 쪽이야. 속성은 ${near.attr || '섞임'}.`) : null;
+  center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
 }
 function deathBox() {
   const r = state.run;

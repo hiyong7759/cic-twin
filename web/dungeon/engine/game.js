@@ -233,6 +233,13 @@ export function step(state, action, ctx) {
       note(s, 'upgrade', { item: it.id, up: it.up });
       break;
     }
+    case 'talk': {                                                      // 동네 사람에게 말 걸기. 쉼터는 체력·마나·물약을 채운다
+      const n = npcSpots(ctx).find((x) => x.id === a.npc);
+      if (!ok(s.mode === 'field' && n && len(n.x - s.runner.x, n.y - s.runner.y) <= C['fld.npc_r'], '가까이 가서 말 걸기')) break;
+      if (n.role === '쉼터') { if (!ok(!fieldBusy(s), '쫓기는 중에는 쉴 수 없음')) break; s.runner.hp = maxHp(s, ctx); s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; refill(s, ctx); note(s, 'rest'); }
+      else note(s, 'talk', { npc: n.id });
+      break;
+    }
     case 'assist': s.settings.assist = !!a.on; s.deathsAssist = 0; break; // CBT-06
     default: note(s, 'deny', { why: '모르는 행동' });
   }
@@ -256,6 +263,19 @@ function takeMat(s, n) {                     // 가장 많이 가진 속성 재�
   }
 }
 
+// 동네 사람 자리: 시작 자리 둘레 fld.npc_ring 에서 트인 바닥(자리는 늘 같아서 state 에 넣지 않는다)
+export function npcSpots(ctx) {
+  if (ctx.cache.npcs) return ctx.cache.npcs;
+  const [sx, sy] = startPoint(ctx), R = ctx.C['fld.npc_ring'], out = [];
+  D.NPCS.forEach((n, i) => {
+    for (let k = 0; k < 32; k++) {
+      const a = (i / D.NPCS.length + k / 32) * 2 * PI + PI / 2, x = Math.round(sx + dcos(a) * R) + 0.5, y = Math.round(sy + dsin(a) * R) + 0.5;
+      if (openAround(ctx, x, y, 1)) { out.push({ ...n, x, y }); return; }
+    }
+    out.push({ ...n, x: sx + 1.5 * (i + 1), y: sy });
+  });
+  return (ctx.cache.npcs = out);
+}
 function startPoint(ctx) {                   // 시작 자리: 구역 가운데에서 가장 가까운 트인 바닥
   for (let r = 0; r < 300; r += 2) for (let a = 0; a < 16; a++) {
     const x = Math.round(dcos(a * PI / 8) * r) + 0.5, y = Math.round(dsin(a * PI / 8) * r) + 0.5;
