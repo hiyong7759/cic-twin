@@ -127,8 +127,8 @@ class MB:
             f.normal_update()
             if (f.normal.z < 0) == up:
                 f.normal_flip()
-            for l in f.loops:
-                l[uvl].uv = ((l.vert.co.x * 0.05) % 1.0, (l.vert.co.y * 0.05) % 1.0)
+            for l in f.loops:      # uv_scale(m) 를 주면 그림이 그 크기마다 되풀이(감싸지 않고 이어지게 나눗셈만)
+                l[uvl].uv = (l.vert.co.x / uv_scale, l.vert.co.y / uv_scale) if uv_scale else ((l.vert.co.x * 0.05) % 1.0, (l.vert.co.y * 0.05) % 1.0)
 
     def box(self, mat, c, size, yaw=0.0, bottom=False):
         """상자. c=가운데(바닥 높이가 아니라 몸통 가운데), size=(가로,세로,높이). 옆·위(+옵션 아래)."""
@@ -177,6 +177,32 @@ class MB:
             j = (i + 1) % 4
             self.quad(mat, [a + ring[i], b + ring[i], b + ring[j], a + ring[j]])
 
+    def loft(self, mat, secs, cap=True):
+        """단면(같은 점 수의 닫힌 고리)들을 차례로 이어 매끈한 몸통을 만든다(차량 선체·추진기 통).
+        점을 함께 쓰므로 부드럽게 칠할 수 있고, 면 방향은 바깥을 보게 맞춘다."""
+        b = self._b(mat); uvl = b.loops.layers.uv.active
+        vs = [[b.verts.new(Vector(p)) for p in s] for s in secs]
+        faces = []
+        n = len(secs[0])
+        for i in range(len(vs) - 1):
+            for j in range(n):
+                k = (j + 1) % n
+                try:
+                    faces.append(b.faces.new([vs[i][j], vs[i][k], vs[i + 1][k], vs[i + 1][j]]))
+                except ValueError:
+                    pass
+        if cap:
+            for ring in (vs[0], vs[-1]):
+                try:
+                    faces.append(b.faces.new(ring))
+                except ValueError:
+                    pass
+        for f in faces:
+            for l in f.loops:
+                l[uvl].uv = (0.5, 0.5)
+        bmesh.ops.recalc_face_normals(b, faces=faces)
+        return faces
+
     def build(self, mats, collection=None):
         objs = []
         for name, b in self.bm.items():
@@ -208,10 +234,27 @@ def export_glb(path, objs=None, selected_only=True, anim=False, jpeg_q=82, extra
     print("glb", path, round(os.path.getsize(path) / 1e6, 2), "MB")
 
 
-def setup_cycles(sc, w, h, samples=64):
+def setup_cycles(sc, w, h, samples=64, gpu=False):
+    """gpu=True: Mac 의 Metal(또는 다른 GPU)이 있으면 쓴다. 없으면 CPU 로 그린다."""
     sc.render.engine = "CYCLES"
     cy = sc.cycles
     cy.device = "CPU"; cy.samples = samples
+    if gpu:
+        try:
+            pr = bpy.context.preferences.addons["cycles"].preferences
+            for kind in ("METAL", "OPTIX", "CUDA", "HIP"):
+                try:
+                    pr.compute_device_type = kind
+                except TypeError:
+                    continue
+                pr.get_devices()
+                devs = [d for d in pr.devices if d.type == kind]
+                if devs:
+                    for d in pr.devices:
+                        d.use = d.type == kind
+                    cy.device = "GPU"; print("렌더 장치", kind, [d.name for d in devs]); break
+        except Exception as e:
+            print("GPU 못 씀, CPU 로", e)
     cy.use_denoising = True
     try:
         cy.denoiser = "OPENIMAGEDENOISE"
@@ -250,10 +293,14 @@ def _sock(node, ident):
     raise KeyError(ident)
 
 
-def compositor_glow(sc, fog_color=(0.75, 0.15, 0.6), fog_mist=0.35, bloom=0.6, threshold=0.9, size=0.6):
+def compositor_glow(sc, fog_color=(0.75, 0.15, 0.6), fog_mist=0.35, bloom=0.6, threshold=0.9, size=0.6, keep_sky=False):
     """렌더 뒤처리: 거리 안개(Mist) + 빛 번짐(Bloom).
-    EEVEE 가 서버에 없어 Cycles 로 그리므로, 번짐·안개는 합성 단계에서 만든다(Blender 5.x 합성 노드)."""
+    EEVEE 가 서버에 없어 Cycles 로 그리므로, 번짐·안개는 합성 단계에서 만든다(Blender 5.x 합성 노드).
+    keep_sky=True: 안개는 건물·땅에만 씌우고 하늘은 원래 그라데이션을 둔다(하늘까지 안개색 한 가지로 덮이지 않게)."""
     sc.view_layers[0].use_pass_mist = True
+    if keep_sky:
+        sc.render.film_transparent = True
+        sc.view_layers[0].use_pass_environment = True
     ng = bpy.data.node_groups.new("NVComp", "CompositorNodeTree"); sc.compositing_node_group = ng
     sc.render.compositor_device = "CPU"      # GPU 합성은 EGL 이 필요한데 이 서버에는 없다
     ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
@@ -269,11 +316,35 @@ def compositor_glow(sc, fog_color=(0.75, 0.15, 0.6), fog_mist=0.35, bloom=0.6, t
     gl.inputs["Size"].default_value = size
     out = N.new("NodeGroupOutput")
     L = ng.links.new
-    L(rl.outputs["Mist"], mul.inputs[0])
-    L(mul.outputs[0], _sock(mix, "Factor_Float"))
-    L(rl.outputs["Image"], _sock(mix, "A_Color"))
-    L(fogc.outputs[0], _sock(mix, "B_Color"))
-    L(mix.outputs["Result_Color"] if "Result_Color" in mix.outputs else mix.outputs[2], gl.inputs["Image"])
+    R_ = lambda n: n.outputs["Result_Color"] if "Result_Color" in n.outputs else n.outputs[2]
+    def rgbmix(fac, A, B, blend="MIX"):
+        m_ = N.new("ShaderNodeMix"); m_.data_type = "RGBA"; m_.blend_type = blend
+        for sock, v in (("Factor_Float", fac), ("A_Color", A), ("B_Color", B)):
+            if isinstance(v, (int, float)):
+                _sock(m_, sock).default_value = v
+            elif isinstance(v, tuple):
+                _sock(m_, sock).default_value = v
+            else:
+                L(v, _sock(m_, sock))
+        return R_(m_)
+    if not keep_sky:
+        L(rl.outputs["Mist"], mul.inputs[0])
+        L(mul.outputs[0], _sock(mix, "Factor_Float"))
+        L(rl.outputs["Image"], _sock(mix, "A_Color"))
+        L(fogc.outputs[0], _sock(mix, "B_Color"))
+        res = R_(mix)
+    else:
+        # 하늘(투명한 곳) = 환경 그림, 건물·땅(불투명) = 안개 씌운 그림. 그림은 투명도가 곱해진(premultiplied) 값이라
+        # 가장자리 한 줄이 어두워지지 않게 안개 세기를 투명도로 나누고, 안개색에도 투명도를 곱한 뒤 하늘(환경 그림)을 더한다.
+        al = rl.outputs["Alpha"]
+        mx = N.new("ShaderNodeMath"); mx.operation = "MAXIMUM"; L(al, mx.inputs[0]); mx.inputs[1].default_value = 0.001
+        dv = N.new("ShaderNodeMath"); dv.operation = "DIVIDE"; dv.use_clamp = True; L(rl.outputs["Mist"], dv.inputs[0]); L(mx.outputs[0], dv.inputs[1])
+        L(dv.outputs[0], mul.inputs[0])
+        fog_a = rgbmix(al, (0, 0, 0, 1), fogc.outputs[0])                                  # 안개색 × 투명도
+        geo = rgbmix(mul.outputs[0], rl.outputs["Image"], fog_a)                          # 건물·땅 + 안개
+        env = rl.outputs["Environment"] if "Environment" in rl.outputs else rl.outputs["Env"]
+        res = rgbmix(1.0, geo, env, "ADD")                                               # 환경 그림은 이미 하늘이 보이는 만큼만 담겨 있다
+    L(res, gl.inputs["Image"])
     L(gl.outputs["Image"], out.inputs[0])
     return gl
 
@@ -287,7 +358,8 @@ def camera(name, loc, target, lens=28, roll=0.0):
     return ob
 
 
-def set_mist(sc, start, depth):
+def set_mist(sc, start, depth, falloff="QUADRATIC"):
+    """거리 안개 범위: start m 부터 start+depth m 까지 0→1. LINEAR 는 가까운 거리부터 고르게 흐려진다."""
     sc.world.mist_settings.start = start
     sc.world.mist_settings.depth = depth
-    sc.world.mist_settings.falloff = "QUADRATIC"
+    sc.world.mist_settings.falloff = falloff

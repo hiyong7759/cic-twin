@@ -111,9 +111,11 @@ const b2g = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
 
 const cityScene = new THREE.Scene();
 const runScene = new THREE.Scene();
-const FOGC = new THREE.Color(0x24104f);
+// 거리 안개: Blender 렌더(build_city.py 의 NIGHT_MIST·DAY_MIST)처럼 가까운 곳부터 고르게(선형) 짙어진다.
+// 안개색 = 하늘 아래쪽(지평선) 색이라 먼 건물이 하늘에 이음 없이 녹는다. 시작·끝(m)은 렌더 값과 같다.
+const FOGC = new THREE.Color(0x2b1461), FOG_NEAR = 30, FOG_FAR = 2030, DAY_FOG_FAR = 3060;
 cityScene.background = new THREE.Color(0x0a0524);
-cityScene.fog = new THREE.FogExp2(FOGC, 0.0011);
+cityScene.fog = new THREE.Fog(FOGC, FOG_NEAR, FOG_FAR);
 runScene.background = new THREE.Color(0x0b0a24);
 
 // 반사용 하늘빛 환경(유리 창·바닥이 하늘과 주변을 비추게). 밤/낮/러너용 세 가지를 미리 만든다.
@@ -162,7 +164,7 @@ function tune(root, boost) {
     const m = o.material; if (!m) return;
     const n = m.name || "";
     if (m.emissiveMap || (m.emissive && m.emissive.getHex() !== 0)) {
-      m.emissiveIntensity = n.startsWith("fac_") ? boost.fac : n === "ground" ? boost.ground : n === "signs" ? boost.signs : n === "lamp" ? boost.neon * 0.9 : boost.neon;
+      m.emissiveIntensity = n.startsWith("fac_") ? boost.fac : n === "ground" ? boost.ground : n === "signs" ? boost.signs : n === "lamp" ? boost.neon * 0.9 : n === "rail" ? boost.neon * 0.3 : boost.neon;
     }
     if (n === "ground") { m.roughness = 0.28; m.metalness = 0.15; }
     m.needsUpdate = true;
@@ -173,14 +175,24 @@ function tune(root, boost) {
 const sunHemi = new THREE.HemisphereLight(0xcfe0ff, 0x556070, 1.1), sunDir = new THREE.DirectionalLight(0xfff0d8, 2.6);
 sunDir.position.set(-300, 500, 250); sunHemi.visible = sunDir.visible = false;
 cityScene.add(sunHemi, sunDir);
-const NIGHT_BG = new THREE.Color(0x0a0524), DAY_BG = new THREE.Color(0xa9c4ea), DAY_FOG = new THREE.Color(0xb9cce6);
+const NIGHT_BG = new THREE.Color(0x0a0524), DAY_BG = new THREE.Color(0xa9c4ea), DAY_FOG = new THREE.Color(0xbdcfeb);
+// 하늘: 위는 짙은 남보라, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
+const skyU = { top: { value: new THREE.Color(0x010319) }, hor: { value: FOGC.clone() } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
+  vertexShader: "varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: "varying vec3 v; uniform vec3 top, hor; void main(){ float h = clamp(v.y / 0.6, 0.0, 1.0); gl_FragColor = vec4(mix(hor, top, h), 1.0); }"
+}));
+sky.frustumCulled = false; sky.renderOrder = -1;
+cityScene.add(sky);
 let emissives = [];
 function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
   sunHemi.visible = sunDir.visible = on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
+  skyU.top.value.set(on ? 0x386bd9 : 0x010319); skyU.hor.value.copy(on ? DAY_FOG : FOGC);
   cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.2 : 0.9;
-  if (cityScene.fog) cityScene.fog.color.copy(on ? DAY_FOG : FOGC);
+  if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); cityScene.fog.far = on ? DAY_FOG_FAR : FOG_FAR; }
   renderer.toneMappingExposure = on ? 0.9 : 1.05;
   bloom.strength = on ? 0 : (bBloomOn ? 0.5 : 0);
 }
@@ -335,7 +347,7 @@ document.querySelectorAll("[data-gen]").forEach((b) => b.addEventListener("click
 const tog = (id, fn) => { const b = $(id); b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); }); };
 tog("#bBloom", (on) => { bBloomOn = on; setMode(mode); });
 let dayOn = false;
-tog("#bFog", (on) => { cityScene.fog = on ? new THREE.FogExp2(dayOn ? DAY_FOG : FOGC, 0.0011) : null; });
+tog("#bFog", (on) => { cityScene.fog = on ? new THREE.Fog(dayOn ? DAY_FOG : FOGC, FOG_NEAR, dayOn ? DAY_FOG_FAR : FOG_FAR) : null; });
 tog("#bDay", (on) => { dayOn = on; setDay(on); });
 tog("#bFar", (on) => far.forEach((o) => { o.visible = on; }));
 tog("#bSpin", (on) => { ctlCity.autoRotate = on; ctlCity.autoRotateSpeed = 0.5; });

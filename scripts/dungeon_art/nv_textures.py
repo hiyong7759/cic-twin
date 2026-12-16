@@ -12,9 +12,15 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 MAG, CYA, IND, ORA = (255, 0, 255), (0, 255, 255), (26, 0, 51), (255, 107, 53)
 BLU, VIO = (70, 120, 255), (150, 70, 255)     # 새 기준 그림(2026-12-13)이 파랑·보라가 중심이라 더했다
 WHT = (235, 240, 255)
-FONT_LAT = "/usr/share/fonts/opentype/inter/Inter-Light.otf"
-FONT_MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-FONT_JP = "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf"
+def _font(*paths):
+    """리눅스(클라우드)와 Mac 어느 쪽에서 돌려도 있는 글꼴을 고른다."""
+    import os
+    return next((p for p in paths if os.path.exists(p)), paths[-1])
+
+
+FONT_LAT = _font("/usr/share/fonts/opentype/inter/Inter-Light.otf", "/System/Library/Fonts/Avenir Next.ttc")
+FONT_MONO = _font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf")
+FONT_JP = _font("/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf", "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc")
 
 # 한 장 = 창 8×8칸. 창 한 칸 가로 2.6 m, 세로 3.2 m 로 입힌다(건물 쪽 UV 가 이 값을 쓴다).
 TILE_PX = 512
@@ -237,6 +243,57 @@ def ground_textures(plan, px=4096, seed=5):
     base = Image.fromarray(np.clip(b + nz, 0, 255).astype(np.uint8))
     emi = Image.fromarray(np.clip(e2, 0, 255).astype(np.uint8))
     return base, emi
+
+
+# ───────── 옥상 바닥 ─────────
+ROOF_M = 20.0       # 옥상 그림 한 장이 덮는 땅 크기(m). 판 한 장 2.5 m(8×8) — 눈으로 맞춘 값(근거 없음)
+
+
+def roof_tile(px=1024, seed=21):
+    """옥상 바닥 그림 → (바탕색, 금속·거칠기). 히어로 옥상처럼 가까이서 볼 때 밋밋한 회색 판으로 보이지 않게,
+    판 이음매 · 물 고였던 얼룩 · 녹물 줄 · 땜질 판을 그린다. 거칠기도 판마다·얼룩마다 다르게 해 도시 빛이 군데군데만 비친다.
+    네온은 넣지 않는다(바닥에는 네온 금지, 사용자 2026-12-13). 이어 붙여도 이음이 안 보이게 가장자리를 감싼다."""
+    rng = np.random.RandomState(seed)
+    def blob(n, k):          # 이어 붙는 얼룩 소음: 작은 소음을 감싼 채 키운다
+        z = rng.rand(n, n).astype(np.float32)
+        z = np.tile(z, (3, 3))
+        im = Image.fromarray((z * 255).astype(np.uint8)).resize((px * 3, px * 3), Image.BICUBIC).filter(ImageFilter.GaussianBlur(k))
+        return np.asarray(im, np.float32)[px:2 * px, px:2 * px] / 255
+    big, mid, fine = blob(6, 30), blob(18, 8), blob(96, 1)
+    wall = np.array((58, 56, 70), np.float32)              # 칙칙한 보랏빛 회색 콘크리트(벽 팔레트와 맞춤)
+    b = np.ones((px, px, 3), np.float32) * wall
+    b *= (0.72 + 0.5 * big[..., None] + 0.12 * (mid[..., None] - .5) + 0.12 * (fine[..., None] - .5))
+    rough = 0.62 + 0.22 * (mid - .5) + 0.1 * (fine - .5)
+    # 판(8×8): 판마다 밝기·거칠기가 조금씩 다르고 몇 장은 새로 땜질한 판
+    n = 8; cp = px // n
+    for r in range(n):
+        for c in range(n):
+            k = rng.uniform(.9, 1.08)
+            sl = (slice(r * cp, (r + 1) * cp), slice(c * cp, (c + 1) * cp))
+            b[sl] *= k
+            if rng.rand() < .08:
+                b[sl] = b[sl] * .6 + np.array((70, 72, 84)) * .4; rough[sl] -= .12
+    # 물 고였던 얼룩: 어둡고 매끈하다(그래서 빛이 비친다)
+    wet = np.clip((big - .55) * 5, 0, 1) * np.clip((mid - .3) * 3, 0, 1)
+    b *= (1 - .45 * wet[..., None]); rough = rough * (1 - .7 * wet) + .12 * wet
+    # 녹물 줄: 이음매에서 아래로 흐른 갈색 자국
+    st = Image.new("L", (px, px), 0); sd = ImageDraw.Draw(st)
+    for _ in range(40):
+        x = rng.randint(0, n) * cp + rng.randint(-3, 4); y = rng.randint(0, px)
+        sd.line([(x, y), (x + rng.randint(-6, 7), y + rng.randint(20, 120))], fill=int(rng.randint(60, 160)), width=int(rng.randint(2, 6)))
+    st = np.asarray(st.filter(ImageFilter.GaussianBlur(3)), np.float32)[..., None] / 255
+    b = b * (1 - st * .5) + np.array((70, 44, 30), np.float32) * st * .5
+    # 판 이음매: 어두운 줄 + 옆의 밝은 모서리
+    seam = Image.new("L", (px, px), 0); md = ImageDraw.Draw(seam)
+    for k in range(n + 1):
+        md.line([(k * cp, 0), (k * cp, px)], fill=255, width=3); md.line([(0, k * cp), (px, k * cp)], fill=255, width=3)
+    seam = np.asarray(seam, np.float32) / 255
+    b *= (1 - .3 * seam[..., None]); rough = np.maximum(rough, .85 * seam)
+    base = Image.fromarray(np.clip(b, 0, 255).astype(np.uint8))
+    mr = np.zeros((px, px, 3), np.uint8)
+    mr[..., 1] = np.clip(rough * 255, 0, 255).astype(np.uint8)        # G = 거칠기
+    mr[..., 2] = 8                                                     # B = 금속(거의 0)
+    return base, Image.fromarray(mr)
 
 
 # ───────── LED 화면: 이미지처럼 보이는 그림을 낮은 해상도로 그린 뒤 점(LED) 격자로 보이게 한다 ─────────
