@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ARENA_SHAPES } from './engine/data.js';
-import { boxesOf, npcSpots } from './engine/game.js';
+import { boxesOf, npcSpots, maxHp } from './engine/game.js';
 
 // 게임 좌표(x 동, y 북) → three(x, 높이, -y)
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -301,6 +301,13 @@ export class View {
         g.fillStyle = m.weak ? '#ffd21f' : m.elite ? '#ffe66b' : '#e6e4ff';
         g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(txt, sx, sy - 2); g.fillText(txt, sx, sy - 2);
       }
+    }
+    { // 러너 머리 위 작은 체력·마나 막대(장르 관례: 싸우는 중 눈을 구슬로 옮기지 않아도 되게)
+      const R = s.runner, [sx, sy, ok] = this.toScreen(rx, ry, 2.15);
+      if (ok && R) { const w = 46, mh = maxHp(s, ctx), mm = ctx.C['cbt.mana_max'];
+        g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 8);
+        g.fillStyle = '#d81e46'; g.fillRect(sx - w / 2, sy, w * Math.max(0, Math.min(1, R.hp / mh)), 3.5);
+        g.fillStyle = '#3c7bff'; g.fillRect(sx - w / 2, sy + 3.5, w * Math.max(0, Math.min(1, (R.mp ?? mm) / mm)), 2.5); }
     }
     if (hover && !hover.boss) {                              // 겨눈 몹 발밑 고리
       const [sx, sy, ok] = this.toScreen(hover.x, hover.y, 0); if (ok) { g.strokeStyle = 'rgba(255,90,120,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, 18 * hover.r + 8, 9 * hover.r + 4, 0, 0, Math.PI * 2); g.stroke(); }
