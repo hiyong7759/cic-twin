@@ -358,7 +358,11 @@ function renderHud(force) {
   for (const e of $('#skillBar').children) {
     const i = +e.dataset.i, id = slotSkill(i); if (!id) continue;
     const cd = R.cds[id] || 0, full = skillCd(state, ctx, id) / ctx.dt;
-    e.querySelector('.cd').style.setProperty('--p', Math.max(0, Math.min(1, cd / full)) * 100 + '%');
+    const cdEl = e.querySelector('.cd'); cdEl.style.setProperty('--p', Math.max(0, Math.min(1, cd / full)) * 100 + '%');
+    const left = cd * ctx.dt, txt = left >= 0.1 ? (left >= 10 ? String(Math.ceil(left)) : left.toFixed(1)) : '';   // 남은 재사용 시간(초)
+    if (cdEl.textContent !== txt) cdEl.textContent = txt;
+    if (e._cd > 0 && cd <= 0 && full > 0.5 / ctx.dt) { e.classList.remove('ready'); void e.offsetWidth; e.classList.add('ready'); }   // 다시 쓸 수 있게 되는 순간 반짝
+    e._cd = cd;
     e.classList.toggle('nomana', (R.mp ?? 99) < (ctx.skills[id]['마나'] || 0));
     e.classList.toggle('active', SLOT_KEYS[i] === cur);
   }
