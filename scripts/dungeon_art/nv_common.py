@@ -193,7 +193,7 @@ class MB:
 
 
 # ───────── 내보내기 · 렌더 ─────────
-def export_glb(path, objs=None, selected_only=True, anim=False, jpeg_q=82):
+def export_glb(path, objs=None, selected_only=True, anim=False, jpeg_q=82, extras=False):
     bpy.ops.object.select_all(action="DESELECT")
     if objs:
         for o in objs:
@@ -201,7 +201,7 @@ def export_glb(path, objs=None, selected_only=True, anim=False, jpeg_q=82):
     kw = dict(filepath=path, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=jpeg_q,
               use_selection=bool(objs and selected_only), export_apply=True, export_yup=True,
               export_cameras=False, export_lights=False, export_animations=anim,
-              export_materials="EXPORT")
+              export_materials="EXPORT", export_extras=extras)      # extras=True 면 nv_slot 같은 사용자 속성을 glb 에 싣는다(미리 보기가 칸을 나눌 때 쓴다)
     if anim:
         kw.update(export_animation_mode="ACTIONS", export_force_sampling=True, export_optimize_animation_size=False)
     bpy.ops.export_scene.gltf(**kw)

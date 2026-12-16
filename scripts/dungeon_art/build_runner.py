@@ -716,7 +716,7 @@ if os.environ.get("RUNNER_DEBUG"):
 
 # ───────── 내보내기 ─────────
 if not args.no_glb:
-    export_glb(os.path.join(OUT, "runner.glb"), [RIG] + OBJS, anim=True)
+    export_glb(os.path.join(OUT, "runner.glb"), [RIG] + OBJS, anim=True, extras=True)
 
 
 def show(slots):

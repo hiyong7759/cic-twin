@@ -74,6 +74,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
       <button data-anim="walk" aria-pressed="true">걷기</button>
       <button data-anim="run" aria-pressed="false">달리기</button>
     </div>
+    <div class="grp"><span class="lab">머리</span><span class="row" id="gHair"></span></div>
     <div class="grp"><span class="lab">팔 (왼)</span><span class="row" id="gArmL"></span></div>
     <div class="grp"><span class="lab">팔 (오른)</span><span class="row" id="gArmR"></span></div>
     <div class="grp"><span class="lab">왼쪽 소매</span><span class="row" id="gSleeve"></span></div>
@@ -202,6 +203,7 @@ const runners = {};
 let curAnim = "walk";
 const clock = new THREE.Clock();
 
+let curSlots = {};          // 지금 캐릭터에 있는 칸(group 이 없는 칸을 숨길 때 쓴다 — 맨 위에 두어야 일찍 불러도 안전)
 // 시점: 렌더와 같은 위치(views.json 은 Blender 좌표)
 const FALLBACK = {
   hero: { loc: [-239, 280, 179], tgt: [0, 0, 95], lens: 24 },
@@ -270,6 +272,9 @@ function pick(slot, variant) {
 }
 function group(id, slot, options, def) {
   const box = $(id); box.innerHTML = "";
+  const present = slot === "legs" ? !!curSlots.skin_legs : !!curSlots[slot];
+  box.closest(".grp").style.display = present ? "" : "none";      // 이 캐릭터에 없는 칸(임시 캐릭터는 몸·머리뿐)은 숨긴다
+  if (!present) return;
   options.forEach(([val, label]) => {
     const b = document.createElement("button"); b.textContent = label; b.setAttribute("aria-pressed", val === def);
     b.addEventListener("click", () => { pick(slot, val); box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
@@ -278,6 +283,8 @@ function group(id, slot, options, def) {
   pick(slot, def);
 }
 function buildRunnerUI(R) {
+  curSlots = R.slots;
+  group("#gHair", "hair", [[Object.keys(R.slots.hair || {})[0], "머리"], ["none", "없음"]], Object.keys(R.slots.hair || {})[0]);
   // 기본 선택 = 캐릭터 시트 그림 그대로(양팔 사이버, 왼쪽 윗팔에 떠 있는 소매, 왼쪽 아랫다리 사이버)
   group("#gArmL", "arm_l", [["stock", "기본"], ["cyber", "사이버"]], "cyber");
   group("#gSleeve", "sleeve_l", [["puff", "부푼 소매"], ["none", "없음"]], "puff");
@@ -289,6 +296,7 @@ function buildRunnerUI(R) {
   group("#gBoots", "boots", [["platform", "부츠"], ["none", "없음"]], "platform");
   group("#gLegs", "legs", [["stock", "기본"], ["frame", "사이버 다리"]], "frame");
   group("#gChip", "chip", [["neonv", "장착"], ["none", "없음"]], "neonv");
+  $("#gAttr").closest(".grp").style.display = R.gems.size ? "" : "none";     // 칩 구멍이 있는 팔 부품이 없으면 숨김
   const box = $("#gAttr");
   const attrs = [["전기", 0x19f0ff], ["물", 0x3a6bff], ["불", 0xff6b35], ["독", 0x66ff3a], ["빛", 0xffffff]];
   const gemMats = R.gems; box.innerHTML = "";
