@@ -1,6 +1,7 @@
 // 던전 게임 화면 — 규칙부 state 를 three.js 로 그린다. 규칙은 계산하지 않는다(DGE-09).
 // 존재 이유: 플레이어가 도시 구역(city_zone.glb)을 위에서 비스듬히 내려다보며 러너를 움직이고, 몹·탄·바닥 예고를 읽는다.
-//   몹·탄·예고는 종류별 인스턴싱으로 한 번에 그린다(DGE-09). 휴대폰 세로 화면 기준 시점.
+//   몹·탄·예고는 종류별 인스턴싱으로 한 번에 그린다(DGE-09). PC 가로 화면, 액션 RPG 식 고정 비스듬 시점(러너가 가운데).
+//   위에 겹친 2D 판(over)에 몹 체력 막대·균열 이름을, 미니맵 판에 둘레 지도를 그린다.
 // 화면 숫자(색·카메라 거리·크기)는 보기 위한 값이라 계수 표가 아니라 여기 둔다. 게임 수치는 state·ctx.C 에서만 읽는다.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -12,21 +13,22 @@ const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const ATTR_COLOR = { 전기: 0x5fd8ff, 물: 0x3c7bff, 열: 0xff6a2a, 바이러스: 0x6bff6b, null: 0xe6e4ff };
 const TRAIT_COLOR = { '쇠 몸': 0x9aa7c7, '드러난 회로': 0x19f0ff, '냉각 약함': 0xff7a3a, '연결됨': 0x7dff6a, null: 0xd06bff };
 const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥과 확실히 대비되는 노랑(CBT-05)
-const CAM = { h: 17, back: 11, ahead: 5, fov: 52 };       // 필드: 러너 뒤(남쪽) 위에서 내려다봄. 세로 화면에서 앞쪽이 더 보이게
-const CAM_RIFT = { h: 27, back: 15, ahead: 9, fov: 52 };  // 균열 안: 싸움 공간(반지름 26 m)이 더 넓게 보이게
+const CAM = { h: 15, back: 10.5, ahead: 0.6, fov: 50 };     // 필드: 남쪽 위 약 55° 에서 내려다봄, 러너가 화면 가운데
+const CAM_RIFT = { h: 19, back: 13.5, ahead: 1.5, fov: 50 }; // 균열 안: 싸움 공간이 조금 더 넓게
 
 export class View {
-  constructor(canvas) {
-    this.canvas = canvas;
+  constructor(canvas, over, minimap) {
+    this.canvas = canvas; this.over = over; this.og = over.getContext('2d'); this.mm = minimap; this.mg = minimap.getContext('2d');
+    this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.35;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0a0524);
     this.scene.fog = new THREE.FogExp2(0x24104f, 0.006);
     this.cam = new THREE.PerspectiveCamera(CAM.fov, 1, 0.3, 1500);
-    this.scene.add(new THREE.HemisphereLight(0xb0a4ff, 0x302060, 2.2));
-    this.runLight = new THREE.PointLight(0xbfe8ff, 18, 8, 2); this.scene.add(this.runLight);   // 러너 둘레를 밝혀 어두운 옷도 보이게
+    this.scene.add(new THREE.HemisphereLight(0xb0a4ff, 0x403080, 3.0));
+    this.runLight = new THREE.PointLight(0xc8d8ff, 40, 22, 1.1); this.scene.add(this.runLight);   // 러너 둘레 빛 반경(장르 관례): 가까운 바닥·몹이 또렷하게
     const sun = new THREE.DirectionalLight(0xffd8f0, 1.2); sun.position.set(-40, 80, 30); this.scene.add(sun);
     this.cityG = new THREE.Group(); this.arenaG = new THREE.Group(); this.fxG = new THREE.Group();
     this.scene.add(this.cityG, this.arenaG, this.fxG);
@@ -41,6 +43,7 @@ export class View {
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
+    const d = Math.min(devicePixelRatio, 2); this.over.width = w * d; this.over.height = h * d; this.og.setTransform(d, 0, 0, d, 0, 0);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
   async load(base, onProgress) {
@@ -53,7 +56,7 @@ export class View {
       const m = o.material; if (!m) return;
       const n = m.name || '';
       if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) m.emissiveIntensity = n.startsWith('fac_') ? 1.1 : n === 'signs' ? 1.3 : 1.8;
-      if (n === 'ground') { m.roughness = 0.35; m.metalness = 0.1; }
+      if (n === 'ground') { m.roughness = 0.9; m.metalness = 0; }   // 번들거림을 줄여 러너 둘레 빛이 하얗게 번지지 않게
       this.patchCut(m);
     });
     this.cityG.add(city.scene);
@@ -109,17 +112,8 @@ export class View {
     mk('area', new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false }), 40);
     mk('box', new THREE.BoxGeometry(0.8, 0.6, 0.6), glow(0xffc04a), 64);
     mk('door', new THREE.PlaneGeometry(3, 2.6).translate(0, 1.3, 0), new THREE.MeshBasicMaterial({ color: 0x19f0ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }), 128);
-    // 머리 위 성질 칸(KNW-07): 「?」 또는 성질 이름 그림
-    for (const t of ['?', '쇠 몸', '드러난 회로', '냉각 약함', '연결됨', '약화']) {
-      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const g = cv.getContext('2d');
-      g.fillStyle = 'rgba(10,6,30,.75)'; g.beginPath(); g.roundRect(4, 8, 120, 48, 12); g.fill();
-      g.strokeStyle = t === '약화' ? '#ffd21f' : '#' + (TRAIT_COLOR[t] ?? 0xffffff).toString(16).padStart(6, '0'); g.lineWidth = 4; g.stroke();
-      g.fillStyle = '#fff'; g.font = `bold ${t.length > 3 ? 22 : 34}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 64, 33);
-      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-      mk('lab:' + t, new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }), 300).renderOrder = 10;
-    }
     // 균열 입구: 세로로 찢긴 빛 + 바닥 고리
-    this.riftMat = new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    this.riftMat = new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
     mk('rift', new THREE.PlaneGeometry(1.4, 9).translate(0, 4.5, 0), this.riftMat, 16);
     mk('riftRing', new THREE.RingGeometry(2.6, 3, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.8, side: THREE.DoubleSide }), 16);
     // 탐지 화살표(FLD-05): 러너 발밑에서 가장 가까운 균열 쪽
@@ -140,7 +134,7 @@ export class View {
   buildArena(shape, R, attr) {
     this.arenaG.clear();
     const col = ATTR_COLOR[attr] ?? 0xd06bff;
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x120c2e, roughness: 0.5, metalness: 0.3 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1a1240, roughness: 0.92, metalness: 0 }));
     const grid = new THREE.PolarGridHelper(R, 12, 6, 96, col, col); grid.material.transparent = true; grid.material.opacity = 0.25; grid.position.y = 0.02;
     const edge = new THREE.Mesh(new THREE.TorusGeometry(R, 0.12, 8, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: col }));
     edge.position.y = 0.1;
@@ -151,8 +145,10 @@ export class View {
     }
   }
   // 한 장면 그리기. a = 틱 사이 보간(0~1)
-  render(s, prev, ctx, a, dt) {
+  render(s, prev, ctx, a, dt, hover) {
+    this.og.clearRect(0, 0, innerWidth, innerHeight);
     if (!this.runner || !s || !s.runner) { this.renderer.render(this.scene, this.cam); return; }
+    if (!this.mapImg) this.buildMinimap(ctx);
     const inRift = s.mode === 'rift';
     if (inRift && this.arenaKey !== s.run.rift + s.run.shape) { this.buildArena(s.run.shape, ctx.C['rft.arena_r'], s.run.attr); this.arenaKey = s.run.rift + s.run.shape; }
     this.cityG.visible = !inRift; this.arenaG.visible = inRift;
@@ -165,7 +161,7 @@ export class View {
     this.runner.rotation.y = this.runner.rotation.y + angDiff(this.runner.rotation.y, face) * Math.min(1, dt * 12);
     this.play(R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
     this.mixer.update(dt);
-    this.foot.position.copy(V(rx, ry, 0.05)); this.runLight.position.copy(V(rx, ry, 2.6));
+    this.foot.position.copy(V(rx, ry, 0.05)); this.runLight.position.copy(V(rx, ry, 8));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
     // 카메라: 러너를 따라 남쪽 위에서
@@ -184,7 +180,7 @@ export class View {
     for (const m of mobs) if (!m.sealed) by[m.boss ? '보스' : m.elite ? '엘리트' : m.type].push(m);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
     const t = performance.now() / 1000;
-    const labs = { '?': [], '쇠 몸': [], '드러난 회로': [], '냉각 약함': [], '연결됨': [], 약화: [] };
+    const bars = [];
     for (const [k, list] of Object.entries(by)) {
       const im = this.instances[k]; im.count = list.length;
       list.forEach((m, i) => {
@@ -198,16 +194,9 @@ export class View {
         if (m.st.off > 0) C.setHex(0x222230); else if (m.st.stun > 0 || m.st.shock > 0) C.lerp(new THREE.Color(0xffffff), 0.6); else if (m.st.heat > 0) C.lerp(new THREE.Color(0xff3a00), Math.min(1, m.st.heat / ctx.C['cbt.heat_max']));
         im.setColorAt(i, C);
         // 머리 위 칸: 처음 만난 종류는 「?」, 알아내면 성질 이름(KNW-07). 약화되면 「약화」
-        const lab = m.weak ? '약화' : s.traitSeen.includes(m.kind) ? m.trait || '?' : '?';
-        if (len2(x - rx, y - ry) < 30 * 30) labs[lab].push([x, y, m.boss ? 5.6 : m.elite ? 3.8 : 2.1]);
+        if (len2(x - rx, y - ry) < 32 * 32) bars.push([m, x, y]);
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    }
-    Q.copy(this.cam.quaternion);
-    for (const [k, list] of Object.entries(labs)) {
-      const im = this.instances['lab:' + k]; im.count = Math.min(list.length, 300);
-      for (let i = 0; i < im.count; i++) { const [x, y, h] = list[i]; im.setMatrixAt(i, M.compose(V(x, y, h), Q, S.set(1, 1, 1))); }
-      im.instanceMatrix.needsUpdate = true;
     }
     // 탄
     { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300);
@@ -247,6 +236,79 @@ export class View {
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);
     this.renderer.render(this.scene, this.cam);
+    this.drawOverlay(s, ctx, bars, hover, rx, ry, inRift);
+    this.drawMinimap(s, ctx, rx, ry, inRift, mobs);
+  }
+  // 2D 판: 몹 체력 막대(다쳤거나 겨눴거나 엘리트·보스), 성질 칸(알아낸 것만 이름, 아니면 「?」), 균열 이름
+  drawOverlay(s, ctx, bars, hover, rx, ry, inRift) {
+    const g = this.og;
+    g.font = '600 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    for (const [m, x, y] of bars) {
+      if (m.boss) continue;                                  // 보스는 위 가운데 큰 막대
+      const show = m.hp < m.max || m === hover || m.elite || m.weak;
+      if (!show) continue;
+      const [sx, sy, ok] = this.toScreen(x, y, (m.elite ? 3.2 : 1.9)); if (!ok) continue;
+      const w = m.elite ? 70 : 44, h = m.elite ? 6 : 4;
+      g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
+      g.fillStyle = m.weak ? '#ffd21f' : '#d81e46'; g.fillRect(sx - w / 2, sy, w * (m.weak ? 1 : Math.max(0, m.hp / m.max)), h);
+      if (m.elite || m === hover || m.weak) {
+        const seen = s.traitSeen.includes(m.kind);
+        const txt = m.weak ? '약화 — 봉인' : seen ? m.trait : '?';
+        g.fillStyle = m.weak ? '#ffd21f' : m.elite ? '#ffe66b' : '#e6e4ff';
+        g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(txt, sx, sy - 2); g.fillText(txt, sx, sy - 2);
+      }
+    }
+    if (hover && !hover.boss) {                              // 겨눈 몹 발밑 고리
+      const [sx, sy, ok] = this.toScreen(hover.x, hover.y, 0); if (ok) { g.strokeStyle = 'rgba(255,90,120,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, 18 * hover.r + 8, 9 * hover.r + 4, 0, 0, Math.PI * 2); g.stroke(); }
+    }
+    if (!inRift) for (const r of s.rifts) {                  // 균열 이름(땅 위 글자, 장르 관례)
+      if (len2(r.x - rx, r.y - ry) > 45 * 45) continue;
+      const [sx, sy, ok] = this.toScreen(r.x, r.y, 9.6); if (!ok) continue;
+      const txt = `균열 — ${r.type}`; g.font = '700 13px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+      const w = g.measureText(txt).width + 16;
+      g.fillStyle = 'rgba(6,3,16,.85)'; g.fillRect(sx - w / 2, sy - 20, w, 22); g.strokeStyle = '#ff2bd6'; g.lineWidth = 1; g.strokeRect(sx - w / 2 + .5, sy - 19.5, w - 1, 21);
+      g.fillStyle = '#ffc8f2'; g.fillText(txt, sx, sy - 3);
+    }
+  }
+  // 미니맵 바탕: 땅 격자를 한 번 그려 둔다(벽 = 밝게, 건물 안 = 어둡게)
+  buildMinimap(ctx) {
+    const c = ctx.city, cv = document.createElement('canvas'); cv.width = c.n; cv.height = c.n;
+    const g = cv.getContext('2d'), img = g.createImageData(c.n, c.n);
+    for (let y = 0; y < c.n; y++) for (let x = 0; x < c.n; x++) {
+      const v = c.g[y * c.n + x], i = ((c.n - 1 - y) * c.n + x) * 4;
+      const col = v === 1 ? [120, 96, 210, 255] : v >= 2 ? [34, 24, 70, 255] : [0, 0, 0, 0];
+      img.data.set(col, i);
+    }
+    g.putImageData(img, 0, 0); this.mapImg = cv;
+  }
+  drawMinimap(s, ctx, rx, ry, inRift, mobs) {
+    const g = this.mg, W = this.mm.width, H = this.mm.height, c = ctx.city;
+    g.clearRect(0, 0, W, H);
+    const span = inRift ? ctx.C['rft.arena_r'] * 2.4 : 110, k = W / span;   // 보이는 범위(m)
+    const P = (x, y) => [W / 2 + (x - rx) * k, H / 2 - (y - ry) * k];
+    if (!inRift) {
+      g.imageSmoothingEnabled = false;
+      g.drawImage(this.mapImg, rx + c.half - span / 2, c.n - (ry + c.half) - span / 2, span, span, 0, 0, W, H);
+      for (const r of s.rifts) { const [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y)); g.fillStyle = '#ff2bd6'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill(); }
+      for (const bd of c.buildings) {
+        if (len2(bd.c[0] - rx, bd.c[1] - ry) > span * span) continue;
+        const got = s.surveyed[bd.id] || 0, n = ctx.C['fld.boxes'];
+        if (got !== (1 << n) - 1) { const [x, y] = P(bd.c[0], bd.c[1]); g.fillStyle = 'rgba(255,192,74,.8)'; g.fillRect(x - 1.5, y - 1.5, 3, 3); }
+      }
+    } else {
+      const A = ctx.C['rft.arena_r'], [cx, cy] = P(0, 0);
+      g.strokeStyle = '#6a56b8'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, A * k, 0, 7); g.stroke();
+      g.fillStyle = '#2a2058'; for (const [px, py, pr] of ARENA_SHAPES[s.run.shape]) { const [x, y] = P(px * A, py * A); g.beginPath(); g.arc(x, y, pr * A * k, 0, 7); g.fill(); }
+    }
+    for (const m of mobs) { if (m.sealed) continue; const [x, y] = P(m.x, m.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.fillStyle = m.weak ? '#ffd21f' : m.boss ? '#ff9a3c' : m.elite ? '#ffe66b' : '#ff3a5a'; g.fillRect(x - (m.boss ? 3 : 1.5), y - (m.boss ? 3 : 1.5), m.boss ? 6 : 3, m.boss ? 6 : 3); }
+    g.fillStyle = '#19f0ff'; g.beginPath(); g.arc(W / 2, H / 2, 3.5, 0, 7); g.fill();
+  }
+  // 마우스 화면 자리 → 땅 위 게임 좌표(조준·겨눈 몹)
+  screenToGround(px, py) {
+    const v = new THREE.Vector2(px / innerWidth * 2 - 1, -(py / innerHeight) * 2 + 1);
+    this.ray.setFromCamera(v, this.cam);
+    const hit = new THREE.Vector3(); if (!this.ray.ray.intersectPlane(this.plane, hit)) return null;
+    return [hit.x, -hit.z];
   }
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx) {

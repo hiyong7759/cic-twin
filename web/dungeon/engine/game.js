@@ -2,7 +2,9 @@
 // 존재 이유: 필드를 걷고(FLD), 균열에 들어가 싸우고(RFT·CBT), 행동이 쌓여 스킬이 생기고(SKL), 지식과 부품이 모이는(KNW·GER)
 //   규칙을 화면과 떼어 둔다. 그래야 화면 없는 실행기(DGE-06)로 같은 판을 돌려 판 길이·죽는 비율을 잴 수 있다.
 // 겉으로 내놓는 것은 둘: step(state, action, ctx) — 메뉴·입구 같은 한 번 행동(DGE-04),
-//   advance(state, sticks, ctx) — 스틱 입력 목록만큼 고정 틱을 돌림(CBT-07). 둘 다 받은 state 를 바꾸지 않고 새 state 를 돌려준다.
+//   advance(state, inputs, ctx) — 틱 입력 목록만큼 고정 틱을 돌림(CBT-07). 둘 다 받은 state 를 바꾸지 않고 새 state 를 돌려준다.
+//   틱 입력 = {x, y}(이동) + PC 직접 조작일 때 {ax, ay(조준 자리), cast(누르고 있는 스킬), dodge(구르기), flask(0 체력·1 마나)}.
+//   ax 가 없으면(화면 없는 실행기) 스킬은 예전처럼 저절로 나간다.
 // 숫자는 모두 ctx.C(coef.json = 설계 문서 「구현」 표)에서 읽는다(DG-08). 규칙 원문은 docs/games/dungeon/.
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity } from './core.js';
 import * as D from './data.js';
@@ -72,6 +74,7 @@ function newPart(s, slot, family, grade) {
   return { id: 'p' + (++s.itemSeq), slot, family: slot === 'arm' ? family : null, grade, up: 0, chips: [] };
 }
 const partPower = (ctx, p) => (p ? ctx.C['ger.base_power'][D.PART_BASE_KEY[p.slot]] * ctx.C['ger.grades'][p.grade] * (1 + ctx.C['ger.upgrade_step'] * p.up) : 0); // GER-02
+export const maxMp = (s, ctx) => ctx.C['cbt.mana_max'];
 export const maxHp = (s, ctx) => ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp'];  // GER-01
 const chipOf = (s, slot) => { const p = s.gear[slot]; if (!p || !p.chips.length) return null; return s.chips.find((c) => c.id === p.chips[0]) || null; };
 export const armAttr = (s) => chipOf(s, 'arm')?.attr || null;           // GER-13 팔 칩 = 나가는 속성
@@ -261,7 +264,9 @@ function startPoint(ctx) {                   // 시작 자리: 구역 가운데�
   return [0.5, 0.5];
 }
 function newRunner(s, ctx, x, y) {
-  return { x, y, hp: maxHp(s, ctx), fx: 1, fy: 0, moving: 0, st: { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }, cds: {}, inB: -1, tank: 0, fieldX: x, fieldY: y };
+  const F = ctx.C['cbt.flask_max'];
+  return { x, y, hp: maxHp(s, ctx), mp: maxMp(s, ctx), fx: 1, fy: 0, moving: 0, st: { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }, cds: {}, inB: -1, tank: 0, fieldX: x, fieldY: y,
+    roll: 0, rdx: 0, rdy: 0, flasks: [F, F], heal: [], cast: null };
 }
 
 // ───────── 균열 판(RFT-05, 07, 08) ─────────
@@ -279,7 +284,7 @@ function resetArena(s, ctx) {
   s.runner.x = 0; s.runner.y = -ctx.C['rft.arena_r'] * 0.6;          // 입구 쪽(공간 아래)에서 시작
   s.runner.hp = maxHp(s, ctx);                                        // 판 시작·보스 앞 다시는 체력 가득(RFT-08)
   s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 };
-  s.runner.cds = {}; s.runner.tank = 0;
+  s.runner.cds = {}; s.runner.tank = 0; refill(s, ctx);
   s.fired = {};
 }
 const mobTrait = (s, key) => s.run.trait || pick(D.TRAITS, rng(s.seed, 'mob', s.run.rift, ...key, 'trait'));   // 야생 오류는 섞임
@@ -318,11 +323,15 @@ function startBoss(s, ctx) {                 // 보스: 패턴 cbt.boss_patterns
   s.cb.mobs.push(m);
   note(s, 'boss', { pats });
 }
+function refill(s, ctx) {                   // 판 시작·보스 앞 다시·나가기: 마나·물약 가득
+  const R = s.runner, F = ctx.C['cbt.flask_max'];
+  R.mp = maxMp(s, ctx); R.flasks = [F, F]; R.heal = []; R.roll = 0;
+}
 function leaveRun(s, ctx) {
   s.mode = 'field';
   s.cb = { mobs: [], shots: [], tele: [], areas: [], seq: s.cb.seq };
   s.runner.x = s.runner.fieldX; s.runner.y = s.runner.fieldY;
-  s.runner.hp = maxHp(s, ctx); s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 };
+  s.runner.hp = maxHp(s, ctx); s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; refill(s, ctx);
   s.run = null;
   note(s, 'leave');
 }
@@ -339,16 +348,42 @@ function tick(s, stick, ctx) {
   s.t++;
   const C = ctx.C, dt = ctx.dt, R = s.runner, inRift = s.mode === 'rift';
   // 1) 이동(FLD-02): 기울인 방향으로, 기울인 만큼 빠르게. 감전·멈춤·꺼짐이면 못 움직임(CBT-08)
+  if (R.mp === undefined) Object.assign(R, { mp: maxMp(s, ctx), roll: 0, rdx: 0, rdy: 0, flasks: [C['cbt.flask_max'], C['cbt.flask_max']], heal: [], cast: null });   // 예전 저장 이어받기
+  const manual = stick && stick.ax !== undefined;
   let sx = stick?.x || 0, sy = stick?.y || 0; const sl = len(sx, sy);
   if (sl > 1) { sx /= sl; sy /= sl; }
   const frozen = R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
   if (frozen) { sx = 0; sy = 0; }
+  // 구르기(Space): 움직이는 쪽(없으면 조준 쪽)으로 cbt.roll_m. 구르는 동안 맞지 않는다
+  if (manual && stick.dodge && R.roll <= 0 && !frozen) {
+    let dx = sx, dy = sy;
+    if (len(dx, dy) < 0.05) { dx = stick.ax - R.x; dy = stick.ay - R.y; }
+    if (len(dx, dy) < 1e-6) { dx = R.fx; dy = R.fy; }
+    const dl = len(dx, dy) || 1, n = sec(ctx, C['cbt.roll_s']);
+    R.roll = n; R.rdx = dx / dl * C['cbt.roll_m'] / n; R.rdy = dy / dl * C['cbt.roll_m'] / n;
+    R.fx = dx / dl; R.fy = dy / dl;
+    note(s, 'roll', { x: R.x, y: R.y });
+  }
+  // 물약(1 체력, 2 마나): cbt.flask_s 동안 나눠 찬다. 같은 물약이 차는 중이면 다시 못 마신다
+  if (manual && stick.flask !== undefined && stick.flask !== null) {
+    const k = stick.flask;
+    if (R.flasks[k] >= 1 && !R.heal.some((h) => h.k === k)) {
+      R.flasks[k] -= 1;
+      const n = sec(ctx, C['cbt.flask_s']), tot = k === 0 ? maxHp(s, ctx) * C['cbt.flask_heal'] : maxMp(s, ctx) * C['cbt.mflask_heal'];
+      R.heal.push({ k, per: tot / n, t: n });
+      note(s, 'flask', { k });
+    } else note(s, 'flaskEmpty', { k });
+  }
+  for (const h of R.heal) { if (h.k === 0) R.hp = Math.min(maxHp(s, ctx), R.hp + h.per); else R.mp = Math.min(maxMp(s, ctx), R.mp + h.per); h.t--; }
+  R.heal = R.heal.filter((h) => h.t > 0);
+  R.mp = Math.min(maxMp(s, ctx), R.mp + C['cbt.mana_regen'] * dt);
   const sp = C['fld.walk_speed'] * dt;
   const ox = R.x, oy = R.y;
-  moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
+  if (R.roll > 0) { R.roll--; moveBody(s, ctx, R, R.rdx, R.rdy, C['cbt.runner_r']); }
+  else moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
   const moved = len(R.x - ox, R.y - oy);
-  R.moving = moved / dt;
-  if (sl > 0.05) { R.fx = sx / Math.max(sl, 1e-9) * (sl > 1 ? 1 : 1); R.fy = sy / Math.max(sl, 1e-9); }
+  R.moving = R.roll > 0 ? 0 : moved / dt;
+  if (R.roll <= 0 && sl > 0.05) { R.fx = sx / Math.max(sl, 1e-9); R.fy = sy / Math.max(sl, 1e-9); }
   const mobs = activeMobs(s, ctx);
   // 걷기 행동 수치: 몹이 fld.aggro_m 의 두 배 안에 있을 때만(SKL-02)
   if (moved > 0 && mobs.some((m) => !m.weak && len(m.x - R.x, m.y - R.y) < C['fld.aggro_m'] * 2)) addAct(s, ctx, '걷기', moved);
@@ -360,8 +395,8 @@ function tick(s, stick, ctx) {
   if (!inRift && all.some((m) => m.mode === 'chase')) buildFlow(s, ctx);
   for (const m of all) mobTick(s, ctx, m, inRift);
   separate(s, ctx, all);
-  // 4) 러너 스킬 자동 발동(CBT-01)
-  autoFire(s, ctx, all);
+  // 4) 러너 스킬: PC 는 누르는 동안 조준 쪽으로(직접 시전), 화면 없는 실행기는 자동 발동(CBT-01)
+  if (manual) manualFire(s, ctx, all, stick); else autoFire(s, ctx, all);
   // 5) 탄·예고·장판
   shotsTick(s, ctx, all);
   teleTick(s, ctx, all);
@@ -767,10 +802,55 @@ function autoFire(s, ctx, mobs) {
     } else R.cds[id] = 0;
   }
 }
+// 직접 시전: 누르고 있는 스킬을 조준 자리 쪽으로. 재사용·마나가 되면 누르는 동안 거듭 나간다(PoE 식)
+function manualFire(s, ctx, mobs, inp) {
+  const R = s.runner, C = ctx.C;
+  for (const id of ['기본 공격', ...s.equipped]) if (R.cds[id] > 0) R.cds[id]--;
+  R.cast = null;
+  const id = inp.cast;
+  if (!id || R.roll > 0 || R.st.off > 0 || R.st.stun > 0) return;
+  if (id !== '기본 공격' && !s.equipped.includes(id)) return;
+  if (R.cds[id] > 0) return;
+  const sk = ctx.skills[id], cost = sk['마나'] || 0;
+  if (R.mp < cost) { if (!R.noMana || s.t - R.noMana > sec(ctx, 1)) { R.noMana = s.t; note(s, 'noMana', { id }); } return; }
+  let ux = inp.ax - R.x, uy = inp.ay - R.y; const ul = len(ux, uy);
+  if (ul < 1e-6) { ux = R.fx; uy = R.fy; } else { ux /= ul; uy /= ul; }
+  R.fx = ux; R.fy = uy; R.cast = id;
+  const live = mobs.filter((m) => !m.weak && !m.sealed);
+  const dmg = skillDamage(s, ctx, id), attr = armAttr(s);
+  const reach = (L) => { for (let d = 0.5; d <= L; d += 0.5) if (solidAt(s, ctx, R.x + ux * d, R.y + uy * d)) return d - 0.5; return L; };   // 벽까지
+  let hits = 0;
+  if (id === '기본 공격' || id === '파동') {   // 조준 쪽 줄기. 기본 공격은 처음 닿은 하나, 파동은 뚫고 나감
+    const L = reach(skillRange(s, ctx, id)), w = id === '파동' ? sk['반경 m'] : C['cbt.shot_r'];
+    const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > -m.r && p < L + m.r && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r).sort((a, b) => a[1] - b[1]);
+    const targets = id === '기본 공격' ? on.slice(0, 1) : on;
+    for (const [m] of targets) { hitMob(s, ctx, m, dmg, attr); hits++; }
+    const end = id === '기본 공격' && targets.length ? targets[0][1] : L;
+    note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * end, ty: R.y + uy * end, r: id === '파동' ? sk['반경 m'] : 0 });
+  } else if (id === '잔상') {                 // 지금 자리에 장판
+    s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: sk['반경 m'], t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+    note(s, 'skill', { id, x: R.x, y: R.y, r: sk['반경 m'] }); hits = 1;
+  } else {                                   // 휩쓸기·반격막: 러너 둘레 원
+    const r0 = sk['반경 m'];
+    for (const m of live) {
+      if (len(m.x - R.x, m.y - R.y) >= r0 + m.r) continue;
+      hitMob(s, ctx, m, dmg, attr); hits++;
+      if (id === '반격막' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
+    }
+    note(s, 'skill', { id, x: R.x, y: R.y, r: r0 });
+  }
+  R.mp -= cost;
+  R.cds[id] = sec(ctx, skillCd(s, ctx, id));
+  if (hits) { s.fired[id] = (s.fired[id] || 0) + 1; if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_use']); }   // 헛손질은 숙련에 안 셈
+}
 // 몹이 맞음 — 속성 상호작용(CBT-08 1~6)과 성질 알아내기(KNW-07)
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
   const C = ctx.C;
+  if (m.g && s.mode === 'field') {           // 멀리서 맞힌 필드 몹 무리도 알아챈다(FLD-04)
+    const g = s.fieldMobs.find((x) => x.id === m.g);
+    if (g && !g.chasing && !g.returning) { g.chasing = true; for (const o of g.mobs) o.mode = 'chase'; note(s, 'aggro', { g: g.id, x: g.home[0], y: g.home[1] }); }
+  }
   let react = null;
   const reveal = () => { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } };
   if (attr === '물') {
@@ -854,6 +934,8 @@ function sealMob(s, ctx, m) {
   const C = ctx.C;
   m.sealed = true; m.weak = true;
   note(s, 'seal', { x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
+  const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'];
+  if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));
   if (m.tier <= s.openTier - C['skl.weak_gap']) return;   // 너무 약한 몹은 세지 않는다(SKL-02, KNW-06)
   addAct(s, ctx, '처치:' + s.gear.arm.family, 1);
   const attr = armAttr(s); if (attr) addAct(s, ctx, '속성 처치:' + attr, 1);
@@ -867,6 +949,7 @@ function sealMob(s, ctx, m) {
 // ───────── 러너가 맞음(CBT-08 러너 쪽, GER-13 막기, CBT-06 보조) ─────────
 function hurtRunner(s, ctx, dmg, attr) {
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
+  if (R.roll > 0) return;                    // 구르는 중에는 맞지 않는다
   if (s.settings.assist) dmg *= 1 - Math.min(C['cbt.assist_max'], C['cbt.assist_start'] + C['cbt.assist_step'] * s.deathsAssist);
   if (attr === '전기' && guard !== '전기') { R.st.shock = sec(ctx, C['cbt.shock_s']); if (R.st.wet > 0) dmg *= 1; }   // 절연이면 감전 없음
   if (attr === '물' && guard !== '물') { if (R.st.heat > 0) { R.st.heat = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); } else R.st.wet = sec(ctx, C['cbt.wet_s']); }
@@ -950,7 +1033,7 @@ function onDeath(s, ctx) {
   let spot = null;
   for (let r = 0; r < 400 && !spot; r += 4) for (let a = 0; a < 16 && !spot; a++) { const x = R.x + dcos(a * PI / 8) * r, y = R.y + dsin(a * PI / 8) * r; if (safe(x, y)) spot = [x, y]; }
   if (spot) { R.x = spot[0]; R.y = spot[1]; }
-  R.hp = maxHp(s, ctx); R.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 };
+  R.hp = maxHp(s, ctx); R.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; refill(s, ctx);
   s.cb.shots = []; s.cb.tele = [];
 }
 
