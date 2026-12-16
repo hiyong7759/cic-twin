@@ -238,7 +238,7 @@ function handleFx(fx) {
   view.pushFx(fx);
   for (const f of fx) {
     switch (f.k) {
-      case 'hit': if (f.react) num(f.x, f.y, f.react); break;
+      case 'hit': { if (f.react) num(f.x, f.y, f.react); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;
       case 'newSkill': toast(`새 스킬: ${f.id} — 빈 칸에 저절로 들어감 (K)`, 'mag'); break;
       case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
@@ -265,10 +265,11 @@ function handleFx(fx) {
     }
   }
 }
-function num(x, y, text) {
+const DMG_COLOR = { 전기: '#8fe6ff', 물: '#7fa8ff', 열: '#ff9a5a', 바이러스: '#8dff8d' };
+function num(x, y, text, color, small) {
   const box = $('#nums'); if (box.childElementCount > 30) return;
   const [sx, sy, ok] = view.toScreen(x, y, 2); if (!ok) return;
-  const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px';
+  const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.style.fontSize = '12px';
   box.append(e); setTimeout(() => e.remove(), 800);
 }
 function toast(text, cls = '') { const b = $('#toasts'); while (b.childElementCount > 3) b.firstChild.remove(); const e = el('div', { class: cls }, text); b.append(e); setTimeout(() => e.remove(), 2600); }
