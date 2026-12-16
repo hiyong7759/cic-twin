@@ -143,7 +143,7 @@ export class View {
     this.lines.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 6), 3));
     this.lines.frustumCulled = false; this.scene.add(this.lines);
     this.flashes = [];   // 스킬 원·봉인 고리 같은 짧은 그림
-    this.hitT = new Map();
+    this.hitT = new Map(); this.zoom = 1; this.zoomT = 1;   // 카메라 거리 배율(0.6~1.5)
     this.loot = [];      // 땅에 떨어진 보상 이름표 {x,y,text,c,t} — 다가가면 빨려 들어옴(장르 관례: 바닥 이름표)   // 몹 id → 맞고 번쩍이는 남은 시간
     // 빛나는 탄·줄기(더해지는 빛: 색을 줄이면 흐려진다), 채운 원(맞은 자리 불꽃·휩쓸기 판)
     this.boltMesh = (() => { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 120); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; })();
@@ -193,7 +193,8 @@ export class View {
     // 카메라: 러너를 따라 남쪽 위에서
     const cm = inRift ? CAM_RIFT : CAM;
     const camT = V(rx, ry + cm.ahead, 0);
-    const want = V(rx, ry - cm.back, cm.h);
+    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8);
+    const want = V(rx, ry - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
     this.cam.position.lerp(want, Math.min(1, dt * 6)); if (this.cam.position.distanceTo(want) > 40) this.cam.position.copy(want);
     this.cam.lookAt(camT);
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); const k = this.shake * this.shake * 0.35; this.cam.position.x += (Math.random() - .5) * k; this.cam.position.y += (Math.random() - .5) * k; }   // 흔들림(보기 전용, 규칙부와 무관)

@@ -243,6 +243,7 @@ function bindInput() {
   });
   addEventListener('pointerup', (e) => { const k = BTN[e.button]; if (k) dropHeld(k); if (drag) endDrag(e); });
   addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomT = Math.max(0.6, Math.min(1.5, view.zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); }, { passive: false });   // 휠: 카메라 가깝게·멀게
   addEventListener('keydown', (e) => {
     if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) return;
     keys.add(e.code);
