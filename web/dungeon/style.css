@@ -170,3 +170,5 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .flask.empty { opacity: .45; border-color: #3a2a45; }
 .flask.on i { animation: sip .5s ease-in-out infinite alternate; }
 @keyframes sip { to { filter: brightness(1.6); } }
+
+#padcur { position: fixed; z-index: 60; width: 18px; height: 18px; margin: -2px 0 0 -2px; pointer-events: none; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: rgba(25,240,255,.35); box-shadow: 0 0 8px #19f0ff; }

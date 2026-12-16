@@ -147,6 +147,8 @@ function pollPad() {
   pad.on = true;
   const lx = dead(gp.axes[0]), ly = dead(gp.axes[1]), l = Math.hypot(lx, ly), sc = l > 1 ? 1 / l : 1;
   pad.mx = lx * sc; pad.my = -ly * sc;
+  const cur = padCursorStep();   // 창이 열려 있으면 스틱은 커서(걷지 않는다)
+  if (cur) { pad.walk = [pad.mx, pad.my]; pad.mx = pad.my = 0; }
   const rx = dead(gp.axes[2]), ry = dead(gp.axes[3]);
   if (rx || ry) { const n = Math.hypot(rx, ry); pad.ax = rx / n; pad.ay = -ry / n; pad.aiming = true; pad.stick = true; } else pad.stick = false;
   const b = (i) => !!gp.buttons[i]?.pressed;
@@ -154,7 +156,9 @@ function pollPad() {
     const now = b(i), was = !!pad.btn[i]; pad.btn[i] = now;
     if (now === was) continue;
     if (now) pad.aiming = true;                                   // 패드 단추를 누르면 패드 조준으로 전환
-    if (PAD_HOLD[i]) { if (now) pushHeld(PAD_HOLD[i]); else dropHeld(PAD_HOLD[i]); continue; }
+    if (cur && i === 0) { padClick(now); continue; }
+    if (cur && i === 1 && now) { closePanels(); continue; }
+    if (PAD_HOLD[i]) { if (now && cur) continue; if (now) pushHeld(PAD_HOLD[i]); else dropHeld(PAD_HOLD[i]); continue; }
     if (i === 11) { view.altShow = now; continue; }
     if (!now) continue;
     if (!state || state.mode === 'start') { if (i === 0) padCenterClick(); continue; }
@@ -189,11 +193,43 @@ function padInteract() {
 }
 function padCenterClick() { const c = $('#center'); if (c.hidden) return; (c.querySelector('button.primary') || c.querySelector('.fam') || c.querySelector('button'))?.click(); }
 
+// 창(가방·스킬 등)이 열려 있으면 왼쪽 스틱이 화면 커서가 되고 A 가 마우스 왼쪽 단추, B 가 창 닫기다.
+// 새 창을 만들어도 마우스 이벤트만 쓰면 패드로 저절로 된다(커서가 같은 이벤트를 보낸다).
+const pcur = { x: 0, y: 0, el: null, down: null, hover: null, t: performance.now() };
+function padCursorOn() { return pad.on && (openL || openR) && (performance.now() - (pad.mouseAt || 0) > 2500 || pad.mx || pad.my); }   // 진짜 마우스를 쓰는 중이면 커서를 숨김
+function padCursorStep() {
+  const now = performance.now(), dt = Math.min(0.1, (now - pcur.t) / 1000); pcur.t = now;
+  if (!pcur.el) { pcur.el = el('div', { id: 'padcur' }); document.body.append(pcur.el); }
+  const on = padCursorOn(); pcur.el.hidden = !on;
+  if (!on) { if (pcur.hover) { padFire(pcur.hover, 'mouseleave'); pcur.hover = null; } pcur.fresh = false; return false; }
+  if (!pcur.fresh) { pcur.fresh = true; const p = (openR ? $('#panelR') : $('#panelL')).getBoundingClientRect(); pcur.x = p.left + p.width / 2; pcur.y = p.top + 120; }
+  pcur.x = Math.max(0, Math.min(innerWidth - 2, pcur.x + pad.mx * 700 * dt)); pcur.y = Math.max(0, Math.min(innerHeight - 2, pcur.y - pad.my * 700 * dt));
+  pcur.el.style.left = pcur.x + 'px'; pcur.el.style.top = pcur.y + 'px';
+  const t = document.elementFromPoint(pcur.x, pcur.y);
+  if (t !== pcur.hover) {
+    const chain = (n) => { const a = []; for (; n; n = n.parentElement) a.push(n); return a; };
+    const oldC = chain(pcur.hover), newC = chain(t);
+    for (const n of oldC) if (!newC.includes(n)) n.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    for (const n of newC.reverse()) if (!oldC.includes(n)) n.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    pcur.hover = t;
+  }
+  (t || document.body).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: pcur.x, clientY: pcur.y, pointerType: 'mouse' }));
+  return true;
+}
+function padFire(n, type) { n.dispatchEvent(new MouseEvent(type, { bubbles: false })); }
+function padClick(down) {
+  const t = document.elementFromPoint(pcur.x, pcur.y) || document.body, o = { bubbles: true, cancelable: true, clientX: pcur.x, clientY: pcur.y, button: 0, pointerType: 'mouse' };
+  if (down) { pcur.down = { t, x: pcur.x, y: pcur.y }; t.dispatchEvent(new PointerEvent('pointerdown', o)); return; }
+  const d = pcur.down; pcur.down = null; if (!d) return;
+  window.dispatchEvent(new PointerEvent('pointerup', { ...o, bubbles: false }));
+  if (Math.hypot(pcur.x - d.x, pcur.y - d.y) < 6 && d.t.isConnected) d.t.click();   // 끌지 않았으면 클릭(칸·단추)
+}
+
 // ───────── 키보드·마우스 ─────────
 function bindInput() {
   const cv = $('#view');
   const BTN = { 0: 'LMB', 2: 'RMB' };
-  addEventListener('pointermove', (e) => { pad.aiming = false; mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv; if (drag) moveDrag(e); });
+  addEventListener('pointermove', (e) => { pad.aiming = false; if (e.isTrusted) pad.mouseAt = performance.now(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv; if (drag) moveDrag(e); });
   cv.addEventListener('pointerdown', (e) => {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
