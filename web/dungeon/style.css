@@ -1,0 +1,54 @@
+/* 던전 게임 화면 꾸밈. 어두운 네온 세계 하나라 테마를 하나로 고정한다. 휴대폰 세로·한 손 기준 */
+[hidden] { display: none !important; }
+:root { --bg: #07041a; --panel: rgba(14, 8, 38, .88); --line: #3a2a7a; --fg: #e6e4ff; --dim: #8c86c0; --mag: #ff2bd6; --cya: #19f0ff; --ylw: #ffd21f; color-scheme: dark; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; cursor: pointer; }
+button:disabled { opacity: .4; }
+button.primary { border-color: var(--cya); color: var(--cya); }
+button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
+#hud { position: fixed; left: 0; right: 0; top: 0; padding: max(10px, env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+#hud button { pointer-events: auto; }
+.top { display: flex; align-items: center; gap: 10px; }
+.hp { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hpbar { flex: 1; height: 10px; background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; max-width: 260px; }
+.hpbar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--mag), var(--cya)); transition: width .15s; }
+#hpText { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--dim); }
+#status { font-size: 12px; }
+#menuBtn { font-size: 20px; width: 44px; height: 44px; padding: 0; }
+.skills { display: flex; gap: 6px; margin-top: 8px; }
+.skills .sk { position: relative; width: 52px; height: 52px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: grid; place-items: center; font-size: 11px; text-align: center; overflow: hidden; }
+.skills .sk i { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(25,240,255,.25); }
+.skills .sk b { position: absolute; right: 3px; top: 1px; font-size: 10px; color: var(--cya); }
+.runbar { margin-top: 8px; font-size: 13px; color: var(--cya); }
+.bossbar { position: relative; height: 8px; margin-top: 4px; background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.bossbar i { display: block; height: 100%; background: var(--mag); }
+.bossbar .phase { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ylw); }
+.hint { margin-top: 8px; font-size: 13px; color: var(--mag); }
+#notice { position: fixed; left: 0; right: 0; bottom: 0; padding: 3px 8px calc(3px + env(safe-area-inset-bottom)); font-size: 11px; color: var(--dim); background: rgba(7,4,26,.6); text-align: center; pointer-events: none; }
+#stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid rgba(25,240,255,.45); border-radius: 50%; pointer-events: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(25,240,255,.35); }
+#toasts { position: fixed; left: 0; right: 0; top: 34%; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+#toasts div { background: var(--panel); border: 1px solid var(--cya); border-radius: 10px; padding: 7px 14px; font-size: 14px; animation: tin 2.6s forwards; max-width: 86vw; text-align: center; }
+#toasts div.mag { border-color: var(--mag); }
+@keyframes tin { 0% { opacity: 0; transform: translateY(8px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+#nums { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#nums span { position: absolute; transform: translate(-50%, -50%); font-weight: 700; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 6px #000; animation: up .7s forwards; white-space: nowrap; }
+#nums span.react { font-size: 16px; color: var(--ylw); }
+#nums span.hurt { color: #ff5a7a; }
+@keyframes up { to { transform: translate(-50%, -150%); opacity: 0; } }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; display: grid; gap: 10px; backdrop-filter: blur(8px); max-height: 70vh; overflow: auto; }
+.sheet h2, .menu h2 { margin: 0; font-size: 17px; color: var(--cya); }
+.sheet .row, .menu .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sheet p, .menu p { margin: 0; color: var(--dim); font-size: 13px; }
+.menu { position: fixed; inset: 0; background: rgba(7,4,26,.96); padding: max(14px, env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)); overflow: auto; display: grid; align-content: start; gap: 12px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button[aria-pressed="true"] { border-color: var(--cya); color: var(--cya); }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: rgba(255,255,255,.02); }
+.card .t { font-weight: 600; }
+.bar { height: 6px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--cya); }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--dim); }
+.a-전기 { color: #5fd8ff; } .a-물 { color: #6b9bff; } .a-열 { color: #ff8a4a; } .a-바이러스 { color: #6bff6b; }
+#msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--dim); text-align: center; padding: 0 16px; }
+.title { font-size: 26px; font-weight: 700; letter-spacing: .08em; color: var(--mag); }
