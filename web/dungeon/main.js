@@ -51,7 +51,7 @@ function startScreen() {
 const kb = (k) => el('kbd', {}, k);
 function keyHelp() {
   return el('div', { class: 'keys' }, kb('W'), kb('A'), kb('S'), kb('D'), ' 이동 · 마우스 조준 · ', kb('왼'), ' 기본 공격 · ', kb('오'), kb('Q'), kb('E'), ' 스킬 · ', kb('Space'), ' 구르기 · ', kb('1'), kb('2'), ' 물약', el('br'),
-    kb('I'), ' 가방·장비 · ', kb('K'), ' 스킬 · ', kb('L'), ' 지식·도감 · ', kb('Esc'), ' 메뉴 · 균열 입구를 누르면 등급을 고른다');
+    kb('I'), ' 가방·장비 · ', kb('K'), ' 스킬 · ', kb('L'), ' 지식·도감 · ', kb('Tab'), ' 큰 지도 · ', kb('Esc'), ' 메뉴 · 균열 입구·동네 사람을 누르면 등급을 고른다');
 }
 function enterPlay() { $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); }
 
@@ -150,6 +150,7 @@ function bindInput() {
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
+    else if (c === 'Tab') { e.preventDefault(); view.bigMap = !view.bigMap; }   // 큰 지도 겹쳐 보기
     else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
   });
   addEventListener('keyup', (e) => { keys.delete(e.code); if (['KeyQ', 'KeyE', 'KeyR', 'KeyT'].includes(e.code)) dropHeld(e.code.slice(3)); });
@@ -180,10 +181,11 @@ function handleFx(fx) {
       case 'fieldClear': toast(`무리 정리 · 크롬 +${fmt(f.credit)}`); break;
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'wave': toast(`졸개 무리 ${f.n}/${f.of}`); break;
-      case 'elite': toast(`엘리트 — ${f.type}`, 'mag'); break;
-      case 'boss': toast(`보스 — ${f.pats.join('·')}`, 'mag'); break;
+      case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
+      case 'boss': banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': num(state.runner.x, state.runner.y, '피함'); break;
+      case 'hurt': { const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
       case 'noMana': toast('마나가 모자라다'); break;
       case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
       case 'deny': toast(f.why); break;
@@ -207,6 +209,7 @@ function renderHud(force) {
   if (!state?.runner) return;
   const R = state.runner, mh = maxHp(state, ctx), mm = maxMp(state, ctx), C = ctx.C;
   $('#lifeFill').style.height = Math.max(0, R.hp / mh * 100) + '%';
+  $('#vig').classList.toggle('low', R.hp > 0 && R.hp / mh < 0.3);
   $('#lifeNum').textContent = `${Math.max(0, Math.ceil(R.hp))} / ${Math.round(mh)}`;
   $('#manaFill').style.height = Math.max(0, (R.mp ?? mm) / mm * 100) + '%';
   $('#manaNum').textContent = `${Math.floor(R.mp ?? mm)} / ${mm}`;
@@ -276,6 +279,12 @@ function renderHud(force) {
 }
 
 // ───────── 가운데 상자(입구·쓰러짐·보상·메뉴·시작) ─────────
+// 보스·엘리트 등장 글자(장르 관례: 화면 위쪽에 크게 이름이 떴다 사라짐)
+function banner(title, sub, small) {
+  const b = $('#banner'); b.replaceChildren(el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, sub) : '');
+  b.className = small ? 'small' : ''; b.hidden = false; void b.offsetWidth; b.classList.add('on');
+  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); setTimeout(() => (b.hidden = true), 600); }, small ? 1600 : 2800);
+}
 function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; }
 function riftBox(r) {

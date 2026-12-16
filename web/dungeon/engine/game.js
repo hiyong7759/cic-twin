@@ -609,7 +609,7 @@ function finishRun(s, ctx) {
   s.rifts = s.rifts.filter((r) => !r.cleared);
   spawnRift(s, ctx, rift.zone);             // 새 균열이 생기는 때는 검토 중(RFT-02) — 지금은 바로 (보고 「결정할 것」)
   run.phase = 'done'; run.reward = rw;
-  note(s, 'clear', rw);
+  note(s, 'clear', { ...rw, x: s.runner.x, y: s.runner.y });
 }
 function dropItem(s, ctx, tier, key) {       // GER-04, GER-05, GER-13
   const C = ctx.C, r = (k) => rng(s.seed, 'drop', key, tier, k);
@@ -946,7 +946,7 @@ function sealTick(s, ctx, mobs) {
       const z = s.zones[g.zone]; const add = Math.max(0, Math.min(C2['cty.purify_per_field'], C2['cty.field_cap'] - z.fieldPurify));
       z.fieldPurify += add; z.purify = Math.min(100, z.purify + add);
       clearGroup(s, ctx, g.tier, true);
-      note(s, 'fieldClear', { g: g.id, credit, mat, attr });
+      note(s, 'fieldClear', { g: g.id, credit, mat, attr, x: R.x, y: R.y });   // x·y: 화면이 보상 이름표를 떨어뜨릴 자리
     }
   }
 }
