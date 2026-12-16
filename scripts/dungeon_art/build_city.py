@@ -23,6 +23,7 @@ ap.add_argument("--seed", type=int, default=7)
 ap.add_argument("--no-glb", action="store_true")
 ap.add_argument("--day", action="store_true", help="낮 렌더: 네온·창·가로등 빛을 모두 끄고 해와 하늘빛만으로 그린다(사용자 \"낮에는 어떻게 되는지 … 조명 없는 상태\")")
 ap.add_argument("--tex", type=int, default=4096, help="바닥 그림 크기")
+ap.add_argument("--gpu", action="store_true", help="GPU(Mac 은 Metal)로 렌더. 없으면 CPU")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
 rng = random.Random(args.seed)
@@ -67,11 +68,19 @@ mats["ground"] = make_mat("ground", base_tex=f"{TEX}/ground_b.png", emit_tex=f"{
 mats["ground"]["nv_rb"] = 0.5
 mats["signs"]["nv_rb"] = 0.5
 mats["void"] = make_mat("void", base=(0.03, 0.02, 0.07), rough=0.35)
+rb, rm = NT.roof_tile()
+rb.save(f"{TEX}/roof_b.png"); rm.save(f"{TEX}/roof_m.png")
+mats["roof"] = make_mat("roof", base_tex=f"{TEX}/roof_b.png", mr_tex=f"{TEX}/roof_m.png")    # 옥상 바닥: 판 이음매·얼룩, 군데군데 매끈해 빛이 비친다
+mats["metal"] = make_mat("metal", base=(0.30, 0.31, 0.36), rough=0.35, metal=0.8)              # 옥상 설비(실외기·물탱크·배관·난간)
+mats["metal_d"] = make_mat("metal_d", base=(0.06, 0.06, 0.09), rough=0.5, metal=0.6)           # 팬 안쪽·기둥처럼 어두운 쇠
+mats["hull"] = make_mat("hull", base=(0.40, 0.42, 0.52), rough=0.22, metal=0.6)                # 공중 차량 선체: 매끈해 도시 빛이 비친다
 mats["conc"] = make_mat("conc", base=(0.07, 0.06, 0.12), rough=0.8)
 mats["deck"] = make_mat("deck", base=(0.05, 0.04, 0.12), rough=0.3)
 mats["car"] = make_mat("car", base=(0.07, 0.07, 0.15), rough=0.3, metal=0.7)
 for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BLU), ("vio", VIO), ("red", RED), ("ylw", (1.0, 0.85, 0.3)), ("grn", (0.4, 1.0, 0.55))):
     mats["neon_" + nm] = make_mat("neon_" + nm, base=(0, 0, 0), emit=c, emit_strength=1.0, double=True)
+mats["rail"] = make_mat("rail", base=(0, 0, 0), emit=CYA, emit_strength=1.0, double=True)   # 옥상 난간 네온선: 가까이 있어 다른 네온보다 약하게
+mats["rail"]["nv_rb"] = 0.25
 mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.82, 0.95, 1.0), emit_strength=1.0, double=True)   # 가로등: 차갑고 흰 빛(네온 색이 아님)
 mats["lamp"]["nv_rb"] = 3.0
 mats["skel"] = make_mat("skel", base=(0.02, 0.03, 0.05), emit=(0.35, 0.6, 0.75), emit_strength=0.6)
@@ -116,7 +125,8 @@ def walls(mb, mat, ring, z0, z1, uoff=0.0, voff=0.0):
 
 
 def roof(mb, ring, z):
-    mb.poly("conc", [(x, y, z) for x, y in ring], up=True)
+    """지붕: 옥상 바닥 그림(판 이음매·얼룩)을 ROOF_M m 마다 되풀이해 깐다."""
+    mb.poly("roof", [(x, y, z) for x, y in ring], up=True, uv_scale=NT.ROOF_M)
 
 
 def band(mb, mat, ring, z, hgt=0.7, off=0.12):
@@ -474,7 +484,8 @@ def cyl(mb, mat, c, r, z0, z1, n=28, uoff=0.0):
 
 
 def disc(mb, mat, c, r, z, n=28):
-    mb.poly(mat, [(c[0] + r * math.cos(2 * math.pi * s / n), c[1] + r * math.sin(2 * math.pi * s / n), z) for s in range(n)], up=True)
+    mb.poly(mat, [(c[0] + r * math.cos(2 * math.pi * s / n), c[1] + r * math.sin(2 * math.pi * s / n), z) for s in range(n)], up=True,
+            uv_scale=NT.ROOF_M if mat == "roof" else None)
 
 
 cc = CORE_FOOT.centroid if CORE_FOOT is not None else Point(CORE)
@@ -483,7 +494,7 @@ C0 = (cc.x, cc.y)
 HT = 380.0
 # 받침: 넓은 원판 + 마젠타 큰 고리(그림 속 탑 밑동의 분홍 고리)
 cyl(MBN, "fac_vio", C0, CR * 1.45, 0, 20, 36, 3)
-disc(MBN, "conc", C0, CR * 1.45, 20, 36)
+disc(MBN, "roof", C0, CR * 1.45, 20, 36)
 for k in range(7):                                   # 밑동의 분홍 고리: 면 대신 가는 선 일곱 줄
     MBN.ring("neon_mag", C0, 14.0 + k * .6, CR * 1.45 + .25, .1, 36)
 MBN.ring("neon_cya", C0, 20.0, CR * 1.45 + .25, .12, 36)
@@ -529,7 +540,7 @@ for (za, zb, rr, th) in ((HZ1, 240, 1.0, "fac_blu"), (240, 315, .84, "fac_glass"
     cyl(MBN, th, C0, CR * rr, za, zb, 28, CUM); CUM += 5
     MBN.ring("neon_cya" if th != "fac_vio" else "neon_mag", C0, zb - 1.2, CR * rr + .2, .12, 28)
     MBN.ring("neon_cya" if th != "fac_vio" else "neon_mag", C0, zb - 0.6, CR * rr + .2, .12, 28)
-    disc(MBN, "conc", C0, CR * rr, zb, 28)
+    disc(MBN, "roof", C0, CR * rr, zb, 28)
     for s in range(0, 28, 4):
         a = 2 * math.pi * s / 28
         MBN.box("neon_blu" if s % 8 else "neon_mag", (C0[0] + CR * rr * math.cos(a), C0[1] + CR * rr * math.sin(a), (za + zb) / 2), (.16, .16, zb - za), a)
@@ -547,7 +558,7 @@ for k, th in enumerate((0.6, 2.2, 3.8, 5.3)):
 T2 = (C0[0] + CR * 1.9 * math.cos(.9), C0[1] + CR * 1.9 * math.sin(.9)); R2 = CR * .62
 cyl(MBN, "fac_vio", T2, R2, 0, 300, 24, 9)
 MBN.ring("neon_cya", T2, 180, R2 + .2, .14, 24); MBN.ring("neon_mag", T2, 296, R2 + .2, .14, 24)
-disc(MBN, "conc", T2, R2, 300, 24)
+disc(MBN, "roof", T2, R2, 300, 24)
 for s in range(0, 24, 3):
     a = 2 * math.pi * s / 24
     MBN.box("neon_blu", (T2[0] + R2 * math.cos(a), T2[1] + R2 * math.sin(a), 150), (.14, .14, 300), a)
@@ -569,23 +580,49 @@ for g in geoms(crowd_area):
 print("군중", crowd_n)
 
 
-def hover(mb, x, y, z, yaw, k=1.0, glow=None, tail=None):
-    """공중 차량(납작한 호버크래프트). 조종석은 지붕 + 기둥뿐인 빈 틀. 앞등·꼬리등·추진기 빛만 단다."""
+# 하늘을 나는 자동차 차체 단면표: (앞뒤 위치 f, 반폭, 윗면 높이, 밑면 높이) m, 길이 약 5.2 m(보통 승용차).
+# 가운데(f -0.85~0.75)는 윗면을 낮춰 지붕 없이 위가 열린 자리(좌석)가 된다. 앞은 보닛, 뒤는 트렁크. 눈으로 맞춘 값(근거 없음)
+BODY = [(-2.6, .82, .72, .32), (-2.45, .98, .86, .24), (-1.0, 1.0, .92, .2), (-.85, .98, .5, .2), (.75, .98, .5, .2),
+        (.9, .98, .84, .2), (1.9, .95, .76, .22), (2.45, .86, .62, .28), (2.62, .7, .46, .34)]
+
+
+def _sec(w, top, bot):
+    """차체 단면 하나(모서리를 깎은 십각형). 윗어깨가 둥글어 위·옆 빛을 받아 비친다."""
+    return [(.62 * w, top), (.95 * w, bot + .78 * (top - bot)), (w, .5 * (top + bot)), (.92 * w, bot + .06), (.55 * w, bot),
+            (-.55 * w, bot), (-.92 * w, bot + .06), (-w, .5 * (top + bot)), (-.95 * w, bot + .78 * (top - bot)), (-.62 * w, top)]
+
+
+def fly_car(mb, x, y, z, yaw, s=1.0):
+    """하늘을 나는 자동차. 바퀴 대신 네 귀퉁이에 부양 장치가 있고, 지붕이 없어 위가 열려 있다(실내는 좌석만, 사용자 2026-12-16
+    "하늘 나는건 비행기가 아니라 자동차 … 뚜껑도 지워 … 좀더 자동차처럼"). 빛은 앞등·꼬리등·부양 장치 아래 추진 빛만 단다(네온 띠 없음)."""
     cs, sn = math.cos(yaw), math.sin(yaw)
     def at(f, l, h):
-        return (x + (f * cs - l * sn) * k, y + (f * sn + l * cs) * k, z + h * k)
-    mb.box("car", at(0, 0, 0), (15 * k, 4.6 * k, 1.1 * k), yaw)                  # 선체
-    mb.box("car", at(-5.5, 0, .8), (4.0 * k, 11 * k, .35 * k), yaw)              # 뒷날개
-    mb.box("car", at(2.5, 0, -.5), (9 * k, 8 * k, .3 * k), yaw)
-    mb.box("car", at(3.2, 0, 1.9), (6.5 * k, 3.2 * k, .15 * k), yaw)             # 조종석 지붕
-    for f in (.4, 6.0):
-        for l in (-1.5, 1.5):
-            mb.box("car", at(f, l, 1.2), (.22 * k, .22 * k, 1.3 * k), yaw)       # 조종석 기둥(안은 빔)
+        return (x + (f * cs - l * sn) * s, y + (f * sn + l * cs) * s, z + h * s)
+    mb.loft("hull", [[at(f, l, h) for (l, h) in _sec(w, top, bot)] for (f, w, top, bot) in BODY])
+    for sgn in (-1, 1):
+        mb.box("hull", at(-.05, sgn * .9, .66), (1.6 * s, .08 * s, .34 * s), yaw)              # 좌석 옆 문 안쪽 벽
+        mb.beam("metal_d", at(.9, sgn * .88, .84), at(.5, sgn * .8, 1.28), .06 * s)             # 앞유리 틀(유리·지붕 없음)
+        for f in (.2, -.55):                                                                    # 좌석 넷(앞뒤 두 줄)
+            mb.box("metal_d", at(f, sgn * .45, .58), (.5 * s, .48 * s, .14 * s), yaw)
+            mb.box("metal_d", at(f - .27, sgn * .45, .82), (.1 * s, .46 * s, .5 * s), yaw)
+    mb.beam("metal_d", at(.5, -.8, 1.28), at(.5, .8, 1.28), .06 * s)
+    th = rng.choice(["neon_wht", "neon_ora", "neon_ylw"])
+    for f in (-1.65, 1.6):                                                                      # 바퀴 자리의 부양 장치 넷
+        for sgn in (-1, 1):
+            c = at(f, sgn * 1.02, 0)
+            mb.ring("metal_d", (c[0], c[1]), z + .12 * s, .42 * s, .32 * s, 12)
+            disc(mb, "metal_d", (c[0], c[1]), .42 * s, z + .44 * s, 12)
+            disc(mb, "metal", (c[0], c[1]), .3 * s, z + .45 * s, 12)
+            mb.poly(th, [(c[0] + .3 * s * math.cos(2 * math.pi * q / 12), c[1] + .3 * s * math.sin(2 * math.pi * q / 12), z + .11 * s) for q in range(12)], up=False)   # 아래로 내뿜는 추진 빛
     fr, rr = rng.choice(FRONTS), rng.choice(REARS)
-    for l in (-1.5, 1.5):
-        mb.box(fr, at(7.6, l, .1), (.25 * k, .9 * k, .22 * k), yaw)                # 앞등 둘
-        mb.box(rr, at(-7.6, l, .2), (.25 * k, 1.2 * k, .26 * k), yaw)              # 꼬리등 둘
-    mb.box(rng.choice(["neon_wht", "neon_ora", "neon_ylw"]), at(-7.7, 0, -.1), (.3 * k, 2.2 * k, .24 * k), yaw)   # 추진기 빛
+    for l in (-.55, .55):
+        mb.box(fr, at(2.56, l, .46), (.08 * s, .38 * s, .1 * s), yaw)                         # 앞등 둘
+    mb.box(rr, at(-2.58, 0, .62), (.06 * s, 1.3 * s, .08 * s), yaw)                           # 꼬리등 한 줄
+
+
+def hover(mb, x, y, z, yaw, k=1.0, glow=None, tail=None):
+    """히어로 시점 앞의 하늘을 나는 자동차(k = 크기 배율)."""
+    fly_car(mb, x, y, z, yaw, k)
 
 
 def orb(mb, c, r, mat):
@@ -618,36 +655,105 @@ fx, fy = C0[0] - hx, C0[1] - hy; fl = math.hypot(fx, fy); fx, fy = fx / fl, fy /
 lx, ly = -fy, fx
 hh = 175.0
 yawh = math.atan2(fy, fx)
-PW = 26.0           # 옥상 한 변
-MBN.box("conc", (hx, hy, hh / 2), (PW, PW, hh), yawh)
-for sgn in (-1, 1):                                    # 옥상 난간
-    MBN.box("conc", (hx + fx * PW / 2 * sgn, hy + fy * PW / 2 * sgn, hh + .6), (1.0, PW, 1.2), yawh)
-    MBN.box("conc", (hx + lx * PW / 2 * sgn, hy + ly * PW / 2 * sgn, hh + .6), (PW, 1.0, 1.2), yawh)
-MBN.box("fac_vio", (hx, hy, hh / 2), (PW + .4, PW + .4, hh - 1), yawh)
-for k in range(7):                   # 옥상 설비
-    ox, oy = hx - fx * rng.uniform(-4, 9) + lx * rng.uniform(-10, 10), hy - fy * rng.uniform(-4, 9) + ly * rng.uniform(-10, 10)
-    s = rng.uniform(1.2, 2.6)
-    MBN.box("conc", (ox, oy, hh + s / 2), (s * 1.6, s, s), yawh)
-HERO = {"loc": (hx + fx * 6.5 - lx * 1.0, hy + fy * 6.5 - ly * 1.0, hh + 5.0), "tgt": (C0[0] + lx * 12, C0[1] + ly * 12, 95.0), "f": (fx, fy), "l": (lx, ly), "z": hh}
+PW = 30.0           # 옥상 한 변(m)
+CAMF = 2.0          # 카메라는 옥상 가운데서 앞으로 2 m: 앞 난간까지 13 m 라 옥상 바닥·설비가 화면 아래에 보인다
+
+
+def R(f, l, h=0.0):
+    """옥상 가운데 기준 (앞 f, 옆 l, 높이 h) → 세계 좌표. 앞 = 중심탑 쪽."""
+    return (hx + fx * f + lx * l, hy + fy * f + ly * l, hh + h)
+
+
+ringh = [(R(f, l)[0], R(f, l)[1]) for f, l in ((-PW / 2, -PW / 2), (PW / 2, -PW / 2), (PW / 2, PW / 2), (-PW / 2, PW / 2))]
+walls(MBN, "fac_vio", ring_of(Polygon(ringh)), 0, hh, 3.0, 0.0)
+roof(MBN, ring_of(Polygon(ringh)), hh)
+band(MBN, "neon_mag", ring_of(Polygon(ringh)), hh - 1.2, .5)
+# 난간: 낮은 턱(콘크리트) + 쇠 기둥·손잡이. 턱 안쪽 윗모서리에 가는 네온선 한 줄(건물이라 허용, 사용자 지시 "난간에는 가는 네온선")
+P2 = PW / 2
+for (f0, l0, f1, l1) in ((P2, -P2, P2, P2), (-P2, -P2, -P2, P2), (-P2, -P2, P2, -P2), (-P2, P2, P2, P2)):
+    L = math.hypot(f1 - f0, l1 - l0)
+    inw = (-1 if f0 == f1 and f0 > 0 else 1 if f0 == f1 else 0, -1 if l0 == l1 and l0 > 0 else 1 if l0 == l1 else 0)   # 안쪽 방향(f, l)
+    mf, ml = (f0 + f1) / 2 + inw[0] * .25, (l0 + l1) / 2 + inw[1] * .25
+    along_f = f0 != f1
+    MBN.box("conc", R(mf, ml, .3), (L if along_f else .5, .5 if along_f else L, .6), yawh)
+    nf, nl = mf + inw[0] * .27, ml + inw[1] * .27
+    MBN.box("rail", R(nf, nl, .57), (L if along_f else .05, .05 if along_f else L, .05), yawh)
+    MBN.box("metal", R(mf, ml, 1.15), (L if along_f else .08, .08 if along_f else L, .08), yawh)          # 손잡이
+    MBN.box("metal", R(mf, ml, .9), (L if along_f else .04, .04 if along_f else L, .04), yawh)           # 가운데 살
+    for t in range(int(L / 2.0) + 1):
+        q = -L / 2 + t * L / int(L / 2.0)
+        MBN.box("metal", R(mf + (q if along_f else 0), ml + (0 if along_f else q), .88), (.07, .07, .56), yawh)
+
+
+def ac_unit(f, l, w=2.4, d=1.3, h=1.1):
+    """실외기: 쇠 상자 + 위에 팬 두 개(테·날개·가운데 축) + 옆 통풍 살."""
+    MBN.box("metal", R(f, l, h / 2 + .12), (d, w, h), yawh)
+    for t in (-1, 1):
+        MBN.box("metal_d", R(f, l + t * w * .38, .06), (d * .9, .12, .12), yawh)  # 받침
+    for s_ in (-.25, .25):
+        cx, cy, _ = R(f, l + s_ * w, 0)
+        MBN.box("metal_d", (cx, cy, hh + h + .13), (d * .82, d * .82, .02), yawh)  # 팬 구멍 안쪽(어둡게)
+        MBN.ring("metal", (cx, cy), hh + h + .12, d * .4, .1, 16)                  # 팬 테
+        for bl in range(4):                                                        # 날개 넷
+            MBN.box("metal", (cx, cy, hh + h + .17), (d * .74, .12, .02), yawh + bl * math.pi / 4 + .3)
+        MBN.box("metal_d", (cx, cy, hh + h + .2), (.16, .16, .08), yawh)
+    for q in range(6):                                                             # 옆 통풍 살
+        MBN.box("metal_d", R(f - d / 2 - .01, l - w * .4 + q * w * .16, h * .55 + .12), (.02, w * .12, h * .6), yawh)
+
+
+def pipe(a, b, r=.16, hgt=.45, mat="metal"):
+    """옥상 바닥을 따라가는 배관 + 받침(2 m 마다)."""
+    A, B = R(a[0], a[1], hgt), R(b[0], b[1], hgt)
+    MBN.beam(mat, A, B, r * 2)
+    L = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(1, int(L / 2.0))
+    for t in range(n + 1):
+        f, l = a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n
+        MBN.box("metal_d", R(f, l, hgt / 2), (.1, .1, hgt), yawh)
+
+
+# 옥상 설비: 화면 안(카메라 앞 5~13 m, 좌우 ±9 m)에 놓는다. 오른쪽 앞(f 11.5, l 2.5)은 러너 자리라 비운다
+for (f, l) in ((9.2, -6.0), (11.4, -6.0), (9.2, -8.8)):
+    ac_unit(f, l)
+ac_unit(-4, 8, 3.0, 1.6, 1.4)
+# 물탱크: 다리 넷 위 원통
+tk = R(12.6, 9.6); TR = 1.3
+for q in range(4):
+    a_ = math.pi / 4 + q * math.pi / 2
+    MBN.box("metal_d", (tk[0] + TR * .7 * math.cos(a_), tk[1] + TR * .7 * math.sin(a_), hh + .6), (.16, .16, 1.2))
+MBN.ring("metal", (tk[0], tk[1]), hh + 1.2, TR, 2.6, 20)
+disc(MBN, "metal", (tk[0], tk[1]), TR, hh + 3.8, 20)
+for zz in (1.8, 2.9):
+    MBN.ring("metal_d", (tk[0], tk[1]), hh + zz, TR + .03, .08, 20)                 # 테 두 줄
+MBN.beam("metal", R(12.6 - TR - .1, 9.6, .1), R(12.6 - TR - .1, 9.6, 3.8), .08)      # 사다리 옆대
+# 계단실: 왼쪽 옆, 문은 앞(탑 쪽)으로. 문 위 작은 흰 등(가로등과 같은 흰빛)
+MBN.box("conc", R(6.0, -11.2, 1.7), (4.2, 3.6, 3.4), yawh)
+MBN.poly("roof", [R(f, l, 3.41) for f, l in ((3.9, -13.0), (8.1, -13.0), (8.1, -9.4), (3.9, -9.4))], up=True, uv_scale=NT.ROOF_M)
+MBN.box("metal_d", R(8.11, -11.2, 1.05), (.05, 1.1, 2.1), yawh)                      # 문
+MBN.box("lamp", R(8.15, -11.2, 2.45), (.08, .5, .08), yawh)
+# 배관: 실외기 → 앞 난간 따라 → 물탱크
+pipe((8.4, -6.0), (-12.0, -6.0))
+pipe((10.0, -5.2), (10.0, 8.3), .12, .3)          # 실외기에서 물탱크 쪽으로 바닥을 가로지르는 관
+pipe((10.0, 8.3), (11.2, 8.3), .12, .3)
+# 러너 자리: 상자 러너는 뺐다(러너는 다른 세션 담당). 게임이 이 자리에 러너를 세울 수 있게 빈 점만 남긴다
+RUNNER = R(11.5, 2.5)
+HERO = {"loc": R(CAMF, -1.0, 5.5), "tgt": (C0[0] + lx * 12, C0[1] + ly * 12, 118.0), "f": (fx, fy), "l": (lx, ly), "z": hh}
 print("히어로 시점", [round(v) for v in HERO["loc"]])
-# 앞 옥상의 러너(뒷모습, 망토) + 안테나 + 빨간 경고등
-rx, ry, rz = hx + fx * 11.9 + lx * 3.3, hy + fy * 11.9 + ly * 3.3, hh
-yawr = yawh
-MBN.box("car", (rx, ry, rz + .5), (1.0, .6, 1.0), yawr)
-MBN.box("car", (rx, ry, rz + 1.35), (.95, .55, .7), yawr)
-MBN.box("car", (rx, ry, rz + 1.95), (.42, .38, .46), yawr)
-for k in range(3):
-    ax, ay = hx + fx * 9 + lx * (7 + k * 2.2), hy + fy * 9 + ly * (7 + k * 2.2)
+rx, ry, rz = RUNNER
+for k in range(3):        # 안테나 + 빨간 경고등
+    ax, ay, _ = R(9.5 - k * 1.2, 9.5 + k * 2.0)
     ah = 12 + k * 5
-    MBN.box("conc", (ax, ay, rz + ah / 2), (.45, .45, ah))
+    MBN.box("metal", (ax, ay, rz + ah / 2), (.35, .35, ah))
     MBN.box("neon_red", (ax, ay, rz + ah + .2), (.3, .3, .3))
 # 호버크래프트(앞쪽에 크게 · 멀리 작게)와 빛 공
 def rel(dist, lat, dz):
     return (HERO["loc"][0] + fx * dist + lx * lat, HERO["loc"][1] + fy * dist + ly * lat, HERO["loc"][2] + dz)
-for (dist, lat, dz, dyaw, k, g, t) in ((60, 28, -22, .15, 1.6, "neon_blu", "neon_mag"), (95, -40, -40, 2.95, 1.4, "neon_vio", "neon_mag"), (130, 70, -60, -.1, 1.8, "neon_blu", "neon_mag"),
-                                       (110, -90, -55, .2, 1.3, "neon_blu", "neon_mag"), (170, 15, -75, 3.0, 1.4, "neon_cya", "neon_mag"), (150, 110, -95, -.25, 1.5, "neon_blu", "neon_mag"),
-                                       (200, -60, -85, .1, 1.2, "neon_blu", "neon_mag"), (240, 30, -100, 2.9, 1.2, "neon_vio", "neon_mag")):
+HOVERS = []
+# 높이(dz)는 옥상 난간 턱 위로 보이게(카메라에서 내려다보는 각 15° 안쪽) 맞춘 값
+for (dist, lat, dz, dyaw, k, g, t) in ((34, 10, -7, .15, 1.3, "neon_blu", "neon_mag"), (55, -20, -12, 2.95, 1.3, "neon_vio", "neon_mag"), (130, 70, -30, -.1, 1.8, "neon_blu", "neon_mag"),
+                                       (110, -90, -26, .2, 1.3, "neon_blu", "neon_mag"), (170, 15, -40, 3.0, 1.4, "neon_cya", "neon_mag"), (150, 110, -36, -.25, 1.5, "neon_blu", "neon_mag"),
+                                       (200, -60, -48, .1, 1.2, "neon_blu", "neon_mag"), (240, 30, -55, 2.9, 1.2, "neon_vio", "neon_mag")):
     px, py, pz = rel(dist, lat, dz)
+    HOVERS.append((px, py, pz))
     hover(MBN, px, py, pz, math.atan2(lx, -ly) * 0 + math.atan2(ly, lx) + dyaw if abs(dyaw) > 2 else math.atan2(ly, lx) + dyaw, k, g, t)
 
 # 고가 도로: 큰 길을 따라
@@ -722,7 +828,7 @@ for _ in range(46):      # 공중 차량 + 꼬리 빛
     ang = rng.choice([AVE, AVE + math.pi / 2]) + rng.choice([0, math.pi]) + rng.uniform(-.05, .05)
     x, y, z = rng.uniform(-HALF, HALF), rng.uniform(-HALF, HALF), rng.uniform(25, 170)
     glow = rng.choice(["cya", "mag", "ora"])
-    car(MBN, x, y, z, ang, "neon_" + glow)
+    fly_car(MBN, x, y, z, ang)
 
 
 # 가로등: 길 가장자리마다 기둥 + 길 쪽으로 뻗은 팔 + 선처럼 긴 막대 등(둥근 등이 아님, 기준 그림의 거리 사진처럼).
@@ -752,8 +858,11 @@ for r in plan["roads"]:
         lamps_along(h)
 
 # 먼 배경: 구역 바깥 빽빽한 탑들(안개 속 실루엣)
-for _ in range(330):
-    a = rng.uniform(0, 2 * math.pi); r = rng.uniform(HALF * 1.0, 1900)
+# 두 겹: 1900 m 안은 예전 그대로, 그 밖(1900~3600 m)은 낮고 성긴 건물을 더 깔아 지평선까지 도시가 이어지게 한다.
+# 먼 겹은 안개에 거의 다 묻혀 윤곽만 남는다(항공 시점에서 도시 끝이 딱 끊기지 않게). 개수·거리는 렌더를 보고 맞춘 값(근거 없음)
+FAR = [(HALF * 1.0, 1900, 1.0)] * 330 + [(1900, 3600, .55)] * 420
+for (r0, r1, hk) in FAR:
+    a = rng.uniform(0, 2 * math.pi); r = rng.uniform(r0, r1)
     x, y = r * math.cos(a), r * math.sin(a)
     if max(abs(x), abs(y)) < HALF + 8:
         continue
@@ -762,7 +871,7 @@ for _ in range(330):
     fp = affinity.rotate(sbox(x - w / 2, y - dpt / 2, x + w / 2, y + dpt / 2), math.degrees(yaw), origin=(x, y))
     if fp.intersects(sbox(-HALF, -HALF, HALF, HALF)):
         continue
-    H = rng.uniform(30, 90) + (90 * rng.random() ** 3) * (1 if r < 1200 else .6)
+    H = (rng.uniform(30, 90) + (90 * rng.random() ** 3) * (1 if r < 1200 else .6)) * hk
     th = rng.choice(["dark", "sand", "slate", "blu", "rust", "vio"])
     ring = ring_of(fp)
     walls(MBF, "fac_" + th, ring, 0, H, rng.uniform(0, 20), 0)
@@ -771,46 +880,61 @@ for _ in range(330):
 
 # 바닥
 MBN.quad("ground", [(-HALF, -HALF, 0), (HALF, -HALF, 0), (HALF, HALF, 0), (-HALF, HALF, 0)], [(0, 0), (1, 0), (1, 1), (0, 1)])
-MBF.quad("void", [(-6000, -6000, -.08), (6000, -6000, -.08), (6000, 6000, -.08), (-6000, 6000, -.08)])
+MBF.quad("void", [(-9000, -9000, -.08), (9000, -9000, -.08), (9000, 9000, -.08), (-9000, 9000, -.08)])
 
 nq = sum(len(b.faces) for b in MBN.bm.values()); nf = sum(len(b.faces) for b in MBF.bm.values())
 print("면(zone)", nq, "면(far)", nf)
 objs = MBN.build(mats) + MBF.build(mats)
-for o in objs:
-    o.data.polygons.foreach_set("use_smooth", [False] * len(o.data.polygons))
+for o in objs:      # 공중 차량 선체만 부드럽게(둥근 어깨에 빛이 길게 비치게), 나머지는 각지게
+    o.data.polygons.foreach_set("use_smooth", [o.name == "hull"] * len(o.data.polygons))
 tri = sum(len(o.data.polygons) * (1 if len(o.data.polygons) and len(o.data.polygons[0].vertices) == 3 else 2) for o in objs)
 print("오브젝트", len(objs), "대략 삼각형", tri)
 
 zone_objs = [o for o in objs if not o.name.startswith("far_")]
 far_objs = [o for o in objs if o.name.startswith("far_") and o.name != "far_void"]
 if not args.no_glb:
-    export_glb(os.path.join(OUT, "city_zone.glb"), zone_objs + far_objs)
+    # 러너 자리 표시(빈 점): 게임이 히어로 옥상에 러너를 세울 곳. 앞(+X 로컬)이 중심탑 쪽
+    spot = bpy.data.objects.new("spot_runner", None); sc.collection.objects.link(spot)
+    spot.location = RUNNER; spot.rotation_euler = (0, 0, yawh)
+    export_glb(os.path.join(OUT, "city_zone.glb"), zone_objs + far_objs + [spot])
 
 # ───────── 렌더 ─────────
+# 거리 안개: 가까운 곳부터 고르게(LINEAR) 짙어져 멀수록 보랏빛으로 흐려진다(기준 그림의 깊이감). (시작 m, 깊이 m, 최대 세기)
+# 안개색 = 하늘의 지평선 색이라 먼 건물이 하늘에 이음 없이 녹는다. preview/index.html 의 three.js 안개도 이 값에 맞춘다.
+# 값은 렌더를 보고 맞춤(2026-12-16, 근거 없음)
+NIGHT_FOG, NIGHT_MIST = (0.17, 0.08, 0.38), (30, 2000, 1.0)
+DAY_FOG, DAY_MIST = (0.74, 0.81, 0.92), (60, 3000, 1.0)
 views = [v for v in args.views.split(",") if v]
 if views:
     if args.day:
-        sky_world(sc, zenith=(0.22, 0.42, 0.85), horizon=(0.78, 0.84, 0.93), strength=1.0)
-        setup_cycles(sc, args.w, args.h, args.samples)
-        set_mist(sc, 150, 2600)
+        sky_world(sc, zenith=(0.22, 0.42, 0.85), horizon=DAY_FOG, strength=1.0)
+        setup_cycles(sc, args.w, args.h, args.samples, gpu=args.gpu)
+        set_mist(sc, *DAY_MIST[:2], falloff="LINEAR")
         boost_emission(0.0)                      # 빛나는 재질 전부 끔(LED 화면만 낮에도 보이게 남김: 기준 사진처럼)
         mats["led"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.0
         sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.0; sun.angle = 0.03; sun.color = (1.0, 0.95, 0.85)
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(55), math.radians(10), math.radians(-40)); sc.collection.objects.link(so)
-        gl = compositor_glow(sc, fog_color=(0.72, 0.80, 0.92), fog_mist=0.55, bloom=0.0, threshold=2.0)
+        gl = compositor_glow(sc, fog_color=DAY_FOG, fog_mist=DAY_MIST[2], bloom=0.0, threshold=2.0, keep_sky=True)
     else:
-        sky_world(sc, zenith=(0.006, 0.012, 0.07), horizon=(0.17, 0.07, 0.40), strength=1.0)
-        setup_cycles(sc, args.w, args.h, args.samples)
-        set_mist(sc, 80, 1900)
+        sky_world(sc, zenith=(0.006, 0.012, 0.07), horizon=NIGHT_FOG, strength=1.0)
+        setup_cycles(sc, args.w, args.h, args.samples, gpu=args.gpu)
+        set_mist(sc, *NIGHT_MIST[:2], falloff="LINEAR")
         boost_emission(4.0)
         # 보조 빛(번짐 대신): 거리 높이에서 분홍·시안 은은한 면광 두 개
         for loc, col, e in (((-300, -300, 220), (0.5, 0.2, 1.0), 6e5), ((350, 250, 260), (0.15, 0.5, 1.0), 6e5)):
             ld = bpy.data.lights.new("fill", "POINT"); ld.energy = e; ld.color = col; ld.shadow_soft_size = 60
             lo = bpy.data.objects.new("fill", ld); lo.location = loc; sc.collection.objects.link(lo)
         # 앞 옥상의 러너와 바닥이 까맣게 묻히지 않도록 약한 차가운 보조 빛(빛줄이 아니라 조명)
-        ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 9000; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 6
-        lo = bpy.data.objects.new("roof", ld); lo.location = (rx - fx * 4.0 - lx * 2.0, ry - fy * 4.0 - ly * 2.0, rz + 4.0); sc.collection.objects.link(lo)
-        gl = compositor_glow(sc, fog_color=(0.14, 0.06, 0.34), fog_mist=0.5, bloom=0.5)
+        ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 1800; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 10   # 세게 하면 옥상 바닥에 회색 얼룩이 진다
+        # 도시 빛 번짐(하늘에 비친 네온): 히어로 앞 공중 차량 길 위의 넓고 약한 면광. 선체 윗면이 이 빛을 받아 윤곽이 산다(렌더 전용)
+        ad = bpy.data.lights.new("cityglow", "AREA"); ad.shape = "DISK"; ad.size = 260; ad.energy = 60000; ad.color = (0.6, 0.45, 1.0)
+        ao = bpy.data.objects.new("cityglow", ad); sc.collection.objects.link(ao)
+        ao.location = (HERO["loc"][0] + fx * 140, HERO["loc"][1] + fy * 140, hh + 60)
+        if "hull" in bpy.data.objects:        # 빛 연결: 선체만 이 빛을 받는다(옥상 바닥·도시 지붕이 회색으로 뜨지 않게)
+            lc = bpy.data.collections.new("cityglow_recv"); lc.objects.link(bpy.data.objects["hull"])
+            ao.light_linking.receiver_collection = lc
+        lo = bpy.data.objects.new("roof", ld); lo.location = (rx - fx * 4.0 - lx * 2.0, ry - fy * 4.0 - ly * 2.0, rz + 6.0); sc.collection.objects.link(lo)
+        gl = compositor_glow(sc, fog_color=NIGHT_FOG, fog_mist=NIGHT_MIST[2], bloom=0.5, keep_sky=True)
     def on_ave(x, off=0.0, z=2.5):
         """큰 대각 길 위의 한 점(길을 따라 x, 길 옆으로 off m)."""
         dy = -0.58; L = math.hypot(1, dy); nx, ny = -dy / L, 1 / L
@@ -822,8 +946,11 @@ if views:
         "aerial": ((-470, -560, 230), (30, 20, 110), 27),
         "top": ((0, -1, 1150), (0, 0, 0), 40),
         "tower": ((-120, 230, 6), (-20, 30, 150), 22),
+        "hover": ((HOVERS[0][0] - fx * 9 + lx * 3, HOVERS[0][1] - fy * 9 + ly * 3, HOVERS[0][2] + 4), HOVERS[0], 35),   # 공중 차량 가까이(선체 확인용)
     }
-    json.dump({k: {"loc": v[0], "tgt": v[1], "lens": v[2]} for k, v in VIEWS.items()}, open(os.path.join(OUT, "views.json"), "w"))
+    vj = {k: {"loc": v[0], "tgt": v[1], "lens": v[2]} for k, v in VIEWS.items()}
+    vj["runner_spot"] = {"loc": RUNNER, "yaw": yawh}
+    json.dump(vj, open(os.path.join(OUT, "views.json"), "w"))
     for v in views:
         loc, tgt, lens = VIEWS[v]
         cam = camera(v, loc, tgt, lens)

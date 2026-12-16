@@ -26,7 +26,21 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
 .venv_art/bin/python scripts/dungeon_art/build_runner.py
 ```
-서버에 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 렌더 1장 약 1~3분.
+클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 렌더 1장 약 1~3분.
+Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gpu` 를 붙이면 Cycles 를 Metal(GPU)로 그린다 —
+첫 장은 GPU 준비에 약 1분 반, 그다음 1600×900·64샘플 한 장 약 10~15초. 낮 렌더는 `--day` 를 붙인다.
+```
+.venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial --samples 64 --w 1600 --h 900 --gpu
+.venv_art/bin/python scripts/dungeon_art/build_city.py --day --views hero,street,aerial --samples 64 --w 1600 --h 900 --gpu --no-glb
+```
+`--views hover` = 하늘을 나는 자동차를 가까이서 보는 확인용 시점.
+
+## 도시 구역에서 정해 둔 것
+- 거리 안개: 가까운 곳부터 고르게(LINEAR) 짙어져 멀수록 보랏빛으로 흐려진다. 안개색 = 하늘 지평선 색. 값은 `build_city.py` 의 `NIGHT_MIST`·`DAY_MIST` 한 곳, 미리 보기(`preview/index.html`)도 같은 값.
+- 옥상 바닥: 코드로 그린 판 이음매·얼룩·녹물 질감(`nv_textures.roof_tile`)을 모든 지붕에 깐다. 바닥에는 네온 없음.
+- 히어로 옥상: 실외기(팬)·배관·물탱크·계단실·안테나, 난간 턱에 가는 네온선 한 줄. 러너는 두지 않고 자리만 남긴다 — glb 의 빈 노드 `spot_runner`, `views.json` 의 `runner_spot`.
+- 하늘을 나는 자동차: 지붕 없는(위가 열린) 차체, 바퀴 자리에 부양 장치 넷. 빛은 앞등·꼬리등·부양 장치 아래 추진 빛만.
+- 먼 배경: 구역 밖 1900 m 까지 건물 + 1900~3600 m 낮은 건물. 안개에 묻혀 지평선까지 도시가 이어진다.
 
 ## 러너 부품 이름 (GER-01 칸)
 `slot_<칸>_<변형>` — glb 노드 이름이자 extras(`nv_slot`, `nv_variant`).
