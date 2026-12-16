@@ -165,3 +165,8 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .manual .mk { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0; font-size: 11px; color: var(--dim); }
 .manual .mk kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin: 0 1px; border: 1px solid var(--line); border-radius: 3px; background: #0b0620; color: var(--fg); font: inherit; }
 .manual .mrow p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--fg); }
+
+.flask em { position: absolute; right: 3px; top: 2px; font-style: normal; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.flask.empty { opacity: .45; border-color: #3a2a45; }
+.flask.on i { animation: sip .5s ease-in-out infinite alternate; }
+@keyframes sip { to { filter: brightness(1.6); } }

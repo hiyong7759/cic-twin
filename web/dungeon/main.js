@@ -288,6 +288,9 @@ function renderHud(force) {
     const f = $('#flask' + k), v = (R.flasks?.[k] ?? C['cbt.flask_max']) / C['cbt.flask_max'];
     f.querySelector('i').style.height = v * 100 + '%';
     f.classList.toggle('on', !!R.heal?.some((h) => h.k === k));
+    const n = R.flasks?.[k] ?? C['cbt.flask_max']; f.classList.toggle('empty', n < 1);
+    f.querySelector('b').textContent = `${k + 1}`; f.querySelector('em').textContent = fmt(n);   // 남은 모금 수(몹을 봉인하면 찬다)
+    f.title = `${k ? '마나' : '체력'} 물약 (${k + 1}) — 남은 모금 ${fmt(n)} / ${C['cbt.flask_max']}. 몹을 봉인하면 채워진다`;
   }
   const z = state.zones.z0; const xb = $('#xpBar'); xb.querySelector('i').style.width = z.purify + '%'; xb.title = `구역 정화도 ${Math.round(z.purify)}%`;
   // 상태 아이콘
