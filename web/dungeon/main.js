@@ -297,7 +297,8 @@ function handleFx(fx) {
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': num(state.runner.x, state.runner.y, '피함'); break;
-      case 'hurt': { SFX.hurt(); const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
+      case 'hurt': { SFX.hurt(); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e');   // 내가 맞은 피해 숫자(붉은색)
+ const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
       case 'noMana': toast('마나가 모자라다'); break;
       case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
       case 'deny': toast(f.why); break;
