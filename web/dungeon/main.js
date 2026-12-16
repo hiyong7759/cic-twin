@@ -281,6 +281,7 @@ function handleFx(fx) {
       case 'knowledge': toast(`${f.attr} 지식 ${f.n}개`); break;
       case 'principle': toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
       case 'survey': toast(`조사 ${f.grade}: ${f.attr} ${f.know ? '지식 하나' : '조각 ' + f.pieces}${f.mat ? ' · 재료 ' + f.mat : ''}`); break;
+      case 'weak': num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
       case 'seal': num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
       case 'aggro': toast('몹 무리가 알아챘다'); break;
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
