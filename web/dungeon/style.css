@@ -123,7 +123,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .tip .bd { padding: 6px 10px; }
 .tip .bd div { padding: 1px 0; }
 .tip .sep { height: 1px; margin: 5px 10px; background: linear-gradient(90deg, transparent, #5a4a9a, transparent); }
-.tip .v { color: #8f9bff; } .tip .d { color: var(--dim); font-size: 12px; } .tip .w { color: #ff6a8a; }
+.tip .v { color: #8f9bff; } .tip .d { color: var(--dim); font-size: 12px; } .tip .w { color: #ff6a8a; } .tip .up { color: #6bff9a; }
 .picker { position: fixed; z-index: 15; background: var(--panel); border: 1px solid var(--line2); padding: 6px; display: grid; grid-template-columns: repeat(4, 54px); gap: 5px; }
 .picker .none { grid-column: 1 / -1; font-size: 12px; }
 

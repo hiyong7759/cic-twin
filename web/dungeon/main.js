@@ -457,12 +457,20 @@ function itemTip(it, kind, fitted) {
     const where = ['arm', 'skin', 'nerve'].find((k) => state.gear[k]?.chips.includes(it.id));
     return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ['d', '피부·골격: 이 속성을 막음'], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null] };
   }
-  const pw = C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[it.slot]] * C['ger.grades'][g] * (1 + C['ger.upgrade_step'] * it.up);
+  const power = (q) => q ? C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up) : 0;
+  const pw = power(it);
   const rows = [['v', `강화 +${it.up}`]];
   if (it.slot === 'arm') rows.push(['v', `강도 ${fmt(pw)}`], ['d', FAM_NOTE[it.family]]);
   else if (it.slot === 'skin') rows.push(['v', `최대 체력 +${fmt(pw * C['ger.armor_hp'])}`]);
   else rows.push(['d', '칩을 꽂으면 그 속성을 키운다']);
   rows.push('sep', ['d', `칩 칸 ${it.chips?.length || 0} / ${C['ger.chip_slots']}`]);
+  // 지금 낀 부품과 견주기(장르 관례: 가방 물건 설명에 오르내림 표시)
+  const cur = state.gear[it.slot];
+  if (!fitted && cur && it.slot !== 'nerve') {
+    const d = (pw - power(cur)) * (it.slot === 'skin' ? C['ger.armor_hp'] : 1);
+    rows.push('sep', [d > 0.05 ? 'up' : d < -0.05 ? 'w' : 'd', d > 0.05 ? `▲ 지금 낀 것보다 ${it.slot === 'skin' ? '체력' : '강도'} +${fmt(d)}` : d < -0.05 ? `▼ 지금 낀 것보다 ${it.slot === 'skin' ? '체력' : '강도'} ${fmt(d)}` : '지금 낀 것과 같음']);
+    if (it.slot === 'arm' && cur.family !== it.family) rows.push(['d', `계열이 바뀜: ${cur.family} → ${it.family}`]);
+  }
   if (!fitted) { const cost = upgradeCost(state, ctx, it); rows.push(['d', `강화 비용: 크롬 ${cost.credit} · 재료 ${cost.mat}`]); rows.push(['d', '누르거나 끌어서 끼우기']); }
   return { head: [`${it.family ? it.family + ' ' : ''}${PART_NAME[it.slot]} 부품`, `${GRADE[g] || '등급 ' + (g + 1)} · 개조 부품`], cls: 'r-' + g, rows };
 }

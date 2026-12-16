@@ -118,7 +118,8 @@ export class View {
     mk('무리', new THREE.TetrahedronGeometry(0.45), mobMat(), 400);
     mk('엘리트', new THREE.DodecahedronGeometry(1.4), mobMat(), 8);
     mk('보스', new THREE.TorusKnotGeometry(1.6, 0.5, 80, 10), mobMat(), 2);
-    mk('shot', new THREE.SphereGeometry(1, 10, 8), glow(0xffffff), 300);
+    mk('shot', new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }), 300);   // 몹 탄: 속성 색으로 빛남(하얀 공이 눈부셔서)
+    mk('shotCore', new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), 300);
     mk('teleC', new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: TELE_COLOR, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }), 40);
     mk('teleF', new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }), 40);
     mk('teleL', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }), 40);   // 줄 예고: 화면을 덮지 않게 옅은 붉은색
@@ -236,7 +237,9 @@ export class View {
     this.drawNpcs(ctx, dt, inRift);
     // 탄
     { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300);
-      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q.identity(), S.setScalar(b.r))); im.setColorAt(i, C.setHex(ATTR_COLOR[b.attr] ?? 0xff2bd6)); }
+      const core = this.instances.shotCore; core.count = im.count;
+      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q.identity(), S.setScalar(b.r * 1.15))); im.setColorAt(i, C.setHex(b.attr ? ATTR_COLOR[b.attr] : 0xff2bd6).multiplyScalar(0.8)); core.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q, S.setScalar(b.r * 0.35))); }
+      core.instanceMatrix.needsUpdate = true;
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // 바닥 예고(CBT-05): 테두리 + 차오르는 안쪽
     { const c = this.instances.teleC, f = this.instances.teleF, l = this.instances.teleL; let nc = 0, nl = 0;
@@ -344,6 +347,9 @@ export class View {
       img.data.set(col, i);
     }
     g.putImageData(img, 0, 0); this.mapImg = cv;
+    // 걸어 본 곳만 지도에 드러난다(장르 관례: 안개 걷기). 화면 전용, 새로 열면 다시 가려짐
+    this.seen = document.createElement('canvas'); this.seen.width = cv.width; this.seen.height = cv.height;
+    const sg = this.seen.getContext('2d'); sg.fillStyle = 'rgba(20,14,44,1)'; sg.fillRect(0, 0, cv.width, cv.height);
   }
   drawMinimap(s, ctx, rx, ry, inRift, mobs) {
     this.mg.clearRect(0, 0, this.mm.width, this.mm.height);
@@ -356,7 +362,9 @@ export class View {
     const P = (x, y) => [W / 2 + (x - rx) * k, H / 2 - (y - ry) * k];
     if (!inRift) {
       g.imageSmoothingEnabled = false;
-      g.drawImage(this.mapImg, rx + c.half - span / 2, c.n - (ry + c.half) - span / 2, span, span, 0, 0, W, H);
+      { const sg = this.seen.getContext('2d'), px = rx + c.half, py = c.n - (ry + c.half), RR = 34;
+        if (alpha === 1) { sg.save(); sg.beginPath(); sg.arc(px, py, RR, 0, 7); sg.clip(); sg.drawImage(this.mapImg, px - RR, py - RR, RR * 2, RR * 2, px - RR, py - RR, RR * 2, RR * 2); sg.restore(); } }
+      g.drawImage(this.seen, rx + c.half - span / 2, c.n - (ry + c.half) - span / 2, span, span, 0, 0, W, H);
       for (const r of s.rifts) { const [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y)); g.fillStyle = '#ff2bd6'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill(); }
       for (const bd of c.buildings) {
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > span * span) continue;
