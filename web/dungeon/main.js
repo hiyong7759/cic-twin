@@ -6,6 +6,7 @@
 import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots } from './engine/game.js';
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View } from './view.js';
+import { MANUAL, GROUPS } from './manual.js';
 import { loadSave, writeSave, clearSave } from './store.js';
 
 const $ = (q) => document.querySelector(q);
@@ -49,9 +50,19 @@ function startScreen() {
     keyHelp());
 }
 const kb = (k) => el('kbd', {}, k);
-function keyHelp() {
-  return el('div', { class: 'keys' }, kb('W'), kb('A'), kb('S'), kb('D'), ' 이동 · 마우스 조준 · ', kb('왼'), ' 기본 공격 · ', kb('오'), kb('Q'), kb('E'), ' 스킬 · ', kb('Space'), ' 구르기 · ', kb('1'), kb('2'), ' 물약', el('br'),
-    kb('I'), ' 가방·장비 · ', kb('K'), ' 스킬 · ', kb('L'), ' 지식·도감 · ', kb('Tab'), ' 큰 지도 · ', kb('Alt'), ' 몹 이름 모두 · ', kb('Esc'), ' 메뉴 · 균열 입구·동네 사람을 누르면 등급을 고른다');
+function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual.js 한 곳에서 온다
+  const row = (names) => names.map((n) => { const m = MANUAL.find((x) => x.name === n); return [m.name, m.kb[0], m.pad[0]]; });
+  return el('div', { class: 'keys' }, '키보드·마우스와 Xbox 컨트롤러 모두 됩니다 — ',
+    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p]) => [n + ' ', kb(k), ' / ', kb(p), ' · ']),
+    kb('H'), ' 도움말(전체 조작표)');
+}
+function helpPanel() {
+  const kbs = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(k)]) : '—');
+  return [head('도움말', () => { openL = null; renderPanels(); }),
+    el('p', { class: 'dim' }, '키보드·마우스와 Xbox 컨트롤러(표준 패드)를 둘 다 쓸 수 있다. 컨트롤러는 꽂거나 아무 단추를 누르면 켜진다.'),
+    ...GROUPS.map((g) => el('div', { class: 'card manual' }, el('div', { class: 't' }, g),
+      ...MANUAL.filter((m) => m.g === g).map((m) => el('div', { class: 'mrow' },
+        el('b', {}, m.name), el('div', { class: 'mk' }, el('span', {}, '키보드 ', ...[].concat(kbs(m.kb))), el('span', {}, '컨트롤러 ', ...[].concat(kbs(m.pad)))), el('p', {}, m.text)))))];
 }
 function enterPlay() { $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); }
 
@@ -67,8 +78,10 @@ function act(a) {
 // ───────── 고정 틱(CBT-07): 화면 프레임과 따로 tick_ms 마다. 창을 열어도 멈추지 않는다 ─────────
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  pollPad();
   if (state && state.mode !== 'start') {
     const g = view.screenToGround(mouse.x, mouse.y); if (g) { mouse.gx = g[0]; mouse.gy = g[1]; }
+    if (pad.aiming) { const a = padAimPoint(); mouse.gx = a[0]; mouse.gy = a[1]; }   // 패드를 쓰는 동안은 마우스 대신 오른쪽 스틱·자동 조준
     acc += dt;
     const T = ctx.dt; let n = 0;
     const inputs = [];
@@ -97,6 +110,7 @@ function curInput(first) {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
   if (keys.has('KeyW') || keys.has('ArrowUp')) y += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) y -= 1;
   const l = Math.hypot(x, y); if (l) { x /= l; y /= l; }
+  if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   const k = held[held.length - 1];
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null };
   if (first) { if (pendDodge) inp.dodge = true; if (pendFlask !== null) inp.flask = pendFlask; pendDodge = false; pendFlask = null; }
@@ -121,11 +135,65 @@ function hoverMob() {
   return best;
 }
 
+// ───────── Xbox 컨트롤러(표준 매핑) ─────────
+// 왼쪽 스틱 이동 · 오른쪽 스틱 조준(놓으면 가까운 몹 자동 조준) · RT 기본 공격 · RB 오른 스킬 · X/Y/LB/LT = Q/E/R/T · B 구르기
+// D-pad 좌·우 물약 · 위 가방 · 아래 스킬 · A 말 걸기·균열 입구·창의 기본 버튼 · Select 큰 지도 · Start 메뉴 · R3 몹 이름 모두
+const pad = { mx: 0, my: 0, ax: 0, ay: 0, aiming: false, btn: [], on: false };
+const PAD_HOLD = { 7: 'LMB', 5: 'RMB', 2: 'Q', 3: 'E', 4: 'R', 6: 'T' };
+const dead = (v, d = 0.22) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+function pollPad() {
+  const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
+  if (!gp) { if (pad.on) { pad.on = false; pad.mx = pad.my = 0; for (const k of Object.values(PAD_HOLD)) dropHeld(k); pad.aiming = false; } return; }
+  pad.on = true;
+  const lx = dead(gp.axes[0]), ly = dead(gp.axes[1]), l = Math.hypot(lx, ly), sc = l > 1 ? 1 / l : 1;
+  pad.mx = lx * sc; pad.my = -ly * sc;
+  const rx = dead(gp.axes[2]), ry = dead(gp.axes[3]);
+  if (rx || ry) { const n = Math.hypot(rx, ry); pad.ax = rx / n; pad.ay = -ry / n; pad.aiming = true; pad.stick = true; } else pad.stick = false;
+  const b = (i) => !!gp.buttons[i]?.pressed;
+  for (let i = 0; i < 17; i++) {
+    const now = b(i), was = !!pad.btn[i]; pad.btn[i] = now;
+    if (now === was) continue;
+    if (now) pad.aiming = true;                                   // 패드 단추를 누르면 패드 조준으로 전환
+    if (PAD_HOLD[i]) { if (now) pushHeld(PAD_HOLD[i]); else dropHeld(PAD_HOLD[i]); continue; }
+    if (i === 11) { view.altShow = now; continue; }
+    if (!now) continue;
+    if (!state || state.mode === 'start') { if (i === 0) padCenterClick(); continue; }
+    if (i === 1) pendDodge = true;
+    else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
+    else if (i === 12) togglePanel('inv'); else if (i === 13) togglePanel('skills');
+    else if (i === 8) view.bigMap = !view.bigMap;
+    else if (i === 9) { if (openL || openR) closePanels(); else togglePanel('esc'); }
+    else if (i === 0) { if (!$('#center').hidden) padCenterClick(); else padInteract(); }
+  }
+  if (pad.mx || pad.my || rx || ry) pad.aiming = true;
+}
+// 조준 자리: 오른쪽 스틱이 있으면 그 방향 8 m, 아니면 가까운 몹(14 m 안), 없으면 가는 쪽
+function padAimPoint() {
+  const R = state.runner;
+  if (pad.stick) return [R.x + pad.ax * 8, R.y + pad.ay * 8];
+  const mobs = state.mode === 'rift' ? state.cb.mobs : state.fieldMobs.flatMap((g) => g.mobs);
+  let best = null, bd = 14;
+  for (const m of mobs) { if (m.sealed) continue; const d = Math.hypot(m.x - R.x, m.y - R.y); if (d < bd) { bd = d; best = m; } }
+  if (best) return [best.x, best.y];
+  if (pad.mx || pad.my) return [R.x + pad.mx * 8, R.y + pad.my * 8];
+  return [R.x + (R.fx || 0) * 8, R.y + (R.fy || 1) * 8];
+}
+function padInteract() {
+  if (!state || state.mode !== 'field') return;
+  const R = state.runner;
+  const npc = npcSpots(ctx).filter((n) => Math.hypot(n.x - R.x, n.y - R.y) <= ctx.C['fld.npc_r']).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y))[0];
+  if (npc) return npcBox(npc);
+  const gate = state.rifts.filter((r) => Math.hypot(r.x - R.x, r.y - R.y) <= ctx.C['rft.enter_r'] * 2).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y))[0];
+  if (gate) return riftBox(gate);
+  toast('가까이에 말 걸 사람·균열 입구가 없다');
+}
+function padCenterClick() { const c = $('#center'); if (c.hidden) return; (c.querySelector('button.primary') || c.querySelector('.fam') || c.querySelector('button'))?.click(); }
+
 // ───────── 키보드·마우스 ─────────
 function bindInput() {
   const cv = $('#view');
   const BTN = { 0: 'LMB', 2: 'RMB' };
-  addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv; if (drag) moveDrag(e); });
+  addEventListener('pointermove', (e) => { pad.aiming = false; mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv; if (drag) moveDrag(e); });
   cv.addEventListener('pointerdown', (e) => {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
@@ -150,6 +218,7 @@ function bindInput() {
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
+    else if (c === 'KeyH' || (c === 'Slash' && e.shiftKey)) togglePanel('help');
     else if (c === 'AltLeft' || c === 'AltRight') { e.preventDefault(); view.altShow = true; }   // 누르는 동안 모든 몹 이름·체력 보기
     else if (c === 'Tab') { e.preventDefault(); view.bigMap = !view.bigMap; }   // 큰 지도 겹쳐 보기
     else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
@@ -190,7 +259,7 @@ function handleFx(fx) {
       case 'noMana': toast('마나가 모자라다'); break;
       case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
       case 'deny': toast(f.why); break;
-      case 'dead': if (f.mode === 'rift') deathBox(); else toast('쓰러졌다 — 가진 것은 그대로, 가까운 안전한 곳에서 다시', 'mag'); break;
+      case 'dead': if (f.mode === 'rift') deathBox(); else { banner('쓰러졌다', '가진 것은 그대로 — 가까운 안전한 곳에서 다시', false, 'dead'); const v = $('#vig'); v.classList.remove('dead'); void v.offsetWidth; v.classList.add('dead'); } break;   // 들판에서 쓰러지면 화면이 어둡게 붉어지고 큰 글자(장르 관례: 쓰러진 걸 놓치지 않게)
       case 'clear': clearBox(f); break;
       case 'upgrade': toast('강화 +' + f.up); break;
     }
@@ -281,9 +350,9 @@ function renderHud(force) {
 
 // ───────── 가운데 상자(입구·쓰러짐·보상·메뉴·시작) ─────────
 // 보스·엘리트 등장 글자(장르 관례: 화면 위쪽에 크게 이름이 떴다 사라짐)
-function banner(title, sub, small) {
+function banner(title, sub, small, kind = '') {
   const b = $('#banner'); b.replaceChildren(el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, sub) : '');
-  b.className = small ? 'small' : ''; b.hidden = false; void b.offsetWidth; b.classList.add('on');
+  b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on');
   clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); setTimeout(() => (b.hidden = true), 600); }, small ? 1600 : 2800);
 }
 function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; return c; }
@@ -333,7 +402,7 @@ function closePanels() { openL = openR = null; armedUpgrade = false; renderPanel
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR;
-  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, esc: escPanel }[openL]());
+  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, esc: escPanel, help: helpPanel }[openL]());
   if (openR) R.replaceChildren(...invPanel());
   panelKey = liveKey();
 }
@@ -497,7 +566,7 @@ function knowPanel() {
 }
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp()),
+    el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),
       el('button', { class: state.settings.assist ? 'primary' : '', on: () => { act({ t: 'assist', on: !state.settings.assist }); renderPanels(); } }, state.settings.assist ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '새로 시작'), el('p', {}, '이 브라우저에 저장된 진행을 지우고 처음부터 한다.'),
