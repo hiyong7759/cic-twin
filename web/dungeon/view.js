@@ -293,13 +293,13 @@ export class View {
     g.font = '600 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
     for (const [m, x, y] of bars) {
       if (m.boss) continue;                                  // 보스는 위 가운데 큰 막대
-      const show = m.hp < m.max || m === hover || m.elite || m.weak;
+      const show = m.hp < m.max || m === hover || m.elite || m.weak || this.altShow;   // Alt 를 누르는 동안은 모든 몹(장르 관례)
       if (!show) continue;
       const [sx, sy, ok] = this.toScreen(x, y, (m.elite ? 3.2 : 1.9)); if (!ok) continue;
       const w = m.elite ? 70 : 44, h = m.elite ? 6 : 4;
       g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
       g.fillStyle = m.weak ? '#ffd21f' : '#d81e46'; g.fillRect(sx - w / 2, sy, w * (m.weak ? 1 : Math.max(0, m.hp / m.max)), h);
-      if (m.elite || m === hover || m.weak) {
+      if (m.elite || m === hover || m.weak || this.altShow) {
         const seen = s.traitSeen.includes(m.kind);
         const txt = m.weak ? '약화 — 봉인' : seen ? m.trait : '?';
         g.fillStyle = m.weak ? '#ffd21f' : m.elite ? '#ffe66b' : '#e6e4ff';

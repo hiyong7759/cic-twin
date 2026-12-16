@@ -51,7 +51,7 @@ function startScreen() {
 const kb = (k) => el('kbd', {}, k);
 function keyHelp() {
   return el('div', { class: 'keys' }, kb('W'), kb('A'), kb('S'), kb('D'), ' 이동 · 마우스 조준 · ', kb('왼'), ' 기본 공격 · ', kb('오'), kb('Q'), kb('E'), ' 스킬 · ', kb('Space'), ' 구르기 · ', kb('1'), kb('2'), ' 물약', el('br'),
-    kb('I'), ' 가방·장비 · ', kb('K'), ' 스킬 · ', kb('L'), ' 지식·도감 · ', kb('Tab'), ' 큰 지도 · ', kb('Esc'), ' 메뉴 · 균열 입구·동네 사람을 누르면 등급을 고른다');
+    kb('I'), ' 가방·장비 · ', kb('K'), ' 스킬 · ', kb('L'), ' 지식·도감 · ', kb('Tab'), ' 큰 지도 · ', kb('Alt'), ' 몹 이름 모두 · ', kb('Esc'), ' 메뉴 · 균열 입구·동네 사람을 누르면 등급을 고른다');
 }
 function enterPlay() { $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); }
 
@@ -150,11 +150,12 @@ function bindInput() {
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
+    else if (c === 'AltLeft' || c === 'AltRight') { e.preventDefault(); view.altShow = true; }   // 누르는 동안 모든 몹 이름·체력 보기
     else if (c === 'Tab') { e.preventDefault(); view.bigMap = !view.bigMap; }   // 큰 지도 겹쳐 보기
     else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
   });
-  addEventListener('keyup', (e) => { keys.delete(e.code); if (['KeyQ', 'KeyE', 'KeyR', 'KeyT'].includes(e.code)) dropHeld(e.code.slice(3)); });
-  addEventListener('blur', () => { keys.clear(); held.length = 0; });
+  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'AltLeft' || e.code === 'AltRight') view.altShow = false; if (['KeyQ', 'KeyE', 'KeyR', 'KeyT'].includes(e.code)) dropHeld(e.code.slice(3)); });
+  addEventListener('blur', () => { keys.clear(); held.length = 0; view.altShow = false; });
   for (const b of document.querySelectorAll('.menus button')) b.addEventListener('click', () => togglePanel(b.dataset.panel));
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
