@@ -176,10 +176,16 @@ export class View {
     const R = s.runner, [rx, ry] = lerp(R, 'runner');
     // 러너
     this.runner.position.copy(V(rx, ry));
-    const face = Math.atan2(R.fx, R.fy);
+    const face = Math.atan2(R.fx, -R.fy);   // 모델 앞 = +Z, 게임 북쪽(+y) = 세상 -Z 라서 y 부호를 뒤집는다(전에는 남북이 거꾸로 보였음)
     this.runner.rotation.y = this.runner.rotation.y + angDiff(this.runner.rotation.y, face) * Math.min(1, dt * 12);
-    this.play(R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
-    this.mixer.update(dt);
+    this.play(R.roll > 0 || R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
+    this.mixer.update(R.roll > 0 ? dt * 1.8 : dt);
+    // 몸짓(보기 전용): 구르기 = 크게 숙이고 낮아짐, 공격 = 겨눈 쪽으로 짧게 내지름. 지금 모델에 공격 동작이 없어 몸 전체를 기울인다
+    this.atkT = Math.max(0, (this.atkT || 0) - dt);
+    const rollK = R.roll > 0 ? Math.sin(Math.min(1, 1 - R.roll / sec0(ctx, 'cbt.roll_s')) * Math.PI) : 0, atkK = Math.sin((this.atkT / 0.16) * Math.PI) * (this.atkT > 0 ? 1 : 0);
+    this.runner.rotation.order = 'YXZ'; this.runner.rotation.x = rollK * 0.9 + atkK * 0.22;
+    this.runner.scale.set(1, 1 - rollK * 0.35, 1);
+    if (atkK > 0) { this.runner.position.x += Math.sin(face) * atkK * 0.25; this.runner.position.z += Math.cos(face) * atkK * 0.25; }
     this.foot.position.copy(V(rx, ry, 0.05)); this.runLight.position.copy(V(rx, ry, 3));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
@@ -208,7 +214,7 @@ export class View {
       const px = o.root.position.x, pz = o.root.position.z;
       o.root.position.copy(V(x, y));
       const moved = Math.hypot(o.root.position.x - px, o.root.position.z - pz) / Math.max(dt, 1e-3);
-      const face = Math.atan2(m.mode === 'dash' ? m.dx : (R.x - m.x), m.mode === 'dash' ? m.dy : (R.y - m.y));
+      const face = Math.atan2(m.mode === 'dash' ? m.dx : (R.x - m.x), -(m.mode === 'dash' ? m.dy : (R.y - m.y)));
       o.root.rotation.y += angDiff(o.root.rotation.y, face) * Math.min(1, dt * 10);
       // 동작: 약화 = 쓰러짐, 방금 때림 = 주먹, 움직임 = 걷기·달리기, 아니면 서 있기
       const hitNow = m.cd > m.cdMax - 8 && m.cd > 0;
@@ -238,7 +244,7 @@ export class View {
       for (const e of s.cb.tele) {
         const fill = 1 - e.t / T0;
         if (e.kind === 'circle') { c.setMatrixAt(nc, M.compose(V(e.x, e.y, 0.06), Q.identity(), S.set(e.r, 1, e.r))); f.setMatrixAt(nc, M.compose(V(e.x, e.y, 0.05), Q.identity(), S.set(e.r * fill, 1, e.r * fill))); nc++; }
-        else { Q.setFromEuler(new THREE.Euler(0, Math.atan2(e.dx, e.dy) + Math.PI, 0)); l.setMatrixAt(nl, M.compose(V(e.x, e.y, 0.05), Q, S.set(e.w, 1, e.l))); nl++; }
+        else { Q.setFromEuler(new THREE.Euler(0, Math.atan2(-e.dx, e.dy), 0)); l.setMatrixAt(nl, M.compose(V(e.x, e.y, 0.05), Q, S.set(e.w, 1, e.l))); nl++; }
       }
       c.count = f.count = nc; l.count = nl; c.instanceMatrix.needsUpdate = f.instanceMatrix.needsUpdate = l.instanceMatrix.needsUpdate = true; }
     // 장판·김
@@ -262,7 +268,7 @@ export class View {
     ri.count = rr.count = nr; ri.instanceMatrix.needsUpdate = rr.instanceMatrix.needsUpdate = true;
     const near = !inRift && s.rifts.length ? s.rifts.reduce((a2, r) => (len2(r.x - rx, r.y - ry) < len2(a2.x - rx, a2.y - ry) ? r : a2)) : null;
     this.arrow.visible = !!near && len2(near.x - rx, near.y - ry) > 10 * 10;
-    if (near) { this.arrow.position.copy(V(rx + (near.x - rx) / Math.sqrt(len2(near.x - rx, near.y - ry)) * 2.2, ry + (near.y - ry) / Math.sqrt(len2(near.x - rx, near.y - ry)) * 2.2, 0.08)); this.arrow.rotation.y = Math.atan2(near.x - rx, near.y - ry) + Math.PI; }
+    if (near) { this.arrow.position.copy(V(rx + (near.x - rx) / Math.sqrt(len2(near.x - rx, near.y - ry)) * 2.2, ry + (near.y - ry) / Math.sqrt(len2(near.x - rx, near.y - ry)) * 2.2, 0.08)); this.arrow.rotation.y = Math.atan2(-(near.x - rx), near.y - ry); }   // 화살 앞 = -Z(전에는 남북이 거꾸로였음)
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);
     this.renderer.render(this.scene, this.cam);
@@ -403,7 +409,7 @@ export class View {
       this.npcs = npcSpots(ctx).map((n) => {
         const root = SkeletonUtils.clone(this.runnerSrc.scene), tint = new THREE.Color(NPC_TINT[n.role] ?? 0xffffff);
         root.traverse((c) => { if (!c.isMesh) return; c.frustumCulled = false; c.material = c.material.clone(); if (c.material.name !== 'skin') c.material.color.lerp(tint, 0.6); else c.material.color.multiplyScalar(0.55); });
-        root.position.copy(V(n.x, n.y)); root.rotation.y = Math.PI;
+        root.position.copy(V(n.x, n.y)); root.rotation.y = 0;   // 남쪽(카메라 쪽)을 본다
         const mixer = new THREE.AnimationMixer(root), idle = this.runnerSrc.animations.find((a) => /idle/i.test(a.name));
         if (idle) mixer.clipAction(idle).play();
         mixer.update(Math.random() * 2);
@@ -416,6 +422,7 @@ export class View {
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx) {
     for (const f of fx) {
+      if (f.k === 'skill') this.atkT = 0.16;
       if (f.k === 'skill' && f.r && f.tx === undefined) {          // 둘레 스킬: 퍼지는 고리 + 잠깐 채운 판
         const c = SKILL_COLOR[f.id] ?? 0x19f0ff;
         this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r, t: 0.3, T: 0.3, c, grow: true });
@@ -446,7 +453,7 @@ export class View {
       if (f.kind === 'disc' && nd < 120) { const k = f.t / f.T, r = f.shrink ? f.r * (0.6 + 0.6 * (1 - k)) : f.r; this.discMesh.setMatrixAt(nd, M.compose(V(f.x, f.y, 0.15), Q.identity(), S.set(r, 1, r))); this.discMesh.setColorAt(nd++, C.setHex(f.c).multiplyScalar(0.55 * k)); }
       if ((f.kind === 'bolt' || f.kind === 'beam') && nb < 120) {
         const dx = f.x1 - f.x0, dy = f.y1 - f.y0, L = Math.hypot(dx, dy) || 1, k = 1 - f.t / f.T;
-        Q.setFromEuler(new THREE.Euler(0, Math.atan2(dx, dy) + Math.PI, 0));
+        Q.setFromEuler(new THREE.Euler(0, Math.atan2(dx, -dy), 0));
         if (f.kind === 'bolt') { const head = Math.min(L, L * k * 1.15), seg = Math.min(1.6, head); const cx = f.x0 + dx / L * (head - seg / 2), cy = f.y0 + dy / L * (head - seg / 2);
           this.boltMesh.setMatrixAt(nb, M.compose(V(cx, cy, 1.1), Q, S.set(0.22, 0.22, seg))); this.boltMesh.setColorAt(nb++, C.setHex(f.c)); }
         else { this.boltMesh.setMatrixAt(nb, M.compose(V((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 0.9), Q, S.set(f.w, 0.5, L))); this.boltMesh.setColorAt(nb++, C.setHex(f.c).multiplyScalar(f.t / f.T)); }
@@ -489,4 +496,5 @@ export class View {
   }
 }
 const len2 = (x, y) => x * x + y * y;
+const sec0 = (ctx, k) => Math.max(1, Math.round(ctx.C[k] / ctx.dt));
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
