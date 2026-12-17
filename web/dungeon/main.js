@@ -309,7 +309,7 @@ function handleFx(fx) {
   view.pushFx(fx);
   for (const f of fx) {
     switch (f.k) {
-      case 'skill': (f.id === '기본 공격' ? SFX.shot : SFX.skill)(); break;
+      case 'skill': (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(); break;
       case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;

@@ -39,6 +39,7 @@ export const SFX = {
   loot: () => { tone('loot', 0.3, { f0: 660, f1: 660, d: 0.1, type: 'triangle', v: 0.25 }); tone('loot2', 0.3, { f0: 990, f1: 990, d: 0.18, type: 'triangle', v: 0.25, delay: 0.1 }); },
   boss: () => { tone('boss', 1, { f0: 110, f1: 55, d: 0.9, type: 'sawtooth', v: 0.45 }); tone('boss2', 1, { f0: 165, f1: 82, d: 0.9, type: 'square', v: 0.2 }); },
   dead: () => tone('dead', 1, { f0: 220, f1: 40, d: 1.0, type: 'sawtooth', v: 0.5 }),
+  ult: () => { tone('ult1', 0.3, { f0: 140, f1: 60, d: 0.5, type: 'sawtooth', v: 0.45, noise: 0.35 }); tone('ult2', 0.3, { f0: 700, f1: 1400, d: 0.25, type: 'sine', v: 0.25, delay: 0.05 }); },   // 직업 스킬 궁극(SKL-14 Ⅳ)
   // 장비 떨어짐 — 등급마다 다른 소리(PoE2 처럼 귀로 먼저 좋은 물건을 안다): 일반은 작은 똑, 희귀는 높게 세 번 울림
   dropLow: () => tone('dropLow', 0.15, { f0: 520, f1: 480, d: 0.06, type: 'triangle', v: 0.14 }),
   rare: () => { tone('rare1', 0.4, { f0: 880, f1: 880, d: 0.12, type: 'triangle', v: 0.3 }); tone('rare2', 0.4, { f0: 1175, f1: 1175, d: 0.14, type: 'triangle', v: 0.28, delay: 0.09 }); tone('rare3', 0.4, { f0: 1568, f1: 1568, d: 0.28, type: 'sine', v: 0.3, delay: 0.18 }); },
