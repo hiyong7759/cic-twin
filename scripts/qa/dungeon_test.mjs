@@ -181,6 +181,16 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   ok(fx(big)?.ult === true && Math.abs(fx(big).r / fx(plain).r - C['skl.job_ult_mult']['범위']) < 1e-9, `${M}번째는 궁극 — 범위 ×${C['skl.job_ult_mult']['범위']}`);
   ok(fx(g3) && !fx(g3).ult, 'Ⅲ등급은 궁극 없음(Ⅳ부터)');
   ok(big.jobUlt['디지털 비'] === M, '쓸 때마다 궁극 세는 수가 늚');
+  const hitMobs = (z) => z.fieldMobs.flatMap((g) => g.mobs).filter((m) => m.hp < m.max && !m.weak);   // 약해진 몹은 상태가 지워짐
+  ok(hitMobs(plain).length > 0 && hitMobs(plain).every((m) => m.st.wet > 0), '디지털 비 부가 효과: 맞은 몹이 젖음');
+  {
+    let z = structuredClone(s); z.jobs['스캐너'] = 1; z.skills['스캔'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['스캔'];
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    g.mobs.forEach((m, i) => { m.x = g.home[0] + 3 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; }); g.chasing = true; z.runner.cds = {}; z.runner.hp = 1e9;
+    const kinds = g.mobs.map((m) => m.kind); z.traitSeen = [];
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    ok(z.fx.some((f) => f.k === 'skill' && f.id === '스캔') && kinds.some((k) => z.traitSeen.includes(k)), '스캔 부가 효과: 맞은 몹의 성질이 드러남');
+  }
   // 오버라이터: 상위 셋 Ⅰ + 고른 러너 → Ⅰ
   let o = fresh();
   for (const n of ['클라우드 시더', '덤프 러너', '그리드 위버']) o.jobs[n] = 1;

@@ -945,25 +945,25 @@ function autoFire(s, ctx, mobs) {
       if (live.some((m) => len(m.x - R.x, m.y - R.y) < C['fld.aggro_m'] * 0.5)) { overwrite(s, ctx); fired = true; }
     } else if (shape === '한 명') {          // 가장 가까운 적 한 명(FLD-02)
       const t = near(skillRange(s, ctx, id));
-      if (t) { hitMob(s, ctx, t, dmg, attr); note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y }); fired = true; }
+      if (t) { hitFx(s, ctx, id, t, dmg, attr); note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y }); fired = true; }
     } else if (shape === '관통') {           // 가장 가까운 적 쪽으로 곧게 뚫고 나감
       const L = skillRange(s, ctx, id) * M.reach, t = near(L), w = sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach;
       if (t) {
         const dx = t.x - R.x, dy = t.y - R.y, d = len(dx, dy) || 1, ux = dx / d, uy = dy / d;
-        for (const m of live) { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; if (p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r) hitMob(s, ctx, m, dmg, attr); }
+        for (const m of live) { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; if (p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r) hitFx(s, ctx, id, m, dmg, attr); }
         note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: w, shape, ult: M.ult }); fired = true;
       }
     } else if (shape === '장판') {           // 지금 자리에 장판을 남김
       const r0 = M.rad;
       if (live.some((m) => len(m.x - R.x, m.y - R.y) < r0 * 2.5)) {
-        s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+        s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
         note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
       }
     } else {                                 // 둘레·밀침: 러너 둘레 원
       const r0 = M.rad, hit = live.filter((m) => len(m.x - R.x, m.y - R.y) < r0 + m.r);
       if (hit.length) {
         for (const m of hit) {
-          hitMob(s, ctx, m, dmg, attr);
+          hitFx(s, ctx, id, m, dmg, attr);
           if (shape === '밀침' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
         }
         note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
@@ -999,17 +999,17 @@ function manualFire(s, ctx, mobs, inp) {
     const L = reach(skillRange(s, ctx, id) * (shape === '관통' ? M.reach : 1)), w = shape === '관통' ? sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach : C['cbt.shot_r'];
     const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > -m.r && p < L + m.r && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r).sort((a, b) => a[1] - b[1]);
     const targets = shape === '한 명' ? on.slice(0, 1) : on;
-    for (const [m] of targets) { hitMob(s, ctx, m, dmg, attr); hits++; }
+    for (const [m] of targets) { hitFx(s, ctx, id, m, dmg, attr); hits++; }
     const end = shape === '한 명' && targets.length ? targets[0][1] : L;
     note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * end, ty: R.y + uy * end, r: shape === '관통' ? w : 0, shape, ult: M.ult });
   } else if (shape === '장판') {              // 지금 자리에 장판
-    s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+    s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
     note(s, 'skill', { id, x: R.x, y: R.y, r: M.rad, shape, ult: M.ult }); hits = 1;
   } else {                                   // 둘레·밀침: 러너 둘레 원
     const r0 = M.rad;
     for (const m of live) {
       if (len(m.x - R.x, m.y - R.y) >= r0 + m.r) continue;
-      hitMob(s, ctx, m, dmg, attr); hits++;
+      hitFx(s, ctx, id, m, dmg, attr); hits++;
       if (shape === '밀침' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
     }
     note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult });
@@ -1019,6 +1019,16 @@ function manualFire(s, ctx, mobs, inp) {
   if (hits) { s.fired[id] = (s.fired[id] || 0) + 1; if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_use']); }   // 헛손질은 숙련에 안 셈
 }
 // 몹이 맞음 — 속성 상호작용(CBT-08 1~6)과 성질 알아내기(KNW-07)
+// 직업 스킬의 부가 효과(SKL-14): 젖음·감전·멈춤·감염·성질 드러냄. 스킬 표 「부가」 열. 속성 칩과 별개로 맞은 몹에 걸린다
+function extraFx(s, ctx, id, m, dmg) {
+  const e = ctx.skills[id]?.['부가'], C = ctx.C; if (!e || e === '-' || m.weak || m.sealed) return;
+  if (e === '젖음') m.st.wet = sec(ctx, C['cbt.wet_s']);
+  else if (e === '감전') m.st.shock = sec(ctx, C['cbt.shock_s']);
+  else if (e === '멈춤') { if (!m.boss) m.st.stun = sec(ctx, C['cbt.stun_s']); }
+  else if (e === '감염') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
+  else if (e === '드러냄') { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }
+}
+function hitFx(s, ctx, id, m, dmg, attr) { extraFx(s, ctx, id, m, dmg); hitMob(s, ctx, m, dmg, attr); }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
   const C = ctx.C;
@@ -1217,7 +1227,7 @@ function teleTick(s, ctx, mobs) {
 function areasTick(s, ctx, mobs) {
   const keep = [];
   for (const a of s.cb.areas) {
-    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { m.hp -= a.dps * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
+    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { if (a.id) extraFx(s, ctx, a.id, m, a.dps); m.hp -= a.dps * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
   }
   s.cb.areas = keep;
