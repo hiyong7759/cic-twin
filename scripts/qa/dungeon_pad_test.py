@@ -39,6 +39,8 @@ with sync_playwright() as p:
         page.evaluate(f"window.__pad.buttons[{i}].pressed=false")
         # 느린 컴퓨터(CI)는 놓은 것을 게임이 못 본 채 다음 단추를 누르면 눌림이 이어져 한 번으로 셈한다 → 프레임이 몇 번 돈 것을 확인하고 넘어간다
         page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"); time.sleep(0.2)
+    def frames(n):   # 화면을 n 번 그릴 때까지 기다림 — 헤드리스는 입력이 없으면 화면을 안 그려 게임 시간도 안 흐르므로, 「멈춤」은 sleep 이 아니라 이걸로 본다
+        page.evaluate(f"new Promise(r => {{ let k = 0; const f = () => (++k >= {n} ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }})")
     if page.evaluate("!window.__dungeon.state"): press(0, 0.5); time.sleep(1)
     check("A 로 시작 창의 첫 팔 부품 고르기", page.evaluate("!!window.__dungeon.state"))
     pos = lambda: page.evaluate("(()=>{const r=window.__dungeon.state.runner;return [r.x,r.y]})()")
@@ -56,6 +58,8 @@ with sync_playwright() as p:
     page.evaluate("() => window.__dungeon.patch(st => { st.gear.skin = null; st.gear.bag.push({id:'t1', slot:'skin', grade:1, up:0, chips:[], w:2, h:2}); return st; })")
     press(12, done="!document.querySelector('#panelR').hidden"); until("!!document.querySelector('#padcur') && !document.querySelector('#padcur').hidden", 20)
     check("방향키 ↑ 로 가방 열림 + 커서 표시", page.evaluate("!document.querySelector('#panelR').hidden && !document.querySelector('#padcur').hidden"))
+    t_bag = page.evaluate("window.__dungeon.state.t")
+    check("가방을 열어도 게임은 흐름(멈추지 않음)", until(f"window.__dungeon.state.t > {t_bag}", 20))
     def goto(t):
         for _ in range(400):
             cx, cy = page.evaluate("[parseFloat(document.querySelector('#padcur').style.left), parseFloat(document.querySelector('#padcur').style.top)]")
@@ -97,9 +101,12 @@ with sync_playwright() as p:
     page.evaluate("document.querySelector('#center').hidden = true")
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)   # 열린 창부터 닫고
     page.evaluate("document.querySelector('[data-panel=esc]').click()"); time.sleep(0.6)   # 메뉴 단추(≡)
+    t_menu = page.evaluate("window.__dungeon.state.t"); frames(20)
+    menu_paused = page.evaluate("window.__dungeon.state.t") == t_menu and page.evaluate("document.querySelector('#panelL').textContent.includes('일시 정지')")
     page.locator(".card", has_text="패드 진동").locator("button").click(); time.sleep(0.3)
     press(1); time.sleep(1.0)
     check("메뉴에서 진동을 끄면 더는 안 떪", page.evaluate("localStorage.getItem('dungeon.rumble')") == "0")
+    check("메뉴를 연 동안은 게임이 멈추고(일시 정지 표시), 닫으면 이어짐", menu_paused and until(f"window.__dungeon.state.t > {t_menu}", 20))
     # 바닥 장비: 오른쪽 스틱을 그쪽으로 기울이면 줍기 전에 설명이 뜬다(조준점 8 m 와 다른 4 m·15° 자리에 두어 방향으로 고르는지 본다)
     page.evaluate("""window.__dungeon.patch(st => { const R = st.runner, a = st.gear.arm;
       (st.ground ||= []).push({ id: 'gq', kind: 'item', item: { ...structuredClone(a), id: 'iq', grade: 1, up: 1, kind: 'part' }, x: R.x + 3.86, y: R.y + 1.04, where: st.mode }); return st; })""")

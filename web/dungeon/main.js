@@ -96,11 +96,16 @@ function act(a) {
   writeSave(state);
 }
 
-// ───────── 고정 틱(CBT-07): 화면 프레임과 따로 tick_ms 마다. 창을 열어도 멈추지 않는다 ─────────
+// ───────── 고정 틱(CBT-07): 화면 프레임과 따로 tick_ms 마다. 가방·스킬 같은 창을 열어도 멈추지 않는다 ─────────
+// 메뉴(Esc)를 보는 동안만 멈춘다 — PoE2 를 혼자 할 때 메뉴를 열면 멈추는 것처럼. 설정을 바꾸는 사이에 맞지 않게
+// (도움말 H 는 창처럼 흐른다: 표를 띄워 둔 채 해 보며 익히는 사람이 있다)
+const pausedNow = () => openL === 'esc';
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   pollPad();
-  if (state && state.mode !== 'start') {
+  const paused = !!state && pausedNow();
+  if (paused) { pendDodge = false; pendFlask = null; }   // 멈춘 동안 누른 구르기·물약은 버린다(닫자마자 저절로 나가지 않게)
+  if (state && state.mode !== 'start' && !paused) {
     const g = view.screenToGround(mouse.x, mouse.y); if (g) { mouse.gx = g[0]; mouse.gy = g[1]; }
     if (pad.aiming) { const a = padAimPoint(); mouse.gx = a[0]; mouse.gy = a[1]; }   // 패드를 쓰는 동안은 마우스 대신 오른쪽 스틱·자동 조준
     acc += dt;
@@ -115,7 +120,7 @@ function frame(now) {
       if (now > saveAt) { saveAt = now + 5000; writeSave(state); }
     }
   }
-  view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), dt, hoverMob());
+  view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), paused ? 0 : dt, hoverMob());   // 멈춘 동안은 효과·흔들림도 그 자리에
   requestAnimationFrame(frame);
 }
 function snapshot(s) {
@@ -209,7 +214,7 @@ function pollPad() {
     if (i === 11) { view.altShow = now; continue; }
     if (!now) continue;
     if (!state || state.mode === 'start') { if (i === 0) padCenterClick(); continue; }
-    if (i === 1) pendDodge = true;
+    if (i === 1) { if (pausedNow()) closePanels(); else pendDodge = true; }   // 메뉴로 멈춘 동안 B 는 구르기 대신 메뉴 닫기(마우스로 열었어도)
     else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
     else if (i === 12) togglePanel('inv');
     else if (i === 13) { const cyc = ['skills', 'grow', 'job', 'know'], at = cyc.indexOf(openL); openL = at < 0 ? 'skills' : cyc[at + 1] || null; renderPanels(); }   // 방향키 ↓: 스킬 → 행동 기록 → 지식 → 닫기(키보드 K·C·L 을 컨트롤러 단추 하나로)
@@ -852,6 +857,7 @@ function recordCard() {
 }
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
+    el('p', { class: 'pausedline' }, '일시 정지 — 메뉴를 닫으면 이어진다'),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
     keysCard(),
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
