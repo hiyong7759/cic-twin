@@ -406,6 +406,12 @@ function renderHud(force) {
     tg.querySelector('.tbar i').style.width = Math.max(0, tm.hp / tm.max * 100) + '%';
     let ph = tg.querySelector('.tbar b'); if (tm.boss) { if (!ph) { ph = el('b'); tg.querySelector('.tbar').append(ph); } ph.style.left = C['cbt.boss_phase_at'] * 100 + '%'; } else if (ph) ph.remove();
     tg.querySelector('.tsub').textContent = tm.weak ? '약화됨 — 가까이 서서 봉인' : seen ? `성질: ${tm.trait} · ${TRAIT_ATTR[tm.trait] || ''}이 잘 듣는다` : '성질: ?';
+    // 겨눈 몹에 걸린 상태(PoE2 처럼 체력 막대 아래 작은 딱지로): 남은 초
+    const ms = tm.weak ? [] : [[tm.st.wet, '젖음', '#3c7bff'], [tm.st.shock, '감전', '#5fd8ff'], [tm.st.stun, '멈춤', '#c8c8ff'], [tm.st.off, '꺼짐', '#888'], [tm.st.inf, '감염', '#6bff6b'], [tm.mark, '표시', '#e0b800'], [tm.seed?.t, '씨앗', '#9dff5f']].filter(([v]) => v > 0);
+    const heat = !tm.weak && tm.st.heat > 0 ? [`과열 ${Math.round(tm.st.heat)}`, '#ff6a2a'] : null;
+    const tags = ms.map(([v, n, c]) => [`${n} ${fmt(v * ctx.dt)}`, c]); if (heat) tags.push(heat);
+    let ts = tg.querySelector('.tst'); if (!ts) { ts = el('div', { class: 'tst' }); tg.append(ts); }
+    const key = tags.map((t) => t[0]).join('|'); if (ts.dataset.k !== key) { ts.dataset.k = key; ts.replaceChildren(...tags.map(([t, c]) => el('span', { style: `border-color:${c};color:${c}` }, t))); }
   } else tg.hidden = true;
   // 위 오른쪽: 할 일
   const ob = $('#objective');
