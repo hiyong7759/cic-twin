@@ -18,6 +18,7 @@ with sync_playwright() as p:
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     page.add_init_script("""
       window.__pad = { connected: true, axes: [0,0,0,0], buttons: Array.from({length:17}, () => ({pressed:false, value:0})) };
+      window.__rumbles = []; window.__pad.vibrationActuator = { playEffect: (t, o) => { window.__rumbles.push(o); return Promise.resolve(); } };
       navigator.getGamepads = () => [window.__pad];
       localStorage.removeItem('dungeon.save');
     """)
@@ -87,6 +88,11 @@ with sync_playwright() as p:
     check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
     page.keyboard.press("KeyH")
     check("H 로 도움말 열림(설명서 표)", until("document.querySelector('#panelL').textContent.includes('구르기')", 20))
+    page.evaluate("""window.__dungeon.patch(st => {
+      const g = st.fieldMobs.filter(x => !x.cleared && x.mobs.length)[0];
+      st.runner.x = g.home[0]; st.runner.y = g.home[1]; st.runner.hp = 60;
+      g.mobs.forEach(m => { m.mode='chase'; m.x = g.home[0]+0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true; return st; })""")
+    check("맞으면 패드가 진동함", until("window.__rumbles.length > 0", 20))
     check("콘솔 오류 없음", not errs)
     if errs: print(errs[:3])
     b.close()
