@@ -219,6 +219,23 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 곪음(덤프 러너): 감염된 몹은 장판 피해가 더 든다
+  {
+    const lose = (infected) => {
+      let z = structuredClone(s); z.jobs['덤프 러너'] = 1; z.equipped = [];
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+      g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0]; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+      const m0 = g.mobs[0]; if (infected) { m0.st.inf = 99999; m0.st.infDps = 0; }
+      z.cb.areas.push({ kind: 'trap', id: '쏟아짐', x: g.home[0], y: g.home[1], r: 3, t: 5, dps: 100, attr: null });
+      z.cb.areas[0].t = 2;
+      z = advance(z, [{ x: 0, y: 0 }], ctx);
+      const mm = z.fieldMobs.find((x) => x.id === g.id).mobs[0]; return m0.max - mm.hp;
+    };
+    const a = lose(false), b = lose(true);
+    const want = 100 * ctx.C['skl.job_fester'] * ctx.dt;   // 감염 자체의 틱 피해는 둘 다 같으므로 차이만 본다
+    ok(a > 0 && Math.abs((b - a) - want) < want * 0.1, `곪음: 감염된 몹은 장판 피해가 +${Math.round(ctx.C['skl.job_fester'] * 100)}%(틱당 ${(b - a).toFixed(2)} 더)`);
+  }
   // 씨앗(클라우드 시더): 맞은 몹이 잠시 뒤 한 번 더 터짐
   {
     let z = structuredClone(s); z.jobs['클라우드 시더'] = 1; z.skills['씨앗비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['씨앗비']; z.runner.cds = { '기본 공격': 9999 };

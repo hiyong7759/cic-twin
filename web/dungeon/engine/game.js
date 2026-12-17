@@ -1035,7 +1035,7 @@ function extraFx(s, ctx, id, m, dmg, attr) {
   if (e === '젖음') m.st.wet = sec(ctx, C['cbt.wet_s']);
   else if (e === '감전') m.st.shock = sec(ctx, C['cbt.shock_s']);
   else if (e === '멈춤') { if (!m.boss) m.st.stun = sec(ctx, C['cbt.stun_s']); }
-  else if (e === '감염') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
+  else if (e === '감염' || e === '곪음') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
   else if (e === '씨앗') { m.seed = { t: sec(ctx, C['skl.job_seed']['뒤']), dmg: dmg * C['skl.job_seed']['피해'], attr }; }   // 씨앗(클라우드 시더): 잠시 뒤 한 번 더 터짐
   else if (e === '드러냄') { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }
 }
@@ -1242,7 +1242,8 @@ function areasTick(s, ctx, mobs) {
   const keep = [];
   for (const a of s.cb.areas) {
     if (a.follow) { a.x = s.runner.x; a.y = s.runner.y; }   // 따라붙음(하드와이어 계열): 깔린 회로가 러너를 따라다님
-    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { if (a.id) extraFx(s, ctx, a.id, m, a.dps); m.hp -= a.dps * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
+    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { const rot = a.id && m.st.inf > 0 && ctx.skills[a.id]['부가'] === '곪음' ? 1 + ctx.C['skl.job_fester'] : 1;   // 곪음(덤프 러너): 이미 감염된 몹은 더 아프다
+      if (a.id) extraFx(s, ctx, a.id, m, a.dps); m.hp -= a.dps * rot * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
   }
   s.cb.areas = keep;
