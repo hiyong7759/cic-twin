@@ -235,6 +235,10 @@
   6
  ],
  "skl.job_combo_mult": 0.5,
+ "skl.job_data": {
+  "쌓임당": 0.15,
+  "최대": 10.0
+ },
  "skl.job_mastery": [
   0,
   3,

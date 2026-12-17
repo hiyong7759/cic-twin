@@ -913,10 +913,12 @@ const shapeOf = (ctx, id) => ctx.skills[id]['모양'];
 function castMods(s, ctx, id) {
   const sk = ctx.skills[id], m = jobSkillMod(s, ctx, id), U = ctx.C['skl.job_ult_mult'];
   const ult = m.ultOn && ((s.jobUlt || {})[id] || 0) % ctx.C['skl.job_ult_every'] === ctx.C['skl.job_ult_every'] - 1;
-  return { ult, dmg: ult ? U['피해'] : 1, rad: sk['반경 m'] * m.wide * (ult ? U['범위'] : 1), reach: ult ? U['범위'] : 1 };
+  const pile = id === '데이터' ? 1 + (s.jobData || 0) * ctx.C['skl.job_data']['쌓임당'] : 1;   // 모았다가 터뜨림
+  return { ult, dmg: (ult ? U['피해'] : 1) * pile, rad: sk['반경 m'] * m.wide * (ult ? U['범위'] : 1), reach: ult ? U['범위'] : 1 };
 }
 function castDone(s, ctx, id, M) {                                   // 나간 뒤: 재사용 시간·궁극 세기. 덮어쓰기 중이면 다른 스킬은 바로 다시
   const R = s.runner;
+  if (id === '데이터') s.jobData = 0;                                  // 터뜨리면 비워진다
   R.cds[id] = R.ow > 0 && id !== '덮어쓰기' ? 0 : sec(ctx, skillCd(s, ctx, id));
   if (ctx.jobOfSkill[id] && jobSkillMod(s, ctx, id).ultOn) { if (!s.jobUlt) s.jobUlt = {}; s.jobUlt[id] = (s.jobUlt[id] || 0) + 1; }
 }
@@ -1139,6 +1141,7 @@ function sealMob(s, ctx, m) {
   m.sealed = true; m.weak = true;
   note(s, 'seal', { x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
   grow(s, ctx, '봉인', 1);
+  if (jobGrade(s, '아카이버') >= 1) s.jobData = Math.min(C['skl.job_data']['최대'], (s.jobData || 0) + 1);   // 데이터 스킬: 봉인할 때마다 조각이 쌓임(SKL-14)
   const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'] * (1 + growBonus(s, ctx, '봉인'));   // 봉인 보상(SKL-15)
   if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));
   // 몹이 장비를 바닥에 떨군다(졸개·엘리트, 보스는 상자) — 걸어가 주워야 가방에 들어간다(사용자 2026-12-17 "몹이 장비를 바닥에 떨어뜨리게")

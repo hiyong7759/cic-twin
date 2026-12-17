@@ -198,6 +198,27 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   ok(jobGrade(o, '오버라이터') === 0, '고른 러너가 꺼져 있으면 오버라이터 안 열림');
   o = structuredClone(o); o.grow = Object.fromEntries(GROW.map((k) => [k, U[k] * 2])); o = tick1(o);
   ok(jobGrade(o, '오버라이터') === 1 && !!o.skills['덮어쓰기'], '상위 셋 Ⅰ + 고른 러너 → 오버라이터 Ⅰ + 덮어쓰기');
+  // 데이터(아카이버): 봉인할수록 조각이 쌓여 다음 한 번의 피해가 커지고, 쓰면 비워진다
+  {
+    const run = (pile) => {
+      let z = structuredClone(s); z.jobs['아카이버'] = 1; z.skills['데이터'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['데이터']; z.jobData = pile; z.runner.cds = { '기본 공격': 9999 };
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+      g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; m.hp = m.max = 1e6; }); g.chasing = true; z.runner.hp = 1e9;
+      return advance(z, [{ x: 0, y: 0 }], ctx);
+    };
+    const D = ctx.C['skl.job_data'], a0 = run(0), a10 = run(D['최대']);
+    const v = (z) => z.fx.find((f) => f.k === 'hit')?.v;
+    ok(v(a0) > 0 && Math.abs(v(a10) / v(a0) - (1 + D['최대'] * D['쌓임당'])) < 0.05, `데이터: 조각 ${D['최대']}개 → 피해 ×${1 + D['최대'] * D['쌓임당']}`);
+    ok(a10.jobData === 0, '데이터를 쓰면 조각이 비워짐');
+    let sl = structuredClone(s); sl.jobs['아카이버'] = 1; const g2 = sl.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    for (const m of g2.mobs) { m.sealed = true; m.weak = true; } sl.runner.x = g2.home[0]; sl.runner.y = g2.home[1];
+    sl = advance(sl, [{ x: 0, y: 0 }], ctx);
+    const g3 = sl.fieldMobs.find((x) => x.id === g2.id), n = g3.mobs.length; g3.cleared = false;
+    for (const m of g3.mobs) { m.sealed = false; m.weak = true; m.seal = 0; m.hp = 0; m.x = g3.home[0] + 0.3; m.y = g3.home[1]; }
+    sl.jobData = 0;
+    sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
+    ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
+  }
   // 덮어쓰기(오버라이터 Ⅰ): 쓰면 잠깐 다른 스킬의 재사용 시간이 0
   {
     let z = structuredClone(s); z.jobs['오버라이터'] = 1;
