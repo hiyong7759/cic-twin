@@ -89,4 +89,24 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   const left2 = step(dead, { t: 'leave' }, ctx);
   ok(left2.chips.length === c0 && left2.ground.length === 0, '쓰러진 판은 바닥 장비를 못 챙김');
 }
+// 합성(GER-09): 같은 칸·같은 등급 3개 → 한 등급 위, 강화는 가장 높은 것. 다른 칸이 섞이거나 모자라면 안 됨
+{
+  let s = step(newGame('qa-merge', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const P = (id, slot, grade, up) => ({ id, slot, family: null, grade, up, chips: [] });
+  s.gear.bag = [P('a', 'skin', 0, 0), P('b', 'skin', 0, 2), P('c', 'skin', 0, 1), P('d', 'nerve', 0, 0)];
+  s.chips = [{ id: 'x', attr: '열', grade: 1, up: 0 }, { id: 'y', attr: '열', grade: 1, up: 3 }, { id: 'z', attr: '열', grade: 1, up: 0 }];
+  const bad = step(s, { t: 'merge', ids: ['a', 'b', 'd'] }, ctx);
+  ok(bad.gear.bag.length === 4, '다른 칸이 섞이면 합성 안 됨');
+  const few = step(s, { t: 'merge', ids: ['a', 'b'] }, ctx);
+  ok(few.gear.bag.length === 4, '2개로는 합성 안 됨');
+  const m = step(s, { t: 'merge', ids: ['a', 'b', 'c'] }, ctx);
+  const made = m.gear.bag.find((p) => !['a', 'b', 'c', 'd'].includes(p.id));
+  ok(m.gear.bag.length === 2 && made && made.slot === 'skin' && made.grade === 1 && made.up === 2, `피부 부품 3개 → 등급 1 하나, 강화 +${made?.up}(가장 높은 것)`);
+  const mc = step(s, { t: 'merge', ids: ['x', 'y', 'z'] }, ctx);
+  ok(mc.chips.length === 1 && mc.chips[0].grade === 2 && mc.chips[0].attr === '열' && mc.chips[0].up === 3, '열 칩 3개 → 등급 2 하나');
+  const topc = structuredClone(mc); topc.chips.push({ ...topc.chips[0], id: 'y2' }, { ...topc.chips[0], id: 'y3' });
+  const nt = step(topc, { t: 'merge', ids: topc.chips.map((c) => c.id) }, ctx);
+  ok(nt.chips.length === 3, '가장 높은 등급은 합성 안 됨');
+}
 if (fail) process.exit(1);

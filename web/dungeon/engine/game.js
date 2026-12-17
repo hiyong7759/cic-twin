@@ -234,6 +234,24 @@ export function step(state, action, ctx) {
       note(s, 'upgrade', { item: it.id, up: it.up });
       break;
     }
+    case 'merge': {                                                     // 합성(GER-09): 같은 칸·같은 등급 ger.merge_n 개 → 한 등급 위 하나. 강화는 가장 높은 것, 결과는 확정
+      if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
+      const ids = [...new Set(a.ids || [])], n = C['ger.merge_n'];
+      const plugged = new Set(D.PARTS.flatMap((k) => s.gear[k]?.chips || []));
+      const parts = ids.map((id) => s.gear.bag.find((p) => p.id === id)), chips = ids.map((id) => s.chips.find((c) => c.id === id && !plugged.has(id)));
+      const list = parts.every(Boolean) ? parts : chips.every(Boolean) ? chips : null;
+      if (!ok(list && list.length === n, `같은 것 ${n}개가 필요함`)) break;
+      const f = list[0], chip = list === chips;
+      if (!ok(list.every((x) => x.grade === f.grade && (chip ? x.attr === f.attr : x.slot === f.slot)), '같은 칸·같은 등급만')) break;
+      if (!ok(f.grade < C['ger.grades'].length - 1, '가장 높은 등급')) break;
+      const best = list.reduce((m, x) => (x.up > m.up ? x : m), f);
+      const made = chip ? { id: 'c' + (++s.itemSeq), attr: f.attr, grade: f.grade + 1, up: best.up }
+        : { ...newPart(s, f.slot, best.family, f.grade + 1), up: best.up };
+      if (chip) { s.chips = s.chips.filter((c) => !ids.includes(c.id)); s.chips.push(made); }
+      else { s.gear.bag = s.gear.bag.filter((p) => !ids.includes(p.id)); s.gear.bag.push(made); }   // 합성한 부품에 꽂혀 있던 칩은 빠져 가방으로
+      note(s, 'merge', { item: made, chip });
+      break;
+    }
     case 'talk': {                                                      // 동네 사람에게 말 걸기. 쉼터는 체력·마나·물약을 채운다
       const n = npcSpots(ctx).find((x) => x.id === a.npc);
       if (!ok(s.mode === 'field' && n && len(n.x - s.runner.x, n.y - s.runner.y) <= C['fld.npc_r'], '가까이 가서 말 걸기')) break;

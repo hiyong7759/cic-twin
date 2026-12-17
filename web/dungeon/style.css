@@ -176,3 +176,10 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .slot .cd { display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 0 5px #000; font-style: normal; }
 .slot.ready { animation: slotready .45s ease-out; }
 @keyframes slotready { 0% { box-shadow: 0 0 0 0 rgba(25,240,255,.9); } 100% { box-shadow: 0 0 14px 6px rgba(25,240,255,0); } }
+
+/* 가방이 넘칠 때 알림, 합성 단추 줄(GER-09) */
+.bagfull { color: #ff8a8a; font-size: 13px; margin: 6px 0 0; }
+.merge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 13px; }
+.merge b { color: #c9c4ee; margin-right: 4px; }
+.merge button { background: rgba(10,6,20,.9); border: 1px solid currentColor; padding: 5px 9px; font: inherit; cursor: pointer; }
+.merge button:hover { background: rgba(60,40,110,.9); }

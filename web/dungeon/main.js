@@ -314,6 +314,7 @@ function handleFx(fx) {
       case 'dead': SFX.dead(); if (f.mode === 'rift') deathBox(); else { banner('쓰러졌다', '가진 것은 그대로 — 가까운 안전한 곳에서 다시', false, 'dead'); const v = $('#vig'); v.classList.remove('dead'); void v.offsetWidth; v.classList.add('dead'); } break;   // 들판에서 쓰러지면 화면이 어둡게 붉어지고 큰 글자(장르 관례: 쓰러진 걸 놓치지 않게)
       case 'clear': SFX.loot(); clearBox(f); break;
       case 'upgrade': toast('강화 +' + f.up); break;
+      case 'merge': SFX.loot(); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
     }
   }
 }
@@ -533,9 +534,26 @@ function invPanel() {
   const COLS = 12, ROWS = 5, grid = el('div', { class: 'grid', style: `width:${COLS * CELL}px;height:${ROWS * CELL}px;background-size:${CELL}px ${CELL}px` });
   const used = new Set(), place = (w, h) => { for (let y = 0; y + h <= ROWS; y++) for (let x = 0; x + w <= COLS; x++) { let ok = true; for (let i = 0; i < w && ok; i++) for (let j = 0; j < h && ok; j++) if (used.has((y + j) * COLS + x + i)) ok = false; if (ok) { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) used.add((y + j) * COLS + x + i); return [x, y]; } } return null; };
   const plugged = new Set(['arm', 'skin', 'nerve'].flatMap((k) => state.gear[k]?.chips || []));
-  for (const p of state.gear.bag) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); }
-  for (const c of state.chips) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); }
+  let hidden = 0;
+  for (const p of state.gear.bag) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); else hidden++; }
+  for (const c of state.chips) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); else hidden++; }
   out.push(grid);
+  if (hidden) out.push(el('p', { class: 'bagfull' }, `가방이 가득 — ${hidden}개가 칸 밖에 있다. 아래 합성으로 정리하세요.`));
+  // 합성(GER-09): 같은 칸·같은 등급 ger.merge_n 개가 모이면 단추가 생긴다. 강화가 높은 것부터 골라 강화를 이어받게
+  const N = ctx.C['ger.merge_n'], top = ctx.C['ger.grades'].length - 1, groups = new Map();
+  for (const p of state.gear.bag) if (p.grade < top) { const k = 'p|' + p.slot + '|' + p.grade; (groups.get(k) || groups.set(k, []).get(k)).push(p); }
+  for (const c of state.chips) if (!plugged.has(c.id) && c.grade < top) { const k = 'c|' + c.attr + '|' + c.grade; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
+  const merges = [...groups.values()].filter((g) => g.length >= N);
+  if (merges.length) {
+    const box = el('div', { class: 'merge' }, el('b', {}, '합성'));
+    for (const g of merges) {
+      const f = g[0], name = f.slot ? `${PART_NAME[f.slot]} 부품` : `${f.attr} 칩`, pick = [...g].sort((a, b) => b.up - a.up).slice(0, N);
+      const b = el('button', { class: 'r-' + (f.grade + 1) }, `${name} ${GRADE[f.grade]} ${N}개 → ${GRADE[f.grade + 1]} (${g.length}개 있음)`);
+      b.addEventListener('click', () => { act({ t: 'merge', ids: pick.map((x) => x.id) }); renderPanels(); });
+      box.append(b);
+    }
+    out.push(box);
+  }
   // 재화(크롬·속성 재료)
   const cur = el('div', { class: 'currency' });
   const chrome = el('div', { class: 'cur' + (armedUpgrade ? ' armed' : '') }, el('b', {}, String(Math.floor(state.credit))), '크롬');
