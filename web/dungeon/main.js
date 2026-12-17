@@ -148,8 +148,28 @@ function npcUnderCursor() {
   if (state?.mode !== 'field' || mouse.overUi) return null;
   return npcSpots(ctx).find((n) => Math.hypot(n.x - mouse.gx, n.y - mouse.gy) < 1.4) || null;
 }
+// 겨눈 바닥 장비: 마우스는 커서에서 1.3 m 안의 가장 가까운 것, 패드는 오른쪽 스틱이 가리키는 쪽(±25°, 12 m 안)에서 가장 곧은 것
+// — 패드는 조준점이 러너 앞 8 m 한 점이라, 그 점에 맞춰야만 보이면 가까운 장비를 겨눌 수 없다
+function groundItemAt() {
+  if (drag || !state?.runner) return null;
+  const list = (state.ground || []).filter((d) => d.kind === 'item' && (d.where || 'field') === state.mode);
+  if (pad.aiming) {
+    if (!pad.stick) return null;
+    const R = state.runner; let best = null, bs = 1e9;
+    for (const d of list) {
+      const dx = d.x - R.x, dy = d.y - R.y, L = Math.hypot(dx, dy); if (L > 12 || L < 0.01) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (dx * pad.ax + dy * pad.ay) / L))); if (ang > 0.44) continue;
+      const sc = ang * 8 + L * 0.1; if (sc < bs) { bs = sc; best = d; }
+    }
+    return best;
+  }
+  if (mouse.overUi) return null;
+  let best = null, bd = 1.3;
+  for (const d of list) { const g = Math.hypot(d.x - mouse.gx, d.y - mouse.gy); if (g < bd) { bd = g; best = d; } }
+  return best;
+}
 function hoverMob() {
-  if (!state?.runner || mouse.overUi) return null;
+  if (!state?.runner || (mouse.overUi && !pad.aiming)) return null;   // 패드로 겨눌 때는 마우스가 어디 있든 상관없음
   const mobs = state.mode === 'rift' ? state.cb.mobs : state.fieldMobs.flatMap((g) => g.mobs);
   let best = null, bd = 1e9;
   for (const m of mobs) { if (m.sealed) continue; const d = Math.hypot(m.x - mouse.gx, m.y - mouse.gy) - m.r; if (d < 0.9 && d < bd) { bd = d; best = m; } }
@@ -419,10 +439,11 @@ function renderHud(force) {
     if (ul == null) { if (ub) ub.remove(); e.classList.remove('ultnext'); } else { if (!ub) { ub = el('span', { class: 'ult' }); e.append(ub); } const tx = ul === 1 ? '궁' : String(ul); if (ub.textContent !== tx) ub.textContent = tx; e.classList.toggle('ultnext', ul === 1); }
   }
   // 바닥에 떨어진 장비에 마우스를 올리면 그 장비 설명(지금 낀 것과 견주기 포함) — PoE2 처럼 줍기 전에 본다
-  const gd = !mouse.overUi && !drag ? (state.ground || []).filter((d) => d.kind === 'item' && (d.where || 'field') === state.mode && Math.hypot(d.x - mouse.gx, d.y - mouse.gy) < 1.3).sort((a, b) => Math.hypot(a.x - mouse.gx, a.y - mouse.gy) - Math.hypot(b.x - mouse.gx, b.y - mouse.gy))[0] : null;
+  const gd = groundItemAt();
   if (gd) {
     let an = $('#gtipAt'); if (!an) { an = el('div', { id: 'gtipAt', style: 'position:fixed;width:1px;height:1px;pointer-events:none' }); document.body.append(an); }
-    an.style.left = mouse.x + 'px'; an.style.top = mouse.y - 18 + 'px';
+    const [gx, gy, gok] = view.toScreen(gd.x, gd.y, 0.2);   // 이름표 자리 위에 — 패드 조준으로 가리켜도 같은 자리
+    an.style.left = (gok ? gx : mouse.x) + 'px'; an.style.top = (gok ? gy : mouse.y) - 24 + 'px';
     if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /누르거나 끌어서|강화 비용/.test(r[1]))).concat([['d', '걸어가면 줍는다']]); showTip(tip, an); }
   } else if (groundTip) { groundTip = null; hideTip(); }
   // 위 가운데: 보스 > 겨눈 몹
