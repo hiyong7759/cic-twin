@@ -23,8 +23,10 @@ const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥�
 const CAM = { h: 10, back: 14, ahead: 2.5, fov: 50 };       // 필드: 남쪽에서 약 35° 로 비스듬히 — 건물 벽면이 보이게(사용자 2026-12-16 "너무 내려다보니까 건물이 하나도 안보이네")
 const CAM_RIFT = { h: 14, back: 17, ahead: 3, fov: 50 };     // 균열 안: 싸움 공간이 조금 더 넓게
 
-function groundText(d) { return d.kind === 'credit' ? `크롬 ${Math.round(d.v)}` : `${d.attr} 재료 ${Math.round(d.v * 10) / 10}`; }
-function groundColor(d) { return d.kind === 'credit' ? '#e8e2ff' : (ATTR_CSS[d.attr] || '#c9c4ee'); }
+const GRADE_CSS = ['#d8d8e8', '#8f9bff', '#ffe66b'];   // 등급 색 = 가방 칸 색(--r-0·1·2)
+export function itemName(it) { return it.kind === 'chip' ? `${it.attr} 칩` : `${it.family ? it.family + ' ' : ''}${PART_KO[it.slot] || '부품'} 부품`; }
+function groundText(d) { return d.kind === 'item' ? itemName(d.item) : d.kind === 'credit' ? `크롬 ${Math.round(d.v)}` : `${d.attr} 재료 ${Math.round(d.v * 10) / 10}`; }
+function groundColor(d) { return d.kind === 'item' ? (GRADE_CSS[d.item.grade] || '#ffffff') : d.kind === 'credit' ? '#e8e2ff' : (ATTR_CSS[d.attr] || '#c9c4ee'); }
 export class View {
   constructor(canvas, over, minimap) {
     this.canvas = canvas; this.over = over; this.og = over.getContext('2d'); this.mm = minimap; this.mg = minimap.getContext('2d');
@@ -321,14 +323,19 @@ export class View {
     }
     // 바닥 보상 이름표: 그 자리에 남고, 걸어가 밟으면(1.3 m) 러너에게 빨려 들어간다. 보상은 떨어질 때 이미 가방에 들어가 있다(이름표는 보여 주기)
     const dt = this.dt || 0;
-    for (const d of inRift ? [] : s.ground || []) {                       // 아직 줍지 않은 보상: 바닥 고리 + 이름표(가까이 가면 밝아진다)
+    for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) {   // 아직 줍지 않은 보상: 바닥 고리 + 이름표(가까이 가면 밝아진다)
       const [sx, sy, ok] = this.toScreen(d.x, d.y, 0.2); if (!ok) continue;
       const near = Math.hypot(d.x - rx, d.y - ry) < 6, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), text = groundText(d), c = groundColor(d);
-      g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-      const w = g.measureText(text).width + 18, h = 22;
+      const big = d.kind === 'item';
+      if (big && d.item.grade >= 1) {                         // 좋은 장비: 땅에서 솟는 빛기둥(장르 관례 — 멀리서도 보이게)
+        const gr = g.createLinearGradient(0, sy - 120, 0, sy); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, c);
+        g.globalAlpha = 0.35 + 0.25 * pulse; g.fillStyle = gr; g.fillRect(sx - 3, sy - 120, 6, 120); g.globalAlpha = 1;
+      }
+      g.font = `700 ${big ? 16 : 14}px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+      const w = g.measureText(text).width + 18, h = big ? 25 : 22;
       g.globalAlpha = near ? 1 : 0.7; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - h - 6, w, h);
-      g.strokeStyle = c; g.lineWidth = 1 + pulse; g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
-      g.fillStyle = c; g.fillText(text, sx, sy - 11);
+      g.strokeStyle = c; g.lineWidth = (big ? 2 : 1) + pulse; g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
+      g.fillStyle = c; g.fillText(text, sx, sy - (big ? 12 : 11));
       g.strokeStyle = c; g.globalAlpha = 0.5 * pulse; g.beginPath(); g.ellipse(sx, sy, 16, 8, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
     }
     this.loot = this.loot.filter((l) => {
@@ -401,7 +408,7 @@ export class View {
       g.fillStyle = '#2a2058'; for (const [px, py, pr] of ARENA_SHAPES[s.run.shape]) { const [x, y] = P(px * A, py * A); g.beginPath(); g.arc(x, y, pr * A * k, 0, 7); g.fill(); }
     }
     for (const m of mobs) { if (m.sealed) continue; const [x, y] = P(m.x, m.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.fillStyle = m.weak ? '#ffd21f' : m.boss ? '#ff9a3c' : m.elite ? '#ffe66b' : '#ff3a5a'; g.fillRect(x - (m.boss ? 3 : 1.5), y - (m.boss ? 3 : 1.5), m.boss ? 6 : 3, m.boss ? 6 : 3); }
-    for (const d of inRift ? [] : s.ground || []) { const [x, y] = P(d.x, d.y); g.fillStyle = d.kind === 'credit' ? '#ffffff' : (ATTR_CSS[d.attr] || '#c9c4ee'); g.fillRect(x - 2, y - 2, 4, 4); }   // 바닥 보상(줍기 전) 점
+    for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) { const [x, y] = P(d.x, d.y), r = d.kind === 'item' ? 3 : 2; g.fillStyle = groundColor(d); g.fillRect(x - r, y - r, r * 2, r * 2); }   // 바닥 보상(줍기 전) 점
     g.fillStyle = '#19f0ff'; g.beginPath(); g.arc(W / 2, H / 2, 3.5, 0, 7); g.fill();
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       for (const r of s.rifts) { const [x, y] = P(r.x, r.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(r.type, x, y - 7); g.fillStyle = '#ff8ef0'; g.fillText(r.type, x, y - 7); }
@@ -469,6 +476,7 @@ export class View {
       else if (f.k === 'boom') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + 0.5); }
       else if (f.k === 'fieldClear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
       else if (f.k === 'clear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
+      else if (f.k === 'itemDrop') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.6, t: 0.5, T: 0.5, c: [0xd8d8e8, 0x8f9bff, 0xffe66b][f.grade] ?? 0xffffff, grow: true });   // 장비가 떨어지는 순간 등급 색 고리
       else if (f.k === 'pickup') this.loot.push({ x: f.x, y: f.y, text: groundText(f), c: groundColor(f), big: 0, t: 1, pull: 0.001 });   // 주운 이름표가 러너에게 빨려 들어간다
       else if (f.k === 'hurt' && f.v > 8) this.shake = Math.min(1, (this.shake || 0) + 0.3);
       else if (f.k === 'box') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.5, t: 0.4, c: 0xffc04a, grow: true });

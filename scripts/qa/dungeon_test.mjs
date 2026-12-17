@@ -53,4 +53,40 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   s = advance(s, Array.from({ length: 30 }, () => ({ x: 0, y: 0 })), ctx);
   ok(s.mode === 'rift' && s.ground.length === 1 && s.credit === 0, '균열 안에서는 필드 바닥 보상을 줍지 않음');
 }
+// 몹이 장비를 떨군다: 엘리트를 여럿 봉인하면 바닥에 장비가 생기고, 주워야 가방에 들어간다. 균열에서 나오면 남은 것을 챙기고, 쓰러진 판은 못 챙긴다
+{
+  let s = step(newGame('qa-drop', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const g = s.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+  for (const m of g.mobs) { m.elite = true; m.hp = 0; m.weak = true; m.x = g.home[0]; m.y = g.home[1]; }   // 약해진 엘리트를 무리 자리에
+  const bag0 = s.gear.bag.length + s.chips.length;
+  // 봉인은 곁에 서야 되므로 러너를 몹 자리로 옮겨 봉인 시간만큼 돌린다
+  s.runner.x = g.home[0]; s.runner.y = g.home[1];   // 먼 무리는 계산을 쉬므로 무리 자리로
+  s = advance(s, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 5 }, () => ({ x: 0, y: 0 })), ctx);
+  const items = s.ground.filter((d) => d.kind === 'item');
+  const bagNow = s.gear.bag.length + s.chips.length;
+  ok(g.mobs.length > 0 && items.length + (bagNow - bag0) > 0, `엘리트 ${g.mobs.length}마리 봉인 → 장비 ${items.length + bagNow - bag0}개 떨굼(엘리트 확률 ${ctx.C['fld.mob_drop']['엘리트']})`);
+  // 떨어진 장비는 주울 때만 가방에 든다: 러너에서 먼 바닥 장비는 그대로, 밟으면 가방 +1
+  s = structuredClone(s);
+  const far = { kind: 'part', id: 'pX', slot: 'skin', family: null, grade: 1, up: 0, chips: [] };
+  s.ground = [{ id: 'gF', kind: 'item', item: far, x: s.runner.x + 10, y: s.runner.y }];
+  const b1 = s.gear.bag.length;
+  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  ok(s.gear.bag.length === b1 && s.ground.length === 1, '멀리 떨어진 장비는 가방에 들지 않음');
+  s = structuredClone(s); s.runner.x += 10;
+  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  ok(s.gear.bag.length === b1 + 1 && s.ground.length === 0 && s.gear.bag.some((p) => p.id === 'pX'), '밟으면 장비가 가방에 들어감');
+  // 균열: 바닥 장비를 둔 채 나가기 → 챙김 / 쓰러진 채 나가기 → 못 챙김
+  const r = s.rifts[0]; s = structuredClone(s); s.runner.x = r.x; s.runner.y = r.y; s.ground = [];
+  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
+  const it = { kind: 'chip', id: 'cX', attr: '전기', grade: 0, up: 0 };
+  s.ground = [{ id: 'gR', kind: 'item', item: it, x: s.runner.x + 30, y: s.runner.y, where: 'rift' }];
+  const c0 = s.chips.length;
+  s.run.phase = 'done';   // 나가기는 판이 끝났거나 쓰러졌을 때만
+  const left = step(s, { t: 'leave' }, ctx);
+  ok(left.mode === 'field' && left.chips.length === c0 + 1 && left.ground.length === 0, '균열에서 나가면 줍지 않은 장비를 챙겨 나옴');
+  const dead = structuredClone(s); dead.run.phase = 'wave'; dead.run.dead = true;
+  const left2 = step(dead, { t: 'leave' }, ctx);
+  ok(left2.chips.length === c0 && left2.ground.length === 0, '쓰러진 판은 바닥 장비를 못 챙김');
+}
 if (fail) process.exit(1);

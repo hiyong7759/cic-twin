@@ -5,7 +5,7 @@
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
 import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots } from './engine/game.js';
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
-import { View } from './view.js';
+import { View, itemName } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
 import { SFX, sfxOn, setSfx } from './sfx.js';
 import { loadSave, writeSave, clearSave } from './store.js';
@@ -298,7 +298,8 @@ function handleFx(fx) {
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
       case 'fieldClear': SFX.ui(); toast('무리 정리 — 바닥에 떨어진 보상을 걸어가 주우세요'); break;
-      case 'pickup': SFX.loot(); break;
+      case 'pickup': SFX.loot(); if (f.kind === 'item') toast(`주움: ${itemName(f.item)}`, 'r-' + f.item.grade); break;
+      case 'itemDrop': SFX.loot(); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'wave': toast(`졸개 무리 ${f.n}/${f.of}`); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;

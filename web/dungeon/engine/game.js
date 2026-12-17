@@ -349,6 +349,8 @@ function refill(s, ctx) {                   // 판 시작·보스 앞 다시·�
   R.mp = maxMp(s, ctx); R.flasks = [F, F]; R.heal = []; R.roll = 0;
 }
 function leaveRun(s, ctx) {
+  // 판에서 나갈 때 줍지 않은 장비는 챙겨 나온다(보스 뒤엔 판이 멈춰 걸을 수 없으므로). 쓰러진 판은 그 판 보상이 없다
+  if (s.ground) { for (const d of s.ground) if (d.where === 'rift' && !s.run?.dead) takeDrop(s, d); s.ground = s.ground.filter((d) => d.where !== 'rift'); }
   s.mode = 'field';
   s.cb = { mobs: [], shots: [], tele: [], areas: [], seq: s.cb.seq };
   s.runner.x = s.runner.fieldX; s.runner.y = s.runner.fieldY;
@@ -613,7 +615,14 @@ function finishRun(s, ctx) {
   run.phase = 'done'; run.reward = rw;
   note(s, 'clear', { ...rw, x: s.runner.x, y: s.runner.y });
 }
-function dropItem(s, ctx, tier, key) {       // GER-04, GER-05, GER-13
+function dropItem(s, ctx, tier, key) { const it = rollItem(s, ctx, tier, key); giveItem(s, it); return it; }
+// 장비를 받는다(보스 상자는 바로, 몹이 떨군 것은 주울 때)
+function giveItem(s, it) {
+  const { kind, ...rest } = it;
+  if (kind === 'chip') s.chips.push(rest); else s.gear.bag.push(rest);
+}
+// 장비 하나를 굴린다(아직 가방에 넣지 않음)
+function rollItem(s, ctx, tier, key) {       // GER-04, GER-05, GER-13
   const C = ctx.C, r = (k) => rng(s.seed, 'drop', key, tier, k);
   const odds = C['ger.grade_odds'][tier - 1];
   let a = r('grade'), grade = 0;
@@ -621,15 +630,11 @@ function dropItem(s, ctx, tier, key) {       // GER-04, GER-05, GER-13
   const smart = r('smart') < C['ger.smart_share'];
   if (r('chip') < C['ger.chip_share']) {
     const attr = smart && armAttr(s) ? armAttr(s) : pick(D.ATTRS, r('attr'));
-    const chip = { id: 'c' + (++s.itemSeq), attr, grade, up: 0 };
-    s.chips.push(chip);
-    return { kind: 'chip', ...chip };
+    return { kind: 'chip', id: 'c' + (++s.itemSeq), attr, grade, up: 0 };
   }
   const slot = pick(D.PARTS, r('slot'));
   const fam = slot === 'arm' ? (smart ? s.gear.arm.family : pick(D.FAMILIES, r('fam'))) : null;
-  const p = newPart(s, slot, fam, grade);
-  s.gear.bag.push(p);
-  return { kind: 'part', ...p };
+  return { kind: 'part', ...newPart(s, slot, fam, grade) };
 }
 
 // ───────── 몹(CBT-02, CBT-05) ─────────
@@ -957,14 +962,19 @@ function sealTick(s, ctx, mobs) {
 }
 // 줍기: 바닥 보상 위로 fld.pick_r 안까지 걸어가면 받는다(구르는 중에도 받는다)
 function pickupTick(s, ctx) {
-  if (s.mode !== 'field' || !s.ground || !s.ground.length) return;   // 균열 안은 좌표가 달라서 줍지 않는다
+  if (!s.ground || !s.ground.length) return;
   const C = ctx.C, R = s.runner, keep = [];
-  for (const d of s.ground) {
-    if (len(d.x - R.x, d.y - R.y) > C['fld.pick_r']) { keep.push(d); continue; }
-    if (d.kind === 'credit') s.credit += d.v; else s.materials[d.attr] = (s.materials[d.attr] || 0) + d.v;
-    note(s, 'pickup', { id: d.id, kind: d.kind, attr: d.attr, v: d.v, x: d.x, y: d.y });
+  for (const d of s.ground) {   // 필드 보상은 필드에서, 균열 안에서 떨어진 것은 그 판에서만(좌표가 다름)
+    if ((d.where || 'field') !== s.mode || len(d.x - R.x, d.y - R.y) > C['fld.pick_r']) { keep.push(d); continue; }
+    takeDrop(s, d);
   }
   s.ground = keep;
+}
+function takeDrop(s, d) {
+  if (d.kind === 'credit') s.credit += d.v;
+  else if (d.kind === 'mat') s.materials[d.attr] = (s.materials[d.attr] || 0) + d.v;
+  else giveItem(s, d.item);
+  note(s, 'pickup', { id: d.id, kind: d.kind, attr: d.attr, v: d.v, item: d.item, x: d.x, y: d.y });
 }
 function sealMob(s, ctx, m) {
   const C = ctx.C;
@@ -972,6 +982,13 @@ function sealMob(s, ctx, m) {
   note(s, 'seal', { x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
   const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'];
   if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));
+  // 몹이 장비를 바닥에 떨군다(졸개·엘리트, 보스는 상자) — 걸어가 주워야 가방에 들어간다(사용자 2026-12-17 "몹이 장비를 바닥에 떨어뜨리게")
+  const chance = m.boss ? 0 : C['fld.mob_drop'][m.elite ? '엘리트' : '졸개'];
+  if (chance > 0 && rng(s.seed, 'mobdrop', m.id, s.t) < chance) {
+    const item = rollItem(s, ctx, m.tier, 'mob' + m.id + '@' + s.t);
+    (s.ground || (s.ground = [])).push({ id: 'g' + (s.groundSeq = (s.groundSeq || 0) + 1), kind: 'item', item, x: m.x, y: m.y, where: s.mode });
+    note(s, 'itemDrop', { x: m.x, y: m.y, grade: item.grade });
+  }
   if (m.tier <= s.openTier - C['skl.weak_gap']) return;   // 너무 약한 몹은 세지 않는다(SKL-02, KNW-06)
   addAct(s, ctx, '처치:' + s.gear.arm.family, 1);
   const attr = armAttr(s); if (attr) addAct(s, ctx, '속성 처치:' + attr, 1);

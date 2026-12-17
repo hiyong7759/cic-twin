@@ -73,6 +73,11 @@
  "fld.group_r": 6.0,
  "fld.home_gap": 60.0,
  "fld.leash_m": 40.0,
+ "fld.mob_drop": {
+  "보스": 0.0,
+  "엘리트": 0.5,
+  "졸개": 0.04
+ },
  "fld.mob_speed": 5.0,
  "fld.mobs_per_zone": 5.0,
  "fld.npc_r": 3.0,
