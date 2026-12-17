@@ -8,6 +8,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ARENA_SHAPES } from './engine/data.js';
 import { boxesOf, npcSpots, maxHp } from './engine/game.js';
+import { RunnerAnim } from './runner_anim.js';
+
+// 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
+const ANIM_OF_SKILL = { '기본 공격': 'shot', 파동: 'wave', 잔상: 'trap', 반격막: 'guard', 휩쓸기: 'sweep', 덮어쓰기: 'wave' };
+const ANIM_OF_SHAPE = { 한명: 'shot', 관통: 'wave', 장판: 'trap', 밀침: 'guard', 둘레: 'sweep' };   // 직업 스킬은 모양으로(SKL-14)
 
 // 게임 좌표(x 동, y 북) → three(x, 높이, -y)
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -87,7 +92,7 @@ export class View {
     this.mobObjs = new Map();
     this.mixer = new THREE.AnimationMixer(this.runner);
     this.clips = {}; runner.animations.forEach((a) => (this.clips[a.name.replace(/\..*$/, '').toLowerCase()] = a));
-    this.anim = null; this.play('idle');
+    this.ra = new RunnerAnim(this.mixer, this.clips); this.ra.locomote('idle');   // 걷기·달리기 + 겹쳐 재생하는 싸움 동작
     this.scene.add(this.runner);
     this.buildInstanced();
   }
@@ -105,12 +110,7 @@ export class View {
     };
     m.needsUpdate = true;
   }
-  play(name) {
-    const clip = this.clips[name] || Object.values(this.clips)[0]; if (!clip || this.animName === name) return;
-    const next = this.mixer.clipAction(clip);
-    if (this.anim) { next.reset().play(); this.anim.crossFadeTo(next, 0.2, false); } else next.play();
-    this.anim = next; this.animName = name;
-  }
+  fireAnim(name, opt) { (this.animSeen ||= new Set()).add(name); return this.ra.fire(name, opt); }   // 검사가 어떤 동작이 나갔는지 볼 수 있게 이름을 남긴다
   // 종류별 인스턴싱(DGE-09)
   buildInstanced() {
     const mk = (key, geo, mat, n) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(im); this.instances[key] = im; return im; };
@@ -184,11 +184,15 @@ export class View {
     this.runner.position.copy(V(rx, ry));
     const face = Math.atan2(R.fx, -R.fy);   // 모델 앞 = +Z, 게임 북쪽(+y) = 세상 -Z 라서 y 부호를 뒤집는다(전에는 남북이 거꾸로 보였음)
     this.runner.rotation.y = this.runner.rotation.y + angDiff(this.runner.rotation.y, face) * Math.min(1, dt * 12);
-    this.play(R.roll > 0 || R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
-    this.mixer.update(R.roll > 0 ? dt * 1.8 : dt);
+    this.rollS = ctx.C['cbt.roll_s'];
+    this.ra.locomote(R.roll > 0 || R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
+    const down = s.mode === 'rift' && R.hp <= 0;                                   // 균열에서 쓰러지면 누운 채로, 다시 시작하면 일어남
+    if (down && !this.downOn) { this.downOn = true; this.ra.fire('down'); } else if (!down && this.downOn) { this.downOn = false; this.ra.reset(); }
+    this.ra.update(dt);
     // 몸짓(보기 전용): 구르기 = 크게 숙이고 낮아짐, 공격 = 겨눈 쪽으로 짧게 내지름. 지금 모델에 공격 동작이 없어 몸 전체를 기울인다
     this.atkT = Math.max(0, (this.atkT || 0) - dt);
-    const rollK = R.roll > 0 ? Math.sin(Math.min(1, 1 - R.roll / sec0(ctx, 'cbt.roll_s')) * Math.PI) : 0, atkK = Math.sin((this.atkT / 0.16) * Math.PI) * (this.atkT > 0 ? 1 : 0);
+    const clipRoll = !!this.ra.clips.roll, clipShot = !!this.ra.clips.shot;   // 동작이 들어 있으면 몸 기울이기 시늉은 쓰지 않는다
+    const rollK = !clipRoll && R.roll > 0 ? Math.sin(Math.min(1, 1 - R.roll / sec0(ctx, 'cbt.roll_s')) * Math.PI) : 0, atkK = !clipShot ? Math.sin((this.atkT / 0.16) * Math.PI) * (this.atkT > 0 ? 1 : 0) : 0;
     this.runner.rotation.order = 'YXZ'; this.runner.rotation.x = rollK * 0.9 + atkK * 0.22;
     this.runner.scale.set(1, 1 - rollK * 0.35, 1);
     if (atkK > 0) { this.runner.position.x += Math.sin(face) * atkK * 0.25; this.runner.position.z += Math.cos(face) * atkK * 0.25; }
@@ -463,7 +467,10 @@ export class View {
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx) {
     for (const f of fx) {
-      if (f.k === 'skill') this.atkT = 0.16;
+      if (f.k === 'skill') { this.atkT = 0.16; this.fireAnim(ANIM_OF_SKILL[f.id] || ANIM_OF_SHAPE[(f.shape || '').replace(' ', '')] || 'shot'); }
+      else if (f.k === 'roll') this.fireAnim('roll', { speed: (this.ra.clips.roll?.duration || 0.62) / (this.rollS || 0.5) });
+      else if (f.k === 'flask') this.fireAnim('drink');
+      else if (f.k === 'hurt' && this.ra.t - (this.hurtAt ?? -9) > 0.6) { this.hurtAt = this.ra.t; this.fireAnim('hurt'); }
       if (f.k === 'skill' && f.r && f.tx === undefined) {          // 둘레 스킬: 퍼지는 고리 + 잠깐 채운 판
         const c = SKILL_COLOR[f.id] ?? SHAPE_COLOR[f.shape] ?? 0x19f0ff;
         if (f.ult) { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r * 1.25, t: 0.5, T: 0.5, c: 0xffe66b, grow: true }); this.shake = Math.min(1, (this.shake || 0) + 0.3); }   // 궁극: 금빛 고리 + 흔들림

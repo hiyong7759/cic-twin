@@ -12,6 +12,7 @@
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
 | `build_runner_stock.py` | **지금 게임에 쓰는 임시 러너.** 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). 나중에 시트와 같은 모델로 바꿀 때까지의 자리 |
+| `../../web/dungeon/runner_anim.js` | 러너 동작 재생기(게임·미리 보기 공용). 걷기·달리기를 아랫몸/윗몸으로 쪼개 따로 돌려, 걷는 중에도 쏘기·맞기 같은 윗몸 동작을 겹쳐 한 번 재생한다 |
 | `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
 | `nv_textures.py` · `nv_common.py` | 창·간판·바닥 질감을 코드로 그림 / 공통 도구 |
 | `preview/` | three.js 미리 보기(`index.html`) + glb + `views.json` |
@@ -61,3 +62,25 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 - MPFB 2 확장(2.0.18, extensions.blender.org)이 Blender 에 설치되어 있어야 러너를 다시 만들 수 있다(`blender --command extension install-file -r user_default --enable mpfb.zip`).
 - 러너는 아직 시트와 많이 다르다(2026-12-13 비교 그림 기준): 다리가 짧고 굵음, 머리카락이 헬멧처럼 보임, 재킷·소매 디테일 부족.
 - 지형은 평평하게 두었다(구역 크기에서 현실 고저차가 작음, 확인 안 함).
+
+## 러너 동작 (runner.glb 의 동작 이름 ↔ 게임 사건)
+
+임시 러너(`build_runner_stock.py`)는 서 있기·걷기·달리기 말고 싸움 동작 9개를 갖는다. 게임 화면은 `web/dungeon/runner_anim.js` 의 `RunnerAnim` 으로 `locomote('run')`(매 프레임) 과 `fire('shot')`(사건이 났을 때) 만 부르면 된다. 윗몸 동작은 발을 건드리지 않아 걸으면서 쏠 수 있다.
+
+| 동작 | 종류 | 길이 | 규칙부 사건(`note`) |
+|---|---|---|---|
+| `shot` | 윗몸 | 0.54초 | `skill` 중 id = 기본 공격 |
+| `wave` | 윗몸 | 0.79초 | `skill` 중 id = 파동 |
+| `trap` | 윗몸 | 0.79초 | `skill` 중 id = 잔상 |
+| `guard` | 윗몸 | 0.79초 | `skill` 중 id = 반격막 |
+| `hurt` | 윗몸 | 0.42초 | `hurt` |
+| `drink` | 윗몸 | 1.29초 | `flask`(물약 마시기) |
+| `sweep` | 온몸 | 0.71초 | `skill` 중 id = 휩쓸기(제자리 한 바퀴) |
+| `roll` | 온몸 | 0.62초 | `roll`(구르는 시간 `cbt.roll_s` 에 맞춰 `speed` 로 늘이고 줄임) |
+| `down` | 온몸 | 1.04초 | `dead`(균열에서 쓰러졌을 때만. 마지막 자세 유지, 다시 시작할 때 `reset()`) |
+
+게임 연결은 `web/dungeon/view.js` 의 `ANIM_OF_SKILL`·`ANIM_OF_SHAPE`(2026-12-17). 직업 스킬(SKL-14)은 모양으로 짝을 짓는다: 관통 → wave, 장판 → trap, 밀침 → guard, 둘레 → sweep, 한 명 → shot.
+
+- 동작을 고치려면 `build_runner_stock.py` 의 `a_<이름>` 함수를 고치고 `blender -b --python build_runner_stock.py -- --views ""` 로 다시 내보낸다. 한 동작씩 보려면 `NV_ACT=shot NV_FRAME=1,3,5 blender -b --python build_runner_stock.py -- --quick --no-glb --views side,front`.
+- 미리 보기(`preview/index.html`)는 `../../../web/dungeon/runner_anim.js` 를 불러오므로 **저장소 맨 위 폴더에서** 서버를 띄워 `/scripts/dungeon_art/preview/index.html` 로 연다(`python3 -m http.server`).
+- 한계: 임시 모델이라 손에 든 물건·총구 빛은 없다. 쏘기는 오른팔 뻗기, 물약은 손을 입으로 가져가는 정도.

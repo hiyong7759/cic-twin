@@ -50,6 +50,7 @@ with sync_playwright() as p:
     ok = until("window.__dungeon.state.runner.roll > 0", 40, 0.05)   # 구르는 상태가 한 번이라도 켜지면 통과
     page.evaluate("window.__pad.buttons[1].pressed=false"); page.evaluate("window.__pad.axes=[0,0,0,0]")
     check("B 로 구르기(구르는 상태가 켜짐)", ok)
+    check("구르기 때 러너가 구르기 동작을 재생함", page.evaluate("!!window.__dungeon.view.animSeen?.has('roll')"))
     # 가방 + 커서로 부품 끼우기(끌어 놓기)
     page.evaluate("() => window.__dungeon.patch(st => { st.gear.skin = null; st.gear.bag.push({id:'t1', slot:'skin', grade:1, up:0, chips:[], w:2, h:2}); return st; })")
     press(12, done="!document.querySelector('#panelR').hidden"); until("!!document.querySelector('#padcur') && !document.querySelector('#padcur').hidden", 20)
