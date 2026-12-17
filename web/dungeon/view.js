@@ -401,6 +401,7 @@ export class View {
       g.fillStyle = '#2a2058'; for (const [px, py, pr] of ARENA_SHAPES[s.run.shape]) { const [x, y] = P(px * A, py * A); g.beginPath(); g.arc(x, y, pr * A * k, 0, 7); g.fill(); }
     }
     for (const m of mobs) { if (m.sealed) continue; const [x, y] = P(m.x, m.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.fillStyle = m.weak ? '#ffd21f' : m.boss ? '#ff9a3c' : m.elite ? '#ffe66b' : '#ff3a5a'; g.fillRect(x - (m.boss ? 3 : 1.5), y - (m.boss ? 3 : 1.5), m.boss ? 6 : 3, m.boss ? 6 : 3); }
+    for (const d of s.ground || []) { const [x, y] = P(d.x, d.y); g.fillStyle = d.kind === 'credit' ? '#ffffff' : (ATTR_CSS[d.attr] || '#c9c4ee'); g.fillRect(x - 2, y - 2, 4, 4); }   // 바닥 보상(줍기 전) 점
     g.fillStyle = '#19f0ff'; g.beginPath(); g.arc(W / 2, H / 2, 3.5, 0, 7); g.fill();
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       for (const r of s.rifts) { const [x, y] = P(r.x, r.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(r.type, x, y - 7); g.fillStyle = '#ff8ef0'; g.fillText(r.type, x, y - 7); }
