@@ -71,6 +71,8 @@ with sync_playwright() as p:
         check("A 를 놓으면 부품이 끼워짐", until("!!window.__dungeon.state.gear.skin", 20))
     press(1, done="document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden")
     check("B 로 창 닫힘", page.evaluate("document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden"))
+    press(10, done="window.__dungeon.view.zoomT > 1.2")
+    check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
     page.keyboard.press("KeyH")
     check("H 로 도움말 열림(설명서 표)", until("document.querySelector('#panelL').textContent.includes('구르기')", 20))
     check("콘솔 오류 없음", not errs)

@@ -171,6 +171,7 @@ function pollPad() {
     if (i === 1) pendDodge = true;
     else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
     else if (i === 12) togglePanel('inv'); else if (i === 13) togglePanel('skills');
+    else if (i === 10) view.zoomT = view.zoomT > 1.1 ? 0.75 : view.zoomT < 0.9 ? 1 : 1.3;   // 왼쪽 스틱 누르기: 보통 → 멀게 → 가깝게 → 보통
     else if (i === 8) view.bigMap = !view.bigMap;
     else if (i === 9) { if (openL || openR) closePanels(); else togglePanel('esc'); }
     else if (i === 0) { if (!$('#center').hidden) padCenterClick(); else padInteract(); }
