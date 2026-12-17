@@ -12,6 +12,8 @@ import { loadSave, writeSave, clearSave } from './store.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v !== undefined && v !== false && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+// 왼쪽 위 상태 아이콘에 마우스를 올리면 뜨는 풀이(PoE2 의 버프·디버프 설명)
+const BUFF_NOTE = { 젖음: '물에 젖었다. 전기에 맞으면 번지고, 열에 맞으면 김이 난다.', 감전: '전기에 맞아 잠깐 움직이지 못한다.', 과열: '열이 쌓인다. 가득 차면 잠시 꺼진다.', 꺼짐: '과열로 꺼졌다. 움직이지도 공격하지도 못한다.', 감염: '바이러스에 감염돼 계속 체력이 준다.', 막: '실드 계열 직업 스킬의 막 — 받는 피해가 줄어든다.', 덮어쓰기: '오버라이터의 덮어쓰기 — 모든 스킬의 재사용 시간이 없다.', 데이터: '아카이버의 데이터 조각 — 몹을 봉인할수록 쌓이고, 데이터 스킬을 쓰면 한꺼번에 터진다.' };
 const FAM_NOTE = { 날: '재사용 시간 짧음', 충격: '피해 큼 · 재사용 김', 사출: '사거리 김 · 피해 조금 작음', 장치: '지속 시간 김' };   // GER-03 표 풀이
 const GRADE = ['일반', '마법', '희귀'];                       // 장비 등급 0·1·2 → 장르 관례 이름·색(r-0·r-1·r-2)
 const SLOT_KEYS = ['LMB', 'RMB', 'Q', 'E', 'R', 'T'];         // 스킬 칸: 0 = 기본 공격(팔 부품), 1~ = 장착 스킬
@@ -367,7 +369,12 @@ function renderHud(force) {
   if (R.st.heat > 0) st.push(['과열', Math.round(R.st.heat), '#ff6a2a']); if (R.st.off > 0) st.push(['꺼짐', T(R.st.off), '#888']); if (R.st.inf > 0) st.push(['감염', T(R.st.inf), '#6bff6b']);
   if (R.guard > 0) st.push(['막', T(R.guard), '#66d9ff']); if (R.ow > 0) st.push(['덮어쓰기', T(R.ow), '#ffe66b']);   // 직업 스킬이 주는 이로운 상태(SKL-14)
   if ((state.jobData || 0) > 0) st.push(['데이터', state.jobData, '#7dffb2']);
-  $('#buffs').replaceChildren(...st.map(([n, v, c]) => el('div', { style: `border-color:${c};color:${c}` }, n, el('small', {}, String(v)))));
+  // 같은 아이콘 줄이면 숫자만 바꾼다 — 매 장면 새로 만들면 마우스를 올려도 설명이 안 붙는다
+  const bf = $('#buffs'), bkey = st.map((x) => x[0]).join('|');
+  if (bf.dataset.k !== bkey) {
+    bf.dataset.k = bkey;
+    bf.replaceChildren(...st.map(([n, v, c]) => { const d = el('div', { style: `border-color:${c};color:${c}` }, n, el('small', {}, String(v))); d.addEventListener('mouseenter', () => showTip({ head: [n, '지금 걸린 상태'], rows: [['d', BUFF_NOTE[n] || '']] }, d)); d.addEventListener('mouseleave', hideTip); return d; }));
+  } else st.forEach(([, v], i) => { const s = bf.children[i]?.querySelector('small'); if (s && s.textContent !== String(v)) s.textContent = String(v); });
   // 스킬 칸
   const key = state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',') + '|' + (state.rank || 0);
   if (force || key !== hudKey) {
