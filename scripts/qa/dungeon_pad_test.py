@@ -35,7 +35,9 @@ with sync_playwright() as p:
         page.evaluate(f"window.__pad.buttons[{i}].pressed=true")
         if done: until(done, 40)
         else: time.sleep(t)
-        page.evaluate(f"window.__pad.buttons[{i}].pressed=false"); time.sleep(0.4)
+        page.evaluate(f"window.__pad.buttons[{i}].pressed=false")
+        # 느린 컴퓨터(CI)는 놓은 것을 게임이 못 본 채 다음 단추를 누르면 눌림이 이어져 한 번으로 셈한다 → 프레임이 몇 번 돈 것을 확인하고 넘어간다
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"); time.sleep(0.2)
     if page.evaluate("!window.__dungeon.state"): press(0, 0.5); time.sleep(1)
     check("A 로 시작 창의 첫 팔 부품 고르기", page.evaluate("!!window.__dungeon.state"))
     pos = lambda: page.evaluate("(()=>{const r=window.__dungeon.state.runner;return [r.x,r.y]})()")
