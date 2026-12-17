@@ -1,13 +1,16 @@
 // 효과음(소리). 파일을 쓰지 않고 브라우저 WebAudio 로 그 자리에서 만든다 — 저작권 걱정 없고 용량 0.
 // 존재 이유: 소리가 없으면 때리고 맞는 손맛이 반으로 줄어든다(PoE2 와 가장 큰 차이 중 하나). 화면 효과(fx)와 같은 때에 울린다.
-// 바뀌는 정보: 켬/끔만 이 브라우저 저장소(localStorage)에 둔다. 보안·개인정보: 해당 없음(바깥으로 나가는 것 없음).
+// 바뀌는 정보: 켬/끔과 소리 크기만 이 브라우저 저장소(localStorage)에 둔다. 보안·개인정보: 해당 없음(바깥으로 나가는 것 없음).
 let ac = null, master = null, last = {};
 let on = (() => { try { return localStorage.getItem('dungeon.sfx') !== '0'; } catch { return true; } })();
 export const sfxOn = () => on;
+let vol = (() => { try { const v = parseFloat(localStorage.getItem('dungeon.vol')); return v >= 0 && v <= 1 ? v : 1; } catch { return 1; } })();   // 소리 크기 0~1(PoE2 옵션의 음량 막대)
+export const sfxVol = () => vol;
+export function setVol(v) { vol = Math.max(0, Math.min(1, v)); try { localStorage.setItem('dungeon.vol', String(vol)); } catch {} if (master) master.gain.value = 0.35 * vol; }
 export function setSfx(v) { on = !!v; try { localStorage.setItem('dungeon.sfx', v ? '1' : '0'); } catch {} }
 function ready() {
   if (!on) return false;
-  if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); master = ac.createGain(); master.gain.value = 0.35; master.connect(ac.destination); }
+  if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); master = ac.createGain(); master.gain.value = 0.35 * vol; master.connect(ac.destination); }
   if (ac.state === 'suspended') ac.resume();   // 브라우저는 첫 누름 뒤에야 소리를 허락한다
   return ac.state !== 'closed';
 }

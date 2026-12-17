@@ -7,7 +7,7 @@ import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, sk
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
-import { SFX, sfxOn, setSfx } from './sfx.js';
+import { SFX, sfxOn, setSfx, sfxVol, setVol } from './sfx.js';
 import { loadSave, writeSave, clearSave } from './store.js';
 
 const $ = (q) => document.querySelector(q);
@@ -751,11 +751,20 @@ function knowPanel() {
   }
   return out;
 }
+// 소리 크기 막대(0~100%) — 끌면 바로 바뀌고 놓으면 확인 소리가 한 번 난다
+function volumeRow() {
+  const pct = el('span', {}, ' ' + Math.round(sfxVol() * 100) + '%');
+  const r = el('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(sfxVol() * 100) });
+  r.addEventListener('input', () => { setVol(r.value / 100); pct.textContent = ' ' + r.value + '%'; });
+  r.addEventListener('change', () => { if (sfxOn()) SFX.ui(); });
+  return el('label', { class: 'vol' }, '크기 ', r, pct);
+}
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
-      el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐')),
+      el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
+      volumeRow()),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),
       el('button', { class: state.settings.assist ? 'primary' : '', on: () => { act({ t: 'assist', on: !state.settings.assist }); renderPanels(); } }, state.settings.assist ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '새로 시작'), el('p', {}, '이 브라우저에 저장된 진행을 지우고 처음부터 한다.'),
