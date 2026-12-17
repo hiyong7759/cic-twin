@@ -73,11 +73,6 @@
  "fld.group_r": 6.0,
  "fld.home_gap": 60.0,
  "fld.leash_m": 40.0,
- "fld.mob_drop": {
-  "보스": 0.0,
-  "엘리트": 0.5,
-  "졸개": 0.04
- },
  "fld.mob_speed": 5.0,
  "fld.mobs_per_zone": 5.0,
  "fld.npc_r": 3.0,
@@ -185,6 +180,11 @@
  "rft.enter_r": 3.0,
  "rft.field_scale": 0.3,
  "rft.min_gap": 40.0,
+ "rft.mob_drop": {
+  "보스": 0.0,
+  "엘리트": 0.5,
+  "졸개": 0.04
+ },
  "rft.open_m": 15.0,
  "rft.per_zone": 3.0,
  "rft.reward_credit": 10.0,
@@ -209,6 +209,28 @@
  "skl.embody_mult": 1.5,
  "skl.emerge_base": 50.0,
  "skl.flee_cd": 60.0,
+ "skl.grow_balance": 0.5,
+ "skl.grow_balance_mult": 1.2,
+ "skl.grow_bonus": {
+  "걷기": 0.01,
+  "따돌리기": 0.02,
+  "때리기": 0.02,
+  "버티기": 0.02,
+  "봉인": 0.05,
+  "조사": 0.03,
+  "피하기": 0.02,
+  "휴식": 0.03
+ },
+ "skl.grow_unit": {
+  "걷기": 300.0,
+  "따돌리기": 3.0,
+  "때리기": 2000.0,
+  "버티기": 400.0,
+  "봉인": 25.0,
+  "조사": 5.0,
+  "피하기": 20.0,
+  "휴식": 3.0
+ },
  "skl.hint_levels": [
   3,
   6

@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots } from './engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus } from './engine/game.js';
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
@@ -262,6 +262,7 @@ function bindInput() {
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
+    else if (c === 'KeyC') togglePanel('grow');
     else if (c === 'KeyM') { setSfx(!sfxOn()); toast(sfxOn() ? '소리 켬' : '소리 끔'); if (sfxOn()) SFX.ui(); renderPanels(); }
     else if (c === 'KeyH' || (c === 'Slash' && e.shiftKey)) togglePanel('help');
     else if (c === 'AltLeft' || c === 'AltRight') { e.preventDefault(); view.altShow = true; }   // 누르는 동안 모든 몹 이름·체력 보기
@@ -298,6 +299,8 @@ function handleFx(fx) {
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
       case 'fieldClear': SFX.ui(); toast('무리 정리 — 바닥에 떨어진 보상을 걸어가 주우세요'); break;
+      case 'growUp': SFX.ui(); toast(`행동 단계: ${f.act} ${f.tier}단계 — ${growReward(f.act, growBonus(state, ctx, f.act))}`, 'r-1'); break;   // 행동이 한 단계 자람(SKL-15)
+      case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
       case 'pickup': SFX.loot(); if (f.kind === 'item') toast(`주움: ${itemName(f.item)}`, 'r-' + f.item.grade); break;
       case 'itemDrop': SFX.loot(); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
@@ -463,12 +466,12 @@ function closePanels() { openL = openR = null; armedUpgrade = false; renderPanel
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR;
-  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, esc: escPanel, help: helpPanel }[openL]());
+  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, esc: escPanel, help: helpPanel }[openL]());
   if (openR) R.replaceChildren(...invPanel());
   panelKey = liveKey();
 }
 let panelKey = '';
-const liveKey = () => JSON.stringify([state?.equipped, state?.gear, state?.chips, Math.floor(state?.credit || 0), state?.materials && Object.values(state.materials).map(Math.floor), state?.skills && Object.values(state.skills).map((s) => [s.level, Math.floor(s.xp)]), state && Object.keys(state.acts).length, state?.knowledge?.length, state && Object.keys(state.research || {}).length, state?.mode, state?.fieldMobs?.some((g) => g.chasing)]);
+const liveKey = () => JSON.stringify([state?.grow && GROW.map((k) => Math.floor((state.grow[k] || 0) / ctx.C['skl.grow_unit'][k] * 20)), state?.equipped, state?.gear, state?.chips, Math.floor(state?.credit || 0), state?.materials && Object.values(state.materials).map(Math.floor), state?.skills && Object.values(state.skills).map((s) => [s.level, Math.floor(s.xp)]), state && Object.keys(state.acts).length, state?.knowledge?.length, state && Object.keys(state.research || {}).length, state?.mode, state?.fieldMobs?.some((g) => g.chasing)]);
 function renderPanelsLive() { const k = liveKey(); if (k !== panelKey && !drag) renderPanels(); }
 const head = (title, close) => el('div', { class: 'ph' }, el('h2', {}, title), el('button', { class: 'x', on: close }, '×'));
 const bar = (v) => el('div', { class: 'bar' }, (() => { const i = el('i'); i.style.width = Math.max(0, Math.min(1, v)) * 100 + '%'; return i; })());
@@ -625,6 +628,36 @@ function itemTip(it, kind, fitted) {
 function itemTipEl(item, isDrop) { const tip = item.kind === 'chip' ? itemTip(item, 'chip', false) : itemTip(item, 'part', false); const e = tipEl(tip); e.style.cssText = 'position:static;display:inline-block;margin:8px auto'; return e; }
 
 // 지식·도감(L): 속성별 지식·조각(KNW-03, 05, 08), 몹 연구(KNW-06, 07)
+// 행동 기록(SKL-15): 행동 8가지의 단계·다음 단계까지·지금 붙은 보상, 팔각형 그래프, 「고른 러너」
+// 존재 이유: 레벨 막대 하나 대신 행동마다 자라는 것을 한눈에 보이게 한다. 바뀌는 정보: state.grow(행동별 쌓인 양)
+const GROW_UNIT = { 걷기: 'm', 때리기: '피해', 버티기: '피해', 피하기: '번', 봉인: '마리', 조사: '곳', 따돌리기: '번', 휴식: '번' };
+function growReward(k, b) {
+  const pc = (x) => Math.round(x * 1000) / 10;
+  return { 걷기: `이동 속도 +${pc(b)}%`, 때리기: `기본 공격 피해 +${pc(b)}%`, 버티기: `최대 체력 +${pc(b)}%`, 피하기: `구르기 뒤 +${Math.round(b * 100) / 100}초 안 맞음`,
+    봉인: `봉인할 때 물약 +${pc(b)}%`, 조사: `조각 하나 더 ${pc(Math.min(1, b))}%`, 따돌리기: `알아채는 거리 −${pc(Math.min(0.5, b))}%`, 휴식: `체력 물약 +${pc(b)}%` }[k];
+}
+function growPanel() {
+  const C = ctx.C, tiers = GROW.map((k) => growTier(state, ctx, k)), mx = Math.max(1, ...tiers), bal = growBalanced(state, ctx);
+  const out = [head('행동 기록', () => { openL = null; renderPanels(); }), el('p', {}, '레벨 대신 행동 8가지가 각자 자란다. 한 만큼 그대로 쌓이고, 단계마다 그 행동에 맞는 보상이 영구로 붙는다.')];
+  const W = 300, H = 250, cx = W / 2, cy = H / 2 + 4, R = 88, N = GROW.length, top = Math.max(4, mx);
+  const pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+  let svg = '';
+  for (let q = 1; q <= 4; q++) svg += `<polygon points="${GROW.map((_, i) => pt(i, R * q / 4).join(',')).join(' ')}" fill="none" stroke="#2e2150"/>`;
+  GROW.forEach((_, i) => { const [x, y] = pt(i, R); svg += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#2e2150"/>`; });
+  svg += `<polygon points="${GROW.map((k, i) => pt(i, R * Math.max(0.04, ((state.grow?.[k] || 0) / C['skl.grow_unit'][k]) / top)).join(',')).join(' ')}" fill="rgba(25,240,255,.18)" stroke="#19f0ff" stroke-width="2"/>`;
+  GROW.forEach((k, i) => { const [x, y] = pt(i, R + 20); svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" fill="#ece8ff">${k} ${tiers[i]}</text>`; });
+  const fig = el('div', { class: 'radar' }); fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="행동 8가지 단계 그래프">${svg}</svg>`;   // 글은 고정 이름과 숫자뿐
+  out.push(fig);
+  const mn = Math.min(...tiers), hi = Math.max(...tiers);
+  out.push(el('div', { class: 'card' + (bal ? ' on' : '') }, el('div', { class: 't' }, bal ? '고른 러너 — 켜짐' : '고른 러너 — 꺼짐'),
+    el('p', {}, `가장 낮은 단계 ${mn} ÷ 가장 높은 단계 ${hi}${hi ? ` = ${Math.round(mn / hi * 100) / 100}` : ''} · ${C['skl.grow_balance']} 이상이면 모든 보상 ×${C['skl.grow_balance_mult']}`)));
+  for (const k of GROW) {
+    const v = state.grow?.[k] || 0, u = C['skl.grow_unit'][k], tier = Math.floor(v / u), b = growBonus(state, ctx, k);
+    out.push(el('div', { class: 'card grow' }, el('div', { class: 't' }, `${k} · ${tier}단계`, el('span', { class: 'gr' }, tier ? growReward(k, b) : '')),
+      el('p', {}, `${Math.floor(v)} ${GROW_UNIT[k]} · 다음 단계까지 ${Math.ceil((tier + 1) * u - v)} ${GROW_UNIT[k]}`), bar((v - tier * u) / u)));
+  }
+  return out;
+}
 function knowPanel() {
   const C = ctx.C, out = [head('지식 · 도감', () => { openL = null; renderPanels(); }), el('h3', {}, '지식')];
   for (const a of ATTRS) {

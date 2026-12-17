@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW } from '../../web/dungeon/engine/game.js';
 
 const root = new URL('../../', import.meta.url);
 const ctx = makeCtx(JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root))), JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
@@ -65,7 +65,7 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   s = advance(s, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 5 }, () => ({ x: 0, y: 0 })), ctx);
   const items = s.ground.filter((d) => d.kind === 'item');
   const bagNow = s.gear.bag.length + s.chips.length;
-  ok(g.mobs.length > 0 && items.length + (bagNow - bag0) > 0, `엘리트 ${g.mobs.length}마리 봉인 → 장비 ${items.length + bagNow - bag0}개 떨굼(엘리트 확률 ${ctx.C['fld.mob_drop']['엘리트']})`);
+  ok(g.mobs.length > 0 && items.length + (bagNow - bag0) > 0, `엘리트 ${g.mobs.length}마리 봉인 → 장비 ${items.length + bagNow - bag0}개 떨굼(엘리트 확률 ${ctx.C['rft.mob_drop']['엘리트']})`);
   // 떨어진 장비는 주울 때만 가방에 든다: 러너에서 먼 바닥 장비는 그대로, 밟으면 가방 +1
   s = structuredClone(s);
   const far = { kind: 'part', id: 'pX', slot: 'skin', family: null, grade: 1, up: 0, chips: [] };
@@ -108,5 +108,24 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   const topc = structuredClone(mc); topc.chips.push({ ...topc.chips[0], id: 'y2' }, { ...topc.chips[0], id: 'y3' });
   const nt = step(topc, { t: 'merge', ids: topc.chips.map((c) => c.id) }, ctx);
   ok(nt.chips.length === 3, '가장 높은 등급은 합성 안 됨');
+}
+// 행동으로 크는 러너(SKL-15): 한 만큼 센다(제한 없음), 단계 = 양 ÷ 단위, 보상이 붙음, 고르게 하면 ×배
+{
+  let s = step(newGame('qa-grow', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  const U = ctx.C['skl.grow_unit'];
+  const x0 = s.runner.x, y0 = s.runner.y;
+  s = advance(s, Array.from({ length: 120 }, () => ({ x: 1, y: 0 })), ctx);
+  const walked = s.grow?.['걷기'] || 0;
+  ok(walked > 1, `몹이 없어도 걸은 만큼 셈(${Math.round(walked)} m)`);
+  s = structuredClone(s); const hp0 = maxHp(s, ctx);
+  s.grow = { ...(s.grow || {}), 버티기: U['버티기'] * 3 };
+  ok(growTier(s, ctx, '버티기') === 3 && Math.abs(maxHp(s, ctx) / hp0 - (1 + 3 * ctx.C['skl.grow_bonus']['버티기'])) < 1e-9, `버티기 3단계 → 최대 체력 ×${(maxHp(s, ctx) / hp0).toFixed(2)}`);
+  ok(!growBalanced(s, ctx), '한 행동만 높으면 고른 러너 꺼짐');
+  s.grow = Object.fromEntries(GROW.map((k) => [k, U[k] * 2]));
+  ok(growBalanced(s, ctx) && Math.abs(growBonus(s, ctx, '걷기') - 2 * ctx.C['skl.grow_bonus']['걷기'] * ctx.C['skl.grow_balance_mult']) < 1e-9, '모두 2단계 → 고른 러너, 보상 ×1.2');
+  // 단계가 오를 때 알림, 쉼터에서 쉬면 휴식으로 셈
+  s = structuredClone(s); s.grow['걷기'] = U['걷기'] * 3 - 0.5;
+  s = advance(s, Array.from({ length: 30 }, () => ({ x: 1, y: 0 })), ctx);
+  ok(s.fx.some((f) => f.k === 'growUp' && f.act === '걷기' && f.tier === 3), '걷기 단계가 오르면 growUp 알림');
 }
 if (fail) process.exit(1);

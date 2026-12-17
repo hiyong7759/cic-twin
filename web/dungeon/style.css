@@ -183,3 +183,10 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .merge b { color: #c9c4ee; margin-right: 4px; }
 .merge button { background: rgba(10,6,20,.9); border: 1px solid currentColor; padding: 5px 9px; font: inherit; cursor: pointer; }
 .merge button:hover { background: rgba(60,40,110,.9); }
+
+/* 행동 기록 창(SKL-15): 팔각형 그래프, 행동마다 단계·보상, 고른 러너 켜짐 */
+.radar { margin: 4px 0 6px; }
+.card.grow .t { display: flex; justify-content: space-between; gap: 8px; }
+.card.grow .gr { color: #ffe66b; font-weight: 600; font-size: 12px; }
+.card.on { border-color: #ffe66b; box-shadow: 0 0 12px rgba(255,230,107,.25); }
+.card.on .t { color: #ffe66b; }

@@ -76,7 +76,26 @@ function newPart(s, slot, family, grade) {
 }
 const partPower = (ctx, p) => (p ? ctx.C['ger.base_power'][D.PART_BASE_KEY[p.slot]] * ctx.C['ger.grades'][p.grade] * (1 + ctx.C['ger.upgrade_step'] * p.up) : 0); // GER-02
 export const maxMp = (s, ctx) => ctx.C['cbt.mana_max'];
-export const maxHp = (s, ctx) => ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp'];  // GER-01
+export const maxHp = (s, ctx) => (ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp']) * (1 + growBonus(s, ctx, '버티기'));  // GER-01, 버티기 보상(SKL-15)
+// ───────── 행동으로 크는 러너(SKL-15) ─────────
+// 존재 이유: 레벨 막대 하나 대신 행동 8가지를 제한 없이 한 만큼 세고, 단계마다 그 행동에 맞는 보상을 영구로 붙인다.
+//   단계 = 쌓인 양 ÷ skl.grow_unit(단계마다 같은 양). 가장 낮은 단계 ÷ 가장 높은 단계 ≥ skl.grow_balance 이면 「고른 러너」(보상 × skl.grow_balance_mult)
+export const GROW = ['걷기', '때리기', '버티기', '피하기', '봉인', '조사', '따돌리기', '휴식'];
+export function growTier(s, ctx, k) { return Math.floor(((s.grow || {})[k] || 0) / ctx.C['skl.grow_unit'][k]); }
+export function growBalanced(s, ctx) {
+  const t = GROW.map((k) => growTier(s, ctx, k)), mx = Math.max(...t);
+  return mx > 0 && Math.min(...t) / mx >= ctx.C['skl.grow_balance'];
+}
+export function growBonus(s, ctx, k) { return growTier(s, ctx, k) * ctx.C['skl.grow_bonus'][k] * (growBalanced(s, ctx) ? ctx.C['skl.grow_balance_mult'] : 1); }
+function grow(s, ctx, k, n) {
+  if (!(n > 0)) return;
+  if (!s.grow) s.grow = {};
+  const before = growTier(s, ctx, k), bal = growBalanced(s, ctx);
+  s.grow[k] = (s.grow[k] || 0) + n;
+  const after = growTier(s, ctx, k);
+  if (after > before) note(s, 'growUp', { act: k, tier: after });
+  if (!bal && growBalanced(s, ctx)) note(s, 'balanced', {});
+}
 const chipOf = (s, slot) => { const p = s.gear[slot]; if (!p || !p.chips.length) return null; return s.chips.find((c) => c.id === p.chips[0]) || null; };
 export const armAttr = (s) => chipOf(s, 'arm')?.attr || null;           // GER-13 팔 칩 = 나가는 속성
 const skinAttr = (s) => chipOf(s, 'skin')?.attr || null;                // GER-13 피부·골격 칩 = 막기
@@ -255,7 +274,7 @@ export function step(state, action, ctx) {
     case 'talk': {                                                      // 동네 사람에게 말 걸기. 쉼터는 체력·마나·물약을 채운다
       const n = npcSpots(ctx).find((x) => x.id === a.npc);
       if (!ok(s.mode === 'field' && n && len(n.x - s.runner.x, n.y - s.runner.y) <= C['fld.npc_r'], '가까이 가서 말 걸기')) break;
-      if (n.role === '쉼터') { if (!ok(!fieldBusy(s), '쫓기는 중에는 쉴 수 없음')) break; s.runner.hp = maxHp(s, ctx); s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; refill(s, ctx); note(s, 'rest'); }
+      if (n.role === '쉼터') { if (!ok(!fieldBusy(s), '쫓기는 중에는 쉴 수 없음')) break; grow(s, ctx, '휴식', 1); s.runner.hp = maxHp(s, ctx); s.runner.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; refill(s, ctx); note(s, 'rest'); }
       else note(s, 'talk', { npc: n.id });
       break;
     }
@@ -410,7 +429,7 @@ function tick(s, stick, ctx) {
     const k = stick.flask;
     if (R.flasks[k] >= 1 && !R.heal.some((h) => h.k === k)) {
       R.flasks[k] -= 1;
-      const n = sec(ctx, C['cbt.flask_s']), tot = k === 0 ? maxHp(s, ctx) * C['cbt.flask_heal'] : maxMp(s, ctx) * C['cbt.mflask_heal'];
+      const n = sec(ctx, C['cbt.flask_s']), tot = k === 0 ? maxHp(s, ctx) * C['cbt.flask_heal'] * (1 + growBonus(s, ctx, '휴식')) : maxMp(s, ctx) * C['cbt.mflask_heal'];   // 휴식 보상: 체력 물약이 더 찬다(SKL-15)
       R.heal.push({ k, per: tot / n, t: n });
       note(s, 'flask', { k });
     } else note(s, 'flaskEmpty', { k });
@@ -418,12 +437,14 @@ function tick(s, stick, ctx) {
   for (const h of R.heal) { if (h.k === 0) R.hp = Math.min(maxHp(s, ctx), R.hp + h.per); else R.mp = Math.min(maxMp(s, ctx), R.mp + h.per); h.t--; }
   R.heal = R.heal.filter((h) => h.t > 0);
   R.mp = Math.min(maxMp(s, ctx), R.mp + C['cbt.mana_regen'] * dt);
-  const sp = C['fld.walk_speed'] * dt;
+  const sp = C['fld.walk_speed'] * dt * (1 + growBonus(s, ctx, '걷기'));   // 걷기 보상(SKL-15)
   const ox = R.x, oy = R.y;
-  if (R.roll > 0) { R.roll--; moveBody(s, ctx, R, R.rdx, R.rdy, C['cbt.runner_r']); }
+  if (R.iframe > 0) R.iframe--;
+  if (R.roll > 0) { R.roll--; moveBody(s, ctx, R, R.rdx, R.rdy, C['cbt.runner_r']); if (R.roll === 0) R.iframe = sec(ctx, growBonus(s, ctx, '피하기')); }   // 피하기 보상: 구르기 뒤 맞지 않는 시간(SKL-15)
   else moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
   const moved = len(R.x - ox, R.y - oy);
   R.moving = R.roll > 0 ? 0 : moved / dt;
+  grow(s, ctx, '걷기', moved);   // 어디서든 움직인 만큼(SKL-15)
   if (R.roll <= 0 && sl > 0.05) { R.fx = sx / Math.max(sl, 1e-9); R.fy = sy / Math.max(sl, 1e-9); }
   const mobs = activeMobs(s, ctx);
   // 걷기 행동 수치: 몹이 fld.aggro_m 의 두 배 안에 있을 때만(SKL-02)
@@ -504,18 +525,19 @@ function fieldTick(s, ctx) {
       if (s.surveyed[bid] === (1 << boxes.length) - 1) surveyDone(s, ctx, bid);
     });
   }
-  // 필드 몹 무리: 알아채기(fld.aggro_m)·포기(자리 기준 fld.leash_m, FLD-04)
+  // 필드 몹 무리: 알아채기(fld.aggro_m)·포기(자리 기준 fld.leash_m, FLD-04). 따돌리기 보상으로 알아채는 거리가 준다(절반까지, SKL-15)
+  const aggroR = C['fld.aggro_m'] * Math.max(0.5, 1 - growBonus(s, ctx, '따돌리기'));
   for (const g of s.fieldMobs) {
     if (g.cleared) continue;
     const live = g.mobs.filter((m) => !m.weak);
-    if (!g.chasing && !g.returning && live.some((m) => len(m.x - R.x, m.y - R.y) < C['fld.aggro_m'])) {
+    if (!g.chasing && !g.returning && live.some((m) => len(m.x - R.x, m.y - R.y) < aggroR)) {
       g.chasing = true; for (const m of g.mobs) m.mode = 'chase';
       note(s, 'aggro', { g: g.id, x: g.home[0], y: g.home[1] });
     }
     if (g.chasing && live.some((m) => len(m.x - g.home[0], m.y - g.home[1]) > C['fld.leash_m'])) {
       g.chasing = false; g.returning = true;
       for (const m of g.mobs) { m.mode = 'return'; m.hp = m.max; m.st = { wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0, infDps: 0 }; }
-      note(s, 'leash', { g: g.id });
+      note(s, 'leash', { g: g.id }); grow(s, ctx, '따돌리기', 1);
       if ((s.t - g.fledAt) * ctx.dt >= C['skl.flee_cd']) addAct(s, ctx, '따돌림', 1);   // 같은 무리는 skl.flee_cd 안에 다시 안 셈(SKL-02)
       g.fledAt = s.t;
     }
@@ -535,11 +557,11 @@ function surveyDone(s, ctx, bid) {
   const res = { bid, grade, attr, pieces: 0, mat: 0, know: false };
   if (grade === '드묾') { addKnowledge(s, ctx, attr); res.know = true; }
   else {
-    res.pieces = C['fld.survey_pieces'][grade];
+    res.pieces = C['fld.survey_pieces'][grade] + (rng(s.seed, 'survey', bid, 'grow') < growBonus(s, ctx, '조사') ? 1 : 0);   // 조사 보상: 조각 하나 더(SKL-15)
     addPieces(s, ctx, attr, res.pieces);
     if (grade === '좋음') { res.mat = C['fld.survey_mat']; s.materials[attr] = (s.materials[attr] || 0) + res.mat; }
   }
-  addAct(s, ctx, '조사', 1);
+  addAct(s, ctx, '조사', 1); grow(s, ctx, '조사', 1);
   note(s, 'survey', res);
 }
 function addPieces(s, ctx, attr, n) {      // 조각이 모이면 지식(KNW-03)
@@ -794,7 +816,8 @@ export function skillDamage(s, ctx, id) {
   const mastery = 1 + C['skl.power_per_level'] * lv;                                            // SKL-04
   const embodied = !!s.skills[id]?.embodied;
   const know = attr && knowCount(s, attr) > 0 ? 1 + (C['knw.bonus'] - 1) * (embodied ? C['skl.embody_mult'] : 1) : 1;  // KNW-04
-  return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해');
+  const hand = id === '기본 공격' ? 1 + growBonus(s, ctx, '때리기') : 1;                        // 때리기 보상(SKL-15)
+  return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해') * hand;
 }
 export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * famMod(s, ctx, '재사용');
 const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리');
@@ -941,7 +964,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
       if (m.trait === '연결됨') { react = D.REACT_NAME[m.trait]; reveal(); }
     }
   }
-  m.hp -= dmg;
+  m.hp -= dmg; grow(s, ctx, '때리기', dmg);
   note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react, id: m.id });
   if (m.hp <= 0) weaken(s, ctx, m);
 }
@@ -998,10 +1021,11 @@ function sealMob(s, ctx, m) {
   const C = ctx.C;
   m.sealed = true; m.weak = true;
   note(s, 'seal', { x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
-  const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'];
+  grow(s, ctx, '봉인', 1);
+  const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'] * (1 + growBonus(s, ctx, '봉인'));   // 봉인 보상(SKL-15)
   if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));
   // 몹이 장비를 바닥에 떨군다(졸개·엘리트, 보스는 상자) — 걸어가 주워야 가방에 들어간다(사용자 2026-12-17 "몹이 장비를 바닥에 떨어뜨리게")
-  const chance = m.boss ? 0 : C['fld.mob_drop'][m.elite ? '엘리트' : '졸개'];
+  const chance = m.boss ? 0 : C['rft.mob_drop'][m.elite ? '엘리트' : '졸개'];
   if (chance > 0 && rng(s.seed, 'mobdrop', m.id, s.t) < chance) {
     const item = rollItem(s, ctx, m.tier, 'mob' + m.id + '@' + s.t);
     (s.ground || (s.ground = [])).push({ id: 'g' + (s.groundSeq = (s.groundSeq || 0) + 1), kind: 'item', item, x: m.x, y: m.y, where: s.mode });
@@ -1020,7 +1044,7 @@ function sealMob(s, ctx, m) {
 // ───────── 러너가 맞음(CBT-08 러너 쪽, GER-13 막기, CBT-06 보조) ─────────
 function hurtRunner(s, ctx, dmg, attr) {
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
-  if (R.roll > 0) return;                    // 구르는 중에는 맞지 않는다
+  if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다
   if (s.settings.assist) dmg *= 1 - Math.min(C['cbt.assist_max'], C['cbt.assist_start'] + C['cbt.assist_step'] * s.deathsAssist);
   if (attr === '전기' && guard !== '전기') { R.st.shock = sec(ctx, C['cbt.shock_s']); if (R.st.wet > 0) dmg *= 1; }   // 절연이면 감전 없음
   if (attr === '물' && guard !== '물') { if (R.st.heat > 0) { R.st.heat = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); } else R.st.wet = sec(ctx, C['cbt.wet_s']); }
@@ -1029,7 +1053,7 @@ function hurtRunner(s, ctx, dmg, attr) {
     else { R.st.heat += C['cbt.heat_per_hit'] * (guard === '열' ? C['ger.chip_guard'] : 1); if (R.st.heat >= C['cbt.heat_max']) { R.st.heat = 0; R.st.off = sec(ctx, C['cbt.off_s']); } }
   }
   if (attr === '바이러스' && guard !== '바이러스') { R.st.inf = sec(ctx, C['cbt.infect_s']); R.st.infDps = Math.max(R.st.infDps, dmg * C['cbt.infect_frac']); }
-  R.hp -= dmg;
+  R.hp -= dmg; grow(s, ctx, '버티기', dmg);
   // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
   const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
   R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
@@ -1075,7 +1099,7 @@ function teleTick(s, ctx, mobs) {
     if (--t.t > 0) { keep.push(t); continue; }
     // 터지는 순간: 안에 있으면 맞고, 들어갔다 빠져나왔으면 「피한 예고」(SKL-02, 같은 공격은 한 번)
     if (inside && t.dmg > 0) hurtRunner(s, ctx, t.dmg, t.attr);
-    else if (t.wasIn && !inside) { addAct(s, ctx, '피한 예고', 1); note(s, 'dodge', { x: R.x, y: R.y }); }
+    else if (t.wasIn && !inside) { addAct(s, ctx, '피한 예고', 1); grow(s, ctx, '피하기', 1); note(s, 'dodge', { x: R.x, y: R.y }); }
     if (t.kind === 'line' && t.dmg === 0) {   // 돌진 줄: 맞았는지는 돌진하는 몸이 판정. 피함만 여기서 센다
       const m = mobs.find((x) => x.id === t.src); if (m) m._lineIn = inside;
     }
@@ -1086,7 +1110,7 @@ function teleTick(s, ctx, mobs) {
 function areasTick(s, ctx, mobs) {
   const keep = [];
   for (const a of s.cb.areas) {
-    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { m.hp -= a.dps * ctx.dt; if (m.hp <= 0) weaken(s, ctx, m); }
+    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { m.hp -= a.dps * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
   }
   s.cb.areas = keep;
