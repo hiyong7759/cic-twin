@@ -357,6 +357,8 @@ function renderHud(force) {
   const st = []; const T = (n) => fmt(n * ctx.dt);
   if (R.st.wet > 0) st.push(['젖음', T(R.st.wet), '#3c7bff']); if (R.st.shock > 0) st.push(['감전', T(R.st.shock), '#5fd8ff']);
   if (R.st.heat > 0) st.push(['과열', Math.round(R.st.heat), '#ff6a2a']); if (R.st.off > 0) st.push(['꺼짐', T(R.st.off), '#888']); if (R.st.inf > 0) st.push(['감염', T(R.st.inf), '#6bff6b']);
+  if (R.guard > 0) st.push(['막', T(R.guard), '#66d9ff']); if (R.ow > 0) st.push(['덮어쓰기', T(R.ow), '#ffe66b']);   // 직업 스킬이 주는 이로운 상태(SKL-14)
+  if ((state.jobData || 0) > 0) st.push(['데이터', state.jobData, '#7dffb2']);
   $('#buffs').replaceChildren(...st.map(([n, v, c]) => el('div', { style: `border-color:${c};color:${c}` }, n, el('small', {}, String(v)))));
   // 스킬 칸
   const key = state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',') + '|' + (state.rank || 0);
