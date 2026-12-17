@@ -65,7 +65,12 @@ function helpPanel() {
       ...MANUAL.filter((m) => m.g === g).map((m) => el('div', { class: 'mrow' },
         el('b', {}, m.name), el('div', { class: 'mk' }, el('span', {}, '키보드 ', ...[].concat(kbs(m.kb))), el('span', {}, '컨트롤러 ', ...[].concat(kbs(m.pad)))), el('p', {}, m.text)))))];
 }
-function enterPlay() { $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); }
+function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
+  try { if (localStorage.getItem('dungeon.hint')) return; localStorage.setItem('dungeon.hint', '1'); } catch { return; }
+  const k = (n) => MANUAL.find((m) => m.name === n);
+  toast(`${k('이동').kb.join('')} 이동 · ${k('기본 공격').kb[0]} 공격 · ${k('구르기(회피)').kb[0]} 구르기 · H 도움말 (컨트롤러도 됩니다)`, 'mag');
+}
+function enterPlay() { firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
