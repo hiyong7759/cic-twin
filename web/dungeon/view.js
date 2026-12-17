@@ -236,7 +236,7 @@ export class View {
       // 색: 성질 색, 상태(꺼짐·감전·과열)는 몸 빛으로
       C.setHex(m.weak ? 0x444455 : TRAIT_COLOR[m.trait] ?? 0xd06bff);
       o.main.color.copy(C);
-      const glow = m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : m.st.heat > 0 ? 0xff3a00 : m.boss ? 0x5a1400 : m.elite ? 0x4a3a00 : 0x000000;
+      const glow = m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : m.st.heat > 0 ? 0xff3a00 : m.st.inf > 0 ? 0x1f9a2a : m.seed ? 0x7fd62a : m.st.wet > 0 ? 0x1f4fc0 : m.boss ? 0x5a1400 : m.elite ? 0x4a3a00 : 0x000000;
       o.main.emissive.setHex(glow); o.main.emissiveIntensity = m.st.heat > 0 ? Math.min(1, m.st.heat / ctx.C['cbt.heat_max']) * 1.5 : 0.8;
       // 맞으면 몸 전체가 잠깐 하얗게 번쩍(장르 관례: 때린 손맛)
       const ht = this.hitT.get(m.id) || 0; if (ht > 0) this.hitT.set(m.id, ht - dt);
