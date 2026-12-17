@@ -11,6 +11,7 @@ curl -sf -o /dev/null http://localhost:8000/ || { echo "서버가 꺼져 있습�
 echo "▶ 시뮬 설계 문서 검사";   "$PY" scripts/docs/build_sim_docs.py --check
 echo "▶ 핵앤슬래시 설계 문서 검사";   "$PY" scripts/docs/build_dungeon_docs.py --check
 echo "▶ 던전 계수표·규칙부";   "$PY" scripts/dungeon/build_coef.py --check; "$PY" scripts/dungeon/build_city_data.py --check; node --no-warnings scripts/qa/dungeon_test.mjs; node --no-warnings scripts/dungeon/build_manual.mjs --check
+echo "▶ 던전 컨트롤러 조작";   "$PY" scripts/qa/dungeon_pad_test.py
 echo "▶ 클릭·검색·토글";   "$PY" scripts/qa/func_test.py
 echo "▶ 층별 안내·출처 범례";   "$PY" scripts/qa/floor_test.py $OUT/floor
 echo "▶ 통합검색·필터·링크"; "$PY" scripts/qa/search_test.py $OUT/search
