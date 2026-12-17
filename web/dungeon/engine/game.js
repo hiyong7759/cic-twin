@@ -1033,6 +1033,7 @@ function manualFire(s, ctx, mobs, inp) {
 function extraFx(s, ctx, id, m, dmg, attr) {
   const e = ctx.skills[id]?.['부가'], C = ctx.C; if (!e || e === '-' || m.weak || m.sealed) return;
   if (e === '젖음') m.st.wet = sec(ctx, C['cbt.wet_s']);
+  else if (e === '단비') { m.st.wet = sec(ctx, C['cbt.wet_s']); const R = s.runner; R.hp = Math.min(maxHp(s, ctx), R.hp + maxHp(s, ctx) * C['skl.job_rain']); }   // 단비(레인메이커): 맞은 몹마다 러너 체력이 조금 참
   else if (e === '감전') m.st.shock = sec(ctx, C['cbt.shock_s']);
   else if (e === '멈춤') { if (!m.boss) m.st.stun = sec(ctx, C['cbt.stun_s']); }
   else if (e === '감염' || e === '곪음') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }

@@ -219,6 +219,18 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 단비(레인메이커): 맞은 몹마다 러너 체력이 참
+  {
+    let z = structuredClone(s); z.jobs['레인메이커'] = 1; z.skills['디지털 비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['디지털 비']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; if (i >= 3) m.weak = true; }); g.chasing = true;
+    z.runner.hp = 5; z.runner.iframe = 99;   // 몹에게 맞지 않게
+    const mx = maxHp(z, ctx);
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const n = z.fx.filter((f) => f.k === 'hit').length;
+    ok(n === 3 && Math.abs(z.runner.hp - (5 + 3 * mx * ctx.C['skl.job_rain'])) < 0.05, `단비: 3마리 맞히면 체력 +${(z.runner.hp - 5).toFixed(2)}`);
+  }
   // 곪음(덤프 러너): 감염된 몹은 장판 피해가 더 든다
   {
     const lose = (infected) => {
