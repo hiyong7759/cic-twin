@@ -148,7 +148,9 @@ const pad = { mx: 0, my: 0, ax: 0, ay: 0, aiming: false, btn: [], on: false };
 const PAD_HOLD = { 7: 'LMB', 5: 'RMB', 2: 'Q', 3: 'E', 4: 'R', 6: 'T' };
 const dead = (v, d = 0.22) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
 // 패드 진동: 맞거나 봉인할 때 손에 느껴지게(PoE2 패드 판의 진동). 패드가 없거나 진동 장치가 없으면 아무 일도 안 한다
+let rumbleOn = (() => { try { return localStorage.getItem('dungeon.rumble') !== '0'; } catch { return true; } })();   // 진동 켬/끔(이 브라우저에만 저장)
 function rumble(strong, weak, ms) {
+  if (!rumbleOn) return;
   try { const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected); gp?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch {}
 }
 function pollPad() {
@@ -771,6 +773,8 @@ function escPanel() {
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
       el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
       volumeRow()),
+    el('div', { class: 'card' }, el('div', { class: 't' }, '패드 진동'), el('p', {}, '맞을 때·봉인할 때·쓰러질 때 패드가 떤다. 진동을 못 하는 패드에서는 아무 일도 없다.'),
+      el('button', { class: rumbleOn ? 'primary' : '', on: () => { rumbleOn = !rumbleOn; try { localStorage.setItem('dungeon.rumble', rumbleOn ? '1' : '0'); } catch {} if (rumbleOn) rumble(0.5, 0.5, 200); renderPanels(); } }, rumbleOn ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),
       el('button', { class: state.settings.assist ? 'primary' : '', on: () => { act({ t: 'assist', on: !state.settings.assist }); renderPanels(); } }, state.settings.assist ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '새로 시작'), el('p', {}, '이 브라우저에 저장된 진행을 지우고 처음부터 한다.'),

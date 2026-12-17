@@ -93,6 +93,13 @@ with sync_playwright() as p:
       st.runner.x = g.home[0]; st.runner.y = g.home[1]; st.runner.hp = 60;
       g.mobs.forEach(m => { m.mode='chase'; m.x = g.home[0]+0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true; return st; })""")
     check("맞으면 패드가 진동함", until("window.__rumbles.length > 0", 20))
+    page.evaluate("window.__dungeon.patch(st => { st.runner.hp = 1e6; st.runner.iframe = 99999; st.fieldMobs.forEach(g => { g.chasing = false; g.cleared = true; }); return st; })")
+    page.evaluate("document.querySelector('#center').hidden = true")
+    page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)   # 열린 창부터 닫고
+    page.evaluate("document.querySelector('[data-panel=esc]').click()"); time.sleep(0.6)   # 메뉴 단추(≡)
+    page.locator(".card", has_text="패드 진동").locator("button").click(); time.sleep(0.3)
+    press(1); time.sleep(1.0)
+    check("메뉴에서 진동을 끄면 더는 안 떪", page.evaluate("localStorage.getItem('dungeon.rumble')") == "0")
     check("콘솔 오류 없음", not errs)
     if errs: print(errs[:3])
     b.close()
