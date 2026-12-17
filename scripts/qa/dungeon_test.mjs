@@ -219,6 +219,22 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 표시(스캐너): 스캔에 맞은 몹은 잠시 무엇에 맞든 더 아프고, 시간이 지나면 사라짐
+  {
+    let z = structuredClone(s); z.jobs['스캐너'] = 1; z.skills['스캔'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['스캔']; z.runner.cds = { '기본 공격': 9999 }; z.runner.iframe = 9999;
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 2; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const m0 = () => z.fieldMobs.find((x) => x.id === g.id).mobs[0];
+    ok(m0().mark > 0, '표시: 스캔에 맞은 몹에 약점이 드러남');
+    z.runner.cds = { '기본 공격': 0, '스캔': 9999 };   // 이제 기본 공격만 나가게
+    const withMark = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
+    z.fieldMobs.find((x) => x.id === g.id).mobs[0].mark = 0;
+    const plain = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
+    const hit = (st) => st.fx.find((f) => f.k === 'hit' && f.id === g.mobs[0].id)?.v;
+    ok(hit(withMark) > 0 && hit(plain) > 0 && Math.abs(hit(withMark) / hit(plain) - (1 + ctx.C['skl.job_mark']['피해'])) < 0.15, `표시: 표시된 몹은 같은 공격에 피해 ×${1 + ctx.C['skl.job_mark']['피해']}(${hit(plain)} → ${hit(withMark)})`);
+  }
   // 쓰러지면 마지막에 맞은 것을 알려 줌
   {
     let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };

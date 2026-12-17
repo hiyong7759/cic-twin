@@ -1038,12 +1038,14 @@ function extraFx(s, ctx, id, m, dmg, attr) {
   else if (e === '멈춤') { if (!m.boss) m.st.stun = sec(ctx, C['cbt.stun_s']); }
   else if (e === '감염' || e === '곪음') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
   else if (e === '씨앗') { m.seed = { t: sec(ctx, C['skl.job_seed']['뒤']), dmg: dmg * C['skl.job_seed']['피해'], attr }; }   // 씨앗(클라우드 시더): 잠시 뒤 한 번 더 터짐
+  else if (e === '표시') { m.mark = sec(ctx, C['skl.job_mark']['시간']); if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }   // 표시: 성질을 알아내고 잠시 약점이 드러남
   else if (e === '드러냄') { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }
 }
 function hitFx(s, ctx, id, m, dmg, attr) { extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
   const C = ctx.C;
+  if (m.mark > 0) dmg *= 1 + C['skl.job_mark']['피해'];   // 표시(스캐너 계열): 약점이 드러난 몹은 무엇에 맞든 더 아프다
   if (m.g && s.mode === 'field') {           // 멀리서 맞힌 필드 몹 무리도 알아챈다(FLD-04)
     const g = s.fieldMobs.find((x) => x.id === m.g);
     if (g && !g.chasing && !g.returning) { g.chasing = true; for (const o of g.mobs) o.mode = 'chase'; note(s, 'aggro', { g: g.id, x: g.home[0], y: g.home[1] }); }
@@ -1195,6 +1197,7 @@ function hurtRunner(s, ctx, dmg, attr, src) {
 function statusTick(s, ctx, b, isRunner) {
   const st = b.st;
   for (const k of ['wet', 'shock', 'stun', 'off']) if (st[k] > 0) st[k]--;
+  if (!isRunner && b.mark > 0) b.mark--;
   if (!isRunner && b.seed && !b.weak && !b.sealed && --b.seed.t <= 0) { const q = b.seed; b.seed = null; note(s, 'seed', { x: b.x, y: b.y }); hitMob(s, ctx, b, q.dmg, q.attr, 1); }
   if (st.heat > 0) st.heat = Math.max(0, st.heat - ctx.C['cbt.heat_decay'] * ctx.dt);
   if (st.inf > 0) {
