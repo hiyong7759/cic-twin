@@ -72,13 +72,14 @@ with sync_playwright() as p:
     press(1, done="document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden")
     check("B 로 창 닫힘", page.evaluate("document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden"))
     L = "document.querySelector('#panelL')"
-    press(13, done=f"!{L}.hidden && {L}.textContent.includes('스킬')")
-    press(13, done=f"!{L}.hidden && {L}.textContent.includes('행동 기록')")
-    ok_grow = page.evaluate(f"!{L}.hidden && {L}.textContent.includes('행동 기록')")
-    press(13, done=f"!{L}.hidden && {L}.textContent.includes('지식')")
-    ok_know = page.evaluate(f"!{L}.hidden && {L}.textContent.includes('지식 · 도감')")
+    def panel_has(txt): return page.evaluate(f"!{L}.hidden && {L}.textContent.includes({txt!r})")
+    seen = []
+    for want in ["장착", "행동 8가지", "직업은 고르지 않는다", "몹 도감"]:   # 스킬 → 행동 기록 → 직업 지도 → 지식
+        press(13, done=f"!{L}.hidden && {L}.textContent.includes({want!r})")
+        seen.append(panel_has(want))
     press(13, done=f"{L}.hidden")
-    check("방향키 ↓ 로 스킬 → 행동 기록 → 지식 → 닫기", ok_grow and ok_know and page.evaluate(f"{L}.hidden"))
+    check("방향키 ↓ 로 스킬 → 행동 기록 → 직업 지도 → 지식 → 닫기", all(seen) and page.evaluate(f"{L}.hidden"))
+    if not all(seen): print("   (본 것)", seen)
     press(10, done="window.__dungeon.view.zoomT > 1.2")
     check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
     page.keyboard.press("KeyH")

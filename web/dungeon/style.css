@@ -190,3 +190,10 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .card.grow .gr { color: #ffe66b; font-weight: 600; font-size: 12px; }
 .card.on { border-color: #ffe66b; box-shadow: 0 0 12px rgba(255,230,107,.25); }
 .card.on .t { color: #ffe66b; }
+.jg { border-top: 1px solid var(--line); padding: 8px 0 4px; margin-top: 8px; }
+.jg.done .t { color: #7dffb0; }
+.jg.next .t { color: #ffe66b; }
+.jg .gr { float: right; font-size: 12px; font-weight: 600; }
+.cond { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) 3.2em; gap: 8px; align-items: center; font-size: 12px; margin: 4px 0; color: var(--dim); }
+.cond.ok { color: #7dffb0; }
+.cond em { font-style: normal; text-align: right; }

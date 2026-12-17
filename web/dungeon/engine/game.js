@@ -19,6 +19,8 @@ export function makeCtx(coef, cityJson) {
   const ctx = {
     C: coef, city,
     skills: Object.fromEntries(T.skills.map((r) => [r['임시 스킬'], r])),
+    jobs: Object.fromEntries(T.jobs.map((r) => [r['임시 직업'], r])),
+    jobOfSkill: Object.fromEntries(T.jobs.map((r) => [r['스킬'], r['임시 직업']])),   // 직업 스킬 → 직업(SKL-14)
     mobs: Object.fromEntries(T.mobs.map((r) => [r['몹 유형'], r])),
     patterns: Object.fromEntries(T.patterns.map((r) => [r['보스 패턴'], r])),
     dt: coef['cbt.tick_ms'] / 1000,
@@ -59,7 +61,7 @@ export function newGame(seed, ctx) {
     fieldMobs: [],
     ground: [], groundSeq: 0,                                          // 바닥에 떨어진 보상 — 걸어가 줍는다(FLD 줍기)
     cb: { mobs: [], shots: [], tele: [], areas: [], seq: 0 },          // 지금 싸움 중인 것(판 안의 몹·탄·예고·장판)
-    acts: {}, skills: {}, equipped: [], job: null,
+    acts: {}, skills: {}, equipped: [], jobs: {}, jobVar: {}, jobUlt: {}, rank: 0,
     knowledge: [], pieces: {}, research: {}, traitSeen: [],
     surveyed: {}, pity: { survey: 0, drop: 0 }, insights: [],
     gear: { arm: null, skin: null, nerve: null, bag: [] }, chips: [], itemSeq: 0,
@@ -76,7 +78,7 @@ function newPart(s, slot, family, grade) {
 }
 const partPower = (ctx, p) => (p ? ctx.C['ger.base_power'][D.PART_BASE_KEY[p.slot]] * ctx.C['ger.grades'][p.grade] * (1 + ctx.C['ger.upgrade_step'] * p.up) : 0); // GER-02
 export const maxMp = (s, ctx) => ctx.C['cbt.mana_max'];
-export const maxHp = (s, ctx) => (ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp']) * (1 + growBonus(s, ctx, '버티기'));  // GER-01, 버티기 보상(SKL-15)
+export const maxHp = (s, ctx) => (ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp']) * (1 + growBonus(s, ctx, '버티기') + jobStat(s, ctx, '체력'));  // GER-01, 버티기 보상(SKL-15), 직업 지속 능력(SKL-14)
 // ───────── 행동으로 크는 러너(SKL-15) ─────────
 // 존재 이유: 레벨 막대 하나 대신 행동 8가지를 제한 없이 한 만큼 세고, 단계마다 그 행동에 맞는 보상을 영구로 붙인다.
 //   단계 = 쌓인 양 ÷ skl.grow_unit(단계마다 같은 양). 가장 낮은 단계 ÷ 가장 높은 단계 ≥ skl.grow_balance 이면 「고른 러너」(보상 × skl.grow_balance_mult)
@@ -96,6 +98,81 @@ function grow(s, ctx, k, n) {
   if (after > before) note(s, 'growUp', { act: k, tier: after });
   if (!bal && growBalanced(s, ctx)) note(s, 'balanced', {});
 }
+// ───────── 하다 보면 열리는 직업(SKL-14) ─────────
+// 존재 이유: 직업을 처음에 고르지 않고, 행동 단계(SKL-15)와 직업 스킬 숙련이 조건을 채우면 직업이 열리고 등급이 오른다.
+//   가진 직업이 많고 높을수록 러너 격(칭호)이 오른다. 직업 표·격 표는 impl_coef.md 「임시 직업」「러너 격」.
+//   바뀌는 정보: s.jobs(직업별 등급, 내려가지 않음), s.jobVar(변형), s.jobUlt(궁극 세는 수), s.rank(러너 격)
+export const GRADE = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ'];
+export const jobGrade = (s, id) => (s.jobs || {})[id] || 0;
+export const jobMax = (j) => (j['종류'] === '기본' ? 4 : 3);
+export const jobTitles = (j) => j['칭호'].split(' · ');
+export const jobScore = (s) => Object.values(s.jobs || {}).reduce((a, g) => a + g, 0);
+export const skillSlots = (s, ctx) => ctx.C['skl.slots'] + (ctx.C.tables.ranks[s.rank || 0]['스킬 칸 더'] || 0);
+// 등급 g 로 오르는 조건 목록 [{label, have, need}]
+export function jobConds(s, ctx, id, g) {
+  const C = ctx.C, j = ctx.jobs[id];
+  if (j['종류'] === '기본') {
+    const need = C['skl.job_tier'][g - 1], out = j['주 행동'].split('·').map((k) => ({ label: `${k} 단계`, have: growTier(s, ctx, k), need }));
+    const m = C['skl.job_mastery'][g - 1];
+    if (m > 0) out.push({ label: `${j['스킬']} 숙련`, have: s.skills[j['스킬']]?.level || 0, need: m });
+    return out;
+  }
+  if (j['종류'] === '상위') return j['부모'].split('·').map((p) => ({ label: `${p} 등급`, have: jobGrade(s, p), need: g + 1 }));
+  const ups = C.tables.jobs.filter((x) => x['종류'] === '상위').map((x) => jobGrade(s, x['임시 직업']));
+  const out = [{ label: `상위 직업 ${GRADE[g]}등급`, have: ups.filter((v) => v >= g).length, need: C['skl.job_over_need'][g - 1] }];
+  if (g === 1) out.push({ label: '고른 러너', have: growBalanced(s, ctx) ? 1 : 0, need: 1 });
+  return out;
+}
+// 별: 기본 직업 Ⅳ 뒤 주 행동 단계 합이 늘 때마다 하나(오버라이터 Ⅲ 이면 두 배로 쌓임)
+export function jobStars(s, ctx, id) {
+  const j = ctx.jobs[id]; if (!j || j['종류'] !== '기본' || jobGrade(s, id) < 4) return 0;
+  const sum = j['주 행동'].split('·').reduce((a, k) => a + growTier(s, ctx, k), 0) - 2 * ctx.C['skl.job_tier'][3];
+  return Math.max(0, Math.floor(sum * (jobGrade(s, '오버라이터') >= 3 ? 2 : 1) / ctx.C['skl.job_star']));
+}
+// 직업 스킬에 붙는 것: 변형(넓게·세게·빠르게, Ⅲ), 별, 궁극(Ⅳ 기본 · Ⅲ 상위)
+function jobSkillMod(s, ctx, skillId) {
+  const id = ctx.jobOfSkill[skillId], out = { dmg: 1, wide: 1, cd: 1, ultOn: false };
+  if (!id) return out;
+  const j = ctx.jobs[id], g = jobGrade(s, id), V = ctx.C['skl.job_variant'], pick = g >= 3 && j['종류'] === '기본' ? (s.jobVar || {})[id] : null;
+  if (pick === '세게') out.dmg *= V['세게']; if (pick === '넓게') out.wide = V['넓게']; if (pick === '빠르게') out.cd = V['빠르게'];
+  out.dmg *= 1 + jobStars(s, ctx, id) * ctx.C['skl.job_star_bonus'];
+  out.ultOn = j['종류'] === '기본' ? g >= 4 : j['종류'] === '상위' ? g >= 3 : false;
+  return out;
+}
+// 지속 능력: Ⅱ등급부터 장착과 상관없이 늘 붙는다. × (1 + 러너 격 몫 + 오버라이터 Ⅱ 몫 + 열린 상위 직업마다 skl.job_combo_mult)
+export function jobStat(s, ctx, stat) {
+  if (!s.jobs) return 0;
+  const C = ctx.C; let sum = 0, up = null;
+  for (const j of C.tables.jobs) {
+    if (j['종류'] !== '기본' || j['능력'] !== stat || jobGrade(s, j['임시 직업']) < 2) continue;
+    if (up === null) up = C.tables.ranks[s.rank || 0]['지속 능력 늘림'] + (jobGrade(s, '오버라이터') >= 2 ? C['skl.job_over_mult'] : 0);
+    const combo = C.tables.jobs.filter((x) => x['종류'] === '상위' && jobGrade(s, x['임시 직업']) >= 2 && x['부모'].split('·').includes(j['임시 직업'])).length;
+    sum += j['값'] * (1 + up + combo * C['skl.job_combo_mult']);
+  }
+  return sum;
+}
+function giveSkill(s, ctx, id) {
+  if (s.skills[id]) return;
+  s.skills[id] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
+  if (s.equipped.length < skillSlots(s, ctx)) s.equipped.push(id);
+  note(s, 'newSkill', { id });
+}
+function jobTick(s, ctx) {
+  if (!s.jobs) { s.jobs = {}; s.jobVar = {}; s.jobUlt = {}; s.rank = 0; }
+  const C = ctx.C;
+  for (const j of C.tables.jobs) {
+    const id = j['임시 직업'], have = s.jobs[id] || 0;
+    let g = have;
+    for (let k = jobMax(j); k > have; k--) if (jobConds(s, ctx, id, k).every((c) => c.have >= c.need)) { g = k; break; }
+    if (g > have) { s.jobs[id] = g; note(s, 'jobUp', { job: id, grade: g, title: jobTitles(j)[g - 1] }); }
+    if (g >= 1) giveSkill(s, ctx, j['스킬']);
+  }
+  const pts = jobScore(s), R = C.tables.ranks;
+  let r = s.rank || 0;
+  while (r + 1 < R.length && pts >= R[r + 1]['직업 점수']) r++;
+  if (r > (s.rank || 0)) { s.rank = r; note(s, 'rankUp', { rank: r, title: R[r]['칭호'] }); }
+}
+
 const chipOf = (s, slot) => { const p = s.gear[slot]; if (!p || !p.chips.length) return null; return s.chips.find((c) => c.id === p.chips[0]) || null; };
 export const armAttr = (s) => chipOf(s, 'arm')?.attr || null;           // GER-13 팔 칩 = 나가는 속성
 const skinAttr = (s) => chipOf(s, 'skin')?.attr || null;                // GER-13 피부·골격 칩 = 막기
@@ -221,8 +298,16 @@ export function step(state, action, ctx) {
     }
     case 'equip': {                                                     // SKL-09
       if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
-      const list = (a.slots || []).filter((id, i, arr) => s.skills[id] && arr.indexOf(id) === i).slice(0, C['skl.slots']);
+      const list = (a.slots || []).filter((id, i, arr) => s.skills[id] && arr.indexOf(id) === i).slice(0, skillSlots(s, ctx));
       s.equipped = list;
+      break;
+    }
+    case 'variant': {                                                   // 직업 스킬 변형 고르기(SKL-14 Ⅲ등급)
+      if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
+      const j = ctx.jobs[a.job]; if (!ok(j && j['종류'] === '기본' && jobGrade(s, a.job) >= 3, 'Ⅲ등급 기본 직업만 변형을 고른다')) break;
+      if (!ok(C['skl.job_variant'][a.pick] !== undefined, '없는 변형')) break;
+      if (!s.jobVar) s.jobVar = {};
+      s.jobVar[a.job] = a.pick;
       break;
     }
     case 'fit': {                                                       // 개조 부품 끼우기(GER-01)
@@ -437,9 +522,10 @@ function tick(s, stick, ctx) {
   for (const h of R.heal) { if (h.k === 0) R.hp = Math.min(maxHp(s, ctx), R.hp + h.per); else R.mp = Math.min(maxMp(s, ctx), R.mp + h.per); h.t--; }
   R.heal = R.heal.filter((h) => h.t > 0);
   R.mp = Math.min(maxMp(s, ctx), R.mp + C['cbt.mana_regen'] * dt);
-  const sp = C['fld.walk_speed'] * dt * (1 + growBonus(s, ctx, '걷기'));   // 걷기 보상(SKL-15)
+  const sp = C['fld.walk_speed'] * dt * (1 + growBonus(s, ctx, '걷기') + jobStat(s, ctx, '이동'));   // 걷기 보상(SKL-15), 직업 지속 능력(SKL-14)
   const ox = R.x, oy = R.y;
   if (R.iframe > 0) R.iframe--;
+  if (R.ow > 0) R.ow--;
   if (R.roll > 0) { R.roll--; moveBody(s, ctx, R, R.rdx, R.rdy, C['cbt.runner_r']); if (R.roll === 0) R.iframe = sec(ctx, growBonus(s, ctx, '피하기')); }   // 피하기 보상: 구르기 뒤 맞지 않는 시간(SKL-15)
   else moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
   const moved = len(R.x - ox, R.y - oy);
@@ -469,6 +555,7 @@ function tick(s, stick, ctx) {
   // 7) 봉인(CBT-03)·정리
   sealTick(s, ctx, all);
   pickupTick(s, ctx);
+  jobTick(s, ctx);
   // 8) 죽음
   if (R.hp <= 0) onDeath(s, ctx);
 }
@@ -526,7 +613,7 @@ function fieldTick(s, ctx) {
     });
   }
   // 필드 몹 무리: 알아채기(fld.aggro_m)·포기(자리 기준 fld.leash_m, FLD-04). 따돌리기 보상으로 알아채는 거리가 준다(절반까지, SKL-15)
-  const aggroR = C['fld.aggro_m'] * Math.max(0.5, 1 - growBonus(s, ctx, '따돌리기'));
+  const aggroR = C['fld.aggro_m'] * Math.max(0.5, 1 - growBonus(s, ctx, '따돌리기') - jobStat(s, ctx, '알아챔'));
   for (const g of s.fieldMobs) {
     if (g.cleared) continue;
     const live = g.mobs.filter((m) => !m.weak);
@@ -557,7 +644,7 @@ function surveyDone(s, ctx, bid) {
   const res = { bid, grade, attr, pieces: 0, mat: 0, know: false };
   if (grade === '드묾') { addKnowledge(s, ctx, attr); res.know = true; }
   else {
-    res.pieces = C['fld.survey_pieces'][grade] + (rng(s.seed, 'survey', bid, 'grow') < growBonus(s, ctx, '조사') ? 1 : 0);   // 조사 보상: 조각 하나 더(SKL-15)
+    res.pieces = C['fld.survey_pieces'][grade] + (rng(s.seed, 'survey', bid, 'grow') < growBonus(s, ctx, '조사') + jobStat(s, ctx, '조각') ? 1 : 0);   // 조사 보상: 조각 하나 더(SKL-15)
     addPieces(s, ctx, attr, res.pieces);
     if (grade === '좋음') { res.mat = C['fld.survey_mat']; s.materials[attr] = (s.materials[attr] || 0) + res.mat; }
   }
@@ -817,10 +904,27 @@ export function skillDamage(s, ctx, id) {
   const embodied = !!s.skills[id]?.embodied;
   const know = attr && knowCount(s, attr) > 0 ? 1 + (C['knw.bonus'] - 1) * (embodied ? C['skl.embody_mult'] : 1) : 1;  // KNW-04
   const hand = id === '기본 공격' ? 1 + growBonus(s, ctx, '때리기') : 1;                        // 때리기 보상(SKL-15)
-  return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해') * hand;
+  return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해') * hand * (1 + jobStat(s, ctx, '피해')) * jobSkillMod(s, ctx, id).dmg;   // 직업: 지속 능력·세게·별(SKL-14)
 }
-export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * famMod(s, ctx, '재사용');
-const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리');
+export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * famMod(s, ctx, '재사용') * jobSkillMod(s, ctx, id).cd;
+const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리') * (1 + jobStat(s, ctx, '사거리')) * jobSkillMod(s, ctx, id).wide;
+const shapeOf = (ctx, id) => ctx.skills[id]['모양'];
+// 이번에 나가는 한 번의 크기. 직업 스킬이 궁극 차례(skl.job_ult_every 번째)면 피해·범위가 커진다(SKL-14 Ⅳ)
+function castMods(s, ctx, id) {
+  const sk = ctx.skills[id], m = jobSkillMod(s, ctx, id), U = ctx.C['skl.job_ult_mult'];
+  const ult = m.ultOn && ((s.jobUlt || {})[id] || 0) % ctx.C['skl.job_ult_every'] === ctx.C['skl.job_ult_every'] - 1;
+  return { ult, dmg: ult ? U['피해'] : 1, rad: sk['반경 m'] * m.wide * (ult ? U['범위'] : 1), reach: ult ? U['범위'] : 1 };
+}
+function castDone(s, ctx, id, M) {                                   // 나간 뒤: 재사용 시간·궁극 세기. 덮어쓰기 중이면 다른 스킬은 바로 다시
+  const R = s.runner;
+  R.cds[id] = R.ow > 0 && id !== '덮어쓰기' ? 0 : sec(ctx, skillCd(s, ctx, id));
+  if (ctx.jobOfSkill[id] && jobSkillMod(s, ctx, id).ultOn) { if (!s.jobUlt) s.jobUlt = {}; s.jobUlt[id] = (s.jobUlt[id] || 0) + 1; }
+}
+function overwrite(s, ctx) {                                          // 덮어쓰기: 잠깐 모든 재사용 시간 0(SKL-14 오버라이터)
+  const R = s.runner; R.ow = sec(ctx, ctx.C['skl.job_over_s']);
+  for (const k of Object.keys(R.cds)) if (k !== '덮어쓰기') R.cds[k] = 0;
+  note(s, 'skill', { id: '덮어쓰기', x: R.x, y: R.y, r: 6, shape: '덮어쓰기' });
+}
 const skillDur = (s, ctx, id) => ctx.skills[id]['지속 초'] * famMod(s, ctx, '지속');
 function autoFire(s, ctx, mobs) {
   const R = s.runner, C = ctx.C;
@@ -835,36 +939,38 @@ function autoFire(s, ctx, mobs) {
   for (const id of ['기본 공격', ...s.equipped]) {
     R.cds[id] = (R.cds[id] || 0) - 1;
     if (R.cds[id] > 0) continue;
-    const sk = ctx.skills[id], dmg = skillDamage(s, ctx, id), attr = armAttr(s);
+    const sk = ctx.skills[id], shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
     let fired = false;
-    if (id === '기본 공격') {                // 가장 가까운 적 한 명(FLD-02)
+    if (shape === '덮어쓰기') {
+      if (live.some((m) => len(m.x - R.x, m.y - R.y) < C['fld.aggro_m'] * 0.5)) { overwrite(s, ctx); fired = true; }
+    } else if (shape === '한 명') {          // 가장 가까운 적 한 명(FLD-02)
       const t = near(skillRange(s, ctx, id));
       if (t) { hitMob(s, ctx, t, dmg, attr); note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y }); fired = true; }
-    } else if (id === '파동') {              // 가장 가까운 적 쪽으로 곧게 뚫고 나감
-      const L = skillRange(s, ctx, id), t = near(L);
+    } else if (shape === '관통') {           // 가장 가까운 적 쪽으로 곧게 뚫고 나감
+      const L = skillRange(s, ctx, id) * M.reach, t = near(L), w = sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach;
       if (t) {
         const dx = t.x - R.x, dy = t.y - R.y, d = len(dx, dy) || 1, ux = dx / d, uy = dy / d;
-        for (const m of live) { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; if (p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < sk['반경 m'] + m.r) hitMob(s, ctx, m, dmg, attr); }
-        note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: sk['반경 m'] }); fired = true;
+        for (const m of live) { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; if (p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r) hitMob(s, ctx, m, dmg, attr); }
+        note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: w, shape, ult: M.ult }); fired = true;
       }
-    } else if (id === '잔상') {              // 지금 자리에 장판을 남김
-      const r0 = sk['반경 m'];
+    } else if (shape === '장판') {           // 지금 자리에 장판을 남김
+      const r0 = M.rad;
       if (live.some((m) => len(m.x - R.x, m.y - R.y) < r0 * 2.5)) {
         s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
-        note(s, 'skill', { id, x: R.x, y: R.y, r: r0 }); fired = true;
+        note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
       }
-    } else {                                 // 휩쓸기·반격막: 러너 둘레 원
-      const r0 = sk['반경 m'], hit = live.filter((m) => len(m.x - R.x, m.y - R.y) < r0 + m.r);
+    } else {                                 // 둘레·밀침: 러너 둘레 원
+      const r0 = M.rad, hit = live.filter((m) => len(m.x - R.x, m.y - R.y) < r0 + m.r);
       if (hit.length) {
         for (const m of hit) {
           hitMob(s, ctx, m, dmg, attr);
-          if (id === '반격막' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
+          if (shape === '밀침' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
         }
-        note(s, 'skill', { id, x: R.x, y: R.y, r: r0 }); fired = true;
+        note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
       }
     }
     if (fired) {
-      R.cds[id] = sec(ctx, skillCd(s, ctx, id));
+      castDone(s, ctx, id, M);
       s.fired[id] = (s.fired[id] || 0) + 1;
       if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_use']);   // 반복(SKL-03)
     } else R.cds[id] = 0;
@@ -885,30 +991,31 @@ function manualFire(s, ctx, mobs, inp) {
   if (ul < 1e-6) { ux = R.fx; uy = R.fy; } else { ux /= ul; uy /= ul; }
   R.fx = ux; R.fy = uy; R.cast = id;
   const live = mobs.filter((m) => !m.weak && !m.sealed);
-  const dmg = skillDamage(s, ctx, id), attr = armAttr(s);
+  const shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
   const reach = (L) => { for (let d = 0.5; d <= L; d += 0.5) if (solidAt(s, ctx, R.x + ux * d, R.y + uy * d)) return d - 0.5; return L; };   // 벽까지
   let hits = 0;
-  if (id === '기본 공격' || id === '파동') {   // 조준 쪽 줄기. 기본 공격은 처음 닿은 하나, 파동은 뚫고 나감
-    const L = reach(skillRange(s, ctx, id)), w = id === '파동' ? sk['반경 m'] : C['cbt.shot_r'];
+  if (shape === '덮어쓰기') { overwrite(s, ctx); hits = 1; }
+  else if (shape === '한 명' || shape === '관통') {   // 조준 쪽 줄기. 한 명은 처음 닿은 하나, 관통은 뚫고 나감
+    const L = reach(skillRange(s, ctx, id) * (shape === '관통' ? M.reach : 1)), w = shape === '관통' ? sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach : C['cbt.shot_r'];
     const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > -m.r && p < L + m.r && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r).sort((a, b) => a[1] - b[1]);
-    const targets = id === '기본 공격' ? on.slice(0, 1) : on;
+    const targets = shape === '한 명' ? on.slice(0, 1) : on;
     for (const [m] of targets) { hitMob(s, ctx, m, dmg, attr); hits++; }
-    const end = id === '기본 공격' && targets.length ? targets[0][1] : L;
-    note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * end, ty: R.y + uy * end, r: id === '파동' ? sk['반경 m'] : 0 });
-  } else if (id === '잔상') {                 // 지금 자리에 장판
-    s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: sk['반경 m'], t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
-    note(s, 'skill', { id, x: R.x, y: R.y, r: sk['반경 m'] }); hits = 1;
-  } else {                                   // 휩쓸기·반격막: 러너 둘레 원
-    const r0 = sk['반경 m'];
+    const end = shape === '한 명' && targets.length ? targets[0][1] : L;
+    note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * end, ty: R.y + uy * end, r: shape === '관통' ? w : 0, shape, ult: M.ult });
+  } else if (shape === '장판') {              // 지금 자리에 장판
+    s.cb.areas.push({ kind: 'trap', x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+    note(s, 'skill', { id, x: R.x, y: R.y, r: M.rad, shape, ult: M.ult }); hits = 1;
+  } else {                                   // 둘레·밀침: 러너 둘레 원
+    const r0 = M.rad;
     for (const m of live) {
       if (len(m.x - R.x, m.y - R.y) >= r0 + m.r) continue;
       hitMob(s, ctx, m, dmg, attr); hits++;
-      if (id === '반격막' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
+      if (shape === '밀침' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
     }
-    note(s, 'skill', { id, x: R.x, y: R.y, r: r0 });
+    note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult });
   }
   R.mp -= cost;
-  R.cds[id] = sec(ctx, skillCd(s, ctx, id));
+  castDone(s, ctx, id, M);
   if (hits) { s.fired[id] = (s.fired[id] || 0) + 1; if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_use']); }   // 헛손질은 숙련에 안 셈
 }
 // 몹이 맞음 — 속성 상호작용(CBT-08 1~6)과 성질 알아내기(KNW-07)
@@ -1151,7 +1258,7 @@ function checkEmerge(s, ctx) {
   for (const [id, p] of Object.entries(emergeProgress(s, ctx))) {
     if (p.have || p.value < p.need) continue;
     s.skills[id] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };      // 기준값을 넘으면 반드시(확률 없음)
-    if (s.equipped.length < ctx.C['skl.slots']) s.equipped.push(id);                  // 빈 칸이 있으면 바로 장착
+    if (s.equipped.length < skillSlots(s, ctx)) s.equipped.push(id);                  // 빈 칸이 있으면 바로 장착
     note(s, 'newSkill', { id });
   }
 }

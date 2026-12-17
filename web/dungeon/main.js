@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus } from './engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots } from './engine/game.js';
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
@@ -123,7 +123,7 @@ function curInput(first) {
   return inp;
 }
 // 칸 번호 → 스킬. 0 = 기본 공격, 1.. = 장착 순서(SKL-09). 장착 칸 수(skl.slots)를 넘는 칸은 잠김
-const slotCount = () => 1 + ctx.C['skl.slots'];
+const slotCount = () => 1 + skillSlots(state, ctx);
 function slotSkill(i) { if (i < 0) return null; if (i === 0) return '기본 공격'; return state?.equipped[i - 1] || null; }
 function riftUnderCursor() {
   if (state?.mode !== 'field' || mouse.overUi) return null;
@@ -171,7 +171,7 @@ function pollPad() {
     if (i === 1) pendDodge = true;
     else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
     else if (i === 12) togglePanel('inv');
-    else if (i === 13) { const cyc = ['skills', 'grow', 'know'], at = cyc.indexOf(openL); openL = at < 0 ? 'skills' : cyc[at + 1] || null; renderPanels(); }   // 방향키 ↓: 스킬 → 행동 기록 → 지식 → 닫기(키보드 K·C·L 을 컨트롤러 단추 하나로)
+    else if (i === 13) { const cyc = ['skills', 'grow', 'job', 'know'], at = cyc.indexOf(openL); openL = at < 0 ? 'skills' : cyc[at + 1] || null; renderPanels(); }   // 방향키 ↓: 스킬 → 행동 기록 → 지식 → 닫기(키보드 K·C·L 을 컨트롤러 단추 하나로)
     else if (i === 10) view.zoomT = view.zoomT > 1.1 ? 0.75 : view.zoomT < 0.9 ? 1 : 1.3;   // 왼쪽 스틱 누르기: 보통 → 멀게 → 가깝게 → 보통
     else if (i === 8) view.bigMap = !view.bigMap;
     else if (i === 9) { if (openL || openR) closePanels(); else togglePanel('esc'); }
@@ -264,6 +264,7 @@ function bindInput() {
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
     else if (c === 'KeyC') togglePanel('grow');
+    else if (c === 'KeyJ') togglePanel('job');
     else if (c === 'KeyM') { setSfx(!sfxOn()); toast(sfxOn() ? '소리 켬' : '소리 끔'); if (sfxOn()) SFX.ui(); renderPanels(); }
     else if (c === 'KeyH' || (c === 'Slash' && e.shiftKey)) togglePanel('help');
     else if (c === 'AltLeft' || c === 'AltRight') { e.preventDefault(); view.altShow = true; }   // 누르는 동안 모든 몹 이름·체력 보기
@@ -301,6 +302,8 @@ function handleFx(fx) {
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
       case 'fieldClear': SFX.ui(); toast('무리 정리 — 바닥에 떨어진 보상을 걸어가 주우세요'); break;
       case 'growUp': SFX.ui(); toast(`행동 단계: ${f.act} ${f.tier}단계 — ${growReward(f.act, growBonus(state, ctx, f.act))}`, 'r-1'); break;   // 행동이 한 단계 자람(SKL-15)
+      case 'jobUp': SFX.loot(); if (f.grade === 1) banner(`직업 열림 — ${f.job}`, `「${f.title}」 · 직업 스킬이 생겼다 (J)`, true); else toast(`${f.job} ${JGRADE[f.grade]}등급 「${f.title}」 — ${jobGainText(f.job, f.grade)}`, 'r-1'); break;   // 직업(SKL-14)
+      case 'rankUp': SFX.loot(); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? '스킬 칸이 하나 늘었다' : '가진 직업이 쌓여 칭호가 올랐다', true); break;
       case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
       case 'pickup': SFX.loot(); if (f.kind === 'item') toast(`주움: ${itemName(f.item)}`, 'r-' + f.item.grade); break;
       case 'itemDrop': SFX.loot(); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
@@ -356,7 +359,7 @@ function renderHud(force) {
   if (R.st.heat > 0) st.push(['과열', Math.round(R.st.heat), '#ff6a2a']); if (R.st.off > 0) st.push(['꺼짐', T(R.st.off), '#888']); if (R.st.inf > 0) st.push(['감염', T(R.st.inf), '#6bff6b']);
   $('#buffs').replaceChildren(...st.map(([n, v, c]) => el('div', { style: `border-color:${c};color:${c}` }, n, el('small', {}, String(v)))));
   // 스킬 칸
-  const key = state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',');
+  const key = state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',') + '|' + (state.rank || 0);
   if (force || key !== hudKey) {
     hudKey = key;
     $('#skillBar').replaceChildren(...SLOT_KEYS.map((k, i) => {
@@ -467,12 +470,12 @@ function closePanels() { openL = openR = null; armedUpgrade = false; renderPanel
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR;
-  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, esc: escPanel, help: helpPanel }[openL]());
+  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, esc: escPanel, help: helpPanel }[openL]());
   if (openR) R.replaceChildren(...invPanel());
   panelKey = liveKey();
 }
 let panelKey = '';
-const liveKey = () => JSON.stringify([state?.grow && GROW.map((k) => Math.floor((state.grow[k] || 0) / ctx.C['skl.grow_unit'][k] * 20)), state?.equipped, state?.gear, state?.chips, Math.floor(state?.credit || 0), state?.materials && Object.values(state.materials).map(Math.floor), state?.skills && Object.values(state.skills).map((s) => [s.level, Math.floor(s.xp)]), state && Object.keys(state.acts).length, state?.knowledge?.length, state && Object.keys(state.research || {}).length, state?.mode, state?.fieldMobs?.some((g) => g.chasing)]);
+const liveKey = () => JSON.stringify([state?.jobs, state?.rank, state?.jobVar, state?.grow && GROW.map((k) => Math.floor((state.grow[k] || 0) / ctx.C['skl.grow_unit'][k] * 20)), state?.equipped, state?.gear, state?.chips, Math.floor(state?.credit || 0), state?.materials && Object.values(state.materials).map(Math.floor), state?.skills && Object.values(state.skills).map((s) => [s.level, Math.floor(s.xp)]), state && Object.keys(state.acts).length, state?.knowledge?.length, state && Object.keys(state.research || {}).length, state?.mode, state?.fieldMobs?.some((g) => g.chasing)]);
 function renderPanelsLive() { const k = liveKey(); if (k !== panelKey && !drag) renderPanels(); }
 const head = (title, close) => el('div', { class: 'ph' }, el('h2', {}, title), el('button', { class: 'x', on: close }, '×'));
 const bar = (v) => el('div', { class: 'bar' }, (() => { const i = el('i'); i.style.width = Math.max(0, Math.min(1, v)) * 100 + '%'; return i; })());
@@ -481,7 +484,7 @@ const busyNote = () => (state.mode === 'rift' ? '균열 안 — 장비·스킬 �
 // 스킬(K): 모든 스킬의 생기는 조건·숙련(SKL-02~04), 칸 배치는 아래 스킬 칸을 눌러 고른다(SKL-09)
 function skillPanel() {
   const prog = emergeProgress(state, ctx), out = [head('스킬', () => { openL = null; renderPanels(); })];
-  out.push(el('p', {}, `장착 ${state.equipped.length}/${ctx.C['skl.slots']} — 아래 오른쪽 스킬 칸을 눌러 넣는다. 행동이 쌓이면 스킬이 생긴다.`));
+  out.push(el('p', {}, `장착 ${state.equipped.length}/${skillSlots(state, ctx)} — 아래 오른쪽 스킬 칸을 눌러 넣는다. 행동이 쌓이면 스킬이 생긴다.`));
   const bn = busyNote(); if (bn) out.push(el('p', { style: 'color:#ff6a8a' }, bn));
   const row = (id, body, right) => { const r = el('div', { class: 'skrow' }, el('div', { class: 'slot' + (state.skills[id] || id === '기본 공격' ? '' : ' empty') }, el('span', { class: 'ic' }, short(id))), body, right); r.addEventListener('mouseenter', () => (state.skills[id] || id === '기본 공격') && showTip(skillTip(id), r)); r.addEventListener('mouseleave', hideTip); return r; };
   out.push(row('기본 공격', el('div', {}, el('div', { class: 't' }, '기본 공격'), el('p', {}, `팔 부품 · ${state.gear.arm.family} · 왼쪽 단추`)), el('span', { class: 'tag' }, '늘 있음')));
@@ -492,11 +495,18 @@ function skillPanel() {
       : el('div', {}, el('div', { class: 't', style: 'color:#6a64a0' }, id), el('p', {}, `생기는 조건: ${p.from} ${Math.floor(p.value)} / ${p.need}`), bar(p.value / p.need)),
     sk ? el('span', { class: 'tag' }, at >= 0 ? `${KEY_NAME[SLOT_KEYS[at + 1]]} 칸` : '칸 없음') : el('span', { class: 'tag' }, '아직 없음')));
   }
+  for (const j of ctx.C.tables.jobs) {      // 직업 스킬(SKL-14): 직업이 열려야 생긴다
+    const id = j['스킬'], sk = state.skills[id], at = state.equipped.indexOf(id);
+    out.push(row(id, sk
+      ? el('div', {}, el('div', { class: 't' }, `${id} · ${j['임시 직업']}`), el('p', {}, `숙련 ${sk.level}단계 · 다음 단계까지 ${Math.round(xpNeed(ctx, sk.level) - sk.xp)}`), bar(sk.xp / xpNeed(ctx, sk.level)))
+      : el('div', {}, el('div', { class: 't', style: 'color:#6a64a0' }, `${id} · ${j['임시 직업']}`), el('p', {}, '직업이 열리면 생긴다 (J)')),
+      sk ? el('span', { class: 'tag' }, at >= 0 ? `${KEY_NAME[SLOT_KEYS[at + 1]]} 칸` : '칸 없음') : el('span', { class: 'tag' }, '직업 스킬')));
+  }
   return out;
 }
 function skillTip(id) {
   const sk = ctx.skills[id], lv = state.skills[id]?.level ?? 0;
-  const shape = { '기본 공격': '조준 쪽으로 쏨 · 처음 닿은 하나', 파동: '조준 쪽으로 뚫고 나감', 휩쓸기: '둘레를 휩씀', 반격막: '둘레를 밀어냄', 잔상: '지금 자리에 장판' }[id];
+  const shape = { 한명: '조준 쪽으로 쏨 · 처음 닿은 하나', 관통: '조준 쪽으로 뚫고 나감', 둘레: '둘레를 휩씀', 밀침: '둘레를 밀어냄', 장판: '지금 자리에 장판', 덮어쓰기: '잠깐 모든 재사용 시간이 0' }[sk['모양'].replace(' ', '')];
   return { head: [id, id === '기본 공격' ? '팔 부품 공격' : `숙련 ${lv}단계`], cls: 'r-1', rows: [
     ['v', `피해 ${fmt(skillDamage(state, ctx, id))}${armAttr(state) ? ' · ' + armAttr(state) : ''}`], ['v', `재사용 ${fmt(skillCd(state, ctx, id))}초 · 마나 ${sk['마나'] || 0}`],
     sk['사거리 m'] ? ['v', `사거리 ${fmt(sk['사거리 m'])} m`] : null, sk['반경 m'] ? ['v', `반경 ${fmt(sk['반경 m'])} m`] : null, 'sep', ['d', shape]] };
@@ -657,6 +667,69 @@ function growPanel() {
     out.push(el('div', { class: 'card grow' }, el('div', { class: 't' }, `${k} · ${tier}단계`, el('span', { class: 'gr' }, tier ? growReward(k, b) : '')),
       el('p', {}, `${Math.floor(v)} ${GROW_UNIT[k]} · 다음 단계까지 ${Math.ceil((tier + 1) * u - v)} ${GROW_UNIT[k]}`), bar((v - tier * u) / u)));
   }
+  return out;
+}
+// 직업 지도(SKL-14): 직업 15개의 조건·진행·등급별로 생기는 것을 처음부터 다 보이게, 러너 격(칭호) 표
+// 존재 이유: 어떤 길로 가면 어떤 직업이 되는지를 플레이어가 먼저 알고 향하게 한다. 바뀌는 정보: state.jobs·jobVar·rank
+const ABIL = { 피해: '스킬 피해', 조각: '조사에서 지식 조각이 하나 더 나올 확률', 이동: '이동 속도', 알아챔: '몹이 알아채는 거리 줄이기', 사거리: '스킬 사거리', 체력: '최대 체력' };
+const pcs = (x) => Math.round(x * 1000) / 10;
+let jobSel = '레인메이커';
+function jobGainText(id, g) {
+  const C = ctx.C, j = ctx.jobs[id], sk = ctx.skills[j['스킬']], U = C['skl.job_ult_mult'];
+  if (j['종류'] === '기본') return [`직업 스킬 「${j['스킬']}」(${sk['모양']})`, `지속 능력: ${ABIL[j['능력']]} +${pcs(j['값'])}%`, '스킬 변형 하나 고르기(넓게·세게·빠르게)', `궁극기: ${C['skl.job_ult_every']}번에 한 번 범위 ×${U['범위']}·피해 ×${U['피해']}`][g - 1];
+  if (j['종류'] === '상위') return [`합성 스킬 「${j['스킬']}」(${sk['모양']})`, `두 부모 직업의 지속 능력 +${pcs(C['skl.job_combo_mult'])}%`, `궁극기: ${C['skl.job_ult_every']}번에 한 번 범위 ×${U['범위']}·피해 ×${U['피해']}`][g - 1];
+  return [`「${j['스킬']}」 — ${C['skl.job_over_s']}초 동안 모든 스킬 재사용 시간 0`, `모든 지속 능력 +${pcs(C['skl.job_over_mult'])}%`, '별이 두 배로 쌓임'][g - 1];
+}
+function jobPanel() {
+  const C = ctx.C, R = C.tables.ranks, rk = state.rank || 0, pts = jobScore(state), nx = R[rk + 1];
+  const out = [head('직업 지도', () => { openL = null; renderPanels(); })];
+  out.push(el('p', {}, '직업은 고르지 않는다. 행동 단계(C)와 직업 스킬 숙련이 조건을 채우면 저절로 열리고, 더 하면 등급이 오른다. 직업을 여럿 가질수록 러너 격(칭호)이 오른다.'));
+  out.push(el('div', { class: 'card' + (rk >= 4 ? ' on' : '') }, el('div', { class: 't' }, `러너 격 ${rk} — ${R[rk]['칭호']}`),
+    el('p', {}, `직업 점수 ${pts}(연 직업마다 오른 등급의 합)${nx ? ` · 다음 「${nx['칭호']}」까지 ${nx['직업 점수'] - pts}점` : ' · 가장 높은 격'}`),
+    nx ? bar((pts - R[rk]['직업 점수']) / (nx['직업 점수'] - R[rk]['직업 점수'])) : null,
+    el('p', {}, `지금 붙은 것: 모든 지속 능력 +${pcs(R[rk]['지속 능력 늘림'])}% · 스킬 칸 ${skillSlots(state, ctx)}개${nx ? ` · 다음 격 ${nx['지속 능력 늘림'] > R[rk]['지속 능력 늘림'] ? '+' + pcs(nx['지속 능력 늘림']) + '%' : ''}${nx['스킬 칸 더'] > R[rk]['스킬 칸 더'] ? ' · 스킬 칸 +1' : ''}` : ''}`)));
+  // 지도: 안쪽 기본 직업 7개, 바깥 상위 직업 7개(이웃 둘 사이), 가운데 최상위
+  const jobs = C.tables.jobs, basics = jobs.filter((j) => j['종류'] === '기본'), ups = jobs.filter((j) => j['종류'] === '상위'), top = jobs.find((j) => j['종류'] === '최상');
+  const W = 520, c = W / 2, r1 = 118, r2 = 205, ang = (i) => -Math.PI / 2 + i * 2 * Math.PI / 7, P = (r, a) => [c + Math.cos(a) * r, c + Math.sin(a) * r];
+  const COL = { 기본: '#19f0ff', 상위: '#ff2bd6', 최상: '#ffe66b' };
+  let svg = '';
+  basics.forEach((_, i) => { const [x, y] = P(r1, ang(i)), [x2, y2] = P(r1, ang(i + 1)); svg += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="#2e2150" stroke-width="2"/><line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="#221840"/>`; });
+  const at = {}; basics.forEach((j, i) => { at[j['임시 직업']] = P(r1, ang(i)); });
+  ups.forEach((j, i) => { const a = ang(i) + Math.PI / 7; at[j['임시 직업']] = P(r2, a); for (const par of j['부모'].split('·')) { const [bx, by] = at[par] || P(r1, ang(basics.findIndex((b) => b['임시 직업'] === par))); svg += `<line x1="${P(r2, a)[0]}" y1="${P(r2, a)[1]}" x2="${bx}" y2="${by}" stroke="#3a2a68" stroke-dasharray="4 4"/>`; } });
+  at[top['임시 직업']] = [c, c];
+  const node = (j, rad) => {
+    const id = j['임시 직업'], [x, y] = at[id], g = jobGrade(state, id), mx = jobMax(j), sel = id === jobSel;
+    let s = `<g class="n" data-id="${id}" tabindex="0" role="button" aria-label="${id} 자세히" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${rad}" fill="${g ? 'rgba(25,240,255,.08)' : '#0f0820'}" stroke="${sel ? '#ffe66b' : g ? COL[j['종류']] : '#3a2a68'}" stroke-width="${sel ? 3 : 2}"/>`;
+    s += `<text x="${x}" y="${y - 1}" text-anchor="middle" font-size="${rad > 34 ? 12 : 10.5}" font-weight="700" fill="${g ? '#ece8ff' : '#a79fc9'}">${id}</text>`;
+    for (let k = 0; k < mx; k++) s += `<circle cx="${x + (k - (mx - 1) / 2) * 9}" cy="${y + 13}" r="3" fill="${k < g ? '#7dffb0' : '#2e2150'}"/>`;
+    return s + '</g>';
+  };
+  for (const j of basics) svg += node(j, 36); for (const j of ups) svg += node(j, 33); svg += node(top, 40);
+  const fig = el('div', { class: 'radar' }); fig.innerHTML = `<svg viewBox="0 0 ${W} ${W}" width="100%" role="img" aria-label="직업 지도: 가운데 최상위, 안쪽 기본 직업, 바깥 상위 직업">${svg}</svg>`;   // 글은 표의 고정 이름과 숫자
+  fig.addEventListener('click', (e) => { const n = e.target.closest('g.n'); if (n) { jobSel = n.dataset.id; renderPanels(); } });
+  fig.addEventListener('keydown', (e) => { const n = e.target.closest('g.n'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); jobSel = n.dataset.id; renderPanels(); } });
+  out.push(fig, el('p', {}, '직업을 누르면 아래에 조건과 진행이 보인다. 점 = 오른 등급. 점선 = 상위 직업의 부모 직업.'));
+  // 고른 직업의 등급별 조건·진행
+  const j = ctx.jobs[jobSel], g = jobGrade(state, jobSel), titles = jobTitles(j), mx = jobMax(j);
+  const sub = j['종류'] === '기본' ? `기본 직업 · 주 행동 ${j['주 행동']}` : j['종류'] === '상위' ? `상위 직업 · ${j['부모']}` : '최상위 직업 · 가운데';
+  const box = el('div', { class: 'card' + (g ? ' on' : '') }, el('div', { class: 't' }, `${jobSel} — ${g ? `${JGRADE[g]}등급 「${titles[g - 1]}」` : '아직 안 열림'}`), el('p', {}, sub + (jobStars(state, ctx, jobSel) ? ` · 별 ${jobStars(state, ctx, jobSel)}개(직업 스킬 피해 +${pcs(jobStars(state, ctx, jobSel) * C['skl.job_star_bonus'])}%)` : '')));
+  for (let k = 1; k <= mx; k++) {
+    const conds = jobConds(state, ctx, jobSel, k), done = k <= g, next = k === g + 1;
+    const row = el('div', { class: 'jg' + (done ? ' done' : next ? ' next' : '') }, el('div', { class: 't' }, `${JGRADE[k]} ${titles[k - 1]}`, el('span', { class: 'gr' }, done ? '오름' : next ? '다음' : '')), el('p', {}, `생기는 것: ${jobGainText(jobSel, k)}`));
+    for (const cd of conds) row.append(el('div', { class: 'cond' + (cd.have >= cd.need ? ' ok' : '') }, el('span', {}, cd.label), bar(cd.have / cd.need), el('em', {}, `${Math.min(cd.have, cd.need)}/${cd.need}`)));
+    box.append(row);
+  }
+  if (j['종류'] === '기본') {
+    const V = C['skl.job_variant'], names = { 넓게: '범위 ×' + V['넓게'], 세게: '피해 ×' + V['세게'], 빠르게: '재사용 ×' + V['빠르게'] };
+    const vr = el('div', { class: 'row' }, el('span', {}, g >= 3 ? '변형' : '변형(Ⅲ등급부터)'));
+    for (const k of Object.keys(names)) vr.append(el('button', { class: (state.jobVar || {})[jobSel] === k ? 'primary' : '', disabled: g < 3, on: () => { act({ t: 'variant', job: jobSel, pick: k }); renderPanels(); } }, `${k} (${names[k]})`));
+    box.append(vr);
+  }
+  out.push(box);
+  // 러너 격 표: 처음부터 다 보인다
+  out.push(el('h3', {}, '러너 격 — 가진 직업의 등급 합이 오르면 칭호가 오른다'));
+  for (let k = 0; k < R.length; k++) out.push(el('div', { class: 'card grow' + (k === rk ? ' on' : '') }, el('div', { class: 't' }, `${k} · ${R[k]['칭호']}`, el('span', { class: 'gr' }, `직업 점수 ${R[k]['직업 점수']}`)),
+    el('p', {}, k === 0 ? '직업 없음' : `모든 지속 능력 +${pcs(R[k]['지속 능력 늘림'])}% · 스킬 칸 ${C['skl.slots'] + R[k]['스킬 칸 더']}개`)));
   return out;
 }
 function knowPanel() {

@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage } from '../../web/dungeon/engine/game.js';
 
 const root = new URL('../../', import.meta.url);
 const ctx = makeCtx(JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root))), JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
@@ -127,5 +127,86 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   s = structuredClone(s); s.grow['걷기'] = U['걷기'] * 3 - 0.5;
   s = advance(s, Array.from({ length: 30 }, () => ({ x: 1, y: 0 })), ctx);
   ok(s.fx.some((f) => f.k === 'growUp' && f.act === '걷기' && f.tier === 3), '걷기 단계가 오르면 growUp 알림');
+}
+// 하다 보면 열리는 직업(SKL-14): 조건이 차면 저절로 열리고 등급이 오름, 상위·최상위, 러너 격(칭호), 지속 능력·변형·궁극
+{
+  const C = ctx.C, U = C['skl.grow_unit'], T = C['skl.job_tier'];
+  const fresh = () => structuredClone(step(newGame('qa-job', ctx), { t: 'pickArm', family: '사출' }, ctx));
+  const setTier = (s, ks, n) => { s.grow = { ...(s.grow || {}) }; for (const k of ks) s.grow[k] = U[k] * n; return s; };
+  const tick1 = (s) => advance(s, [{ x: 0, y: 0 }], ctx);
+  let s = tick1(fresh());
+  ok(Object.values(s.jobs).every((g) => g === 0) && s.rank === 0, '처음엔 직업이 없고 격 0(러너)');
+  // 한 행동만 높으면 안 열림, 주 행동 둘이 5단계가 되면 그 자리에서 열림(레인메이커 = 때리기·봉인)
+  s = tick1(setTier(structuredClone(s), ['때리기'], T[0]));
+  ok(jobGrade(s, '레인메이커') === 0, '주 행동 하나만 5단계면 안 열림');
+  s = tick1(setTier(structuredClone(s), ['때리기', '봉인'], T[0]));
+  ok(jobGrade(s, '레인메이커') === 1 && s.fx.some((f) => f.k === 'jobUp' && f.job === '레인메이커' && f.grade === 1), '둘 다 5단계 → 레인메이커 Ⅰ + jobUp 알림');
+  ok(!!s.skills['디지털 비'] && s.equipped.includes('디지털 비'), 'Ⅰ등급 → 직업 스킬(디지털 비)이 생기고 칸에 들어감');
+  ok(s.rank === 1 && jobScore(s) === 1, '직업 점수 1 → 러너 격 1(견습 러너)');
+  // 지속 능력은 Ⅱ등급부터. 숙련(스킬 단계)도 조건
+  s = tick1(setTier(structuredClone(s), ['때리기', '봉인'], T[1]));
+  ok(jobGrade(s, '레인메이커') === 1, '행동만 10단계로는 Ⅱ 안 됨(스킬 숙련 3 필요)');
+  s = structuredClone(s); s.skills['디지털 비'].level = C['skl.job_mastery'][1]; s = tick1(s);
+  ok(jobGrade(s, '레인메이커') === 2, '숙련 3 + 10단계 → Ⅱ등급');
+  const x1 = structuredClone(s); x1.jobs['레인메이커'] = 1;
+  ok(Math.abs(jobStat(s, ctx, '피해') - 0.05) < 1e-9 && Math.abs(skillDamage(s, ctx, '기본 공격') / skillDamage(x1, ctx, '기본 공격') - 1.05) < 1e-9, `Ⅱ등급 → 지속 능력 피해 +${jobStat(s, ctx, '피해')}(같은 상태에서 Ⅰ 대비 ×1.05)`);
+  // 등급은 내려가지 않음
+  const down = tick1(setTier(structuredClone(s), ['때리기', '봉인'], 0));
+  ok(jobGrade(down, '레인메이커') === 2, '행동 기록이 줄어도 등급은 내려가지 않음');
+  // 변형: Ⅲ 이상 기본 직업만, 고르면 피해·범위·재사용이 바뀜
+  ok(step(s, { t: 'variant', job: '레인메이커', pick: '세게' }, ctx).jobVar?.['레인메이커'] === undefined, 'Ⅱ등급은 변형을 못 고름');
+  let v = structuredClone(s); v.jobs['레인메이커'] = 3;
+  const d3 = skillDamage(v, ctx, '디지털 비'), v2 = step(v, { t: 'variant', job: '레인메이커', pick: '세게' }, ctx);
+  ok(v2.jobVar['레인메이커'] === '세게' && Math.abs(skillDamage(v2, ctx, '디지털 비') / d3 - C['skl.job_variant']['세게']) < 1e-9, '변형 「세게」 → 직업 스킬 피해 ×1.3');
+  // 상위 직업: 이웃 둘이 모두 Ⅱ 이면 Ⅰ(클라우드 시더 = 레인메이커·아카이버)
+  let u = structuredClone(s); u.jobs['아카이버'] = 2; u = tick1(u);
+  ok(jobGrade(u, '클라우드 시더') === 1 && !!u.skills['씨앗비'], '이웃 둘이 Ⅱ → 상위 직업 클라우드 시더 Ⅰ + 합성 스킬');
+  let u2 = structuredClone(u); u2.jobs['레인메이커'] = 3; u2.jobs['아카이버'] = 3; u2 = tick1(u2);
+  ok(jobGrade(u2, '클라우드 시더') === 2, '둘이 Ⅲ → 상위 Ⅱ');
+  ok(Math.abs(jobStat(u2, ctx, '피해') - 0.05 * (1 + C.tables.ranks[u2.rank]['지속 능력 늘림'] + C['skl.job_combo_mult'])) < 1e-9, '상위 Ⅱ → 부모 지속 능력 +50%');
+  // 궁극: Ⅳ 기본 직업의 스킬은 skl.job_ult_every 번에 한 번 크게(범위·피해 ×)
+  const M = C['skl.job_ult_every'], cast = (ult4, count) => {
+    let z = structuredClone(s); z.jobs['레인메이커'] = ult4 ? 4 : 3; z.jobUlt = { '디지털 비': count };
+    z.equipped = ['디지털 비']; z.skills['디지털 비'].level = 0;
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; });
+    g.chasing = true;
+    z.runner.cds = {}; z.runner.hp = 1e9;
+    return advance(z, [{ x: 0, y: 0 }], ctx);
+  };
+  const plain = cast(true, 0), big = cast(true, M - 1), g3 = cast(false, M - 1);
+  const fx = (z) => z.fx.find((f) => f.k === 'skill' && f.id === '디지털 비');
+  ok(fx(plain) && !fx(plain).ult, '궁극 차례가 아니면 보통 크기');
+  ok(fx(big)?.ult === true && Math.abs(fx(big).r / fx(plain).r - C['skl.job_ult_mult']['범위']) < 1e-9, `${M}번째는 궁극 — 범위 ×${C['skl.job_ult_mult']['범위']}`);
+  ok(fx(g3) && !fx(g3).ult, 'Ⅲ등급은 궁극 없음(Ⅳ부터)');
+  ok(big.jobUlt['디지털 비'] === M, '쓸 때마다 궁극 세는 수가 늚');
+  // 오버라이터: 상위 셋 Ⅰ + 고른 러너 → Ⅰ
+  let o = fresh();
+  for (const n of ['클라우드 시더', '덤프 러너', '그리드 위버']) o.jobs[n] = 1;
+  o = tick1(o);
+  ok(jobGrade(o, '오버라이터') === 0, '고른 러너가 꺼져 있으면 오버라이터 안 열림');
+  o = structuredClone(o); o.grow = Object.fromEntries(GROW.map((k) => [k, U[k] * 2])); o = tick1(o);
+  ok(jobGrade(o, '오버라이터') === 1 && !!o.skills['덮어쓰기'], '상위 셋 Ⅰ + 고른 러너 → 오버라이터 Ⅰ + 덮어쓰기');
+  // 덮어쓰기(오버라이터 Ⅰ): 쓰면 잠깐 다른 스킬의 재사용 시간이 0
+  {
+    let z = structuredClone(s); z.jobs['오버라이터'] = 1;
+    for (const id of ['덮어쓰기', '디지털 비']) z.skills[id] = z.skills[id] || { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
+    z.equipped = ['덮어쓰기', '디지털 비'];
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; }); g.chasing = true;
+    z.runner.cds = { '디지털 비': 9999 }; z.runner.hp = 1e9;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    ok(z.runner.ow > 0 && z.runner.cds['디지털 비'] === 0 && z.fx.some((f) => f.k === 'skill' && f.id === '덮어쓰기'), '덮어쓰기 → 다른 스킬 재사용 시간이 바로 0');
+  }
+  // 러너 격: 점수가 기준을 넘으면 칭호가 저절로, 격 3 부터 스킬 칸 +1
+  let r = fresh(); const names = Object.keys(ctx.jobs);
+  r.jobs = {}; let pts = 0; for (const n of names) { if (pts >= C.tables.ranks[3]['직업 점수']) break; r.jobs[n] = 1; pts++; }
+  for (const n of names) { if (pts >= C.tables.ranks[3]['직업 점수']) break; if ((r.jobs[n] || 0) < 2) { r.jobs[n] = 2; pts++; } }
+  r = tick1(r);
+  ok(r.rank === 3 && jobScore(r) >= 14, `직업 점수 ${jobScore(r)} → 러너 격 ${r.rank}(${C.tables.ranks[r.rank]['칭호']})`);
+  ok(skillSlots(r, ctx) === C['skl.slots'] + 1, `격 3 → 스킬 칸 ${skillSlots(r, ctx)}개`);
+  ok(JSON.stringify(tick1(structuredClone(r))) === JSON.stringify(tick1(structuredClone(r))), '직업 계산도 같은 입력 → 같은 결과');
 }
 if (fail) process.exit(1);

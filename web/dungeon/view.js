@@ -18,6 +18,7 @@ const MOB_H = { 무리: 0.95, 추격: 1.5, 원거리: 1.4, 돌진: 1.8, 엘리�
 const ATTR_CSS = { 전기: '#19f0ff', 물: '#4aa8ff', 열: '#ff7a3a', 바이러스: '#7dff6a' };
 const PART_KO = { arm: '팔', skin: '피부', nerve: '신경' };
 const SKILL_COLOR = { 휩쓸기: 0x19f0ff, 잔상: 0xff2bd6, 반격막: 0xffd21f };
+const SHAPE_COLOR = { 둘레: 0x19f0ff, 장판: 0xff2bd6, 밀침: 0xffd21f, 덮어쓰기: 0xffffff };   // 직업 스킬은 모양 색(SKL-14)
 const NPC_TINT = { 공방: 0xffb347, 쉼터: 0x7dffb0, 소식: 0x8fb8ff };
 const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥과 확실히 대비되는 노랑(CBT-05)
 const CAM = { h: 10, back: 14, ahead: 2.5, fov: 50 };       // 필드: 남쪽에서 약 35° 로 비스듬히 — 건물 벽면이 보이게(사용자 2026-12-16 "너무 내려다보니까 건물이 하나도 안보이네")
@@ -464,10 +465,11 @@ export class View {
     for (const f of fx) {
       if (f.k === 'skill') this.atkT = 0.16;
       if (f.k === 'skill' && f.r && f.tx === undefined) {          // 둘레 스킬: 퍼지는 고리 + 잠깐 채운 판
-        const c = SKILL_COLOR[f.id] ?? 0x19f0ff;
+        const c = SKILL_COLOR[f.id] ?? SHAPE_COLOR[f.shape] ?? 0x19f0ff;
+        if (f.ult) { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r * 1.25, t: 0.5, T: 0.5, c: 0xffe66b, grow: true }); this.shake = Math.min(1, (this.shake || 0) + 0.3); }   // 궁극: 금빛 고리 + 흔들림
         this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r, t: 0.3, T: 0.3, c, grow: true });
         this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.r, t: 0.18, T: 0.18, c });
-      } else if (f.k === 'skill' && f.id === '파동') this.flashes.push({ kind: 'beam', x0: f.x, y0: f.y, x1: f.tx, y1: f.ty, w: Math.max(0.6, (f.r || 1) * 1.2), t: 0.28, T: 0.28, c: 0x9a5bff });
+      } else if (f.k === 'skill' && (f.id === '파동' || f.shape === '관통')) this.flashes.push({ kind: 'beam', x0: f.x, y0: f.y, x1: f.tx, y1: f.ty, w: Math.max(0.6, (f.r || 1) * 1.2), t: 0.28, T: 0.28, c: f.ult ? 0xffe66b : 0x9a5bff });
       else if (f.k === 'skill') this.flashes.push({ kind: 'bolt', x0: f.x, y0: f.y, x1: f.tx, y1: f.ty, t: 0.14, T: 0.14, c: 0x5ff6ff });   // 기본 공격: 날아가는 빛 탄
       else if (f.k === 'hit') { this.hitT.set(f.id, 0.12); this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.react ? 1.4 : 0.8, t: 0.16, T: 0.16, c: f.react ? 0xffffff : (ATTR_COLOR[f.attr] ?? 0xffe08a), shrink: true }); }
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });

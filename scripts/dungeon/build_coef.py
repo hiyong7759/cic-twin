@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / "docs/games/dungeon/modules"
 IMPL = Path(__file__).resolve().parent / "impl_coef.md"
 OUT = ROOT / "web/dungeon/data/coef.json"
-LISTS = {"몹 유형": "mobs", "보스 패턴": "patterns", "임시 스킬": "skills"}
+LISTS = {"몹 유형": "mobs", "보스 패턴": "patterns", "임시 스킬": "skills", "임시 직업": "jobs", "러너 격": "ranks"}
 NUM = r"-?\d+(?:\.\d+)?"
 
 
