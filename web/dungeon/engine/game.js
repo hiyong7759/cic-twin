@@ -1030,15 +1030,16 @@ function manualFire(s, ctx, mobs, inp) {
 }
 // 몹이 맞음 — 속성 상호작용(CBT-08 1~6)과 성질 알아내기(KNW-07)
 // 직업 스킬의 부가 효과(SKL-14): 젖음·감전·멈춤·감염·성질 드러냄. 스킬 표 「부가」 열. 속성 칩과 별개로 맞은 몹에 걸린다
-function extraFx(s, ctx, id, m, dmg) {
+function extraFx(s, ctx, id, m, dmg, attr) {
   const e = ctx.skills[id]?.['부가'], C = ctx.C; if (!e || e === '-' || m.weak || m.sealed) return;
   if (e === '젖음') m.st.wet = sec(ctx, C['cbt.wet_s']);
   else if (e === '감전') m.st.shock = sec(ctx, C['cbt.shock_s']);
   else if (e === '멈춤') { if (!m.boss) m.st.stun = sec(ctx, C['cbt.stun_s']); }
   else if (e === '감염') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
+  else if (e === '씨앗') { m.seed = { t: sec(ctx, C['skl.job_seed']['뒤']), dmg: dmg * C['skl.job_seed']['피해'], attr }; }   // 씨앗(클라우드 시더): 잠시 뒤 한 번 더 터짐
   else if (e === '드러냄') { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }
 }
-function hitFx(s, ctx, id, m, dmg, attr) { extraFx(s, ctx, id, m, dmg); hitMob(s, ctx, m, dmg, attr); }
+function hitFx(s, ctx, id, m, dmg, attr) { extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
   const C = ctx.C;
@@ -1191,6 +1192,7 @@ function hurtRunner(s, ctx, dmg, attr) {
 function statusTick(s, ctx, b, isRunner) {
   const st = b.st;
   for (const k of ['wet', 'shock', 'stun', 'off']) if (st[k] > 0) st[k]--;
+  if (!isRunner && b.seed && !b.weak && !b.sealed && --b.seed.t <= 0) { const q = b.seed; b.seed = null; note(s, 'seed', { x: b.x, y: b.y }); hitMob(s, ctx, b, q.dmg, q.attr, 1); }
   if (st.heat > 0) st.heat = Math.max(0, st.heat - ctx.C['cbt.heat_decay'] * ctx.dt);
   if (st.inf > 0) {
     st.inf--;

@@ -219,6 +219,20 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 씨앗(클라우드 시더): 맞은 몹이 잠시 뒤 한 번 더 터짐
+  {
+    let z = structuredClone(s); z.jobs['클라우드 시더'] = 1; z.skills['씨앗비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['씨앗비']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1.5; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const first = z.fx.filter((f) => f.k === 'hit').length, seeded = !!z.fieldMobs.find((x) => x.id === g.id).mobs[0].seed;
+    z.runner.cds = { '기본 공격': 9999, '씨앗비': 9999 };
+    const hp0 = z.fieldMobs.find((x) => x.id === g.id).mobs[0].hp;
+    z = advance(z, Array.from({ length: Math.ceil(ctx.C['skl.job_seed']['뒤'] / ctx.dt) + 2 }, () => ({ x: 0, y: 0 })), ctx);
+    ok(seeded && first === 1, '씨앗: 맞은 몹에 씨앗이 심김');
+    ok(!z.fieldMobs.find((x) => x.id === g.id).mobs[0].seed && z.fieldMobs.find((x) => x.id === g.id).mobs[0].hp < hp0, '씨앗: 시간이 지나면 한 번 더 터지고(체력 줄어듦) 사라짐');
+  }
   // 따라붙음(하드와이어): 깔린 장판이 러너를 따라다님
   {
     let z = structuredClone(s); z.jobs['하드와이어'] = 1; z.skills['회로'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['회로']; z.runner.cds = { '기본 공격': 9999 };
