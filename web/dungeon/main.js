@@ -18,6 +18,16 @@ const FAM_NOTE = { 날: '재사용 시간 짧음', 충격: '피해 큼 · 재사
 const GRADE = ['일반', '마법', '희귀'];                       // 장비 등급 0·1·2 → 장르 관례 이름·색(r-0·r-1·r-2)
 const SLOT_KEYS = ['LMB', 'RMB', 'Q', 'E', 'R', 'T'];         // 스킬 칸: 0 = 기본 공격(팔 부품), 1~ = 장착 스킬
 const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
+// 키 바꾸기(PoE2 옵션의 키 설정): 스킬 넷·구르기·물약 둘만 바꿀 수 있다. 이동(WASD)·창 열기 키는 고정. 이 브라우저에만 저장
+const BIND_DEF = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', dodge: 'Space', flask0: 'Digit1', flask1: 'Digit2' };
+const BIND_NAME = { Q: '스킬 칸 Q', E: '스킬 칸 E', R: '스킬 칸 R', T: '스킬 칸 T', dodge: '구르기', flask0: '체력 물약', flask1: '마나 물약' };
+const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyH', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
+const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
+const codeLabel = (c) => c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '').replace(/^Arrow/, '→');
+const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
+function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
+syncKeyNames();
+let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
 const fmt = (n) => (Math.round(n * 10) / 10).toString();
 const short = (id) => (id === '기본 공격' ? '기' : id[0]);
 
@@ -265,10 +275,12 @@ function bindInput() {
     keys.add(e.code);
     if (!state || typing()) return;
     const c = e.code;
-    if (['KeyQ', 'KeyE', 'KeyR', 'KeyT'].includes(c)) pushHeld(c.slice(3));
-    else if (c === 'Space') { pendDodge = true; e.preventDefault(); }
-    else if (c === 'Digit1') pendFlask = 0;
-    else if (c === 'Digit2') pendFlask = 1;
+    if (rebinding) { e.preventDefault(); keys.delete(c); finishRebind(c); return; }
+    const b = bindOf(c);
+    if (b && 'QERT'.includes(b) && b.length === 1) pushHeld(b);
+    else if (b === 'dodge') { pendDodge = true; e.preventDefault(); }
+    else if (b === 'flask0') pendFlask = 0;
+    else if (b === 'flask1') pendFlask = 1;
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
@@ -280,7 +292,7 @@ function bindInput() {
     else if (c === 'Tab') { e.preventDefault(); view.bigMap = !view.bigMap; }   // 큰 지도 겹쳐 보기
     else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
   });
-  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'AltLeft' || e.code === 'AltRight') view.altShow = false; if (['KeyQ', 'KeyE', 'KeyR', 'KeyT'].includes(e.code)) dropHeld(e.code.slice(3)); });
+  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'AltLeft' || e.code === 'AltRight') view.altShow = false; const b = bindOf(e.code); if (b && b.length === 1) dropHeld(b); });
   addEventListener('blur', () => { keys.clear(); held.length = 0; view.altShow = false; });
   for (const b of document.querySelectorAll('.menus button')) b.addEventListener('click', () => togglePanel(b.dataset.panel));
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
@@ -788,9 +800,25 @@ function volumeRow() {
   r.addEventListener('change', () => { if (sfxOn()) SFX.ui(); });
   return el('label', { class: 'vol' }, '크기 ', r, pct);
 }
+// 키 바꾸기 카드: 동작을 누르고 새 키를 누른다. 다른 동작이 쓰던 키면 서로 맞바꾼다. 고정 키(WASD·창 키)는 못 고른다
+function finishRebind(c) {
+  const a = rebinding; rebinding = null;
+  if (c === 'Escape') { renderPanels(); return; }
+  if (FIXED_KEYS.includes(c)) { toast(`${codeLabel(c)} 는 바꿀 수 없는 키다`); renderPanels(); return; }
+  const other = bindOf(c); if (other && other !== a) bind[other] = bind[a];   // 맞바꿈
+  bind[a] = c; try { localStorage.setItem('dungeon.keys', JSON.stringify(bind)); } catch {}
+  syncKeyNames(); renderHud(true); renderPanels(); SFX.ui();
+}
+function keysCard() {
+  const rows = Object.keys(BIND_DEF).map((a) => el('div', { class: 'bindrow' }, el('span', {}, BIND_NAME[a]),
+    el('button', { class: rebinding === a ? 'primary' : '', on: () => { rebinding = rebinding === a ? null : a; renderPanels(); } }, rebinding === a ? '새 키를 누르세요 (Esc 취소)' : codeLabel(bind[a]))));
+  return el('div', { class: 'card' }, el('div', { class: 't' }, '키 바꾸기'), el('p', {}, '스킬 칸·구르기·물약 키. 이동(WASD)과 창 열기 키는 고정이다.'), ...rows,
+    el('button', { style: 'margin-top:6px', on: () => { Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} rebinding = null; syncKeyNames(); renderHud(true); renderPanels(); } }, '처음대로'));
+}
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
+    keysCard(),
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
       el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
       volumeRow()),
