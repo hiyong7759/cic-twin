@@ -318,7 +318,7 @@ function handleFx(fx) {
       case 'noMana': toast('마나가 모자라다'); break;
       case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
       case 'deny': toast(f.why); break;
-      case 'dead': SFX.dead(); if (f.mode === 'rift') deathBox(); else { banner('쓰러졌다', '가진 것은 그대로 — 가까운 안전한 곳에서 다시', false, 'dead'); const v = $('#vig'); v.classList.remove('dead'); void v.offsetWidth; v.classList.add('dead'); } break;   // 들판에서 쓰러지면 화면이 어둡게 붉어지고 큰 글자(장르 관례: 쓰러진 걸 놓치지 않게)
+      case 'dead': SFX.dead(); if (f.mode === 'rift') deathBox(f.by); else { banner('쓰러졌다', '가진 것은 그대로 — 가까운 안전한 곳에서 다시', false, 'dead'); const v = $('#vig'); v.classList.remove('dead'); void v.offsetWidth; v.classList.add('dead'); } break;   // 들판에서 쓰러지면 화면이 어둡게 붉어지고 큰 글자(장르 관례: 쓰러진 걸 놓치지 않게)
       case 'clear': SFX.loot(); clearBox(f); break;
       case 'upgrade': toast('강화 +' + f.up); break;
       case 'merge': SFX.loot(); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
@@ -446,9 +446,9 @@ function npcBox(n) {
   const news = n.role === '소식' && near ? el('p', {}, `가장 가까운 균열은 「${near.type}」, ${Math.round(Math.hypot(near.x - state.runner.x, near.y - state.runner.y))} m 쪽이야. 속성은 ${near.attr || '섞임'}.`) : null;
   center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
 }
-function deathBox() {
+function deathBox(by) {
   const r = state.run;
-  center('dead', el('h2', {}, '쓰러졌다'), el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 이 판의 보상만 없다.'),
+  center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 이 판의 보상만 없다.'),
     el('div', { class: 'row' },
       r.atBoss ? el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'retryBoss' }); } }, '보스 앞에서 다시') : null,
       el('button', { on: () => { closeCenter(); act({ t: 'restart' }); } }, '처음부터'),

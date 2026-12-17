@@ -797,7 +797,7 @@ function mobTick(s, ctx, m, inRift) {
         const step = C['cbt.dash_speed'] * dt;
         const bx = m.x, by = m.y; moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r);
         m.timer -= step;
-        if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr); }
+        if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
         if (m.timer <= 0 || len(m.x - bx, m.y - by) < step * 0.3) { m.mode = 'chase'; m.cd = m.cdMax; }
         return;
       }
@@ -824,7 +824,7 @@ function mobTick(s, ctx, m, inRift) {
     default: {                              // 추격·무리: 곧장 다가와 닿으면 때림
       if (hidden) return;
       if (d > m.range + m.r) toward();
-      if (d <= m.range + m.r + C['cbt.runner_r'] && m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr); }
+      if (d <= m.range + m.r + C['cbt.runner_r'] && m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
     }
   }
 }
@@ -837,7 +837,7 @@ function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   if (m.mode === 'dash') {
     const step = C['cbt.dash_speed'] * ctx.dt;
     moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r); m.timer -= step;
-    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg * P['돌진']['피해 배'], m.attr); }
+    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg * P['돌진']['피해 배'], m.attr, srcOf(m)); }
     if (m.timer <= 0) m.mode = 'chase';
     return;
   }
@@ -846,7 +846,7 @@ function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   const ready = m.pats.find((p) => m.pcd[p] <= 0);
   if (ready && !hidden) { startPattern(s, ctx, m, ready, ux, uy); m.pcd[ready] = sec(ctx, P[ready]['간격 초']); return; }
   if (d > m.range + m.r) moveBody(s, ctx, m, ux * spd, uy * spd, m.r);
-  else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr); }
+  else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
 }
 // 큰 공격은 바닥에 범위를 cbt.telegraph_s 먼저 보인다(CBT-05)
 function startPattern(s, ctx, m, p, ux, uy) {
@@ -1172,7 +1172,9 @@ function sealMob(s, ctx, m) {
 }
 
 // ───────── 러너가 맞음(CBT-08 러너 쪽, GER-13 막기, CBT-06 보조) ─────────
-function hurtRunner(s, ctx, dmg, attr) {
+// 마지막으로 맞은 것(쓰러졌을 때 무엇에 당했는지 보여 주려고, 성질은 숨김 — 몹 유형만)
+const srcOf = (m) => (m.boss ? '보스' : (m.elite ? '엘리트 ' : '') + m.type);
+function hurtRunner(s, ctx, dmg, attr, src) {
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
   if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다
   if (R.guard > 0) dmg *= ctx.C['skl.job_guard']['받는 피해'];   // 직업 스킬 막(SKL-14)
@@ -1184,7 +1186,7 @@ function hurtRunner(s, ctx, dmg, attr) {
     else { R.st.heat += C['cbt.heat_per_hit'] * (guard === '열' ? C['ger.chip_guard'] : 1); if (R.st.heat >= C['cbt.heat_max']) { R.st.heat = 0; R.st.off = sec(ctx, C['cbt.off_s']); } }
   }
   if (attr === '바이러스' && guard !== '바이러스') { R.st.inf = sec(ctx, C['cbt.infect_s']); R.st.infDps = Math.max(R.st.infDps, dmg * C['cbt.infect_frac']); }
-  R.hp -= dmg; grow(s, ctx, '버티기', dmg);
+  R.hp -= dmg; grow(s, ctx, '버티기', dmg); s.lastHit = { src: src || '알 수 없음', attr: attr || null, v: Math.round(dmg) };
   // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
   const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
   R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
@@ -1212,7 +1214,7 @@ function shotsTick(s, ctx, mobs) {
     const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
     if (!b.homing && solidAt(s, ctx, nx, ny)) continue;       // 벽·기둥이 막는다(FLD-06)
     b.x = nx; b.y = ny;
-    if (len(R.x - b.x, R.y - b.y) < b.r + C['cbt.runner_r']) { hurtRunner(s, ctx, b.dmg, b.attr); continue; }
+    if (len(R.x - b.x, R.y - b.y) < b.r + C['cbt.runner_r']) { hurtRunner(s, ctx, b.dmg, b.attr, '날아온 탄'); continue; }
     if (--b.t > 0) keep.push(b);
   }
   s.cb.shots = keep;
@@ -1230,7 +1232,7 @@ function teleTick(s, ctx, mobs) {
     if (inside) t.wasIn = true;
     if (--t.t > 0) { keep.push(t); continue; }
     // 터지는 순간: 안에 있으면 맞고, 들어갔다 빠져나왔으면 「피한 예고」(SKL-02, 같은 공격은 한 번)
-    if (inside && t.dmg > 0) hurtRunner(s, ctx, t.dmg, t.attr);
+    if (inside && t.dmg > 0) hurtRunner(s, ctx, t.dmg, t.attr, '범위 공격');
     else if (t.wasIn && !inside) { addAct(s, ctx, '피한 예고', 1); grow(s, ctx, '피하기', 1); note(s, 'dodge', { x: R.x, y: R.y }); }
     if (t.kind === 'line' && t.dmg === 0) {   // 돌진 줄: 맞았는지는 돌진하는 몸이 판정. 피함만 여기서 센다
       const m = mobs.find((x) => x.id === t.src); if (m) m._lineIn = inside;
@@ -1254,7 +1256,7 @@ function areasTick(s, ctx, mobs) {
 function onDeath(s, ctx) {
   const C = ctx.C, R = s.runner;
   if (s.settings.assist) s.deathsAssist += 1;          // 죽을 때마다 보조가 조금 더(CBT-06)
-  note(s, 'dead', { mode: s.mode });
+  note(s, 'dead', { mode: s.mode, by: s.lastHit || null });
   if (s.mode === 'rift') { s.run.dead = true; s.run.deaths += 1; R.hp = 0; return; }   // 가진 것은 그대로, 그 판 보상만 없음
   // 필드: 몹이 없는 가까운 곳에서 체력 가득으로(FLD-04)
   for (const g of s.fieldMobs) if (g.chasing) { g.chasing = false; g.returning = true; for (const m of g.mobs) { m.mode = 'return'; if (!m.weak) m.hp = m.max; } }

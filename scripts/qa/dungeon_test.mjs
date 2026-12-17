@@ -219,6 +219,16 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 쓰러지면 마지막에 맞은 것을 알려 줌
+  {
+    let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 0.5;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.mode = 'chase'; m.x = g.home[0] + 0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true;
+    z = advance(z, Array.from({ length: 40 }, () => ({ x: 0, y: 0 })), ctx);
+    const d = z.fx.find((f) => f.k === 'dead');
+    ok(d && d.by && d.by.v > 0 && typeof d.by.src === 'string' && d.by.src !== '알 수 없음', `쓰러짐 알림에 마지막에 맞은 것(${d?.by?.src}, 피해 ${d?.by?.v})`);
+  }
   // 단비(레인메이커): 맞은 몹마다 러너 체력이 참
   {
     let z = structuredClone(s); z.jobs['레인메이커'] = 1; z.skills['디지털 비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['디지털 비']; z.runner.cds = { '기본 공격': 9999 };

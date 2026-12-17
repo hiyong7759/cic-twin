@@ -50,6 +50,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .lowlife { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 130px 8px rgba(255, 20, 60, .7); z-index: 5; }
 .lowlife.on { animation: lowpulse 1.1s ease-in-out infinite; }
 @keyframes lowpulse { 0%, 100% { opacity: calc(var(--low, .5) * .35); } 50% { opacity: var(--low, .5); } }
+.deathby { color: #ff9ab0; font-weight: 700; }
 .vol { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
 .vol input { flex: 1; accent-color: #19f0ff; }
 .slot .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--p, 0%), transparent 0); }
