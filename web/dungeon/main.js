@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots } from './engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
@@ -414,6 +414,9 @@ function renderHud(force) {
     e._cd = cd;
     e.classList.toggle('nomana', (R.mp ?? 99) < (ctx.skills[id]['마나'] || 0));
     e.classList.toggle('active', SLOT_KEYS[i] === cur);
+    // 직업 스킬 궁극: 남은 횟수 딱지, 다음 한 번이 궁극이면 칸이 금빛(SKL-14 Ⅳ등급)
+    const ul = ultLeft(state, ctx, id); let ub = e.querySelector('.ult');
+    if (ul == null) { if (ub) ub.remove(); e.classList.remove('ultnext'); } else { if (!ub) { ub = el('span', { class: 'ult' }); e.append(ub); } const tx = ul === 1 ? '궁' : String(ul); if (ub.textContent !== tx) ub.textContent = tx; e.classList.toggle('ultnext', ul === 1); }
   }
   // 바닥에 떨어진 장비에 마우스를 올리면 그 장비 설명(지금 낀 것과 견주기 포함) — PoE2 처럼 줍기 전에 본다
   const gd = !mouse.overUi && !drag ? (state.ground || []).filter((d) => d.kind === 'item' && (d.where || 'field') === state.mode && Math.hypot(d.x - mouse.gx, d.y - mouse.gy) < 1.3).sort((a, b) => Math.hypot(a.x - mouse.gx, a.y - mouse.gy) - Math.hypot(b.x - mouse.gx, b.y - mouse.gy))[0] : null;

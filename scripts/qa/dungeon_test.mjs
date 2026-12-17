@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft } from '../../web/dungeon/engine/game.js';
 
 const root = new URL('../../', import.meta.url);
 const ctx = makeCtx(JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root))), JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
@@ -234,6 +234,13 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     const plain = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
     const hit = (st) => st.fx.find((f) => f.k === 'hit' && f.id === g.mobs[0].id)?.v;
     ok(hit(withMark) > 0 && hit(plain) > 0 && Math.abs(hit(withMark) / hit(plain) - (1 + ctx.C['skl.job_mark']['피해'])) < 0.15, `표시: 표시된 몹은 같은 공격에 피해 ×${1 + ctx.C['skl.job_mark']['피해']}(${hit(plain)} → ${hit(withMark)})`);
+  }
+  // 스킬 칸 궁극 표시: 궁극이 없으면 null, 있으면 남은 횟수(1 = 다음이 궁극)
+  {
+    const z = structuredClone(s); z.skills['디지털 비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
+    z.jobs['레인메이커'] = 3; const a = ultLeft(z, ctx, '디지털 비');
+    z.jobs['레인메이커'] = 4; z.jobUlt = { '디지털 비': ctx.C['skl.job_ult_every'] - 1 }; const b = ultLeft(z, ctx, '디지털 비');
+    ok(a === null && b === 1 && ultLeft(z, ctx, '기본 공격') === null, `궁극 표시: Ⅲ등급 없음, Ⅳ등급 ${ctx.C['skl.job_ult_every'] - 1}번 쓴 뒤 「다음이 궁극」`);
   }
   // 쓰러지면 마지막에 맞은 것을 알려 줌
   {

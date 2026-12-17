@@ -911,6 +911,11 @@ export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * famMod(
 const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리') * (1 + jobStat(s, ctx, '사거리')) * jobSkillMod(s, ctx, id).wide;
 const shapeOf = (ctx, id) => ctx.skills[id]['모양'];
 // 이번에 나가는 한 번의 크기. 직업 스킬이 궁극 차례(skl.job_ult_every 번째)면 피해·범위가 커진다(SKL-14 Ⅳ)
+// 궁극까지 남은 횟수(1 = 다음 한 번이 궁극). 궁극이 없는 스킬이면 null — 스킬 칸 표시용
+export function ultLeft(s, ctx, id) {
+  if (!ctx.jobOfSkill?.[id] || !jobSkillMod(s, ctx, id).ultOn) return null;
+  const N = ctx.C['skl.job_ult_every']; return N - (((s.jobUlt || {})[id] || 0) % N);
+}
 function castMods(s, ctx, id) {
   const sk = ctx.skills[id], m = jobSkillMod(s, ctx, id), U = ctx.C['skl.job_ult_mult'];
   const ult = m.ultOn && ((s.jobUlt || {})[id] || 0) % ctx.C['skl.job_ult_every'] === ctx.C['skl.job_ult_every'] - 1;
