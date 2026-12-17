@@ -509,7 +509,7 @@ function skillTip(id) {
   const shape = { 한명: '조준 쪽으로 쏨 · 처음 닿은 하나', 관통: '조준 쪽으로 뚫고 나감', 둘레: '둘레를 휩씀', 밀침: '둘레를 밀어냄', 장판: '지금 자리에 장판', 덮어쓰기: '잠깐 모든 재사용 시간이 0' }[sk['모양'].replace(' ', '')];
   return { head: [id, id === '기본 공격' ? '팔 부품 공격' : `숙련 ${lv}단계`], cls: 'r-1', rows: [
     ['v', `피해 ${fmt(skillDamage(state, ctx, id))}${armAttr(state) ? ' · ' + armAttr(state) : ''}`], ['v', `재사용 ${fmt(skillCd(state, ctx, id))}초 · 마나 ${sk['마나'] || 0}`],
-    sk['사거리 m'] ? ['v', `사거리 ${fmt(sk['사거리 m'])} m`] : null, sk['반경 m'] ? ['v', `반경 ${fmt(sk['반경 m'])} m`] : null, sk['부가'] && sk['부가'] !== '-' ? ['v', `맞은 몹: ${sk['부가']}`] : null, id === '데이터' ? ['v', `쌓인 조각 ${state.jobData || 0}/${ctx.C['skl.job_data']['최대']} — 쓰면 피해 ×${Math.round((1 + (state.jobData || 0) * ctx.C['skl.job_data']['쌓임당']) * 100) / 100}`] : null, 'sep', ['d', shape]] };
+    sk['사거리 m'] ? ['v', `사거리 ${fmt(sk['사거리 m'])} m`] : null, sk['반경 m'] ? ['v', `반경 ${fmt(sk['반경 m'])} m`] : null, sk['부가'] === '막' ? ['v', `쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 ×${ctx.C['skl.job_guard']['받는 피해']}`] : sk['부가'] === '이음' ? ['v', `한 줄에 이어 맞은 몹마다 피해 +${Math.round(ctx.C['skl.job_link'] * 100)}%`] : sk['부가'] && sk['부가'] !== '-' ? ['v', `맞은 몹: ${sk['부가']}`] : null, id === '데이터' ? ['v', `쌓인 조각 ${state.jobData || 0}/${ctx.C['skl.job_data']['최대']} — 쓰면 피해 ×${Math.round((1 + (state.jobData || 0) * ctx.C['skl.job_data']['쌓임당']) * 100) / 100}`] : null, 'sep', ['d', shape]] };
 }
 function openPicker(i, anchor) {
   if (!state) return;
@@ -675,7 +675,7 @@ const ABIL = { 피해: '스킬 피해', 조각: '조사에서 지식 조각이 �
 const pcs = (x) => Math.round(x * 1000) / 10;
 let jobSel = '레인메이커';
 function jobGainText(id, g) {
-  const C = ctx.C, j = ctx.jobs[id], sk = ctx.skills[j['스킬']], U = C['skl.job_ult_mult'], fx = (sk['부가'] !== '-' ? ` · 맞은 몹 ${sk['부가']}` : '') + (j['스킬'] === '데이터' ? ` · 봉인마다 조각이 쌓여 쓰면 한꺼번에(조각당 피해 +${pcs(C['skl.job_data']['쌓임당'])}%, 최대 ${C['skl.job_data']['최대']})` : '');
+  const C = ctx.C, j = ctx.jobs[id], sk = ctx.skills[j['스킬']], U = C['skl.job_ult_mult'], fx = (sk['부가'] !== '-' && sk['부가'] !== '막' && sk['부가'] !== '이음' ? ` · 맞은 몹 ${sk['부가']}` : '') + (sk['부가'] === '막' ? ` · 쓰면 ${C['skl.job_guard']['시간']}초 동안 받는 피해 ×${C['skl.job_guard']['받는 피해']}` : '') + (sk['부가'] === '이음' ? ` · 한 줄에 이어 맞은 몹 하나마다 피해 +${pcs(C['skl.job_link'])}%` : '') + (j['스킬'] === '데이터' ? ` · 봉인마다 조각이 쌓여 쓰면 한꺼번에(조각당 피해 +${pcs(C['skl.job_data']['쌓임당'])}%, 최대 ${C['skl.job_data']['최대']})` : '');
   if (j['종류'] === '기본') return [`직업 스킬 「${j['스킬']}」(${sk['모양']}${fx})`, `지속 능력: ${ABIL[j['능력']]} +${pcs(j['값'])}%`, '스킬 변형 하나 고르기(넓게·세게·빠르게)', `궁극기: ${C['skl.job_ult_every']}번에 한 번 범위 ×${U['범위']}·피해 ×${U['피해']}`][g - 1];
   if (j['종류'] === '상위') return [`합성 스킬 「${j['스킬']}」(${sk['모양']}${fx})`, `두 부모 직업의 지속 능력 +${pcs(C['skl.job_combo_mult'])}%`, `궁극기: ${C['skl.job_ult_every']}번에 한 번 범위 ×${U['범위']}·피해 ×${U['피해']}`][g - 1];
   return [`「${j['스킬']}」 — ${C['skl.job_over_s']}초 동안 모든 스킬 재사용 시간 0`, `모든 지속 능력 +${pcs(C['skl.job_over_mult'])}%`, '별이 두 배로 쌓임'][g - 1];

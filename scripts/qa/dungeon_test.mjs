@@ -219,6 +219,32 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 막(실드): 쓰면 잠깐 받는 피해가 줄어듦 / 이음(링커): 한 줄에 이어 맞은 몹이 많을수록 더 아픔
+  {
+    const setup = (jobId, skill, nMobs) => {
+      let z = structuredClone(s); z.jobs[jobId] = 1; z.skills[skill] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = [skill]; z.runner.cds = { '기본 공격': 9999 };
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9; z.runner.fx = 1; z.runner.fy = 0;
+      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;   // 다른 무리가 줄에 걸리지 않게
+      g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 2 + i * 0.4; m.y = g.home[1]; if (i >= nMobs) m.weak = true; }); g.chasing = true;
+      return advance(z, [{ x: 0, y: 0 }], ctx);
+    };
+    const gz = setup('실드', '인터페이스', 3);
+    ok(gz.runner.guard > 0, `막: 인터페이스를 쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 줄어듦`);
+    const hit = (guard) => {
+      let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1000; z.runner.guard = guard;
+      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+      g.mobs.forEach((m, i) => { m.mode = 'chase'; m.x = g.home[0] + 0.8 + i * 0.01; m.y = g.home[1]; }); g.chasing = true;
+      z = advance(z, Array.from({ length: 60 }, () => ({ x: 0, y: 0 })), ctx);
+      return 1000 - z.runner.hp;
+    };
+    const lost0 = hit(0), lost1 = hit(9999);
+    ok(lost0 > 0 && Math.abs(lost1 / lost0 - ctx.C['skl.job_guard']['받는 피해']) < 0.1, `막이 켜져 있으면 받는 피해 ×${ctx.C['skl.job_guard']['받는 피해']}(${Math.round(lost0)} → ${Math.round(lost1)})`);
+    const one = setup('링커', '네트워크', 1), three = setup('링커', '네트워크', 3);
+    const hv = (z) => z.fx.find((f) => f.k === 'hit')?.v;
+    ok(hv(one) > 0 && Math.abs(hv(three) / hv(one) - (1 + 2 * ctx.C['skl.job_link'])) < 0.15,   // 피해가 정수로 반올림돼 나옴
+        `이음: 세 마리를 한 줄에 맞히면 한 마리 피해 ×${1 + 2 * ctx.C['skl.job_link']}`);
+  }
   // 덮어쓰기(오버라이터 Ⅰ): 쓰면 잠깐 다른 스킬의 재사용 시간이 0
   {
     let z = structuredClone(s); z.jobs['오버라이터'] = 1;

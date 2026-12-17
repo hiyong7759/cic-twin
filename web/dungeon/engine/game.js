@@ -526,6 +526,7 @@ function tick(s, stick, ctx) {
   const ox = R.x, oy = R.y;
   if (R.iframe > 0) R.iframe--;
   if (R.ow > 0) R.ow--;
+  if (R.guard > 0) R.guard--;
   if (R.roll > 0) { R.roll--; moveBody(s, ctx, R, R.rdx, R.rdy, C['cbt.runner_r']); if (R.roll === 0) R.iframe = sec(ctx, growBonus(s, ctx, '피하기')); }   // 피하기 보상: 구르기 뒤 맞지 않는 시간(SKL-15)
   else moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
   const moved = len(R.x - ox, R.y - oy);
@@ -916,8 +917,11 @@ function castMods(s, ctx, id) {
   const pile = id === '데이터' ? 1 + (s.jobData || 0) * ctx.C['skl.job_data']['쌓임당'] : 1;   // 모았다가 터뜨림
   return { ult, dmg: (ult ? U['피해'] : 1) * pile, rad: sk['반경 m'] * m.wide * (ult ? U['범위'] : 1), reach: ult ? U['범위'] : 1 };
 }
+// 이음(링커 계열): 한 줄에 이어 맞은 몹이 많을수록 한 마리 한 마리가 더 아프다(SKL-14)
+const linkMult = (ctx, id, n) => (ctx.skills[id]['부가'] === '이음' && n > 1 ? 1 + ctx.C['skl.job_link'] * (n - 1) : 1);
 function castDone(s, ctx, id, M) {                                   // 나간 뒤: 재사용 시간·궁극 세기. 덮어쓰기 중이면 다른 스킬은 바로 다시
   const R = s.runner;
+  if (ctx.skills[id]['부가'] === '막') s.runner.guard = sec(ctx, ctx.C['skl.job_guard']['시간']);   // 막(실드 계열): 몇 초 동안 받는 피해가 줄어듦
   if (id === '데이터') s.jobData = 0;                                  // 터뜨리면 비워진다
   R.cds[id] = R.ow > 0 && id !== '덮어쓰기' ? 0 : sec(ctx, skillCd(s, ctx, id));
   if (ctx.jobOfSkill[id] && jobSkillMod(s, ctx, id).ultOn) { if (!s.jobUlt) s.jobUlt = {}; s.jobUlt[id] = (s.jobUlt[id] || 0) + 1; }
@@ -952,7 +956,8 @@ function autoFire(s, ctx, mobs) {
       const L = skillRange(s, ctx, id) * M.reach, t = near(L), w = sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach;
       if (t) {
         const dx = t.x - R.x, dy = t.y - R.y, d = len(dx, dy) || 1, ux = dx / d, uy = dy / d;
-        for (const m of live) { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; if (p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r) hitFx(s, ctx, id, m, dmg, attr); }
+        const on = live.filter((m) => { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; return p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r; }), dl = dmg * linkMult(ctx, id, on.length);
+        for (const m of on) hitFx(s, ctx, id, m, dl, attr);
         note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: w, shape, ult: M.ult }); fired = true;
       }
     } else if (shape === '장판') {           // 지금 자리에 장판을 남김
@@ -1001,7 +1006,8 @@ function manualFire(s, ctx, mobs, inp) {
     const L = reach(skillRange(s, ctx, id) * (shape === '관통' ? M.reach : 1)), w = shape === '관통' ? sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach : C['cbt.shot_r'];
     const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > -m.r && p < L + m.r && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r).sort((a, b) => a[1] - b[1]);
     const targets = shape === '한 명' ? on.slice(0, 1) : on;
-    for (const [m] of targets) { hitFx(s, ctx, id, m, dmg, attr); hits++; }
+    const dl = dmg * linkMult(ctx, id, targets.length);
+    for (const [m] of targets) { hitFx(s, ctx, id, m, dl, attr); hits++; }
     const end = shape === '한 명' && targets.length ? targets[0][1] : L;
     note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * end, ty: R.y + uy * end, r: shape === '관통' ? w : 0, shape, ult: M.ult });
   } else if (shape === '장판') {              // 지금 자리에 장판
@@ -1165,6 +1171,7 @@ function sealMob(s, ctx, m) {
 function hurtRunner(s, ctx, dmg, attr) {
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
   if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다
+  if (R.guard > 0) dmg *= ctx.C['skl.job_guard']['받는 피해'];   // 직업 스킬 막(SKL-14)
   if (s.settings.assist) dmg *= 1 - Math.min(C['cbt.assist_max'], C['cbt.assist_start'] + C['cbt.assist_step'] * s.deathsAssist);
   if (attr === '전기' && guard !== '전기') { R.st.shock = sec(ctx, C['cbt.shock_s']); if (R.st.wet > 0) dmg *= 1; }   // 절연이면 감전 없음
   if (attr === '물' && guard !== '물') { if (R.st.heat > 0) { R.st.heat = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); } else R.st.wet = sec(ctx, C['cbt.wet_s']); }
