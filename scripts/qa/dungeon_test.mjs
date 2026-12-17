@@ -219,6 +219,28 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
     ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
   }
+  // 따라붙음(하드와이어): 깔린 장판이 러너를 따라다님
+  {
+    let z = structuredClone(s); z.jobs['하드와이어'] = 1; z.skills['회로'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['회로']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1.5; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const ry0 = z.runner.y;
+    z = advance(z, Array.from({ length: 30 }, () => ({ x: 0, y: 1 })), ctx);   // 러너가 움직임
+    const a = z.cb.areas.find((q) => q.id === '회로');
+    ok(a && Math.abs(z.runner.y - ry0) > 1 && Math.abs(a.y - z.runner.y) < 1e-6 && Math.abs(a.x - z.runner.x) < 1e-6, '따라붙음: 회로 장판이 러너 자리를 따라다님');
+  }
+  // 먼 곳(브로드캐스터): 같은 줄에서 먼 몹이 더 아픔
+  {
+    let z = structuredClone(s); z.jobs['브로드캐스터'] = 1; z.skills['신호'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['신호']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + (i === 0 ? 3 : 13); m.y = g.home[1]; if (i > 1) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const hs = z.fx.filter((f) => f.k === 'hit').sort((a, b) => a.x - b.x);
+    ok(hs.length === 2 && hs[1].v > hs[0].v * 1.3, `먼 곳: 가까운 몹 ${hs[0]?.v} < 먼 몹 ${hs[1]?.v}`);
+  }
   // 막(실드): 쓰면 잠깐 받는 피해가 줄어듦 / 이음(링커): 한 줄에 이어 맞은 몹이 많을수록 더 아픔
   {
     const setup = (jobId, skill, nMobs) => {

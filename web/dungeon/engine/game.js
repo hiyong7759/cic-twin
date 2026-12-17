@@ -919,6 +919,8 @@ function castMods(s, ctx, id) {
 }
 // 이음(링커 계열): 한 줄에 이어 맞은 몹이 많을수록 한 마리 한 마리가 더 아프다(SKL-14)
 const linkMult = (ctx, id, n) => (ctx.skills[id]['부가'] === '이음' && n > 1 ? 1 + ctx.C['skl.job_link'] * (n - 1) : 1);
+// 먼 곳(신호 계열): 줄 끝에 가까운 몹일수록 더 아프다(가장 먼 끝에서 skl.job_far 만큼 더)
+const farMult = (ctx, id, f) => (ctx.skills[id]['부가'] === '먼 곳' ? 1 + ctx.C['skl.job_far'] * Math.max(0, Math.min(1, f)) : 1);
 function castDone(s, ctx, id, M) {                                   // 나간 뒤: 재사용 시간·궁극 세기. 덮어쓰기 중이면 다른 스킬은 바로 다시
   const R = s.runner;
   if (ctx.skills[id]['부가'] === '막') s.runner.guard = sec(ctx, ctx.C['skl.job_guard']['시간']);   // 막(실드 계열): 몇 초 동안 받는 피해가 줄어듦
@@ -956,14 +958,14 @@ function autoFire(s, ctx, mobs) {
       const L = skillRange(s, ctx, id) * M.reach, t = near(L), w = sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach;
       if (t) {
         const dx = t.x - R.x, dy = t.y - R.y, d = len(dx, dy) || 1, ux = dx / d, uy = dy / d;
-        const on = live.filter((m) => { const p = (m.x - R.x) * ux + (m.y - R.y) * uy; return p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r; }), dl = dmg * linkMult(ctx, id, on.length);
-        for (const m of on) hitFx(s, ctx, id, m, dl, attr);
+        const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r), dl = dmg * linkMult(ctx, id, on.length);
+        for (const [m, p] of on) hitFx(s, ctx, id, m, dl * farMult(ctx, id, p / L), attr);
         note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: w, shape, ult: M.ult }); fired = true;
       }
     } else if (shape === '장판') {           // 지금 자리에 장판을 남김
       const r0 = M.rad;
       if (live.some((m) => len(m.x - R.x, m.y - R.y) < r0 * 2.5)) {
-        s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+        s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr, follow: ctx.skills[id]['부가'] === '따라붙음' });
         note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
       }
     } else {                                 // 둘레·밀침: 러너 둘레 원
@@ -1007,11 +1009,11 @@ function manualFire(s, ctx, mobs, inp) {
     const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > -m.r && p < L + m.r && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r).sort((a, b) => a[1] - b[1]);
     const targets = shape === '한 명' ? on.slice(0, 1) : on;
     const dl = dmg * linkMult(ctx, id, targets.length);
-    for (const [m] of targets) { hitFx(s, ctx, id, m, dl, attr); hits++; }
+    for (const [m, p] of targets) { hitFx(s, ctx, id, m, dl * farMult(ctx, id, p / L), attr); hits++; }
     const end = shape === '한 명' && targets.length ? targets[0][1] : L;
     note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * end, ty: R.y + uy * end, r: shape === '관통' ? w : 0, shape, ult: M.ult });
   } else if (shape === '장판') {              // 지금 자리에 장판
-    s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr });
+    s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr, follow: ctx.skills[id]['부가'] === '따라붙음' });
     note(s, 'skill', { id, x: R.x, y: R.y, r: M.rad, shape, ult: M.ult }); hits = 1;
   } else {                                   // 둘레·밀침: 러너 둘레 원
     const r0 = M.rad;
@@ -1237,6 +1239,7 @@ function teleTick(s, ctx, mobs) {
 function areasTick(s, ctx, mobs) {
   const keep = [];
   for (const a of s.cb.areas) {
+    if (a.follow) { a.x = s.runner.x; a.y = s.runner.y; }   // 따라붙음(하드와이어 계열): 깔린 회로가 러너를 따라다님
     if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { if (a.id) extraFx(s, ctx, a.id, m, a.dps); m.hp -= a.dps * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
   }
