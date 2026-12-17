@@ -20,6 +20,8 @@
 | 부문 시작 연면적 | [SEC](sec.md) | 판 시작 | BLK-05 |
 | 시작 충족률 | [SEC](sec.md) | 판 시작 | BLK-07 |
 | 기준 인구 | [POP](pop.md) | 판 시작 | BLK-06 |
+| 블록 다각형 | [MGM](mgm.md) | 판 시작 | BLK-01 |
+| 이웃 블록 | [MGM](mgm.md) | 판 시작 | BLK-03 |
 <!-- /gen -->
 
 ## 규칙
