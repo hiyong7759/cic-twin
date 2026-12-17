@@ -25,6 +25,8 @@ const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'Arr
 const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
 const codeLabel = (c) => c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '').replace(/^Arrow/, '→');
 const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
+// 설명서(manual.js)는 처음 키로 적혀 있다 — 보여 줄 때 바꾼 키로 갈아 끼운다
+const boundLabel = (k) => ({ Q: KEY_NAME.Q, E: KEY_NAME.E, R: KEY_NAME.R, T: KEY_NAME.T, Space: codeLabel(bind.dodge), 1: codeLabel(bind.flask0), 2: codeLabel(bind.flask1) }[k] ?? k);
 function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
 syncKeyNames();
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
@@ -67,11 +69,11 @@ const kb = (k) => el('kbd', {}, k);
 function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual.js 한 곳에서 온다
   const row = (names) => names.map((n) => { const m = MANUAL.find((x) => x.name === n); return [m.name, m.kb[0], m.pad[0]]; });
   return el('div', { class: 'keys' }, '키보드·마우스와 Xbox 컨트롤러 모두 됩니다 — ',
-    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p]) => [n + ' ', kb(k), ' / ', kb(p), ' · ']),
+    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p]) => [n + ' ', kb(boundLabel(k)), ' / ', kb(p), ' · ']),
     kb('H'), ' 도움말(전체 조작표)');
 }
 function helpPanel() {
-  const kbs = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(k)]) : '—');
+  const kbs = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(boundLabel(k))]) : '—');   // 바꾼 키가 있으면 바뀐 키로 보임
   return [head('도움말', () => { openL = null; renderPanels(); }),
     el('p', { class: 'dim' }, '키보드·마우스와 Xbox 컨트롤러(표준 패드)를 둘 다 쓸 수 있다. 컨트롤러는 꽂거나 아무 단추를 누르면 켜진다.'),
     ...GROUPS.map((g) => el('div', { class: 'card manual' }, el('div', { class: 't' }, g),
