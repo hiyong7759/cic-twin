@@ -74,6 +74,11 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
       <button data-anim="walk" aria-pressed="true">걷기</button>
       <button data-anim="run" aria-pressed="false">달리기</button>
     </div>
+    <div class="grp"><span class="lab">싸움 동작</span>
+      <button data-fx="shot">쏘기</button><button data-fx="wave">파동</button><button data-fx="trap">잔상</button><button data-fx="guard">반격막</button>
+      <button data-fx="sweep">휩쓸기</button><button data-fx="roll">구르기</button><button data-fx="hurt">맞기</button><button data-fx="drink">물약</button>
+      <button data-fx="down">쓰러짐</button><button data-fx="stand">일어서기</button>
+      <span class="note">걷는 중에도 눌러 보세요(윗몸 동작은 발이 계속 걷습니다)</span></div>
     <div class="grp"><span class="lab">머리</span><span class="row" id="gHair"></span></div>
     <div class="grp"><span class="lab">팔 (왼)</span><span class="row" id="gArmL"></span></div>
     <div class="grp"><span class="lab">팔 (오른)</span><span class="row" id="gArmR"></span></div>
@@ -98,6 +103,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RunnerAnim } from "../../../web/dungeon/runner_anim.js";      // 게임과 같은 재생기(저장소 맨 위에서 서버를 띄워 연다 — README)
 
 const $ = (s) => document.querySelector(s);
 const canvas = $("#view"), msg = $("#msg");
@@ -209,7 +215,8 @@ async function load(url) {
   }
   throw new Error(url + " 를 읽지 못했습니다");
 }
-let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
+window.__nv = { get ranim() { return ranim; } };      // 확인용(콘솔에서 동작 상태를 읽음)
+let ranim = null, views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
 let slots = {};   // slot → variant → [Object3D]
 const runners = {};
 let curAnim = "walk";
@@ -252,6 +259,7 @@ try {
     });
     R.mixer = new THREE.AnimationMixer(gr.scene);
     gr.animations.forEach((a) => { R.clips[a.name.replace(/\..*$/, "").toLowerCase()] = a; });
+    R.anim = new RunnerAnim(R.mixer, R.clips);
     runners[g] = R;
   }
   buildRunnerStage();
@@ -264,17 +272,14 @@ try {
 
 function useRunner(g) {
   if (runner) runScene.remove(runner);
-  const R = runners[g]; runner = R.scene; slots = R.slots; mixer = R.mixer; clips = R.clips; curAction = null;
+  const R = runners[g]; runner = R.scene; slots = R.slots; mixer = R.mixer; clips = R.clips; curAction = null; ranim = R.anim; ranim.reset();
   runScene.add(runner);
   play(curAnim); buildRunnerUI(R);
   document.querySelectorAll("[data-gen]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.gen === g));
 }
 function play(name) {
   curAnim = name;
-  const clip = clips[name] || Object.values(clips)[0]; if (!clip) return;
-  const next = mixer.clipAction(clip);
-  if (curAction && curAction !== next) { next.reset().play(); curAction.crossFadeTo(next, .25, false); } else next.play();
-  curAction = next;
+  if (ranim) ranim.locomote(name);
   document.querySelectorAll("[data-anim]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.anim === name));
 }
 
@@ -343,6 +348,7 @@ let bBloomOn = true;
 $("#tabCity").onclick = () => setMode("city"); $("#tabRunner").onclick = () => setMode("runner");
 document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
 document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
+document.querySelectorAll("[data-fx]").forEach((b) => b.addEventListener("click", () => { if (!ranim) return; if (b.dataset.fx === "stand") ranim.reset(); else ranim.fire(b.dataset.fx); }));
 document.querySelectorAll("[data-gen]").forEach((b) => b.addEventListener("click", () => useRunner(b.dataset.gen)));
 const tog = (id, fn) => { const b = $(id); b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); }); };
 tog("#bBloom", (on) => { bBloomOn = on; setMode(mode); });
@@ -355,7 +361,7 @@ setMode("city");
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (mixer) mixer.update(dt);
+  if (ranim) ranim.update(dt);
   (mode === "city" ? ctlCity : ctlRun).update();
   composer.render();
 });
