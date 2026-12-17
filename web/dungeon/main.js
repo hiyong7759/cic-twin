@@ -314,7 +314,7 @@ function handleFx(fx) {
       case 'rankUp': SFX.loot(); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? '스킬 칸이 하나 늘었다' : '가진 직업이 쌓여 칭호가 올랐다', true); break;
       case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
       case 'pickup': SFX.loot(); if (f.kind === 'item') toast(`주움: ${itemName(f.item)}`, 'r-' + f.item.grade); break;
-      case 'itemDrop': SFX.loot(); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
+      case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'wave': toast(`졸개 무리 ${f.n}/${f.of}`); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
