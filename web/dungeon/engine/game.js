@@ -957,7 +957,7 @@ function sealTick(s, ctx, mobs) {
 }
 // 줍기: 바닥 보상 위로 fld.pick_r 안까지 걸어가면 받는다(구르는 중에도 받는다)
 function pickupTick(s, ctx) {
-  if (!s.ground || !s.ground.length) return;
+  if (s.mode !== 'field' || !s.ground || !s.ground.length) return;   // 균열 안은 좌표가 달라서 줍지 않는다
   const C = ctx.C, R = s.runner, keep = [];
   for (const d of s.ground) {
     if (len(d.x - R.x, d.y - R.y) > C['fld.pick_r']) { keep.push(d); continue; }

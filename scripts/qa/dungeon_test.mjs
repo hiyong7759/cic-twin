@@ -43,4 +43,14 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   }
   ok(s.ground.length === 0 && s.credit > c0 && s.fx.some((f) => f.k === 'pickup') || s.ground.length === 0 && s.credit > c0, `밟으면 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
 }
+// 균열 안에서는 필드 바닥 보상을 줍지 않는다(좌표가 다름) — 나온 뒤에 그대로 남아 있다
+{
+  let s = step(newGame('qa-pick2', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const r = s.rifts[0]; s.runner.x = r.x; s.runner.y = r.y;
+  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
+  s.ground = [{ id: 'g9', kind: 'credit', v: 5, x: s.runner.x, y: s.runner.y }];   // 러너 바로 밑
+  s = advance(s, Array.from({ length: 30 }, () => ({ x: 0, y: 0 })), ctx);
+  ok(s.mode === 'rift' && s.ground.length === 1 && s.credit === 0, '균열 안에서는 필드 바닥 보상을 줍지 않음');
+}
 if (fail) process.exit(1);

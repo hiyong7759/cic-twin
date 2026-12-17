@@ -321,7 +321,7 @@ export class View {
     }
     // 바닥 보상 이름표: 그 자리에 남고, 걸어가 밟으면(1.3 m) 러너에게 빨려 들어간다. 보상은 떨어질 때 이미 가방에 들어가 있다(이름표는 보여 주기)
     const dt = this.dt || 0;
-    for (const d of s.ground || []) {                       // 아직 줍지 않은 보상: 바닥 고리 + 이름표(가까이 가면 밝아진다)
+    for (const d of inRift ? [] : s.ground || []) {                       // 아직 줍지 않은 보상: 바닥 고리 + 이름표(가까이 가면 밝아진다)
       const [sx, sy, ok] = this.toScreen(d.x, d.y, 0.2); if (!ok) continue;
       const near = Math.hypot(d.x - rx, d.y - ry) < 6, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), text = groundText(d), c = groundColor(d);
       g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
@@ -401,7 +401,7 @@ export class View {
       g.fillStyle = '#2a2058'; for (const [px, py, pr] of ARENA_SHAPES[s.run.shape]) { const [x, y] = P(px * A, py * A); g.beginPath(); g.arc(x, y, pr * A * k, 0, 7); g.fill(); }
     }
     for (const m of mobs) { if (m.sealed) continue; const [x, y] = P(m.x, m.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.fillStyle = m.weak ? '#ffd21f' : m.boss ? '#ff9a3c' : m.elite ? '#ffe66b' : '#ff3a5a'; g.fillRect(x - (m.boss ? 3 : 1.5), y - (m.boss ? 3 : 1.5), m.boss ? 6 : 3, m.boss ? 6 : 3); }
-    for (const d of s.ground || []) { const [x, y] = P(d.x, d.y); g.fillStyle = d.kind === 'credit' ? '#ffffff' : (ATTR_CSS[d.attr] || '#c9c4ee'); g.fillRect(x - 2, y - 2, 4, 4); }   // 바닥 보상(줍기 전) 점
+    for (const d of inRift ? [] : s.ground || []) { const [x, y] = P(d.x, d.y); g.fillStyle = d.kind === 'credit' ? '#ffffff' : (ATTR_CSS[d.attr] || '#c9c4ee'); g.fillRect(x - 2, y - 2, 4, 4); }   // 바닥 보상(줍기 전) 점
     g.fillStyle = '#19f0ff'; g.beginPath(); g.arc(W / 2, H / 2, 3.5, 0, 7); g.fill();
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       for (const r of s.rifts) { const [x, y] = P(r.x, r.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(r.type, x, y - 7); g.fillStyle = '#ff8ef0'; g.fillText(r.type, x, y - 7); }
