@@ -820,6 +820,15 @@ function keysCard() {
   return el('div', { class: 'card' }, el('div', { class: 't' }, '키 바꾸기'), el('p', {}, '스킬 칸·구르기·물약 키. 이동(WASD)과 창 열기 키는 고정이다.'), ...rows,
     el('button', { style: 'margin-top:6px', on: () => { Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} rebinding = null; syncKeyNames(); renderHud(true); renderPanels(); } }, '처음대로'));
 }
+// 기록 카드(PoE2 의 /played 처럼): 논 시간·봉인한 몹·쓰러진 수·연 직업·러너 격
+function recordCard() {
+  const sec = Math.floor((state.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60);
+  const sealed = Object.values(state.research || {}).reduce((a, b) => a + b, 0), jobs = Object.values(state.jobs || {}).filter((g) => g > 0).length;
+  const rk = ctx.C.tables.ranks[state.rank || 0]?.['칭호'] || '러너';
+  return el('div', { class: 'card' }, el('div', { class: 't' }, '기록'),
+    el('p', {}, `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${sealed} · 쓰러진 수 ${state.deaths || 0}`),
+    el('p', {}, `연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 러너 격 ${state.rank || 0} 「${rk}」`));
+}
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
@@ -831,6 +840,7 @@ function escPanel() {
       el('button', { class: rumbleOn ? 'primary' : '', on: () => { rumbleOn = !rumbleOn; try { localStorage.setItem('dungeon.rumble', rumbleOn ? '1' : '0'); } catch {} if (rumbleOn) rumble(0.5, 0.5, 200); renderPanels(); } }, rumbleOn ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),
       el('button', { class: state.settings.assist ? 'primary' : '', on: () => { act({ t: 'assist', on: !state.settings.assist }); renderPanels(); } }, state.settings.assist ? '켜짐' : '꺼짐')),
+    recordCard(),
     el('div', { class: 'card' }, el('div', { class: 't' }, '새로 시작'), el('p', {}, '이 브라우저에 저장된 진행을 지우고 처음부터 한다.'),
       el('button', { on: async () => { if (!confirm('저장된 진행을 지우고 처음부터 할까요?')) return; await clearSave(); startScreen(); } }, '지우고 처음부터')),
     el('p', {}, '저장은 이 브라우저 안에만 한다. 서버로 보내지 않는다.')];

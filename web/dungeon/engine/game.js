@@ -1264,6 +1264,7 @@ function areasTick(s, ctx, mobs) {
 function onDeath(s, ctx) {
   const C = ctx.C, R = s.runner;
   if (s.settings.assist) s.deathsAssist += 1;          // 죽을 때마다 보조가 조금 더(CBT-06)
+  s.deaths = (s.deaths || 0) + 1;   // 지금까지 쓰러진 수(메뉴의 기록 카드)
   note(s, 'dead', { mode: s.mode, by: s.lastHit || null });
   if (s.mode === 'rift') { s.run.dead = true; s.run.deaths += 1; R.hp = 0; return; }   // 가진 것은 그대로, 그 판 보상만 없음
   // 필드: 몹이 없는 가까운 곳에서 체력 가득으로(FLD-04)
