@@ -353,6 +353,8 @@ function renderHud(force) {
     f.title = `${k ? '마나' : '체력'} 물약 (${k + 1}) — 남은 모금 ${fmt(n)} / ${C['cbt.flask_max']}. 몹을 봉인하면 채워진다`;
   }
   const z = state.zones.z0; const xb = $('#xpBar'); xb.querySelector('i').style.width = z.purify + '%'; xb.title = `구역 정화도 ${Math.round(z.purify)}%`;
+  const lowEl = $('#lowlife'), lowAt = 0.3, ratio = R.hp / mh;   // 체력 30% 아래부터, 적을수록 진하게
+  lowEl.classList.toggle('on', ratio > 0 && ratio < lowAt); if (ratio < lowAt) lowEl.style.setProperty('--low', (0.25 + 0.65 * (1 - ratio / lowAt)).toFixed(2));
   // 상태 아이콘
   const st = []; const T = (n) => fmt(n * ctx.dt);
   if (R.st.wet > 0) st.push(['젖음', T(R.st.wet), '#3c7bff']); if (R.st.shock > 0) st.push(['감전', T(R.st.shock), '#5fd8ff']);
