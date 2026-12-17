@@ -189,6 +189,7 @@ export class View {
     const down = s.mode === 'rift' && R.hp <= 0;                                   // 균열에서 쓰러지면 누운 채로, 다시 시작하면 일어남
     if (down && !this.downOn) { this.downOn = true; this.ra.fire('down'); } else if (!down && this.downOn) { this.downOn = false; this.ra.reset(); }
     this.ra.update(dt);
+    if (R.guard > 0) { this.guardT = (this.guardT || 0) - dt; if (this.guardT <= 0) { this.guardT = 0.28; this.flashes.push({ kind: 'ring', x: R.x, y: R.y, r: 1.7, t: 0.4, T: 0.4, c: 0x66d9ff, grow: true }); } }   // 막(실드 계열)이 켜진 동안 푸른 고리가 퍼진다(SKL-14)
     // 몸짓(보기 전용): 구르기 = 크게 숙이고 낮아짐, 공격 = 겨눈 쪽으로 짧게 내지름. 지금 모델에 공격 동작이 없어 몸 전체를 기울인다
     this.atkT = Math.max(0, (this.atkT || 0) - dt);
     const clipRoll = !!this.ra.clips.roll, clipShot = !!this.ra.clips.shot;   // 동작이 들어 있으면 몸 기울이기 시늉은 쓰지 않는다
@@ -479,6 +480,7 @@ export class View {
       } else if (f.k === 'skill' && (f.id === '파동' || f.shape === '관통')) this.flashes.push({ kind: 'beam', x0: f.x, y0: f.y, x1: f.tx, y1: f.ty, w: Math.max(0.6, (f.r || 1) * 1.2), t: 0.28, T: 0.28, c: f.ult ? 0xffe66b : 0x9a5bff });
       else if (f.k === 'skill') this.flashes.push({ kind: 'bolt', x0: f.x, y0: f.y, x1: f.tx, y1: f.ty, t: 0.14, T: 0.14, c: 0x5ff6ff });   // 기본 공격: 날아가는 빛 탄
       else if (f.k === 'hit') { this.hitT.set(f.id, 0.12); this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.react ? 1.4 : 0.8, t: 0.16, T: 0.16, c: f.react ? 0xffffff : (ATTR_COLOR[f.attr] ?? 0xffe08a), shrink: true }); }
+      else if (f.k === 'seed') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.6, t: 0.3, T: 0.3, c: 0x9dff5f, grow: true }); this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 1.1, t: 0.22, T: 0.22, c: 0xd8ffb0, shrink: true }); }   // 씨앗이 터짐
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
       else if (f.k === 'weak') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 2.2, t: 0.35, T: 0.35, c: 0xffd21f, grow: true }); this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 1.6, t: 0.25, T: 0.25, c: 0xffffff, shrink: true }); this.shake = Math.min(1, (this.shake || 0) + 0.15); }   // 약화: 노란 고리 + 하얀 번쩍(쓰러지는 손맛)
       else if (f.k === 'seal') { this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.boss ? 4 : 1.8, t: 0.3, T: 0.3, c: 0xff2bd6, shrink: true }); this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.boss ? 5 : f.elite ? 3 : 1.4, t: 0.45, c: 0xff2bd6, grow: true }); }   // 봉인 = 강제 재부팅 고리(CBT-03) + 안쪽 빛 덩이
