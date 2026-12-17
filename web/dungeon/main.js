@@ -24,6 +24,7 @@ const short = (id) => (id === '기본 공격' ? '기' : id[0]);
 let ctx, view, state, prevPos = new Map(), acc = 0, last = performance.now(), saveAt = 0;
 const keys = new Set(), held = [];                          // held: 누르고 있는 스킬 칸 키(마지막에 누른 것이 우선)
 const mouse = { x: innerWidth / 2, y: innerHeight / 2, gx: 0, gy: 0, overUi: false };
+let groundTip = null;   // 지금 설명을 띄운 바닥 장비 id
 let pendDodge = false, pendFlask = null, armedUpgrade = false, drag = null;
 
 boot().catch((e) => { $('#msg').textContent = '불러오지 못했습니다: ' + (e?.message || e); console.error(e); });
@@ -400,6 +401,13 @@ function renderHud(force) {
     e.classList.toggle('nomana', (R.mp ?? 99) < (ctx.skills[id]['마나'] || 0));
     e.classList.toggle('active', SLOT_KEYS[i] === cur);
   }
+  // 바닥에 떨어진 장비에 마우스를 올리면 그 장비 설명(지금 낀 것과 견주기 포함) — PoE2 처럼 줍기 전에 본다
+  const gd = !mouse.overUi && !drag ? (state.ground || []).filter((d) => d.kind === 'item' && (d.where || 'field') === state.mode && Math.hypot(d.x - mouse.gx, d.y - mouse.gy) < 1.3).sort((a, b) => Math.hypot(a.x - mouse.gx, a.y - mouse.gy) - Math.hypot(b.x - mouse.gx, b.y - mouse.gy))[0] : null;
+  if (gd) {
+    let an = $('#gtipAt'); if (!an) { an = el('div', { id: 'gtipAt', style: 'position:fixed;width:1px;height:1px;pointer-events:none' }); document.body.append(an); }
+    an.style.left = mouse.x + 'px'; an.style.top = mouse.y - 18 + 'px';
+    if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /누르거나 끌어서|강화 비용/.test(r[1]))).concat([['d', '걸어가면 줍는다']]); showTip(tip, an); }
+  } else if (groundTip) { groundTip = null; hideTip(); }
   // 위 가운데: 보스 > 겨눈 몹
   const boss = state.mode === 'rift' ? state.cb.mobs.find((m) => m.boss && !m.sealed) : null;
   const tm = boss || hoverMob();
