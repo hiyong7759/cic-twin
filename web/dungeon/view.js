@@ -23,6 +23,8 @@ const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥�
 const CAM = { h: 10, back: 14, ahead: 2.5, fov: 50 };       // 필드: 남쪽에서 약 35° 로 비스듬히 — 건물 벽면이 보이게(사용자 2026-12-16 "너무 내려다보니까 건물이 하나도 안보이네")
 const CAM_RIFT = { h: 14, back: 17, ahead: 3, fov: 50 };     // 균열 안: 싸움 공간이 조금 더 넓게
 
+function groundText(d) { return d.kind === 'credit' ? `크롬 ${Math.round(d.v)}` : `${d.attr} 재료 ${Math.round(d.v * 10) / 10}`; }
+function groundColor(d) { return d.kind === 'credit' ? '#e8e2ff' : (ATTR_CSS[d.attr] || '#c9c4ee'); }
 export class View {
   constructor(canvas, over, minimap) {
     this.canvas = canvas; this.over = over; this.og = over.getContext('2d'); this.mm = minimap; this.mg = minimap.getContext('2d');
@@ -319,6 +321,16 @@ export class View {
     }
     // 바닥 보상 이름표: 그 자리에 남고, 걸어가 밟으면(1.3 m) 러너에게 빨려 들어간다. 보상은 떨어질 때 이미 가방에 들어가 있다(이름표는 보여 주기)
     const dt = this.dt || 0;
+    for (const d of s.ground || []) {                       // 아직 줍지 않은 보상: 바닥 고리 + 이름표(가까이 가면 밝아진다)
+      const [sx, sy, ok] = this.toScreen(d.x, d.y, 0.2); if (!ok) continue;
+      const near = Math.hypot(d.x - rx, d.y - ry) < 6, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), text = groundText(d), c = groundColor(d);
+      g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+      const w = g.measureText(text).width + 18, h = 22;
+      g.globalAlpha = near ? 1 : 0.7; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - h - 6, w, h);
+      g.strokeStyle = c; g.lineWidth = 1 + pulse; g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
+      g.fillStyle = c; g.fillText(text, sx, sy - 11);
+      g.strokeStyle = c; g.globalAlpha = 0.5 * pulse; g.beginPath(); g.ellipse(sx, sy, 16, 8, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+    }
     this.loot = this.loot.filter((l) => {
       l.t += dt; const d = Math.hypot(l.x - rx, l.y - ry);
       if (l.t > 0.6 && d < 1.3) l.pull += dt * 3; else if (l.pull > 0) l.pull += dt * 3; if (l.pull > 0) { l.x += (rx - l.x) * Math.min(1, l.pull); l.y += (ry - l.y) * Math.min(1, l.pull); }
@@ -454,12 +466,9 @@ export class View {
       else if (f.k === 'weak') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 2.2, t: 0.35, T: 0.35, c: 0xffd21f, grow: true }); this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 1.6, t: 0.25, T: 0.25, c: 0xffffff, shrink: true }); this.shake = Math.min(1, (this.shake || 0) + 0.15); }   // 약화: 노란 고리 + 하얀 번쩍(쓰러지는 손맛)
       else if (f.k === 'seal') { this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: f.boss ? 4 : 1.8, t: 0.3, T: 0.3, c: 0xff2bd6, shrink: true }); this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.boss ? 5 : f.elite ? 3 : 1.4, t: 0.45, c: 0xff2bd6, grow: true }); }   // 봉인 = 강제 재부팅 고리(CBT-03) + 안쪽 빛 덩이
       else if (f.k === 'boom') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + 0.5); }
-      else if (f.k === 'fieldClear' || f.k === 'clear') {
-        const L = [[`크롬 ${Math.round(f.credit)}`, '#e8e2ff', 0], [`${f.attr} 재료 ${Math.round(f.mat * 10) / 10}`, ATTR_CSS[f.attr] || '#c9c4ee', 0]];
-        if (f.item) L.push([f.item.kind === 'chip' ? `${f.item.attr} 칩` : `${f.item.family ? f.item.family + ' ' : ''}${PART_KO[f.item.slot] || '부품'} 부품`, ['#d8d8e8', '#8f9bff', '#ffe66b'][f.item.grade] || '#ffffff', 1]);   // 등급 색 = 가방 칸 색(--r-0·1·2)
-        L.forEach(([text, c, big], i) => { const a = i * 2.1 + 0.4; this.loot.push({ x: f.x + Math.cos(a) * 3.2, y: f.y + Math.sin(a) * 3.2, text, c, big, t: 0, pull: 0 }); });
-        this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
-      }
+      else if (f.k === 'fieldClear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
+      else if (f.k === 'clear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
+      else if (f.k === 'pickup') this.loot.push({ x: f.x, y: f.y, text: groundText(f), c: groundColor(f), big: 0, t: 1, pull: 0.001 });   // 주운 이름표가 러너에게 빨려 들어간다
       else if (f.k === 'hurt' && f.v > 8) this.shake = Math.min(1, (this.shake || 0) + 0.3);
       else if (f.k === 'box') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.5, t: 0.4, c: 0xffc04a, grow: true });
     }

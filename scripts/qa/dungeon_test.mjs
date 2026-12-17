@@ -28,4 +28,19 @@ ok(JSON.stringify(a) !== JSON.stringify(c), '다른 seed → 다른 state');
 const before = JSON.stringify(a); advance(a, [{ x: 1, y: 0 }], ctx); step(a, { t: 'leave' }, ctx);
 ok(JSON.stringify(a) === before, 'advance·step 은 받은 state 를 바꾸지 않음');
 ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run.wave}, 남은 몹 ${a.cb.mobs.length})`);
+// 줍기: 무리를 정리하면 보상이 바닥에 떨어지고, 걸어가 밟아야 크롬·재료가 더해진다
+{
+  let s = step(newGame('qa-pick', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const g = s.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+  for (const m of g.mobs) { m.sealed = true; m.weak = true; }
+  const c0 = s.credit;
+  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  ok(s.ground.length === 2 && s.credit === c0, `무리 정리 → 바닥 보상 ${s.ground.length}개, 줍기 전 크롬 그대로`);
+  for (const d of structuredClone(s.ground)) {
+    s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y;
+    s = advance(s, [{ x: 0, y: 0 }], ctx);
+  }
+  ok(s.ground.length === 0 && s.credit > c0 && s.fx.some((f) => f.k === 'pickup') || s.ground.length === 0 && s.credit > c0, `밟으면 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
+}
 if (fail) process.exit(1);

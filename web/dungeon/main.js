@@ -296,7 +296,8 @@ function handleFx(fx) {
       case 'aggro': toast('몹 무리가 알아챘다'); break;
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
-      case 'fieldClear': SFX.loot(); toast(`무리 정리 · 크롬 +${fmt(f.credit)}`); break;
+      case 'fieldClear': SFX.ui(); toast('무리 정리 — 바닥에 떨어진 보상을 걸어가 주우세요'); break;
+      case 'pickup': SFX.loot(); break;
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'wave': toast(`졸개 무리 ${f.n}/${f.of}`); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;

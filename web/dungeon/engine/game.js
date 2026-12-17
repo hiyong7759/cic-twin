@@ -57,6 +57,7 @@ export function newGame(seed, ctx) {
     rifts: [], riftSeq: 0,
     run: null,
     fieldMobs: [],
+    ground: [], groundSeq: 0,                                          // 바닥에 떨어진 보상 — 걸어가 줍는다(FLD 줍기)
     cb: { mobs: [], shots: [], tele: [], areas: [], seq: 0 },          // 지금 싸움 중인 것(판 안의 몹·탄·예고·장판)
     acts: {}, skills: {}, equipped: [], job: null,
     knowledge: [], pieces: {}, research: {}, traitSeen: [],
@@ -426,6 +427,7 @@ function tick(s, stick, ctx) {
   for (const m of all) statusTick(s, ctx, m, false);
   // 7) 봉인(CBT-03)·정리
   sealTick(s, ctx, all);
+  pickupTick(s, ctx);
   // 8) 죽음
   if (R.hp <= 0) onDeath(s, ctx);
 }
@@ -942,13 +944,27 @@ function sealTick(s, ctx, mobs) {
       g.cleared = true; g.chasing = false;
       const C2 = ctx.C, sc = C2['rft.field_scale'], attr = pick(D.ATTRS, rng(s.seed, 'drop', g.id, 'mat'));
       const credit = C2['rft.reward_credit'] * tw(ctx, g.tier) * sc, mat = C2['rft.reward_mat'] * sc;
-      s.credit += credit; s.materials[attr] = (s.materials[attr] || 0) + mat;
+      // 보상은 바닥에 떨어진다 — 러너가 fld.pick_r 안으로 걸어가야 받는다(줍기). 받기 전에는 크롬·재료에 더해지지 않는다
+      (s.ground || (s.ground = [])).push(
+        { id: 'g' + (s.groundSeq = (s.groundSeq || 0) + 1), kind: 'credit', v: credit, x: R.x + 0.921 * C2['fld.drop_ring'], y: R.y + 0.389 * C2['fld.drop_ring'] },
+        { id: 'g' + (s.groundSeq = s.groundSeq + 1), kind: 'mat', attr, v: mat, x: R.x - 0.801 * C2['fld.drop_ring'], y: R.y + 0.598 * C2['fld.drop_ring'] });
       const z = s.zones[g.zone]; const add = Math.max(0, Math.min(C2['cty.purify_per_field'], C2['cty.field_cap'] - z.fieldPurify));
       z.fieldPurify += add; z.purify = Math.min(100, z.purify + add);
       clearGroup(s, ctx, g.tier, true);
       note(s, 'fieldClear', { g: g.id, credit, mat, attr, x: R.x, y: R.y });   // x·y: 화면이 보상 이름표를 떨어뜨릴 자리
     }
   }
+}
+// 줍기: 바닥 보상 위로 fld.pick_r 안까지 걸어가면 받는다(구르는 중에도 받는다)
+function pickupTick(s, ctx) {
+  if (!s.ground || !s.ground.length) return;
+  const C = ctx.C, R = s.runner, keep = [];
+  for (const d of s.ground) {
+    if (len(d.x - R.x, d.y - R.y) > C['fld.pick_r']) { keep.push(d); continue; }
+    if (d.kind === 'credit') s.credit += d.v; else s.materials[d.attr] = (s.materials[d.attr] || 0) + d.v;
+    note(s, 'pickup', { id: d.id, kind: d.kind, attr: d.attr, v: d.v, x: d.x, y: d.y });
+  }
+  s.ground = keep;
 }
 function sealMob(s, ctx, m) {
   const C = ctx.C;
