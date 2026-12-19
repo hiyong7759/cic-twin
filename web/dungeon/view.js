@@ -26,7 +26,7 @@ const SKILL_COLOR = { 휩쓸기: 0x19f0ff, 잔상: 0xff2bd6, 반격막: 0xffd21f
 const SHAPE_COLOR = { 둘레: 0x19f0ff, 장판: 0xff2bd6, 밀침: 0xffd21f, 덮어쓰기: 0xffffff };   // 직업 스킬은 모양 색(SKL-14)
 const NPC_TINT = { 공방: 0xffb347, 쉼터: 0x7dffb0, 소식: 0x8fb8ff };
 const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥과 확실히 대비되는 노랑(CBT-05)
-const CAM = { h: 10, back: 14, ahead: 2.5, fov: 50 };       // 필드: 남쪽에서 약 35° 로 비스듬히 — 건물 벽면이 보이게(사용자 2026-12-16 "너무 내려다보니까 건물이 하나도 안보이네")
+const CAM = { h: 7, back: 14, ahead: 3.5, fov: 58 };    // 필드: 러너 뒤 낮은 곳에서 약 27° — 젤다처럼 건물 앞면·입구·지형이 보이게(사용자 2026-12-19 "건물이 죄다 높으니까 지면·입구가 인지가 안 된다". 이전: 높이 10·뒤 14·약 35°, 2026-12-16 "너무 내려다보니까")
 const CAM_RIFT = { h: 14, back: 17, ahead: 3, fov: 50 };     // 균열 안: 싸움 공간이 조금 더 넓게
 
 const GRADE_CSS = ['#d8d8e8', '#8f9bff', '#ffe66b'];   // 등급 색 = 가방 칸 색(--r-0·1·2)

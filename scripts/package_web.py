@@ -44,7 +44,8 @@ csp = "; ".join([
     "default-src 'self'",
     "script-src 'self' " + " ".join(f"'sha256-{h}'" for h in hashes),
     "style-src 'self' 'unsafe-inline'",          # 화면이 색(--c 등)을 style 속성으로 넣는다. 스크립트는 막혀 있어 위험이 낮다
-    "img-src 'self' data: blob:", "connect-src 'self'", "worker-src 'self' blob:",
+    # connect-src 의 blob: — 던전 지도 모델의 그림을 three.js 가 blob 주소로 읽는다. 막으면 건물·바닥이 하얗게 나온다(사용자 2026-12-19). blob 은 이 페이지가 만든 것뿐
+    "img-src 'self' data: blob:", "connect-src 'self' blob:", "worker-src 'self' blob:",
     "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ])
 (OUT / "_headers").write_text(f"""/*
