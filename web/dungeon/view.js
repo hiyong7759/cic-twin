@@ -106,7 +106,9 @@ export class View {
         .replace('void main() {', `void main() {
   if (vWp.y > uRoom.w && distance(vWp.xz, uRoom.xy) < uRoom.z) discard;
   vec2 a = uRun.xz, b = uCam.xz, p = vWp.xz, ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-  if (vWp.y > 2.6 && t > 0.02 && distance(p, a + ab * t) < 2.6 + t * 9.0) discard;`);   // 러너→카메라 사이 건물은 카메라 쪽으로 갈수록 넓게 걷어 낸다(가까운 벽이 화면을 덮지 않게)
+  if (vWp.y > 2.6 && t > 0.02) { float rr = 2.6 + t * 9.0, dd = distance(p, a + ab * t); float f = smoothstep(rr, rr * 0.45, dd);
+    ivec2 bi = ivec2(mod(gl_FragCoord.xy, 4.0)); float bm = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.)[bi.x + bi.y * 4];
+    if (f * 0.88 > (bm + 0.5) / 16.0) discard; }`);   // 러너→카메라 사이 건물은 가운데일수록 성기게(반투명) 걷어 낸다 — 딱 잘리지 않고 가장자리는 서서히 보인다(사용자 2026-12-19 "건물 반투명")
     };
     m.needsUpdate = true;
   }
@@ -131,6 +133,10 @@ export class View {
     mk('area', new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false }), 40);
     mk('box', new THREE.BoxGeometry(0.8, 0.6, 0.6), glow(0xffc04a), 64);
     mk('door', new THREE.PlaneGeometry(3, 2.6).translate(0, 1.3, 0), new THREE.MeshBasicMaterial({ color: 0x19f0ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }), 128);
+    // 입구 표시: 바닥 발판 + 위로 솟는 빛줄기 — 건물이 높아도 어디가 입구인지 멀리서 보이게(사용자 2026-12-19 "입구가 인지가 안 된다")
+    this.doorPadMat = new THREE.MeshBasicMaterial({ color: 0x19f0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+    mk('doorPad', new THREE.PlaneGeometry(3.4, 2.4).rotateX(-Math.PI / 2).translate(0, 0.07, 0), this.doorPadMat, 128);
+    mk('doorBeam', new THREE.CylinderGeometry(0.05, 0.05, 9, 8, 1, true).translate(0, 4.5, 0), new THREE.MeshBasicMaterial({ color: 0x19f0ff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }), 128);
     // 균열 입구: 세로로 찢긴 빛 + 바닥 고리
     this.riftMat = new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
     mk('rift', new THREE.PlaneGeometry(1.4, 9).translate(0, 4.5, 0), this.riftMat, 16);
@@ -270,17 +276,18 @@ export class View {
       s.cb.areas.slice(0, 40).forEach((e, i) => { im.setMatrixAt(i, M.compose(V(e.x, e.y, e.kind === 'steam' ? 0.8 : 0.04), Q.identity(), S.set(e.r, 1, e.r))); im.setColorAt(i, C.setHex(e.kind === 'steam' ? 0xffffff : ATTR_COLOR[e.attr] ?? 0x19f0ff)); });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // 필드: 상자·문·균열 입구·탐지 화살표
-    const boxI = this.instances.box, doorI = this.instances.door; let nb = 0, nd = 0;
+    const boxI = this.instances.box, doorI = this.instances.door, padI = this.instances.doorPad, beamI = this.instances.doorBeam; let nb = 0, nd = 0;
+    this.doorPadMat.opacity = 0.22 + 0.12 * Math.sin(t * 3);
     if (!inRift) {
       for (const bd of ctx.city.buildings) {
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 70 * 70) continue;
-        for (const d of bd.doors) if (nd < 128) { Q.setFromEuler(new THREE.Euler(0, Math.atan2(d[2], d[3]) + Math.PI / 2, 0)); doorI.setMatrixAt(nd++, M.compose(V(d[0], d[1]), Q, S.set(1, 1, 1))); }
+        for (const d of bd.doors) if (nd < 128) { Q.setFromEuler(new THREE.Euler(0, Math.atan2(d[2], d[3]) + Math.PI / 2, 0)); { const dm = M.compose(V(d[0], d[1]), Q, S.set(1, 1, 1)); doorI.setMatrixAt(nd, dm); padI.setMatrixAt(nd, dm); beamI.setMatrixAt(nd, dm); nd++; } }
         const got = s.surveyed[bd.id] || 0;
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 45 * 45) continue;
         boxesOf(ctx, s.seed, bd.id).forEach(([x, y], i) => { if (!(got & (1 << i)) && nb < 64) boxI.setMatrixAt(nb++, M.compose(V(x, y, 0.3 + Math.abs(Math.sin(t * 3 + i)) * 0.15), Q.setFromEuler(new THREE.Euler(0, t + i, 0)), S.set(1, 1, 1))); });
       }
     }
-    boxI.count = nb; doorI.count = nd; boxI.instanceMatrix.needsUpdate = doorI.instanceMatrix.needsUpdate = true;
+    boxI.count = nb; doorI.count = padI.count = beamI.count = nd; boxI.instanceMatrix.needsUpdate = doorI.instanceMatrix.needsUpdate = padI.instanceMatrix.needsUpdate = beamI.instanceMatrix.needsUpdate = true;
     const ri = this.instances.rift, rr = this.instances.riftRing; let nr = 0;
     if (!inRift) for (const r of s.rifts) { Q.setFromEuler(new THREE.Euler(0, t * 0.6 + nr, 0)); ri.setMatrixAt(nr, M.compose(V(r.x, r.y), Q, S.set(1 + 0.1 * Math.sin(t * 4 + nr), 1, 1))); rr.setMatrixAt(nr, M.compose(V(r.x, r.y, 0.06), Q.identity(), S.set(1, 1, 1))); nr++; }
     ri.count = rr.count = nr; ri.instanceMatrix.needsUpdate = rr.instanceMatrix.needsUpdate = true;
