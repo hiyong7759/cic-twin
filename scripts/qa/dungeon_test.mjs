@@ -28,7 +28,7 @@ ok(JSON.stringify(a) !== JSON.stringify(c), '다른 seed → 다른 state');
 const before = JSON.stringify(a); advance(a, [{ x: 1, y: 0 }], ctx); step(a, { t: 'leave' }, ctx);
 ok(JSON.stringify(a) === before, 'advance·step 은 받은 state 를 바꾸지 않음');
 ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run.wave}, 남은 몹 ${a.cb.mobs.length})`);
-// 줍기: 무리를 정리하면 보상이 바닥에 떨어지고, 걸어가 밟아야 크롬·재료가 더해진다
+// 줍기: 무리를 정리하면 보상이 바닥에 떨어지고, 자동으로 먹지 않고 눌러야('pick') 크롬·재료가 더해진다
 {
   let s = step(newGame('qa-pick', ctx), { t: 'pickArm', family: '사출' }, ctx);
   s = structuredClone(s);
@@ -37,11 +37,16 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   const c0 = s.credit;
   s = advance(s, [{ x: 0, y: 0 }], ctx);
   ok(s.ground.length === 2 && s.credit === c0, `무리 정리 → 바닥 보상 ${s.ground.length}개, 줍기 전 크롬 그대로`);
-  for (const d of structuredClone(s.ground)) {
+  const far = structuredClone(s.ground[0]);
+  s = structuredClone(s); s.runner.x = far.x + 20; s = step(s, { t: 'pick', id: far.id }, ctx);
+  ok(s.ground.length === 2 && s.fx.some((f) => f.k === 'deny'), '멀리서는 주울 수 없음');
+  for (const d of structuredClone(s.ground)) {   // 위에 서 있어도 자동으로 받지 않는다
     s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y;
-    s = advance(s, [{ x: 0, y: 0 }], ctx);
+    s = advance(s, Array.from({ length: 20 }, () => ({ x: 0, y: 0 })), ctx);
   }
-  ok(s.ground.length === 0 && s.credit > c0 && s.fx.some((f) => f.k === 'pickup') || s.ground.length === 0 && s.credit > c0, `밟으면 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
+  ok(s.ground.length === 2 && s.credit === c0, '위에 서 있어도 자동으로 먹지 않음');
+  for (const d of structuredClone(s.ground)) { s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y; s = step(s, { t: 'pick', id: d.id }, ctx); }
+  ok(s.ground.length === 0 && s.credit > c0, `눌러서 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
 }
 // 균열 안에서는 필드 바닥 보상을 줍지 않는다(좌표가 다름) — 나온 뒤에 그대로 남아 있다
 {
@@ -66,7 +71,7 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   const items = s.ground.filter((d) => d.kind === 'item');
   const bagNow = s.gear.bag.length + s.chips.length;
   ok(g.mobs.length > 0 && items.length + (bagNow - bag0) > 0, `엘리트 ${g.mobs.length}마리 봉인 → 장비 ${items.length + bagNow - bag0}개 떨굼(엘리트 확률 ${ctx.C['rft.mob_drop']['엘리트']})`);
-  // 떨어진 장비는 주울 때만 가방에 든다: 러너에서 먼 바닥 장비는 그대로, 밟으면 가방 +1
+  // 떨어진 장비는 눌러 주울 때만 가방에 든다: 먼 것·밟기만 한 것은 그대로, 누르면 가방 +1
   s = structuredClone(s);
   const far = { kind: 'part', id: 'pX', slot: 'skin', family: null, grade: 1, up: 0, chips: [] };
   s.ground = [{ id: 'gF', kind: 'item', item: far, x: s.runner.x + 10, y: s.runner.y }];
@@ -75,7 +80,9 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   ok(s.gear.bag.length === b1 && s.ground.length === 1, '멀리 떨어진 장비는 가방에 들지 않음');
   s = structuredClone(s); s.runner.x += 10;
   s = advance(s, [{ x: 0, y: 0 }], ctx);
-  ok(s.gear.bag.length === b1 + 1 && s.ground.length === 0 && s.gear.bag.some((p) => p.id === 'pX'), '밟으면 장비가 가방에 들어감');
+  ok(s.gear.bag.length === b1 && s.ground.length === 1, '위에 서 있어도 장비를 자동으로 줍지 않음');
+  s = step(s, { t: 'pick', id: 'gF' }, ctx);
+  ok(s.gear.bag.length === b1 + 1 && s.ground.length === 0 && s.gear.bag.some((p) => p.id === 'pX'), '눌러서 줍으면 장비가 가방에 들어감');
   // 균열: 바닥 장비를 둔 채 나가기 → 챙김 / 쓰러진 채 나가기 → 못 챙김
   const r = s.rifts[0]; s = structuredClone(s); s.runner.x = r.x; s.runner.y = r.y; s.ground = [];
   s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);

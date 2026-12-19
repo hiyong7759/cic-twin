@@ -19,8 +19,8 @@ const GRADE = ['일반', '마법', '희귀'];                       // 장비 �
 const SLOT_KEYS = ['LMB', 'RMB', 'Q', 'E', 'R', 'T'];         // 스킬 칸: 0 = 기본 공격(팔 부품), 1~ = 장착 스킬
 const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
 // 키 바꾸기(PoE2 옵션의 키 설정): 스킬 넷·구르기·물약 둘만 바꿀 수 있다. 이동(WASD)·창 열기 키는 고정. 이 브라우저에만 저장
-const BIND_DEF = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', dodge: 'Space', flask0: 'Digit1', flask1: 'Digit2' };
-const BIND_NAME = { Q: '스킬 칸 Q', E: '스킬 칸 E', R: '스킬 칸 R', T: '스킬 칸 T', dodge: '구르기', flask0: '체력 물약', flask1: '마나 물약' };
+const BIND_DEF = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', dodge: 'Space', flask0: 'Digit1', flask1: 'Digit2', pick: 'KeyF' };
+const BIND_NAME = { Q: '스킬 칸 Q', E: '스킬 칸 E', R: '스킬 칸 R', T: '스킬 칸 T', dodge: '구르기', flask0: '체력 물약', flask1: '마나 물약', pick: '줍기' };
 const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyH', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
 const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
 const codeLabel = (c) => c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '').replace(/^Arrow/, '→');
@@ -155,9 +155,9 @@ function npcUnderCursor() {
 }
 // 겨눈 바닥 장비: 마우스는 커서에서 1.3 m 안의 가장 가까운 것, 패드는 오른쪽 스틱이 가리키는 쪽(±25°, 12 m 안)에서 가장 곧은 것
 // — 패드는 조준점이 러너 앞 8 m 한 점이라, 그 점에 맞춰야만 보이면 가까운 장비를 겨눌 수 없다
-function groundItemAt() {
+function groundItemAt(all = false) {
   if (drag || !state?.runner) return null;
-  const list = (state.ground || []).filter((d) => d.kind === 'item' && (d.where || 'field') === state.mode);
+  const list = (state.ground || []).filter((d) => (all || d.kind === 'item') && (d.where || 'field') === state.mode);
   if (pad.aiming) {
     if (!pad.stick) return null;
     const R = state.runner; let best = null, bs = 1e9;
@@ -169,9 +169,26 @@ function groundItemAt() {
     return best;
   }
   if (mouse.overUi) return null;
+  const hit = (view.labelRects || []).find((q) => mouse.x >= q.x0 && mouse.x <= q.x1 && mouse.y >= q.y0 && mouse.y <= q.y1 && list.some((d) => d.id === q.id));   // 이름표 글자 위에 있으면 그것(장르 관례)
+  if (hit) return list.find((d) => d.id === hit.id);
   let best = null, bd = 1.3;
   for (const d of list) { const g = Math.hypot(d.x - mouse.gx, d.y - mouse.gy); if (g < bd) { bd = g; best = d; } }
   return best;
+}
+// 줍기: 자동이 아니라 누른다. 닿는 거리(fld.pick_r)면 받고, 멀면 가까이 가라고 알린다
+function tryPick(d) {
+  if (!d || !state?.runner) return false;
+  if (Math.hypot(d.x - state.runner.x, d.y - state.runner.y) > ctx.C['fld.pick_r']) { toast('가까이 가서 줍기'); return true; }
+  act({ t: 'pick', id: d.id }); return true;
+}
+// F·패드 A: 겨눈 것이 닿으면 그것, 아니면 닿는 것 중 가장 가까운 것
+function pickKey() {
+  if (!state?.runner || state.run?.dead) return;
+  const R = state.runner, aimed = groundItemAt(true);
+  if (aimed && Math.hypot(aimed.x - R.x, aimed.y - R.y) <= ctx.C['fld.pick_r']) return tryPick(aimed);
+  const near = (state.ground || []).filter((d) => (d.where || 'field') === state.mode && Math.hypot(d.x - R.x, d.y - R.y) <= ctx.C['fld.pick_r']).sort((p, q) => Math.hypot(p.x - R.x, p.y - R.y) - Math.hypot(q.x - R.x, q.y - R.y))[0];
+  if (near) return tryPick(near);
+  toast('닿는 거리에 주울 것이 없다');
 }
 function hoverMob() {
   if (!state?.runner || (mouse.overUi && !pad.aiming)) return null;   // 패드로 겨눌 때는 마우스가 어디 있든 상관없음
@@ -237,13 +254,15 @@ function padAimPoint() {
   return [R.x + (R.fx || 0) * 8, R.y + (R.fy || 1) * 8];
 }
 function padInteract() {
-  if (!state || state.mode !== 'field') return;
+  if (!state) return;
+  if (state.mode !== 'field') return pickKey();   // 균열 안에서는 말 걸 곳이 없고 줍기만
   const R = state.runner;
   const npc = npcSpots(ctx).filter((n) => Math.hypot(n.x - R.x, n.y - R.y) <= ctx.C['fld.npc_r']).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y))[0];
   if (npc) return npcBox(npc);
   const gate = state.rifts.filter((r) => Math.hypot(r.x - R.x, r.y - R.y) <= ctx.C['rft.enter_r'] * 2).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y))[0];
   if (gate) return riftBox(gate);
-  toast('가까이에 말 걸 사람·균열 입구가 없다');
+  const R2 = state.runner; if ((state.ground || []).some((d) => (d.where || 'field') === state.mode && Math.hypot(d.x - R2.x, d.y - R2.y) <= ctx.C['fld.pick_r'])) return pickKey();
+  toast('가까이에 말 걸 사람·균열 입구·주울 것이 없다');
 }
 function padCenterClick() { const c = $('#center'); if (c.hidden) return; (c.querySelector('button.primary') || c.querySelector('.fam') || c.querySelector('button'))?.click(); }
 
@@ -289,6 +308,8 @@ function bindInput() {
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
     hidePicker();
     const gate = k === 'LMB' && riftUnderCursor();                 // 균열 입구를 누르면 등급 고르기(RFT-03)
+    const gi = k === 'LMB' && groundItemAt(true);                    // 바닥 보상 이름표를 누르면 줍기(공격으로 새지 않게)
+    if (gi) { tryPick(gi); return; }
     const npc = k === 'LMB' && npcUnderCursor();                    // 동네 사람을 누르면 말 걸기(장르 관례)
     if (npc) { if (Math.hypot(npc.x - state.runner.x, npc.y - state.runner.y) <= ctx.C['fld.npc_r']) npcBox(npc); else toast(`${npc.name}에게 걸어가서 누르기`); return; }
     if (gate) { if (Math.hypot(gate.x - state.runner.x, gate.y - state.runner.y) <= ctx.C['rft.enter_r'] * 2) riftBox(gate); else toast('균열 입구로 걸어가서 누르기'); return; }
@@ -308,6 +329,7 @@ function bindInput() {
     else if (b === 'dodge') { pendDodge = true; e.preventDefault(); }
     else if (b === 'flask0') pendFlask = 0;
     else if (b === 'flask1') pendFlask = 1;
+    else if (b === 'pick') pickKey();
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
@@ -444,12 +466,13 @@ function renderHud(force) {
     if (ul == null) { if (ub) ub.remove(); e.classList.remove('ultnext'); } else { if (!ub) { ub = el('span', { class: 'ult' }); e.append(ub); } const tx = ul === 1 ? '궁' : String(ul); if (ub.textContent !== tx) ub.textContent = tx; e.classList.toggle('ultnext', ul === 1); }
   }
   // 바닥에 떨어진 장비에 마우스를 올리면 그 장비 설명(지금 낀 것과 견주기 포함) — PoE2 처럼 줍기 전에 본다
+  view.hoverG = groundItemAt(true)?.id;     // 겨눈 이름표를 밝게
   const gd = groundItemAt();
   if (gd) {
     let an = $('#gtipAt'); if (!an) { an = el('div', { id: 'gtipAt', style: 'position:fixed;width:1px;height:1px;pointer-events:none' }); document.body.append(an); }
     const [gx, gy, gok] = view.toScreen(gd.x, gd.y, 0.2);   // 이름표 자리 위에 — 패드 조준으로 가리켜도 같은 자리
     an.style.left = (gok ? gx : mouse.x) + 'px'; an.style.top = (gok ? gy : mouse.y) - 24 + 'px';
-    if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /누르거나 끌어서|강화 비용/.test(r[1]))).concat([['d', '걸어가면 줍는다']]); showTip(tip, an); }
+    if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /누르거나 끌어서|강화 비용/.test(r[1]))).concat([['d', '이름표를 누르거나 F(패드 A)로 줍는다']]); showTip(tip, an); }
   } else if (groundTip) { groundTip = null; hideTip(); }
   // 위 가운데: 보스 > 겨눈 몹
   const boss = state.mode === 'rift' ? state.cb.mobs.find((m) => m.boss && !m.sealed) : null;

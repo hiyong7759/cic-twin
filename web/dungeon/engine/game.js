@@ -296,6 +296,14 @@ export function step(state, action, ctx) {
       leaveRun(s, ctx);
       break;
     }
+    case 'pick': {                                                      // 줍기(FLD-07): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만
+      const d = (s.ground || []).find((x) => x.id === a.id && (x.where || 'field') === s.mode);
+      if (!ok(d, '이미 없는 보상')) break;
+      if (!ok(len(d.x - s.runner.x, d.y - s.runner.y) <= C['fld.pick_r'], '너무 멀다 — 가까이 가서 줍기')) break;
+      s.ground = s.ground.filter((x) => x !== d);
+      takeDrop(s, d);
+      break;
+    }
     case 'equip': {                                                     // SKL-09
       if (!ok(menuOk, '쫓기는 중·판 안에서는 바꿀 수 없음')) break;
       const list = (a.slots || []).filter((id, i, arr) => s.skills[id] && arr.indexOf(id) === i).slice(0, skillSlots(s, ctx));
@@ -555,7 +563,6 @@ function tick(s, stick, ctx) {
   for (const m of all) statusTick(s, ctx, m, false);
   // 7) 봉인(CBT-03)·정리
   sealTick(s, ctx, all);
-  pickupTick(s, ctx);
   jobTick(s, ctx);
   // 8) 죽음
   if (R.hp <= 0) onDeath(s, ctx);
@@ -1137,15 +1144,14 @@ function sealTick(s, ctx, mobs) {
     }
   }
 }
-// 줍기: 바닥 보상 위로 fld.pick_r 안까지 걸어가면 받는다(구르는 중에도 받는다)
-function pickupTick(s, ctx) {
-  if (!s.ground || !s.ground.length) return;
-  const C = ctx.C, R = s.runner, keep = [];
-  for (const d of s.ground) {   // 필드 보상은 필드에서, 균열 안에서 떨어진 것은 그 판에서만(좌표가 다름)
-    if ((d.where || 'field') !== s.mode || len(d.x - R.x, d.y - R.y) > C['fld.pick_r']) { keep.push(d); continue; }
-    takeDrop(s, d);
-  }
-  s.ground = keep;
+// 줍기는 자동이 아니다 — 이름표를 눌러야(또는 F·A) 받는다. 원하는 것만 줍고 불필요한 것은 두게(사용자 2026-12-19 "그냥 근처 가면 자동으로 먹는데 이러면 안 된다")
+// 받는 곳은 step 의 'pick' 한 곳. 균열을 나갈 때 남은 장비를 챙기는 것(leaveRun)만 예외로 자동이다.
+// 바닥 장비가 지금 낀 것보다 얼마나 나은지(+ 나음, - 못함, null 비교 없음): 이름표에 ▲▼ 로 보여 필요한 것만 줍게
+export function gearDelta(s, ctx, it) {
+  const C = ctx.C, cur = s.gear?.[it.slot];
+  if (!cur || it.slot === 'nerve' || it.kind === 'chip') return null;
+  const power = (q) => C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up);
+  return (power(it) - power(cur)) * (it.slot === 'skin' ? C['ger.armor_hp'] : 1);
 }
 function takeDrop(s, d) {
   if (d.kind === 'credit') s.credit += d.v;

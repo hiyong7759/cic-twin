@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ARENA_SHAPES } from './engine/data.js';
-import { boxesOf, npcSpots, maxHp } from './engine/game.js';
+import { boxesOf, npcSpots, maxHp, gearDelta } from './engine/game.js';
 import { RunnerAnim } from './runner_anim.js';
 
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
@@ -29,6 +29,7 @@ const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥�
 const CAM = { h: 7, back: 14, ahead: 3.5, fov: 58 };    // 필드: 러너 뒤 낮은 곳에서 약 27° — 젤다처럼 건물 앞면·입구·지형이 보이게(사용자 2026-12-19 "건물이 죄다 높으니까 지면·입구가 인지가 안 된다". 이전: 높이 10·뒤 14·약 35°, 2026-12-16 "너무 내려다보니까")
 const CAM_RIFT = { h: 14, back: 17, ahead: 3, fov: 50 };     // 균열 안: 싸움 공간이 조금 더 넓게
 
+const GRADE_KO = ['일반', '마법', '희귀'];
 const GRADE_CSS = ['#d8d8e8', '#8f9bff', '#ffe66b'];   // 등급 색 = 가방 칸 색(--r-0·1·2)
 export function itemName(it) { return it.kind === 'chip' ? `${it.attr} 칩` : `${it.family ? it.family + ' ' : ''}${PART_KO[it.slot] || '부품'} 부품`; }
 function groundText(d) { return d.kind === 'item' ? itemName(d.item) : d.kind === 'credit' ? `크롬 ${Math.round(d.v)}` : `${d.attr} 재료 ${Math.round(d.v * 10) / 10}`; }
@@ -334,22 +335,27 @@ export class View {
     if (hover && !hover.boss) {                              // 겨눈 몹 발밑 고리
       const [sx, sy, ok] = this.toScreen(hover.x, hover.y, 0); if (ok) { g.strokeStyle = 'rgba(255,90,120,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, 18 * hover.r + 8, 9 * hover.r + 4, 0, 0, Math.PI * 2); g.stroke(); }
     }
-    // 바닥 보상 이름표: 그 자리에 남고, 걸어가 밟으면(1.3 m) 러너에게 빨려 들어간다. 보상은 떨어질 때 이미 가방에 들어가 있다(이름표는 보여 주기)
-    const dt = this.dt || 0;
-    for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) {   // 아직 줍지 않은 보상: 바닥 고리 + 이름표(가까이 가면 밝아진다)
+    // 바닥 보상 이름표: 그 자리에 남는다. 자동으로 먹지 않고 눌러야 받는다 — 무엇인지 보고 고르게 이름·등급을 늘 보여 주고,
+    // 지금 낀 것보다 나은 장비는 ▲, 못한 것은 ▼ 와 함께 흐리게(사용자 2026-12-19 "등급·이름·내가 필요한 걸 줍기 전에 인지하게")
+    const dt = this.dt || 0, pickR = ctx.C['fld.pick_r']; this.labelRects = [];
+    for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) {
+      const dist = Math.hypot(d.x - rx, d.y - ry); if (dist > 45) continue;
       const [sx, sy, ok] = this.toScreen(d.x, d.y, 0.2); if (!ok) continue;
-      const near = Math.hypot(d.x - rx, d.y - ry) < 6, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), text = groundText(d), c = groundColor(d);
-      const big = d.kind === 'item';
+      const reach = dist <= pickR, hov = this.hoverG === d.id, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), c = groundColor(d);
+      const big = d.kind === 'item', dl = big ? gearDelta(s, ctx, d.item) : null, want = dl === null ? 1 : dl > 0.05 ? 2 : dl < -0.05 ? 0 : 1;
+      const text = (big ? `${GRADE_KO[d.item.grade] || ''} ` : '') + groundText(d) + (want === 2 ? ' ▲' : want === 0 ? ' ▼' : '');
       if (big && d.item.grade >= 1) {                         // 좋은 장비: 땅에서 솟는 빛기둥(장르 관례 — 멀리서도 보이게)
         const gr = g.createLinearGradient(0, sy - 120, 0, sy); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, c);
         g.globalAlpha = 0.35 + 0.25 * pulse; g.fillStyle = gr; g.fillRect(sx - 3, sy - 120, 6, 120); g.globalAlpha = 1;
       }
       g.font = `700 ${big ? 16 : 14}px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
       const w = g.measureText(text).width + 18, h = big ? 25 : 22;
-      g.globalAlpha = near ? 1 : 0.7; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - h - 6, w, h);
-      g.strokeStyle = c; g.lineWidth = (big ? 2 : 1) + pulse; g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
+      g.globalAlpha = hov ? 1 : (reach ? 0.95 : 0.7) * (want === 0 ? 0.5 : 1);
+      g.fillStyle = hov ? 'rgba(40,36,70,.95)' : 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - h - 6, w, h);
+      g.strokeStyle = want === 2 ? '#6bff9a' : c; g.lineWidth = (big ? 2 : 1) + (hov ? 2 : pulse * (reach ? 1 : 0.4)); g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
       g.fillStyle = c; g.fillText(text, sx, sy - (big ? 12 : 11));
-      g.strokeStyle = c; g.globalAlpha = 0.5 * pulse; g.beginPath(); g.ellipse(sx, sy, 16, 8, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      g.strokeStyle = c; g.globalAlpha = (reach ? 0.8 : 0.3) * pulse; g.beginPath(); g.ellipse(sx, sy, 16, 8, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      this.labelRects.push({ id: d.id, x0: sx - w / 2 - 3, x1: sx + w / 2 + 3, y0: sy - h - 9, y1: sy + 8 });
     }
     this.loot = this.loot.filter((l) => {
       l.t += dt; const d = Math.hypot(l.x - rx, l.y - ry);
