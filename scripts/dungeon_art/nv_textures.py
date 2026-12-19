@@ -20,7 +20,7 @@ def _font(*paths):
 
 FONT_LAT = _font("/usr/share/fonts/opentype/inter/Inter-Light.otf", "/System/Library/Fonts/Avenir Next.ttc")
 FONT_MONO = _font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf")
-FONT_JP = _font("/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf", "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc")
+FONT_KR = _font("/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "/System/Library/Fonts/AppleSDGothicNeo.ttc")   # 한글 간판 글꼴(일본어 간판은 쓰지 않는다 — 사용자 2026-12-19 "한국인인데 기분 나쁘다. 전부 한국어로, 영어까지는 괜찮다")
 
 # 한 장 = 창 8×8칸. 창 한 칸 가로 2.6 m, 세로 3.2 m 로 입힌다(건물 쪽 UV 가 이 값을 쓴다).
 TILE_PX = 512
@@ -122,13 +122,13 @@ def facade_tile(theme, seed=1):
 # ───────── 간판 모음: 512×256 칸 4열×8행 = 2048×2048 ─────────
 SIGN_CW, SIGN_CH = 512, 256
 SIGN_COLS, SIGN_ROWS = 4, 8
-SIGN_WORDS = ["NEON-V", "シナプス", "RIFT", "BIO MOD", "CHIP", "24H", "ラーメン", "DATA BAR", "ARCADE", "HOLO", "ネオン", "CYBER",
-              "NOODLE", "SYNC", "ハック", "V-09", "MOD SHOP", "LINK", "夜市", "OPEN"]
+SIGN_WORDS = ["NEON-V", "시냅스", "RIFT", "BIO MOD", "CHIP", "24H", "라면", "DATA BAR", "ARCADE", "HOLO", "네온", "CYBER",
+              "NOODLE", "SYNC", "해킹", "V-09", "MOD SHOP", "LINK", "야시장", "OPEN"]
 
 
 def _text(d, xy, word, size, fill, maxw=440, mono=False):
-    """글자 쓰기: 한글자 폰트가 없는 가나는 일본어 고딕으로, 칸을 넘으면 글자 크기를 줄인다."""
-    path = (FONT_MONO if mono else FONT_LAT) if word.isascii() else FONT_JP
+    """글자 쓰기: 영어가 아닌 글자(한글)는 한글 고딕으로, 칸을 넘으면 글자 크기를 줄인다."""
+    path = (FONT_MONO if mono else FONT_LAT) if word.isascii() else FONT_KR
     f = ImageFont.truetype(path, size)
     while f.getlength(word) > maxw and size > 20:
         size -= 6; f = ImageFont.truetype(path, size)
@@ -151,7 +151,7 @@ def _sign_cell(idx, rng):
     kind = idx % 8
     if kind == 0:     # 큰 글자 한 줄
         _text(d, (W // 2, H // 2), SIGN_WORDS[idx % len(SIGN_WORDS)], 100, b)
-    elif kind == 1:   # 가타카나 두 줄 + 막대
+    elif kind == 1:   # 한글 + 영어 두 줄
         _text(d, (W // 2, H * .32), SIGN_WORDS[(idx * 3) % len(SIGN_WORDS)], 78, b)
         _text(d, (W // 2, H * .72), SIGN_WORDS[(idx * 5 + 1) % len(SIGN_WORDS)], 60, a, mono=True)
     elif kind == 2:   # 화살표 줄무늬(그림 속 바닥 표지 같은)

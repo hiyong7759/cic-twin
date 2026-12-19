@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft } from '../../web/dungeon/engine/game.js';
 
 const root = new URL('../../', import.meta.url);
 const ctx = makeCtx(JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root))), JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
@@ -28,4 +28,347 @@ ok(JSON.stringify(a) !== JSON.stringify(c), '다른 seed → 다른 state');
 const before = JSON.stringify(a); advance(a, [{ x: 1, y: 0 }], ctx); step(a, { t: 'leave' }, ctx);
 ok(JSON.stringify(a) === before, 'advance·step 은 받은 state 를 바꾸지 않음');
 ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run.wave}, 남은 몹 ${a.cb.mobs.length})`);
+// 줍기: 무리를 정리하면 보상이 바닥에 떨어지고, 자동으로 먹지 않고 눌러야('pick') 크롬·재료가 더해진다
+{
+  let s = step(newGame('qa-pick', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const g = s.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+  for (const m of g.mobs) { m.sealed = true; m.weak = true; }
+  const c0 = s.credit;
+  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  ok(s.ground.length === 2 && s.credit === c0, `무리 정리 → 바닥 보상 ${s.ground.length}개, 줍기 전 크롬 그대로`);
+  const far = structuredClone(s.ground[0]);
+  s = structuredClone(s); s.runner.x = far.x + 20; s = step(s, { t: 'pick', id: far.id }, ctx);
+  ok(s.ground.length === 2 && s.fx.some((f) => f.k === 'deny'), '멀리서는 주울 수 없음');
+  for (const d of structuredClone(s.ground)) {   // 위에 서 있어도 자동으로 받지 않는다
+    s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y;
+    s = advance(s, Array.from({ length: 20 }, () => ({ x: 0, y: 0 })), ctx);
+  }
+  ok(s.ground.length === 2 && s.credit === c0, '위에 서 있어도 자동으로 먹지 않음');
+  for (const d of structuredClone(s.ground)) { s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y; s = step(s, { t: 'pick', id: d.id }, ctx); }
+  ok(s.ground.length === 0 && s.credit > c0, `눌러서 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
+}
+// 균열 안에서는 필드 바닥 보상을 줍지 않는다(좌표가 다름) — 나온 뒤에 그대로 남아 있다
+{
+  let s = step(newGame('qa-pick2', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const r = s.rifts[0]; s.runner.x = r.x; s.runner.y = r.y;
+  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
+  s.ground = [{ id: 'g9', kind: 'credit', v: 5, x: s.runner.x, y: s.runner.y }];   // 러너 바로 밑
+  s = advance(s, Array.from({ length: 30 }, () => ({ x: 0, y: 0 })), ctx);
+  ok(s.mode === 'rift' && s.ground.length === 1 && s.credit === 0, '균열 안에서는 필드 바닥 보상을 줍지 않음');
+}
+// 몹이 장비를 떨군다: 엘리트를 여럿 봉인하면 바닥에 장비가 생기고, 주워야 가방에 들어간다. 균열에서 나오면 남은 것을 챙기고, 쓰러진 판은 못 챙긴다
+{
+  let s = step(newGame('qa-drop', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const g = s.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+  for (const m of g.mobs) { m.elite = true; m.hp = 0; m.weak = true; m.x = g.home[0]; m.y = g.home[1]; }   // 약해진 엘리트를 무리 자리에
+  const bag0 = s.gear.bag.length + s.chips.length;
+  // 봉인은 곁에 서야 되므로 러너를 몹 자리로 옮겨 봉인 시간만큼 돌린다
+  s.runner.x = g.home[0]; s.runner.y = g.home[1];   // 먼 무리는 계산을 쉬므로 무리 자리로
+  s = advance(s, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 5 }, () => ({ x: 0, y: 0 })), ctx);
+  const items = s.ground.filter((d) => d.kind === 'item');
+  const bagNow = s.gear.bag.length + s.chips.length;
+  ok(g.mobs.length > 0 && items.length + (bagNow - bag0) > 0, `엘리트 ${g.mobs.length}마리 봉인 → 장비 ${items.length + bagNow - bag0}개 떨굼(엘리트 확률 ${ctx.C['rft.mob_drop']['엘리트']})`);
+  // 떨어진 장비는 눌러 주울 때만 가방에 든다: 먼 것·밟기만 한 것은 그대로, 누르면 가방 +1
+  s = structuredClone(s);
+  const far = { kind: 'part', id: 'pX', slot: 'skin', family: null, grade: 1, up: 0, chips: [] };
+  s.ground = [{ id: 'gF', kind: 'item', item: far, x: s.runner.x + 10, y: s.runner.y }];
+  const b1 = s.gear.bag.length;
+  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  ok(s.gear.bag.length === b1 && s.ground.length === 1, '멀리 떨어진 장비는 가방에 들지 않음');
+  s = structuredClone(s); s.runner.x += 10;
+  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  ok(s.gear.bag.length === b1 && s.ground.length === 1, '위에 서 있어도 장비를 자동으로 줍지 않음');
+  s = step(s, { t: 'pick', id: 'gF' }, ctx);
+  ok(s.gear.bag.length === b1 + 1 && s.ground.length === 0 && s.gear.bag.some((p) => p.id === 'pX'), '눌러서 줍으면 장비가 가방에 들어감');
+  // 균열: 바닥 장비를 둔 채 나가기 → 챙김 / 쓰러진 채 나가기 → 못 챙김
+  const r = s.rifts[0]; s = structuredClone(s); s.runner.x = r.x; s.runner.y = r.y; s.ground = [];
+  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
+  const it = { kind: 'chip', id: 'cX', attr: '전기', grade: 0, up: 0 };
+  s.ground = [{ id: 'gR', kind: 'item', item: it, x: s.runner.x + 30, y: s.runner.y, where: 'rift' }];
+  const c0 = s.chips.length;
+  s.run.phase = 'done';   // 나가기는 판이 끝났거나 쓰러졌을 때만
+  const left = step(s, { t: 'leave' }, ctx);
+  ok(left.mode === 'field' && left.chips.length === c0 + 1 && left.ground.length === 0, '균열에서 나가면 줍지 않은 장비를 챙겨 나옴');
+  const dead = structuredClone(s); dead.run.phase = 'wave'; dead.run.dead = true;
+  const left2 = step(dead, { t: 'leave' }, ctx);
+  ok(left2.chips.length === c0 && left2.ground.length === 0, '쓰러진 판은 바닥 장비를 못 챙김');
+}
+// 합성(GER-09): 같은 칸·같은 등급 3개 → 한 등급 위, 강화는 가장 높은 것. 다른 칸이 섞이거나 모자라면 안 됨
+{
+  let s = step(newGame('qa-merge', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  s = structuredClone(s);
+  const P = (id, slot, grade, up) => ({ id, slot, family: null, grade, up, chips: [] });
+  s.gear.bag = [P('a', 'skin', 0, 0), P('b', 'skin', 0, 2), P('c', 'skin', 0, 1), P('d', 'nerve', 0, 0)];
+  s.chips = [{ id: 'x', attr: '열', grade: 1, up: 0 }, { id: 'y', attr: '열', grade: 1, up: 3 }, { id: 'z', attr: '열', grade: 1, up: 0 }];
+  const bad = step(s, { t: 'merge', ids: ['a', 'b', 'd'] }, ctx);
+  ok(bad.gear.bag.length === 4, '다른 칸이 섞이면 합성 안 됨');
+  const few = step(s, { t: 'merge', ids: ['a', 'b'] }, ctx);
+  ok(few.gear.bag.length === 4, '2개로는 합성 안 됨');
+  const m = step(s, { t: 'merge', ids: ['a', 'b', 'c'] }, ctx);
+  const made = m.gear.bag.find((p) => !['a', 'b', 'c', 'd'].includes(p.id));
+  ok(m.gear.bag.length === 2 && made && made.slot === 'skin' && made.grade === 1 && made.up === 2, `피부 부품 3개 → 등급 1 하나, 강화 +${made?.up}(가장 높은 것)`);
+  const mc = step(s, { t: 'merge', ids: ['x', 'y', 'z'] }, ctx);
+  ok(mc.chips.length === 1 && mc.chips[0].grade === 2 && mc.chips[0].attr === '열' && mc.chips[0].up === 3, '열 칩 3개 → 등급 2 하나');
+  const topc = structuredClone(mc); topc.chips.push({ ...topc.chips[0], id: 'y2' }, { ...topc.chips[0], id: 'y3' });
+  const nt = step(topc, { t: 'merge', ids: topc.chips.map((c) => c.id) }, ctx);
+  ok(nt.chips.length === 3, '가장 높은 등급은 합성 안 됨');
+}
+// 행동으로 크는 러너(SKL-15): 한 만큼 센다(제한 없음), 단계 = 양 ÷ 단위, 보상이 붙음, 고르게 하면 ×배
+{
+  let s = step(newGame('qa-grow', ctx), { t: 'pickArm', family: '사출' }, ctx);
+  const U = ctx.C['skl.grow_unit'];
+  const x0 = s.runner.x, y0 = s.runner.y;
+  s = advance(s, Array.from({ length: 120 }, () => ({ x: 1, y: 0 })), ctx);
+  const walked = s.grow?.['걷기'] || 0;
+  ok(walked > 1, `몹이 없어도 걸은 만큼 셈(${Math.round(walked)} m)`);
+  s = structuredClone(s); const hp0 = maxHp(s, ctx);
+  s.grow = { ...(s.grow || {}), 버티기: U['버티기'] * 3 };
+  ok(growTier(s, ctx, '버티기') === 3 && Math.abs(maxHp(s, ctx) / hp0 - (1 + 3 * ctx.C['skl.grow_bonus']['버티기'])) < 1e-9, `버티기 3단계 → 최대 체력 ×${(maxHp(s, ctx) / hp0).toFixed(2)}`);
+  ok(!growBalanced(s, ctx), '한 행동만 높으면 고른 러너 꺼짐');
+  s.grow = Object.fromEntries(GROW.map((k) => [k, U[k] * 2]));
+  ok(growBalanced(s, ctx) && Math.abs(growBonus(s, ctx, '걷기') - 2 * ctx.C['skl.grow_bonus']['걷기'] * ctx.C['skl.grow_balance_mult']) < 1e-9, '모두 2단계 → 고른 러너, 보상 ×1.2');
+  // 단계가 오를 때 알림, 쉼터에서 쉬면 휴식으로 셈
+  s = structuredClone(s); s.grow['걷기'] = U['걷기'] * 3 - 0.5;
+  s = advance(s, Array.from({ length: 30 }, () => ({ x: 1, y: 0 })), ctx);
+  ok(s.fx.some((f) => f.k === 'growUp' && f.act === '걷기' && f.tier === 3), '걷기 단계가 오르면 growUp 알림');
+}
+// 하다 보면 열리는 직업(SKL-14): 조건이 차면 저절로 열리고 등급이 오름, 상위·최상위, 러너 격(칭호), 지속 능력·변형·궁극
+{
+  const C = ctx.C, U = C['skl.grow_unit'], T = C['skl.job_tier'];
+  const fresh = () => structuredClone(step(newGame('qa-job', ctx), { t: 'pickArm', family: '사출' }, ctx));
+  const setTier = (s, ks, n) => { s.grow = { ...(s.grow || {}) }; for (const k of ks) s.grow[k] = U[k] * n; return s; };
+  const tick1 = (s) => advance(s, [{ x: 0, y: 0 }], ctx);
+  let s = tick1(fresh());
+  ok(Object.values(s.jobs).every((g) => g === 0) && s.rank === 0, '처음엔 직업이 없고 격 0(러너)');
+  // 한 행동만 높으면 안 열림, 주 행동 둘이 5단계가 되면 그 자리에서 열림(레인메이커 = 때리기·봉인)
+  s = tick1(setTier(structuredClone(s), ['때리기'], T[0]));
+  ok(jobGrade(s, '레인메이커') === 0, '주 행동 하나만 5단계면 안 열림');
+  s = tick1(setTier(structuredClone(s), ['때리기', '봉인'], T[0]));
+  ok(jobGrade(s, '레인메이커') === 1 && s.fx.some((f) => f.k === 'jobUp' && f.job === '레인메이커' && f.grade === 1), '둘 다 5단계 → 레인메이커 Ⅰ + jobUp 알림');
+  ok(!!s.skills['디지털 비'] && s.equipped.includes('디지털 비'), 'Ⅰ등급 → 직업 스킬(디지털 비)이 생기고 칸에 들어감');
+  ok(s.rank === 1 && jobScore(s) === 1, '직업 점수 1 → 러너 격 1(견습 러너)');
+  // 지속 능력은 Ⅱ등급부터. 숙련(스킬 단계)도 조건
+  s = tick1(setTier(structuredClone(s), ['때리기', '봉인'], T[1]));
+  ok(jobGrade(s, '레인메이커') === 1, '행동만 10단계로는 Ⅱ 안 됨(스킬 숙련 3 필요)');
+  s = structuredClone(s); s.skills['디지털 비'].level = C['skl.job_mastery'][1]; s = tick1(s);
+  ok(jobGrade(s, '레인메이커') === 2, '숙련 3 + 10단계 → Ⅱ등급');
+  const x1 = structuredClone(s); x1.jobs['레인메이커'] = 1;
+  ok(Math.abs(jobStat(s, ctx, '피해') - 0.05) < 1e-9 && Math.abs(skillDamage(s, ctx, '기본 공격') / skillDamage(x1, ctx, '기본 공격') - 1.05) < 1e-9, `Ⅱ등급 → 지속 능력 피해 +${jobStat(s, ctx, '피해')}(같은 상태에서 Ⅰ 대비 ×1.05)`);
+  // 등급은 내려가지 않음
+  const down = tick1(setTier(structuredClone(s), ['때리기', '봉인'], 0));
+  ok(jobGrade(down, '레인메이커') === 2, '행동 기록이 줄어도 등급은 내려가지 않음');
+  // 변형: Ⅲ 이상 기본 직업만, 고르면 피해·범위·재사용이 바뀜
+  ok(step(s, { t: 'variant', job: '레인메이커', pick: '세게' }, ctx).jobVar?.['레인메이커'] === undefined, 'Ⅱ등급은 변형을 못 고름');
+  let v = structuredClone(s); v.jobs['레인메이커'] = 3;
+  const d3 = skillDamage(v, ctx, '디지털 비'), v2 = step(v, { t: 'variant', job: '레인메이커', pick: '세게' }, ctx);
+  ok(v2.jobVar['레인메이커'] === '세게' && Math.abs(skillDamage(v2, ctx, '디지털 비') / d3 - C['skl.job_variant']['세게']) < 1e-9, '변형 「세게」 → 직업 스킬 피해 ×1.3');
+  // 상위 직업: 이웃 둘이 모두 Ⅱ 이면 Ⅰ(클라우드 시더 = 레인메이커·아카이버)
+  let u = structuredClone(s); u.jobs['아카이버'] = 2; u = tick1(u);
+  ok(jobGrade(u, '클라우드 시더') === 1 && !!u.skills['씨앗비'], '이웃 둘이 Ⅱ → 상위 직업 클라우드 시더 Ⅰ + 합성 스킬');
+  let u2 = structuredClone(u); u2.jobs['레인메이커'] = 3; u2.jobs['아카이버'] = 3; u2 = tick1(u2);
+  ok(jobGrade(u2, '클라우드 시더') === 2, '둘이 Ⅲ → 상위 Ⅱ');
+  ok(Math.abs(jobStat(u2, ctx, '피해') - 0.05 * (1 + C.tables.ranks[u2.rank]['지속 능력 늘림'] + C['skl.job_combo_mult'])) < 1e-9, '상위 Ⅱ → 부모 지속 능력 +50%');
+  // 궁극: Ⅳ 기본 직업의 스킬은 skl.job_ult_every 번에 한 번 크게(범위·피해 ×)
+  const M = C['skl.job_ult_every'], cast = (ult4, count) => {
+    let z = structuredClone(s); z.jobs['레인메이커'] = ult4 ? 4 : 3; z.jobUlt = { '디지털 비': count };
+    z.equipped = ['디지털 비']; z.skills['디지털 비'].level = 0;
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; });
+    g.chasing = true;
+    z.runner.cds = {}; z.runner.hp = 1e9;
+    return advance(z, [{ x: 0, y: 0 }], ctx);
+  };
+  const plain = cast(true, 0), big = cast(true, M - 1), g3 = cast(false, M - 1);
+  const fx = (z) => z.fx.find((f) => f.k === 'skill' && f.id === '디지털 비');
+  ok(fx(plain) && !fx(plain).ult, '궁극 차례가 아니면 보통 크기');
+  ok(fx(big)?.ult === true && Math.abs(fx(big).r / fx(plain).r - C['skl.job_ult_mult']['범위']) < 1e-9, `${M}번째는 궁극 — 범위 ×${C['skl.job_ult_mult']['범위']}`);
+  ok(fx(g3) && !fx(g3).ult, 'Ⅲ등급은 궁극 없음(Ⅳ부터)');
+  ok(big.jobUlt['디지털 비'] === M, '쓸 때마다 궁극 세는 수가 늚');
+  const hitMobs = (z) => z.fieldMobs.flatMap((g) => g.mobs).filter((m) => m.hp < m.max && !m.weak);   // 약해진 몹은 상태가 지워짐
+  ok(hitMobs(plain).length > 0 && hitMobs(plain).every((m) => m.st.wet > 0), '디지털 비 부가 효과: 맞은 몹이 젖음');
+  {
+    let z = structuredClone(s); z.jobs['스캐너'] = 1; z.skills['스캔'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['스캔'];
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    g.mobs.forEach((m, i) => { m.x = g.home[0] + 3 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; }); g.chasing = true; z.runner.cds = {}; z.runner.hp = 1e9;
+    const kinds = g.mobs.map((m) => m.kind); z.traitSeen = [];
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    ok(z.fx.some((f) => f.k === 'skill' && f.id === '스캔') && kinds.some((k) => z.traitSeen.includes(k)), '스캔 부가 효과: 맞은 몹의 성질이 드러남');
+  }
+  // 오버라이터: 상위 셋 Ⅰ + 고른 러너 → Ⅰ
+  let o = fresh();
+  for (const n of ['클라우드 시더', '덤프 러너', '그리드 위버']) o.jobs[n] = 1;
+  o = tick1(o);
+  ok(jobGrade(o, '오버라이터') === 0, '고른 러너가 꺼져 있으면 오버라이터 안 열림');
+  o = structuredClone(o); o.grow = Object.fromEntries(GROW.map((k) => [k, U[k] * 2])); o = tick1(o);
+  ok(jobGrade(o, '오버라이터') === 1 && !!o.skills['덮어쓰기'], '상위 셋 Ⅰ + 고른 러너 → 오버라이터 Ⅰ + 덮어쓰기');
+  // 데이터(아카이버): 봉인할수록 조각이 쌓여 다음 한 번의 피해가 커지고, 쓰면 비워진다
+  {
+    const run = (pile) => {
+      let z = structuredClone(s); z.jobs['아카이버'] = 1; z.skills['데이터'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['데이터']; z.jobData = pile; z.runner.cds = { '기본 공격': 9999 };
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+      g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; m.hp = m.max = 1e6; }); g.chasing = true; z.runner.hp = 1e9;
+      return advance(z, [{ x: 0, y: 0 }], ctx);
+    };
+    const D = ctx.C['skl.job_data'], a0 = run(0), a10 = run(D['최대']);
+    const v = (z) => z.fx.find((f) => f.k === 'hit')?.v;
+    ok(v(a0) > 0 && Math.abs(v(a10) / v(a0) - (1 + D['최대'] * D['쌓임당'])) < 0.05, `데이터: 조각 ${D['최대']}개 → 피해 ×${1 + D['최대'] * D['쌓임당']}`);
+    ok(a10.jobData === 0, '데이터를 쓰면 조각이 비워짐');
+    let sl = structuredClone(s); sl.jobs['아카이버'] = 1; const g2 = sl.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    for (const m of g2.mobs) { m.sealed = true; m.weak = true; } sl.runner.x = g2.home[0]; sl.runner.y = g2.home[1];
+    sl = advance(sl, [{ x: 0, y: 0 }], ctx);
+    const g3 = sl.fieldMobs.find((x) => x.id === g2.id), n = g3.mobs.length; g3.cleared = false;
+    for (const m of g3.mobs) { m.sealed = false; m.weak = true; m.seal = 0; m.hp = 0; m.x = g3.home[0] + 0.3; m.y = g3.home[1]; }
+    sl.jobData = 0;
+    sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
+    ok(sl.jobData === Math.min(D['최대'], n), `봉인 ${n}마리 → 데이터 조각 ${sl.jobData}개`);
+  }
+  // 표시(스캐너): 스캔에 맞은 몹은 잠시 무엇에 맞든 더 아프고, 시간이 지나면 사라짐
+  {
+    let z = structuredClone(s); z.jobs['스캐너'] = 1; z.skills['스캔'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['스캔']; z.runner.cds = { '기본 공격': 9999 }; z.runner.iframe = 9999;
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 2; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const m0 = () => z.fieldMobs.find((x) => x.id === g.id).mobs[0];
+    ok(m0().mark > 0, '표시: 스캔에 맞은 몹에 약점이 드러남');
+    z.runner.cds = { '기본 공격': 0, '스캔': 9999 };   // 이제 기본 공격만 나가게
+    const withMark = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
+    z.fieldMobs.find((x) => x.id === g.id).mobs[0].mark = 0;
+    const plain = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
+    const hit = (st) => st.fx.find((f) => f.k === 'hit' && f.id === g.mobs[0].id)?.v;
+    ok(hit(withMark) > 0 && hit(plain) > 0 && Math.abs(hit(withMark) / hit(plain) - (1 + ctx.C['skl.job_mark']['피해'])) < 0.15, `표시: 표시된 몹은 같은 공격에 피해 ×${1 + ctx.C['skl.job_mark']['피해']}(${hit(plain)} → ${hit(withMark)})`);
+  }
+  // 스킬 칸 궁극 표시: 궁극이 없으면 null, 있으면 남은 횟수(1 = 다음이 궁극)
+  {
+    const z = structuredClone(s); z.skills['디지털 비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
+    z.jobs['레인메이커'] = 3; const a = ultLeft(z, ctx, '디지털 비');
+    z.jobs['레인메이커'] = 4; z.jobUlt = { '디지털 비': ctx.C['skl.job_ult_every'] - 1 }; const b = ultLeft(z, ctx, '디지털 비');
+    ok(a === null && b === 1 && ultLeft(z, ctx, '기본 공격') === null, `궁극 표시: Ⅲ등급 없음, Ⅳ등급 ${ctx.C['skl.job_ult_every'] - 1}번 쓴 뒤 「다음이 궁극」`);
+  }
+  // 쓰러지면 마지막에 맞은 것을 알려 줌
+  {
+    let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 0.5;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.mode = 'chase'; m.x = g.home[0] + 0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true;
+    z = advance(z, Array.from({ length: 40 }, () => ({ x: 0, y: 0 })), ctx);
+    const d = z.fx.find((f) => f.k === 'dead');
+    ok(d && d.by && d.by.v > 0 && typeof d.by.src === 'string' && d.by.src !== '알 수 없음', `쓰러짐 알림에 마지막에 맞은 것(${d?.by?.src}, 피해 ${d?.by?.v})`);
+  }
+  // 단비(레인메이커): 맞은 몹마다 러너 체력이 참
+  {
+    let z = structuredClone(s); z.jobs['레인메이커'] = 1; z.skills['디지털 비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['디지털 비']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; if (i >= 3) m.weak = true; }); g.chasing = true;
+    z.runner.hp = 5; z.runner.iframe = 99;   // 몹에게 맞지 않게
+    const mx = maxHp(z, ctx);
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const n = z.fx.filter((f) => f.k === 'hit').length;
+    ok(n === 3 && Math.abs(z.runner.hp - (5 + 3 * mx * ctx.C['skl.job_rain'])) < 0.05, `단비: 3마리 맞히면 체력 +${(z.runner.hp - 5).toFixed(2)}`);
+  }
+  // 곪음(덤프 러너): 감염된 몹은 장판 피해가 더 든다
+  {
+    const lose = (infected) => {
+      let z = structuredClone(s); z.jobs['덤프 러너'] = 1; z.equipped = [];
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+      g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0]; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+      const m0 = g.mobs[0]; if (infected) { m0.st.inf = 99999; m0.st.infDps = 0; }
+      z.cb.areas.push({ kind: 'trap', id: '쏟아짐', x: g.home[0], y: g.home[1], r: 3, t: 5, dps: 100, attr: null });
+      z.cb.areas[0].t = 2;
+      z = advance(z, [{ x: 0, y: 0 }], ctx);
+      const mm = z.fieldMobs.find((x) => x.id === g.id).mobs[0]; return m0.max - mm.hp;
+    };
+    const a = lose(false), b = lose(true);
+    const want = 100 * ctx.C['skl.job_fester'] * ctx.dt;   // 감염 자체의 틱 피해는 둘 다 같으므로 차이만 본다
+    ok(a > 0 && Math.abs((b - a) - want) < want * 0.1, `곪음: 감염된 몹은 장판 피해가 +${Math.round(ctx.C['skl.job_fester'] * 100)}%(틱당 ${(b - a).toFixed(2)} 더)`);
+  }
+  // 씨앗(클라우드 시더): 맞은 몹이 잠시 뒤 한 번 더 터짐
+  {
+    let z = structuredClone(s); z.jobs['클라우드 시더'] = 1; z.skills['씨앗비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['씨앗비']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1.5; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const first = z.fx.filter((f) => f.k === 'hit').length, seeded = !!z.fieldMobs.find((x) => x.id === g.id).mobs[0].seed;
+    z.runner.cds = { '기본 공격': 9999, '씨앗비': 9999 };
+    const hp0 = z.fieldMobs.find((x) => x.id === g.id).mobs[0].hp;
+    z = advance(z, Array.from({ length: Math.ceil(ctx.C['skl.job_seed']['뒤'] / ctx.dt) + 2 }, () => ({ x: 0, y: 0 })), ctx);
+    ok(seeded && first === 1, '씨앗: 맞은 몹에 씨앗이 심김');
+    ok(!z.fieldMobs.find((x) => x.id === g.id).mobs[0].seed && z.fieldMobs.find((x) => x.id === g.id).mobs[0].hp < hp0, '씨앗: 시간이 지나면 한 번 더 터지고(체력 줄어듦) 사라짐');
+  }
+  // 따라붙음(하드와이어): 깔린 장판이 러너를 따라다님
+  {
+    let z = structuredClone(s); z.jobs['하드와이어'] = 1; z.skills['회로'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['회로']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1.5; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const ry0 = z.runner.y;
+    z = advance(z, Array.from({ length: 30 }, () => ({ x: 0, y: 1 })), ctx);   // 러너가 움직임
+    const a = z.cb.areas.find((q) => q.id === '회로');
+    ok(a && Math.abs(z.runner.y - ry0) > 1 && Math.abs(a.y - z.runner.y) < 1e-6 && Math.abs(a.x - z.runner.x) < 1e-6, '따라붙음: 회로 장판이 러너 자리를 따라다님');
+  }
+  // 먼 곳(브로드캐스터): 같은 줄에서 먼 몹이 더 아픔
+  {
+    let z = structuredClone(s); z.jobs['브로드캐스터'] = 1; z.skills['신호'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['신호']; z.runner.cds = { '기본 공격': 9999 };
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + (i === 0 ? 3 : 13); m.y = g.home[1]; if (i > 1) m.weak = true; }); g.chasing = true;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    const hs = z.fx.filter((f) => f.k === 'hit').sort((a, b) => a.x - b.x);
+    ok(hs.length === 2 && hs[1].v > hs[0].v * 1.3, `먼 곳: 가까운 몹 ${hs[0]?.v} < 먼 몹 ${hs[1]?.v}`);
+  }
+  // 막(실드): 쓰면 잠깐 받는 피해가 줄어듦 / 이음(링커): 한 줄에 이어 맞은 몹이 많을수록 더 아픔
+  {
+    const setup = (jobId, skill, nMobs) => {
+      let z = structuredClone(s); z.jobs[jobId] = 1; z.skills[skill] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = [skill]; z.runner.cds = { '기본 공격': 9999 };
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9; z.runner.fx = 1; z.runner.fy = 0;
+      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;   // 다른 무리가 줄에 걸리지 않게
+      g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 2 + i * 0.4; m.y = g.home[1]; if (i >= nMobs) m.weak = true; }); g.chasing = true;
+      return advance(z, [{ x: 0, y: 0 }], ctx);
+    };
+    const gz = setup('실드', '인터페이스', 3);
+    ok(gz.runner.guard > 0, `막: 인터페이스를 쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 줄어듦`);
+    const hit = (guard) => {
+      let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };
+      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1000; z.runner.guard = guard;
+      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+      g.mobs.forEach((m, i) => { m.mode = 'chase'; m.x = g.home[0] + 0.8 + i * 0.01; m.y = g.home[1]; }); g.chasing = true;
+      z = advance(z, Array.from({ length: 60 }, () => ({ x: 0, y: 0 })), ctx);
+      return 1000 - z.runner.hp;
+    };
+    const lost0 = hit(0), lost1 = hit(9999);
+    ok(lost0 > 0 && Math.abs(lost1 / lost0 - ctx.C['skl.job_guard']['받는 피해']) < 0.1, `막이 켜져 있으면 받는 피해 ×${ctx.C['skl.job_guard']['받는 피해']}(${Math.round(lost0)} → ${Math.round(lost1)})`);
+    const one = setup('링커', '네트워크', 1), three = setup('링커', '네트워크', 3);
+    const hv = (z) => z.fx.find((f) => f.k === 'hit')?.v;
+    ok(hv(one) > 0 && Math.abs(hv(three) / hv(one) - (1 + 2 * ctx.C['skl.job_link'])) < 0.15,   // 피해가 정수로 반올림돼 나옴
+        `이음: 세 마리를 한 줄에 맞히면 한 마리 피해 ×${1 + 2 * ctx.C['skl.job_link']}`);
+  }
+  // 덮어쓰기(오버라이터 Ⅰ): 쓰면 잠깐 다른 스킬의 재사용 시간이 0
+  {
+    let z = structuredClone(s); z.jobs['오버라이터'] = 1;
+    for (const id of ['덮어쓰기', '디지털 비']) z.skills[id] = z.skills[id] || { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
+    z.equipped = ['덮어쓰기', '디지털 비'];
+    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; }); g.chasing = true;
+    z.runner.cds = { '디지털 비': 9999 }; z.runner.hp = 1e9;
+    z = advance(z, [{ x: 0, y: 0 }], ctx);
+    ok(z.runner.ow > 0 && z.runner.cds['디지털 비'] === 0 && z.fx.some((f) => f.k === 'skill' && f.id === '덮어쓰기'), '덮어쓰기 → 다른 스킬 재사용 시간이 바로 0');
+  }
+  // 러너 격: 점수가 기준을 넘으면 칭호가 저절로, 격 3 부터 스킬 칸 +1
+  let r = fresh(); const names = Object.keys(ctx.jobs);
+  r.jobs = {}; let pts = 0; for (const n of names) { if (pts >= C.tables.ranks[3]['직업 점수']) break; r.jobs[n] = 1; pts++; }
+  for (const n of names) { if (pts >= C.tables.ranks[3]['직업 점수']) break; if ((r.jobs[n] || 0) < 2) { r.jobs[n] = 2; pts++; } }
+  r = tick1(r);
+  ok(r.rank === 3 && jobScore(r) >= 14, `직업 점수 ${jobScore(r)} → 러너 격 ${r.rank}(${C.tables.ranks[r.rank]['칭호']})`);
+  ok(skillSlots(r, ctx) === C['skl.slots'] + 1, `격 3 → 스킬 칸 ${skillSlots(r, ctx)}개`);
+  ok(JSON.stringify(tick1(structuredClone(r))) === JSON.stringify(tick1(structuredClone(r))), '직업 계산도 같은 입력 → 같은 결과');
+}
 if (fail) process.exit(1);

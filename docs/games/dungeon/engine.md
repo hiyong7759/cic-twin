@@ -19,8 +19,8 @@
   fieldMobs: [ { id, zone, home, pos, tier, hp, chasing } ],
   acts: { [행동 수치]: 값 },          // SKL-02
   skills: { [id]: { level, xp, xpBy: { [속성]: 경험 }, embodied, branch } },   // xpBy: SKL-03 속성별
-  equipped: [ skillId, ... ],        // skl.slots 까지
-  job: null,                         // 전직(SKL-14)
+  equipped: [ skillId, ... ],        // skl.slots + 러너 격이 주는 칸 까지
+  jobs: { [직업]: 등급 }, jobVar: { [직업]: 넓게|세게|빠르게 }, jobUlt: { [스킬]: 쓴 횟수 }, rank: 0,   // 직업·러너 격(SKL-14)
   knowledge: [ id, ... ],
   pieces: { [속성]: 수 },            // KNW-03
   research: { [몹 종류]: 정리 수 },   // KNW-06
@@ -48,7 +48,7 @@
 | `enter(rift, tier)` / `leave()` / `retryBoss()` | 균열 들어가기·나가기(RFT-05), 보스 앞에서 다시(RFT-08) |
 | `pickArm(part)` | 시작 팔 부품 고르기(SKL-14) |
 | `branch(skill, pick)` | 스킬 트리 갈림·다시 고르기(SKL-07) |
-| `job(pick)` | 전직 고르기·바꾸기(SKL-14) |
+| `variant(job, pick)` | 직업 스킬 변형 고르기(SKL-14 Ⅲ등급) |
 | `equip(slots)` | SKL-09 |
 | `fit(part)` | 개조 부품 끼우기(GER-01) |
 | `plug(chip, part)` | 속성 칩 꽂기·빼기(GER-13) |

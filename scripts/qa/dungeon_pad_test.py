@@ -1,0 +1,129 @@
+"""던전(/dungeon) 컨트롤러 조작 검사 — 가짜 Xbox 패드를 꽂아 이동·구르기·가방 열기·창 안 커서(끌어 놓기)·도움말을 확인한다.
+존재 이유: 패드 조작은 사람이 매번 패드를 잡아 보지 않으면 고장을 모른다. 표준 매핑을 흉내 낸 가짜 패드로 같은 동작을 자동 검사한다.
+사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/dungeon_pad_test.py   (실패하면 0 아닌 값으로 끝남)
+"""
+import sys, time
+from playwright.sync_api import sync_playwright
+
+URL = "http://localhost:8000/dungeon/"
+fails = []
+
+def check(name, ok):
+    print(("✓ " if ok else "✗ ") + name)
+    if not ok: fails.append(name)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    page = b.new_page(viewport={"width": 1600, "height": 900})
+    errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
+    page.add_init_script("""
+      window.__pad = { connected: true, axes: [0,0,0,0], buttons: Array.from({length:17}, () => ({pressed:false, value:0})) };
+      window.__rumbles = []; window.__pad.vibrationActuator = { playEffect: (t, o) => { window.__rumbles.push(o); return Promise.resolve(); } };
+      navigator.getGamepads = () => [window.__pad];
+      localStorage.removeItem('dungeon.save');
+    """)
+    import os
+    if os.environ.get("PAD_SLOW"): page.context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": int(os.environ["PAD_SLOW"])})   # 느린 컴퓨터 흉내(검사가 느려도 되는지)
+    page.goto(URL, timeout=180000)
+    page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
+    def until(expr, limit=40, step=0.25):
+        t = time.time()
+        while time.time() - t < limit:
+            if page.evaluate(expr): return True
+            time.sleep(step)
+        return False
+    def press(i, t=0.35, done=None):   # 단추를 누른 채 done(JS 식)이 참이 될 때까지(없으면 t초) 유지 — 헤드리스가 느려도 한 프레임은 보게
+        page.evaluate(f"window.__pad.buttons[{i}].pressed=true")
+        if done: until(done, 40)
+        else: time.sleep(t)
+        page.evaluate(f"window.__pad.buttons[{i}].pressed=false")
+        # 느린 컴퓨터(CI)는 놓은 것을 게임이 못 본 채 다음 단추를 누르면 눌림이 이어져 한 번으로 셈한다 → 프레임이 몇 번 돈 것을 확인하고 넘어간다
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"); time.sleep(0.2)
+    def frames(n):   # 화면을 n 번 그릴 때까지 기다림 — 헤드리스는 입력이 없으면 화면을 안 그려 게임 시간도 안 흐르므로, 「멈춤」은 sleep 이 아니라 이걸로 본다
+        page.evaluate(f"new Promise(r => {{ let k = 0; const f = () => (++k >= {n} ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }})")
+    if page.evaluate("!window.__dungeon.state"): press(0, 0.5); time.sleep(1)
+    check("A 로 시작 창의 첫 팔 부품 고르기", page.evaluate("!!window.__dungeon.state"))
+    pos = lambda: page.evaluate("(()=>{const r=window.__dungeon.state.runner;return [r.x,r.y]})()")
+    x0 = pos()[0]; page.evaluate("window.__pad.axes=[1,0,0,0]")
+    ok = until(f"window.__dungeon.state.runner.x - {x0} > 3"); page.evaluate("window.__pad.axes=[0,0,0,0]")
+    check("왼쪽 스틱으로 이동", ok)
+    # 구르기: B 를 누르고 바로 위쪽으로 — 구르는 동안 이동량이 걷기보다 크다
+    page.evaluate("window.__pad.axes=[0,-1,0,0]")
+    page.evaluate("window.__pad.buttons[1].pressed=true")
+    ok = until("window.__dungeon.state.runner.roll > 0", 40, 0.05)   # 구르는 상태가 한 번이라도 켜지면 통과
+    page.evaluate("window.__pad.buttons[1].pressed=false"); page.evaluate("window.__pad.axes=[0,0,0,0]")
+    check("B 로 구르기(구르는 상태가 켜짐)", ok)
+    check("구르기 때 러너가 구르기 동작을 재생함", page.evaluate("!!window.__dungeon.view.animSeen?.has('roll')"))
+    # 가방 + 커서로 부품 끼우기(끌어 놓기)
+    page.evaluate("() => window.__dungeon.patch(st => { st.gear.skin = null; st.gear.bag.push({id:'t1', slot:'skin', grade:1, up:0, chips:[], w:2, h:2}); return st; })")
+    press(12, done="!document.querySelector('#panelR').hidden"); until("!!document.querySelector('#padcur') && !document.querySelector('#padcur').hidden", 20)
+    check("방향키 ↑ 로 가방 열림 + 커서 표시", page.evaluate("!document.querySelector('#panelR').hidden && !document.querySelector('#padcur').hidden"))
+    t_bag = page.evaluate("window.__dungeon.state.t")
+    check("가방을 열어도 게임은 흐름(멈추지 않음)", until(f"window.__dungeon.state.t > {t_bag}", 20))
+    def goto(t):
+        for _ in range(400):
+            cx, cy = page.evaluate("[parseFloat(document.querySelector('#padcur').style.left), parseFloat(document.querySelector('#padcur').style.top)]")
+            dx, dy = t[0]-cx, t[1]-cy
+            if abs(dx) < 8 and abs(dy) < 8: break
+            page.evaluate(f"window.__pad.axes=[{max(-1,min(1,dx/60))},{max(-1,min(1,dy/60))},0,0]"); time.sleep(0.15)
+        page.evaluate("window.__pad.axes=[0,0,0,0]"); time.sleep(0.2)
+    until("document.querySelectorAll('#panelR .item').length > 0", 20)
+    item = page.evaluate("(()=>{const es=[...document.querySelectorAll('#panelR .item')].map(e=>e.getBoundingClientRect()).filter(b=>b.y>360); if(!es.length) return null; const b=es[0]; return [b.x+b.width/2,b.y+b.height/2];})()")
+    check("가방에 부품이 보임", item is not None)
+    if item:
+        goto(item); check("커서를 올리면 설명이 뜸", page.evaluate("!document.querySelector('#tip').hidden"))
+        page.evaluate("window.__pad.buttons[0].pressed=true"); time.sleep(1.0)
+        goto(page.evaluate("(()=>{const b=document.querySelector('.eq[data-slot=skin]').getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2];})()"))
+        check("끌면 맞는 칸이 하이라이트", page.evaluate("!!document.querySelector('.eq.drop')"))
+        page.evaluate("window.__pad.buttons[0].pressed=false")
+        check("A 를 놓으면 부품이 끼워짐", until("!!window.__dungeon.state.gear.skin", 20))
+    press(1, done="document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden")
+    check("B 로 창 닫힘", page.evaluate("document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden"))
+    L = "document.querySelector('#panelL')"
+    def panel_has(txt): return page.evaluate(f"!{L}.hidden && {L}.textContent.includes({txt!r})")
+    seen = []
+    for want in ["장착", "행동 8가지", "직업은 고르지 않는다", "몹 도감"]:   # 스킬 → 행동 기록 → 직업 지도 → 지식
+        press(13, done=f"!{L}.hidden && {L}.textContent.includes({want!r})")
+        seen.append(panel_has(want))
+    press(13, done=f"{L}.hidden")
+    check("방향키 ↓ 로 스킬 → 행동 기록 → 직업 지도 → 지식 → 닫기", all(seen) and page.evaluate(f"{L}.hidden"))
+    if not all(seen): print("   (본 것)", seen)
+    press(10, done="window.__dungeon.view.zoomT > 1.2")
+    check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
+    page.keyboard.press("KeyH")
+    check("H 로 도움말 열림(설명서 표)", until("document.querySelector('#panelL').textContent.includes('구르기')", 20))
+    page.evaluate("""window.__dungeon.patch(st => {
+      const g = st.fieldMobs.filter(x => !x.cleared && x.mobs.length)[0];
+      st.runner.x = g.home[0]; st.runner.y = g.home[1]; st.runner.hp = 60;
+      g.mobs.forEach(m => { m.mode='chase'; m.x = g.home[0]+0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true; return st; })""")
+    check("맞으면 패드가 진동함", until("window.__rumbles.length > 0", 20))
+    page.evaluate("window.__dungeon.patch(st => { st.runner.hp = 1e6; st.runner.iframe = 99999; st.fieldMobs.forEach(g => { g.chasing = false; g.cleared = true; }); return st; })")
+    page.evaluate("document.querySelector('#center').hidden = true")
+    page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)   # 열린 창부터 닫고
+    page.evaluate("document.querySelector('[data-panel=esc]').click()"); time.sleep(0.6)   # 메뉴 단추(≡)
+    t_menu = page.evaluate("window.__dungeon.state.t"); frames(20)
+    menu_paused = page.evaluate("window.__dungeon.state.t") == t_menu and page.evaluate("document.querySelector('#panelL').textContent.includes('일시 정지')")
+    page.locator(".card", has_text="패드 진동").locator("button").click(); time.sleep(0.3)
+    press(1); time.sleep(1.0)
+    check("메뉴에서 진동을 끄면 더는 안 떪", page.evaluate("localStorage.getItem('dungeon.rumble')") == "0")
+    check("메뉴를 연 동안은 게임이 멈추고(일시 정지 표시), 닫으면 이어짐", menu_paused and until(f"window.__dungeon.state.t > {t_menu}", 20))
+    # 바닥 장비: 오른쪽 스틱을 그쪽으로 기울이면 줍기 전에 설명이 뜬다(조준점 8 m 와 다른 4 m·15° 자리에 두어 방향으로 고르는지 본다)
+    page.evaluate("""window.__dungeon.patch(st => { const R = st.runner, a = st.gear.arm;
+      (st.ground ||= []).push({ id: 'gq', kind: 'item', item: { ...structuredClone(a), id: 'iq', grade: 1, up: 1, kind: 'part' }, x: R.x + 3.86, y: R.y + 1.04, where: st.mode }); return st; })""")
+    page.evaluate("window.__pad.axes=[0,0,1,0]")
+    tip_ok = until("!document.querySelector('#tip').hidden && document.querySelector('#tip').textContent.includes('줍는다')", 20)
+    page.evaluate("window.__pad.axes=[0,0,-1,0]")
+    gone_ok = until("document.querySelector('#tip').hidden", 20)
+    page.evaluate("window.__pad.axes=[0,0,0,0]")
+    check("오른쪽 스틱을 바닥 장비 쪽으로 기울이면 설명이 뜨고, 돌리면 닫힘", tip_ok and gone_ok)
+    # 줍기는 자동이 아니다: 위에 서 있어도 가만두고, A 를 눌러야 받는다
+    page.evaluate("""window.__dungeon.patch(st => { const R = st.runner; st.ground = []; st.ground.push({ id: 'gp', kind: 'credit', v: 7, x: R.x + 1, y: R.y, where: st.mode }); return st; })""")
+    time.sleep(0.5); frames(20)
+    still = page.evaluate("window.__dungeon.state.ground.some(d => d.id === 'gp')")
+    press(0); time.sleep(0.5)
+    taken = page.evaluate("!window.__dungeon.state.ground.some(d => d.id === 'gp')")
+    check("가까이 있어도 자동으로 먹지 않고, A 를 눌러야 줍는다", still and taken)
+    check("콘솔 오류 없음", not errs)
+    if errs: print(errs[:3])
+    b.close()
+sys.exit(1 if fails else 0)
