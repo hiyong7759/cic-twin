@@ -106,6 +106,7 @@ export class View {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec3 uRun; uniform vec3 uCam; uniform vec4 uRoom;')
         .replace('void main() {', `void main() {
   if (vWp.y > uRoom.w && distance(vWp.xz, uRoom.xy) < uRoom.z) discard;
+  if (uRoom.w < 900.0 && distance(vWp.xz, uRoom.xy) > uRoom.z + 0.8) discard;   // 건물 안에서는 바깥 도시를 지운다(단절)
   vec2 a = uRun.xz, b = uCam.xz, p = vWp.xz, ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
   if (vWp.y > 2.6 && t > 0.02) { float rr = 2.6 + t * 9.0, dd = distance(p, a + ab * t); float f = smoothstep(rr, rr * 0.45, dd);
     ivec2 bi = ivec2(mod(gl_FragCoord.xy, 4.0)); float bm = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.)[bi.x + bi.y * 4];
@@ -219,13 +220,16 @@ export class View {
     const b = R.inB >= 0 && !inRift ? ctx.city.buildings[R.inB] : null;
     if (b) { const w = (b.box[2] - b.box[0]) / 2, h = (b.box[3] - b.box[1]) / 2; this.cut.room.value.set(b.c[0], -b.c[1], Math.sqrt(w * w + h * h) + 2, 3.2); }
     else this.cut.room.value.set(0, 0, 0, 9999);
+    // 건물 안에서는 바깥과 단절: 바깥 도시·몹·사람·이름표·입구 표시를 보이지 않게(사용자 2026-12-19 "건물 안에 들어왔을 때는 외부랑 단절")
+    this.room = b ? { x: b.c[0], y: b.c[1], r: this.cut.room.value.z + 0.8 } : null;
+    const inRoom = (x, y) => !this.room || Math.hypot(x - this.room.x, y - this.room.y) <= this.room.r;
     // 몹
     const mobs = inRift ? s.cb.mobs : s.fieldMobs.filter((g) => !g.cleared && len2(g.home[0] - rx, g.home[1] - ry) < 140 * 140).flatMap((g) => g.mobs);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
     const t = performance.now() / 1000;
     const bars = [];
     for (const k of ['추격', '돌진', '원거리', '무리', '엘리트', '보스']) this.instances[k].count = 0;
-    const closeMobs = mobs.filter((m) => !m.sealed && len2(m.x - rx, m.y - ry) < 48 * 48).sort((p, q) => len2(p.x - rx, p.y - ry) - len2(q.x - rx, q.y - ry)).slice(0, 60);
+    const closeMobs = mobs.filter((m) => !m.sealed && inRoom(m.x, m.y) && len2(m.x - rx, m.y - ry) < 48 * 48).sort((p, q) => len2(p.x - rx, p.y - ry) - len2(q.x - rx, q.y - ry)).slice(0, 60);
     const keep = new Set();
     for (const m of closeMobs) {
       const [x, y] = lerp(m, m.id); keep.add(m.id);
@@ -279,7 +283,7 @@ export class View {
     // 필드: 상자·문·균열 입구·탐지 화살표
     const boxI = this.instances.box, doorI = this.instances.door, padI = this.instances.doorPad, beamI = this.instances.doorBeam; let nb = 0, nd = 0;
     this.doorPadMat.opacity = 0.22 + 0.12 * Math.sin(t * 3);
-    if (!inRift) {
+    if (!inRift && !b) {
       for (const bd of ctx.city.buildings) {
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 70 * 70) continue;
         for (const d of bd.doors) if (nd < 128) { Q.setFromEuler(new THREE.Euler(0, Math.atan2(d[2], d[3]) + Math.PI / 2, 0)); { const dm = M.compose(V(d[0], d[1]), Q, S.set(1, 1, 1)); doorI.setMatrixAt(nd, dm); padI.setMatrixAt(nd, dm); beamI.setMatrixAt(nd, dm); nd++; } }
@@ -290,7 +294,7 @@ export class View {
     }
     boxI.count = nb; doorI.count = padI.count = beamI.count = nd; boxI.instanceMatrix.needsUpdate = doorI.instanceMatrix.needsUpdate = padI.instanceMatrix.needsUpdate = beamI.instanceMatrix.needsUpdate = true;
     const ri = this.instances.rift, rr = this.instances.riftRing; let nr = 0;
-    if (!inRift) for (const r of s.rifts) { Q.setFromEuler(new THREE.Euler(0, t * 0.6 + nr, 0)); ri.setMatrixAt(nr, M.compose(V(r.x, r.y), Q, S.set(1 + 0.1 * Math.sin(t * 4 + nr), 1, 1))); rr.setMatrixAt(nr, M.compose(V(r.x, r.y, 0.06), Q.identity(), S.set(1, 1, 1))); nr++; }
+    if (!inRift && !b) for (const r of s.rifts) { Q.setFromEuler(new THREE.Euler(0, t * 0.6 + nr, 0)); ri.setMatrixAt(nr, M.compose(V(r.x, r.y), Q, S.set(1 + 0.1 * Math.sin(t * 4 + nr), 1, 1))); rr.setMatrixAt(nr, M.compose(V(r.x, r.y, 0.06), Q.identity(), S.set(1, 1, 1))); nr++; }
     ri.count = rr.count = nr; ri.instanceMatrix.needsUpdate = rr.instanceMatrix.needsUpdate = true;
     const near = !inRift && s.rifts.length ? s.rifts.reduce((a2, r) => (len2(r.x - rx, r.y - ry) < len2(a2.x - rx, a2.y - ry) ? r : a2)) : null;
     this.arrow.visible = !!near && len2(near.x - rx, near.y - ry) > 10 * 10;
@@ -339,7 +343,7 @@ export class View {
     // 지금 낀 것보다 나은 장비는 ▲, 못한 것은 ▼ 와 함께 흐리게(사용자 2026-12-19 "등급·이름·내가 필요한 걸 줍기 전에 인지하게")
     const dt = this.dt || 0, pickR = ctx.C['fld.pick_r']; this.labelRects = [];
     for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) {
-      const dist = Math.hypot(d.x - rx, d.y - ry); if (dist > 45) continue;
+      const dist = Math.hypot(d.x - rx, d.y - ry); if (dist > 45 || (this.room && Math.hypot(d.x - this.room.x, d.y - this.room.y) > this.room.r)) continue;
       const [sx, sy, ok] = this.toScreen(d.x, d.y, 0.2); if (!ok) continue;
       const reach = dist <= pickR, hov = this.hoverG === d.id, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), c = groundColor(d);
       const big = d.kind === 'item', dl = big ? gearDelta(s, ctx, d.item) : null, want = dl === null ? 1 : dl > 0.05 ? 2 : dl < -0.05 ? 0 : 1;
@@ -370,6 +374,7 @@ export class View {
       return true;
     });
     if (!inRift && this.npcs) for (const n of this.npcs) {   // 동네 사람 이름(머리 위, 장르 관례)
+      if (this.room && Math.hypot(n.x - this.room.x, n.y - this.room.y) > this.room.r) continue;
       if (len2(n.x - rx, n.y - ry) > 40 * 40) continue;
       const [sx, sy, ok] = this.toScreen(n.x, n.y, 2.2); if (!ok) continue;
       g.font = '700 13px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
@@ -378,7 +383,7 @@ export class View {
       g.fillStyle = '#ffffff'; g.fillText(txt, sx, sy - 3);
       g.font = '600 11px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.fillStyle = '#9a94c8'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.role, sx, sy - 21); g.fillText(n.role, sx, sy - 21);
     }
-    if (!inRift) for (const r of s.rifts) {                  // 균열 이름(땅 위 글자, 장르 관례)
+    if (!inRift && !this.room) for (const r of s.rifts) {                  // 균열 이름(땅 위 글자, 장르 관례)
       if (len2(r.x - rx, r.y - ry) > 45 * 45) continue;
       const [sx, sy, ok] = this.toScreen(r.x, r.y, 9.6); if (!ok) continue;
       const txt = `균열 — ${r.type}`; g.font = '700 13px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
@@ -478,7 +483,7 @@ export class View {
         return { ...n, root, mixer };
       });
     }
-    for (const n of this.npcs) { n.root.visible = !inRift; if (!inRift) n.mixer.update(dt); }
+    for (const n of this.npcs) { n.root.visible = !inRift && (!this.room || Math.hypot(n.x - this.room.x, n.y - this.room.y) <= this.room.r); if (!inRift) n.mixer.update(dt); }
   }
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx) {
