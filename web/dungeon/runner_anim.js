@@ -163,7 +163,8 @@ export class RunnerAnim {
     const fight = this.t - this.fightT < 3.5 ; this.rdy += ((fight ? 1 : 0) - this.rdy) * ease(h, fight ? 0.07 : 0.28);
     if (was < 0.3 && this.raw > 1 && !this.going) { this.ph = 0.12; this._cut(0.08); this.going = true; } if (!moving) this.going = false; if (this.haltT != null) this.w0 = this.haltW * (1 - sm(0, 0.3, this.t - this.haltT)); else { const wt = sm(0.05, this.gait[0].v * 0.95, s); this.w0 += (wt - this.w0) * ease(h, 0.06); if (Math.abs(wt - this.w0) < 0.004) this.w0 = wt; }      // 서 있다가 박차고 나가는 첫 발
     // 동작이 끝났는지
-    if (act) { act.t += h * act.rate; const D = act.c.dur, tail = act.n === 'roll' ? (moving ? 0.12 : 0.02) : act.n === 'drink' ? 0.06 : moving ? 0.1 : 0.03; if (act.t >= D - tail) { if (HOLD.has(act.n)) act.t = Math.min(act.t, D); else { this.act = null; this._cut(act.n === 'roll' ? 0.06 : 0.085); if (act.n === 'roll') { this.dip.v -= 0.5; if (moving) this.ph = 0.1; } } } }
+    if (act) { act.t += h * act.rate * (act.n === 'roll' ? 1.3 - 0.62 * sm(0.42, 0.62, act.t / act.c.dur) : 1);      // 구르기: 뛰어드는 앞부분은 빠르게, 발을 딛고 일어나는 뒷부분은 천천히(고르게 빨리 돌리면 발이 바닥에 내리꽂힌다)
+      const D = act.c.dur, tail = act.n === 'roll' ? (moving ? 0.12 : 0.02) : act.n === 'drink' ? 0.06 : moving ? 0.1 : 0.03; if (act.t >= D - tail) { if (HOLD.has(act.n)) act.t = Math.min(act.t, D); else { this.act = null; this._cut(act.n === 'roll' ? 0.06 : 0.085); if (act.n === 'roll') { this.dip.v -= 0.5; if (moving) this.ph = 0.1; } } } }
     // 자세 → 관성 이음
     let T = this._target(s, 0);
     if (this.cut && this.last) { const T1 = this._target(s, h), L = this.last, L2 = this.last2 || L; this.half = this.cut; this.io = T.q.map((q, i) => { const x = qlog(qm(L.q[i], qi(q))), w = sub(mul(qlog(qm(L.q[i], qi(L2.q[i]))), 1 / L2.dt || 0), mul(qlog(qm(q, qi(T1.q[i]))), 1 / h)), k = Math.min(1, 14 / (len(w) + 1e-6)); return this._fade(x, mul(w, k)); }); this.ip = this._fade(sub(L.p, T.p), [0, 0, 0]); this.ioT = 0; } this.cut = 0;
@@ -208,7 +209,7 @@ export class RunnerAnim {
   /** 디딘 발을 땅에 붙인다. 달릴 때는 디딘 동안만, 서 있을 때는 몸이 멀어지면 발을 떼어 옮긴다 */
   _feet(F, F0, { h, s, yaw }) {
     const cx = this.at[0], cz = this.at[2], c = Math.cos(yaw), n = Math.sin(yaw), toW = (p) => [cx + p[0] * c + p[2] * n, p[1], cz - p[0] * n + p[2] * c], toM = (w) => { const x = w[0] - cx, z = w[2] - cz; return [x * c - z * n, w[1], x * n + z * c]; };
-    const stand = !this.full && (s < 0.55 || (this.raw < 0.3 && s < 3.2)), spin = !!this.full, grip = !spin || this.full.n === 'sweep', Y = qy(yaw), Yi = qi(Y);
+    const stand = !this.full && (s < 0.55 || (this.raw < 0.3 && s < 3.2)), spin = !!this.full, grip = !spin || this.full.n === 'sweep' || (this.full.n === 'roll' && this.full.t > this.full.c.dur * 0.8), Y = qy(yaw), Yi = qi(Y);
     const goal = this.side.map((f, i) => {
       const A = F0.P[f.a], O = sub(F0.P[f.b], A), B = toW(F0.P[f.b]), w = [B[0], A[1], B[2]], fq = qm(F0.M[f.a], qi(f.rq ||= this._fk(this.rest, this.off[0]).M[f.a])), by = yaw + 2 * Math.atan2(fq[1], fq[3]);      // 붙잡는 점은 앞발볼, 방향은 발이 실제로 향한 쪽(뒤꿈치를 들거나 돌아도 앞발이 밀리지 않는다)
       if (spin) { f.yaw = by; f.oyaw = 0; } const wv = f.pw ? mul([w[0] - f.pw[0], 0, w[2] - f.pw[2]], 1 / h) : [0, 0, 0], fs = f.pw ? Math.hypot(w[0] - f.pw[0], w[2] - f.pw[2]) / h : 9; f.pw = w; const low = grip && A[1] < this.floor[i][0] + 0.055 && F0.P[f.b][1] < this.floor[i][1] + 0.028; let out = w, dy = 0, fy = 0; const other = this.side[1 - i];
@@ -231,7 +232,7 @@ export class RunnerAnim {
     let need = 0; this.side.forEach((f, i) => { if (!f.on) return; const H = F.P[f.h], t = goal[i].t, L = (this.L[i][0] + this.L[i][1]) * 0.982, r2 = (H[0] - t[0]) ** 2 + (H[2] - t[2]) ** 2; need = Math.max(need, H[1] - t[1] - Math.sqrt(Math.max(0, L * L - r2))); });
     const sag = clamp(this.sag.step(clamp(need, 0, 0.14), h), 0, 0.14); if (sag) for (const x of F.P) x[1] -= sag;
     this.kw += ((grip ? 1 : 0) - this.kw) * ease(h, grip ? 0.05 : 0.03); const kw = this.kw;      // 구를 때는 기록된 다리 자세를 쓰되, 발이 바닥 밑으로 들어가면 그만큼 들어 올린다
-    this.side.forEach((f, i) => { const g = goal[i], toe = g.toe, t = mix3(F.P[f.a], g.t, kw), R = qmix(F.M[f.a], g.R, kw); if (kw < 0.99) { const u = -this._sole(i, t, R) - 0.045 * (1 - kw), up = (u + Math.sqrt(u * u + 0.0025 * (1 - kw) + 1.6e-5)) / 2; if (kw < 0.01 && up < 0.0005) return; t[1] += up; } this._ik(F, f, this.L[i], t); F.M[f.a] = R; F.M[f.b] = qm(R, toe); });
+    this.side.forEach((f, i) => { const g = goal[i], toe = g.toe, t = mix3(F.P[f.a], g.t, kw), R = qmix(F.M[f.a], g.R, kw); if (kw < 0.99) { const u = -this._sole(i, t, R) - 0.02 * (1 - kw), up = (u + Math.sqrt(u * u + 0.0025 * (1 - kw) + 1.6e-5)) / 2; if (kw < 0.01 && up < 0.0005) return; t[1] += up; } this._ik(F, f, this.L[i], t); F.M[f.a] = R; F.M[f.b] = qm(R, toe); });
   }
   _sole(i, a, rot) {                                                                        // 발목이 a 에 있고 발이 rot 만큼 돌았을 때 밑창(앞코·뒤꿈치)의 가장 낮은 높이
     const f = this.side[i], S = f.sole ||= (() => { const R = this._fk(this.rest, this.off[0]), A = R.P[f.a], q = qi(R.M[f.a]); return [0.092, -0.138].map((z) => qr(q, sub([A[0], 0, z], A))); })();
