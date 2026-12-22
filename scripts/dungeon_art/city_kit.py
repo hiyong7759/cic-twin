@@ -122,7 +122,7 @@ def road_lines(roads, half):
         d.polygon(T(p.exterior.coords), fill=255)
         for h in p.interiors:
             d.polygon(T(h.coords), fill=0)
-    sk, dist = medial_axis(np.asarray(im) > 0, return_distance=True)
+    sk, dist = medial_axis(np.asarray(im) > 0, return_distance=True, rng=0)      # rng 를 고정해야 실행마다 차·사람 자리가 같다
     pts = set(zip(*np.nonzero(sk))); nb = lambda p: [(p[0] + a, p[1] + b) for a in (-1, 0, 1) for b in (-1, 0, 1) if (a or b) and (p[0] + a, p[1] + b) in pts]
     deg = {p: len(nb(p)) for p in pts}; nodes = {p for p in pts if deg[p] != 2}
     used, out = set(), []
