@@ -24,9 +24,40 @@ export async function loadLook(base, renderer) {
   if (theme.wear) { wear = await new THREE.TextureLoader().loadAsync(new URL('./wear.jpg', import.meta.url).href); wear.colorSpace = THREE.NoColorSpace; wear.wrapS = wear.wrapT = THREE.RepeatWrapping; wear.anisotropy = tex.anisotropy; }
   return {
     lamps: info.lamps, theme,
-    u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 }, uRl: { value: 1.2 }, uT: { value: 0 }, uWe: { value: wear }, uAir: { value: theme.air || 0 } },
+    u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 }, uRl: { value: 1.2 }, uT: { value: 0 }, uWe: { value: wear }, uAir: { value: theme.air || 0 }, uRo: { value: null }, uRz: { value: null }, uRn: { value: 0 } },
   };
 }
+
+// 가게 안 아홉 곳의 그림과 깊이(build_rooms.py). 첫 화면 뒤에 받는다. 없으면 도시 파일에 든 흐린 그림을 그대로 쓴다
+export async function loadRooms(look, base = './') {
+  const [c, z] = await Promise.all(['rooms.webp', 'rooms_z.webp'].map((f) => new THREE.TextureLoader().loadAsync(base + f)));
+  for (const t of [c, z]) { t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; } c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = 4; z.colorSpace = THREE.NoColorSpace; z.generateMipmaps = false; z.minFilter = THREE.LinearFilter;
+  look.u.uRo.value = c; look.u.uRz.value = z; look.u.uRn.value = 1;
+}
+
+// 가게 유리 너머를 실제 방처럼: 눈길을 방 안으로 조금씩 밀어 넣어 깊이 그림과 만나는 곳의 색을 읽는다. 방 크기·보는 자리는 build_rooms.py 의 RW·RH·RD_·EYE·EH 와 같아야 한다
+const ROOM = `
+uniform sampler2D uRo, uRz; uniform float uRn;
+vec2 rmP(vec3 p){ float k = 4.5 / (4.5 + p.y); return clamp(vec2(((p.x - 2.79) * k + 2.79) / 5.58, 1.0 - ((p.z - 1.6) * k + 1.6) / 3.3), vec2(0.004), vec2(0.996)); }
+bool rmIn(vec2 uv, out vec3 col){
+  vec2 g = uv * 2048.0, s = vec2(512.0, 341.0), c = floor(g / s), q = g - c * s; float k = mod(c.x + c.y * 4.0, 12.0), r = k < 1.5 ? k : k < 2.5 ? -1.0 : k < 6.5 ? k - 1.0 : k < 7.5 ? -1.0 : k < 10.5 ? k - 2.0 : -1.0;
+  vec2 w = (q - vec2(18.0, 30.0)) / vec2(476.0, 281.0), sx = dFdx(g), sy = dFdy(g); if (uRn < 0.5 || r < 0.0 || w.x < 0.0 || w.x > 1.0 || w.y < 0.0 || w.y > 1.0) return false;
+  vec3 px = dFdx(vLw), py = dFdy(vLw), N = normalize(cross(px, py)), V = vLw - cameraPosition; if (dot(N, V) > 0.0) N = -N; vec3 T = normalize(vec3(N.z, 0.0, -N.x)); T *= sign(sx.x * dot(px, T) + sy.x * dot(py, T));
+  vec3 d = vec3(dot(V, T), max(-dot(V, N), 1e-3), V.y); d /= d.y; vec3 p = vec3(w.x * 5.58, 0.0, (1.0 - w.y) * 3.3); vec2 o = vec2(mod(r, 3.0), floor(r / 3.0)), a = w; float far = smoothstep(16.0, 26.0, length(V)), z = 0.0, e = 0.0;
+  if (far < 1.0) {
+    e = -textureLod(uRz, (a + o) / 3.0, 0.0).r * 6.2; float hit = 0.0;
+    for (int i = 1; i <= 26; i++) {      // 앞에 있다가 막 뒤로 넘어간 자리만 부딪힌 것으로 친다. 사람·의자처럼 얇은 것 뒤를 지나가는 눈길은 계속 보낸다(안 그러면 여러 겹으로 번진다)
+      float zn = 6.2 * float(i) / 26.0, en = zn - textureLod(uRz, (rmP(p + d * zn) + o) / 3.0, 0.0).r * 6.2;
+      if (e < 0.0 && en >= 0.0 && en < 0.42) { float lo = z, hi = zn; for (int j = 0; j < 4; j++) { float m = 0.5 * (lo + hi); if (m - textureLod(uRz, (rmP(p + d * m) + o) / 3.0, 0.0).r * 6.2 >= 0.0) hi = m; else lo = m; } z = hi; hit = 1.0; break; }
+      z = zn; e = en;
+    }
+    if (hit < 0.5) z = min(6.0, min(d.x > 0.0 ? (5.56 - p.x) / d.x : d.x < 0.0 ? (0.02 - p.x) / d.x : 9.0, d.z > 0.0 ? (3.28 - p.z) / d.z : d.z < 0.0 ? (0.02 - p.z) / d.z : 9.0));      // 못 만나면 방의 벽·천장·바닥
+    a = mix(rmP(p + d * z), w, far);
+  }
+  vec2 u = sx / s * vec2(680.0, 402.0) * 1.08, v = sy / s * vec2(680.0, 402.0) * 1.2; col = textureLod(uRo, (a + o) / 3.0, max(0.0, 0.5 * log2(max(dot(u, u), dot(v, v)) + 1e-9))).rgb;
+  float b = abs(mod(q.x - 18.0 + 79.33, 158.67) - 79.33); col *= smoothstep(3.0, 4.6, b) * (0.80 + 0.20 * smoothstep(0.0, 0.03, min(w.y, 1.0 - w.y)));      // 유리 칸막이
+  return true;
+}`;
 
 // 밤 도시를 비추는 둘레 그림(차체·유리·젖은 길이 새까맣지 않게): 아래는 거리 불빛, 위는 어두운 하늘, 사이사이 광고판 같은 밝은 판
 export function nightEnv(renderer, th = THEMES.base) {
@@ -69,7 +100,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 ${bare && !cheap ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
-varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }\nvec3 crisp(sampler2D t, vec2 uv){ vec2 z = vec2(textureSize(t, 0)), p = uv * z, w = fwidth(p); vec3 c = texture2D(t, uv).rgb; if (max(w.x, w.y) > 0.7) return c; vec2 q = p - 0.5, f = fract(q); f = clamp((f - 0.5) / max(w, vec2(0.30)) + 0.5, 0.0, 1.0); return textureLod(t, (floor(q) + 0.5 + f) / z, 0.0).rgb; }' : ''} ${worn || cheap || live === 3 ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
+varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }\nvec3 crisp(sampler2D t, vec2 uv){ vec2 z = vec2(textureSize(t, 0)), p = uv * z, w = fwidth(p); vec3 c = texture2D(t, uv).rgb; if (max(w.x, w.y) > 0.7) return c; vec2 q = p - 0.5, f = fract(q); f = clamp((f - 0.5) / max(w, vec2(0.30)) + 0.5, 0.0, 1.0); return textureLod(t, (floor(q) + 0.5 + f) / z, 0.0).rgb; }' : ''} ${worn || cheap || live === 3 ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${live === 3 ? ROOM : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (cheap ? `
   { vec3 dx = dFdx(vLp), dy = dFdy(vLp), an = abs(cross(dx, dy)); vec2 t, tx, ty; if (an.y >= an.x && an.y >= an.z) { t = vLp.xz; tx = dx.xz; ty = dy.xz; } else if (an.x > an.z) { t = vLp.zy; tx = dx.zy; ty = dy.zy; } else { t = vLp.xy; tx = dx.xy; ty = dy.xy; }      // 면이 바라보는 쪽에 맞춰 붙인다
     float lv = 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 9.0, a = textureLod(uWe, t * 0.105, lv - 3.25).g; vec3 b = textureLod(uWe, t * 0.43 + 0.5, lv - 1.22).rgb;      // 흐림 단계를 직접 구한다(textureGrad 는 훨씬 느리다)
@@ -83,7 +114,7 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
   { float id = floor(vLw.x / 14.0) * 7.0 + floor(vLw.z / 14.0) * 31.0, tk = floor(uT * 11.0), on = step(0.985, lvH(floor(uT * 0.7) + id)), band = floor(vLw.y * 2.2);
     vec2 lu = vEmissiveMapUv + vec2((lvH(band + tk) - 0.5) * 0.02 * on * step(0.6, lvH(band * 1.7 + tk)), 0.0);
     totalEmissiveRadiance *= texture2D(emissiveMap, lu).rgb * (0.90 + 0.10 * sin(vLw.y * 9.0 - uT * 5.0)) * (1.0 + 0.35 * smoothstep(0.97, 1.0, sin(vLw.y * 0.32 - uT * 1.1 + id))); }` : live ? `
-  totalEmissiveRadiance *= crisp(emissiveMap, vEmissiveMapUv);` : '#include <emissivemap_fragment>') + (live === 3 ? `
+  vec3 rmE = totalEmissiveRadiance; totalEmissiveRadiance *= crisp(emissiveMap, vEmissiveMapUv);${live === 3 ? ' { vec3 c; if (dot(texture2D(map, vMapUv).rgb, vec3(0.333)) < 0.03 && rmIn(vEmissiveMapUv, c)) totalEmissiveRadiance = rmE * c * 1.15; }      // 붙은 전단은 그대로 두고 유리 안만 방으로' : ''}` : '#include <emissivemap_fragment>') + (live === 3 ? `
   { vec2 g = vec2(vLw.x + vLw.z, vLw.y); vec3 a = texture2D(uWe, g / 2.6).rgb, b = texture2D(uWe, g / 0.9 + 0.3).rgb; totalEmissiveRadiance *= 1.06 - 0.22 * a.g * b.b - 0.10 * b.b; }      // 유리의 손자국과 물때` : '') + (live === 2 ? `
   { float id = floor(vLw.x / 5.0) * 7.0 + floor(vLw.z / 5.0) * 31.0; if (lvH(id) > 0.90) totalEmissiveRadiance *= mix(1.0, 0.12, step(0.72, lvH(floor(uT * 13.0) + id)) * step(0.45, lvH(floor(uT * 0.8) + id * 1.3))); }` : '') + `
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5;

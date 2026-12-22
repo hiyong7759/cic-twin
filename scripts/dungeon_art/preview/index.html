@@ -113,7 +113,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, nearFirst } from "./city_look.js";
+import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, nearFirst, loadRooms } from "./city_look.js";
 import { castStage } from "./cast_colors.js";
 
 const $ = (s) => document.querySelector(s);
@@ -308,6 +308,7 @@ async function loadRunners() {
   buildRunnerStage();
   useRunner("f");
   if (mode === "runner") msg.hidden = true;
+  if (CITY === "neon") loadRooms(look).catch((e) => console.warn(e));      // 가게 안 그림과 깊이
   if (CITY === "neon" && window.DecompressionStream) for (const [name, add] of [["cars_near", (b) => props.addCars(b)], ["crowd_near", (b) => props.addNear(b, look)], ["props_near", (b) => props.addProps(b, look)]]) for (const u of [name + ".wasm", name + ".bin"]) {      // 가까운 차·행인·노점용 정교한 모형: 없거나 못 풀면 가벼운 것 그대로
     try { const r = await fetch(u); if (!r.ok) continue; const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); await add(buf); break; } catch (e) { console.warn(e); }
   }

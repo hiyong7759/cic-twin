@@ -14,6 +14,7 @@
 | `nv_props.py` | 되풀이해 놓는 물건의 원형: 자동차 5종×색, 오토바이, 쓰레기, 자판기, 비상계단, 옥상 설비 등. 색은 색판 그림(`kit`) 한 장 |
 | `build_crowd.py` → `assets/crowd.json` | 행인 원형 10명. `preview/runner.glb`(공개 CC0 몸)를 걷는 자세로 굳혀 옷을 입힘. `--hi` = 렌더용 고해상도(`out/crowd_hi.npz`, 저장소에 안 올림. 없으면 렌더도 저해상도 행인을 쓴다) |
 | `build_near.py` → `preview/crowd_near.bin`·`cars_near.bin`·`props_near.bin` | 가까이 왔을 때만 바꿔 그릴 정교한 모형. 행인 `nv_folk.py`(옷을 한 겹씩), 차 `nv_cars.py`, 노점·오토바이·자판기 등 `nv_props_near.py`. `NV_THEME=neon` 으로 돌리고, 하나만 만들려면 `--folk`·`--cars`·`--props` |
+| `build_rooms.py` → `preview/rooms.webp`·`rooms_z.webp` | 네온시티 가게 유리 안쪽 9종의 색과 깊이. 방 크기·보는 자리를 바꾸면 `city_look.js` 의 `ROOM` 값도 같이 바꾼다. `--only 0,3` 으로 몇 개만, `--pack` 으로 밝기만 다시 |
 | `nv_film.py` | 렌더 찍는 법: 진짜 안개(부피 산란)·가로등 아래 빛·앞등·색 보정 |
 | `city_theme.py` | 도시 색 고르기(기본·네온시티). 아래 「도시 색 두 벌」 |
 | `preview/city_look.js` | 실시간 화면(미리 보기·`/dungeon`)의 밤빛: 구운 바닥 빛·빛줄기·젖은 길 반사·색 보정. `web/dungeon/city_look.js` 는 이 파일의 바로가기 |
