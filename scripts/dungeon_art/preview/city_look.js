@@ -8,7 +8,7 @@ export const THEMES = {
   base: { env: [[0.10, 0.17, 0.17], [0.012, 0.03, 0.04], [0.05, 0.045, 0.04]], panels: [0xffb070, 0x70ffe0, 0xff5080, 0xfff0d0, 0x60a0ff], bar: 0xe6fff4, cone: [0.80, 1.0, 0.92], sh: [0.82, 1.04, 1.02], hi: [1.06, 1.0, 0.90], lift: [0.004, 0.012, 0.013], sat: 1.26,
     fog: 0x1b2c2f, sky: 0x030612, hemi: [0x9cc8c4, 0x2a2622], dir: 0xbfe6e0, wet: 2.2 },
   neon: { env: [[0.07, 0.08, 0.17], [0.008, 0.012, 0.040], [0.022, 0.024, 0.036]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.94, 0.95, 1.10], hi: [1.03, 0.985, 1.02], lift: [-0.022, -0.022, -0.012], sat: 1.16,
-    fog: 0x12162e, sky: 0x03040f, hemi: [0x8890c8, 0x1a1a24], dir: 0xc4c8ff, wet: 1.6 },
+    fog: 0x12162e, sky: 0x03040f, hemi: [0x8890c8, 0x1a1a24], dir: 0xc4c8ff, wet: 1.6, wear: true, air: 0.13 },
 };
 const rgb = (a) => `vec3(${a.map((v) => v.toFixed(3)).join(', ')})`;
 
@@ -17,9 +17,11 @@ const FLOOR = /^(far_)?(ground|walk|curb|mark_w|mark_y|decal|void)/;
 export async function loadLook(base, renderer) {
   const [tex, info] = await Promise.all([new THREE.TextureLoader().loadAsync(base + 'light.jpg'), fetch(base + 'lights.json').then((r) => r.json())]);
   tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1;
+  const theme = THEMES[info.theme] || THEMES.base; let wear = null;
+  if (theme.wear) { wear = await new THREE.TextureLoader().loadAsync(new URL('./wear.jpg', import.meta.url).href); wear.colorSpace = THREE.NoColorSpace; wear.wrapS = wear.wrapT = THREE.RepeatWrapping; wear.anisotropy = tex.anisotropy; }
   return {
-    lamps: info.lamps, theme: THEMES[info.theme] || THEMES.base,
-    u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 } },
+    lamps: info.lamps, theme,
+    u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 }, uRl: { value: 1.2 }, uWe: { value: wear }, uAir: { value: theme.air || 0 } },
   };
 }
 
@@ -39,6 +41,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
   if (!m || m.isMeshBasicMaterial || m.userData.look) return;
   m.userData.look = true;
   if (FLOOR.test(m.name || '')) m.envMapIntensity = 0.3;                 // 둘레 그림이 바닥에 큰 얼룩으로 비치지 않게
+  const worn = !!look.theme.wear && /^(ground|walk|mark_|curb)/.test(m.name || ''), air = !!look.theme.air;
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
@@ -54,9 +57,12 @@ export function patchLook(m, look, { reflect = false } = {}) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 ${bare ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
-varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk;' : ''}`)
+varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${worn ? 'uniform sampler2D uWe;' : ''} ${air ? 'uniform float uAir;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (bare ? `
   { float n = lkN(vLw * 1.7) * 0.5 + lkN(vLw * 4.3) * 0.3 + lkN(vLw * 11.0) * 0.2; diffuseColor.rgb *= mix(0.45, 1.08, smoothstep(0.30, 0.66, n)); roughnessFactor = clamp(roughnessFactor + mix(0.28, -0.02, smoothstep(0.38, 0.68, n)), 0.05, 1.0); }` : ''))
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (worn ? `
+  { vec3 a = texture2D(uWe, vLw.xz / 21.0).rgb, b = texture2D(uWe, vLw.zx / 7.3 + 0.37).rgb; float ck = max(a.r, b.r * a.g), st = a.g * 0.62;      // 큰 무늬와 작은 무늬를 겹쳐 되풀이가 안 보이게
+    diffuseColor.rgb *= (1.0 - st) * (1.0 - 0.7 * ck) * mix(1.0, 0.72, b.b); roughnessFactor = clamp(roughnessFactor + ck * 0.5 + (b.g - 0.4) * 0.22, 0.05, 1.0); }` : ''))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5;
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
@@ -64,10 +70,14 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'unifor
       float f = exp(-max(vLw.y - 1.5, 0.0) / 6.5) * (0.42 + 0.58 * max(dot(normalize(normal), up), 0.0));
       totalEmissiveRadiance += diffuseColor.rgb * b * f * uLk;
     } }`)
+      .replace('#include <fog_fragment>', `#include <fog_fragment>` + (air ? `
+  { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - q);      // 거리 불빛이 공기에 번진 빛: 그 동네 불빛의 평균색을 거리만큼 더한다
+    vec3 b = pow(textureLod(uLm, q, 5.0).rgb, vec3(1.8)); float bl = dot(b, vec3(0.333)); b = max(bl + (b - bl) * 2.6, 0.0) * vec3(0.92, 0.80, 1.15); float d = length(vViewPosition);
+    gl_FragColor.rgb += b * uAir * uLk * e.x * e.y * (1.0 - exp(-d * 0.0022)) * exp(-max(vLw.y, 0.0) / 42.0); }` : ''))
       .replace('#include <opaque_fragment>', (wet ? `
   if (uRk > 0.0) {
     vec4 rc = uRm * vec4(vLw, 1.0); vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), nn = normalize(normal), vv = normalize(vViewPosition);
-    vec2 no = (nn - up).xy; no = sign(no) * max(abs(no) - 0.012, 0.0); vec2 ruv = rc.xy / rc.w + no * 0.14; float ro = clamp(roughnessFactor, 0.05, 1.0), rg = smoothstep(0.12, 0.7, ro), s = 0.004 + 0.06 * rg, lod = 1.2 + 4.0 * rg; vec3 acc = vec3(0.0);
+    vec2 no = (nn - up).xy; no = sign(no) * max(abs(no) - 0.012, 0.0); vec2 ruv = rc.xy / rc.w + no * 0.14; float ro = clamp(roughnessFactor, 0.05, 1.0), rg = smoothstep(0.12, 0.7, ro), s = 0.004 + 0.06 * rg, lod = uRl + 4.0 * rg; vec3 acc = vec3(0.0);
     for (int i = -3; i <= 3; i++) acc += min(textureLod(uRt, ruv + vec2(0.0, float(i) * s * 0.55), lod).rgb, vec3(4.0));
     float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(up, vv), 0.0, 1.0), 4.0), gl = pow(1.0 - ro, 1.4);
     outgoingLight += acc / 7.0 * fr * gl * uRk;
@@ -76,7 +86,7 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'unifor
   if (any(isnan(outgoingLight)) || !(outgoingLight.r + outgoingLight.g + outgoingLight.b < 1.0e5)) outgoingLight = vec3(0.0);   // 아주 가는 면은 법선 계산이 깨질 수 있다. 한 점이라도 새면 빛 번짐이 화면 절반을 검게 만든다
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '');
+  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '');
   m.needsUpdate = true;
 }
 
@@ -96,23 +106,76 @@ export function lampCones(look, { strength = 0.10, radius = 4.6 } = {}) {
 
 // 젖은 길 반사: 땅을 거울로 보고 카메라를 뒤집어 한 번 더 그린다. 바닥 재질이 그 그림을 거칠기만큼 흐리게 읽는다.
 export class WetMirror {
-  constructor(look, size = 768) {
+  constructor(look, size = 512) {      // 반사는 어차피 흐리게 읽으므로 작게 그리고, 흐림 단계(uRl)를 크기에 맞춰 옮겨 같은 부드러움을 지킨다
+    look.u.uRl.value = 1.2 + Math.log2(size / 768);
     this.look = look; this.size = size; this.cam = new THREE.PerspectiveCamera(); this.floor = [];
     this.rt = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     look.u.uRt.value = this.rt.texture;
   }
   collect(root) { root.traverse((o) => { if (o.isMesh && (FLOOR.test(o.name) || FLOOR.test(o.material?.name || ''))) this.floor.push(o); }); }
-  render(renderer, scene, camera, extra = []) {
+  render(renderer, scene, camera, extra = [], props = null) {
     const c = this.cam, dir = camera.getWorldDirection(new THREE.Vector3()), p = camera.getWorldPosition(new THREE.Vector3());
     if (p.y < 0.2 || p.y > 90) { this.look.u.uRk.value = 0; return; }
     c.fov = camera.fov; c.aspect = camera.aspect; c.near = 0.3; c.far = 900; c.updateProjectionMatrix();
     c.position.set(p.x, -p.y, p.z); c.up.set(0, 1, 0); c.lookAt(p.x + dir.x, -p.y - dir.y, p.z + dir.z); c.updateMatrixWorld();
     this.look.u.uRm.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
     const off = [...this.floor, ...extra], was = off.map((o) => o.visible), tone = renderer.toneMapping, tgt = renderer.getRenderTarget();
-    off.forEach((o) => { o.visible = false; }); renderer.toneMapping = THREE.NoToneMapping; this.look.u.uRt.value = null;
+    off.forEach((o) => { o.visible = false; }); props?.nearOnly(true); renderer.toneMapping = THREE.NoToneMapping; this.look.u.uRt.value = null;
     renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(tgt); renderer.toneMapping = tone;
-    off.forEach((o, i) => { o.visible = was[i]; }); this.look.u.uRt.value = this.rt.texture; this.look.u.uRk.value = this.look.theme.wet;
+    props?.nearOnly(false); off.forEach((o, i) => { o.visible = was[i]; }); this.look.u.uRt.value = this.rt.texture; this.look.u.uRk.value = this.look.theme.wet;
   }
+}
+
+// 거리 물건(차·사람·노점·말뚝 …) 4천여 개: 종류마다 한 묶음으로 합치고, 카메라가 움직일 때마다 보이는 것만 앞에서부터 채워 그린다.
+// 왜: 구역 칸마다 따로 그리면 호출이 900번이 넘고, 점만 하게 보이는 먼 물건까지 모두 그려 삼각형 절반이 낭비였다. 반사에는 가까운 것만 넣는다.
+// 멀어서 뺀 차는 앞등·꼬리등 점으로 남아 먼 길의 차 흐름이 보인다. 거리(m)는 화면에서 몇 화소로 보이는지 눈으로 맞춘 값(근거 없음)
+const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|acunit|escape)/, 260], [/^(moto|man_|kiosk|vending|dumpster)/, 150], [/./, 110]], NEAR = 70;
+export class CityProps {
+  constructor(root) {
+    root.updateMatrixWorld(true); const by = new Map(), gone = [];
+    root.traverse((o) => {
+      if (!o.isInstancedMesh) return; let p = o; while (p && !/^i_/.test(p.name)) p = p.parent; if (!p) return;
+      const k = o.geometry.uuid; (by.get(k) || by.set(k, { name: p.name.slice(2), src: [] }).get(k)).src.push(o); gone.push(o);
+    });
+    this.group = new THREE.Group(); this.group.name = 'city_props'; this.sets = []; const M = new THREE.Matrix4(), c = new THREE.Vector3(), cars = [];
+    for (const { name, src } of by.values()) {
+      const n = src.reduce((a, o) => a + o.count, 0), g = src[0].geometry, mesh = new THREE.InstancedMesh(g, src[0].material, n), mat = new Float32Array(n * 16), pos = new Float32Array(n * 3); g.computeBoundingSphere(); let i = 0, rad = 0;
+      for (const o of src) for (let q = 0; q < o.count; q++, i++) {
+        o.getMatrixAt(q, M); M.premultiply(o.matrixWorld); M.toArray(mat, i * 16); c.copy(g.boundingSphere.center).applyMatrix4(M).toArray(pos, i * 3); rad = Math.max(rad, g.boundingSphere.radius * M.getMaxScaleOnAxis());
+        if (/^car_/.test(name) && src[0].material.name === 'kit') { const e = M.elements, l = Math.hypot(e[0], e[2]) || 1; cars.push([c.x, c.y, c.z, e[0] / l, e[2] / l]); }
+      }
+      mesh.name = 'p_' + name; mesh.castShadow = src[0].castShadow; mesh.receiveShadow = src[0].receiveShadow; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.group.add(mesh); this.sets.push({ mesh, mat, pos, n, rad, range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
+    }
+    gone.forEach((o) => { o.removeFromParent(); o.dispose(); }); root.add(this.group);
+    this.lights = carLights(cars); root.add(this.lights); this.last = new THREE.Matrix4(); this.f = new THREE.Frustum(); this.s = new THREE.Sphere(); this.dirty = true;
+  }
+  // 보이는 것만 채운다. all = 그림자 한 장을 그릴 때(모두 넣는다)
+  update(cam, all = false) {
+    cam.updateMatrixWorld(); const PV = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (!all && !this.dirty && PV.equals(this.last)) return;
+    this.last.copy(PV); this.dirty = all; this.f.setFromProjectionMatrix(PV); const e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], z = Math.min(2.2, Math.max(1, 0.9 / Math.tan(cam.fov * Math.PI / 360) / 1.6));      // 망원일수록 멀리까지
+    for (const s of this.sets) {
+      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0;
+      for (let i = 0; i < s.n; i++) {
+        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && d > R2) continue;
+        const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
+        if (near) out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); else far.push(i);
+      }
+      s.near = k; for (const i of far) out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); s.total = s.mesh.count = k; s.mesh.visible = k > 0;
+      const a = s.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, k * 16); a.needsUpdate = true;
+    }
+  }
+  nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; } this.lights.visible = !on && this.night !== false; }
+}
+
+function carLights(cars) {
+  const g = new THREE.BufferGeometry(), P = [], D = [], C = [];
+  for (const [x, y, z, fx, fz] of cars) for (const e of [1, -1]) for (const q of [-0.62, 0.62]) { P.push(x + fx * 2.4 * e - fz * q, y, z + fz * 2.4 * e + fx * q); D.push(fx * e, fz * e); C.push(...(e > 0 ? [1.0, 0.98, 0.94] : [1.0, 0.10, 0.16])); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('dir', new THREE.Float32BufferAttribute(D, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: { value: 1 }, tail: { value: new THREE.Color(1, 0.10, 0.16) } },
+    vertexShader: 'attribute vec2 dir; attribute vec3 color; varying vec3 c; uniform float px; uniform vec3 tail; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vec3 v = cameraPosition - w.xyz; float d = length(v), f = dot(normalize(v.xz + 1e-4), dir); c = (color.g < 0.5 ? tail : color) * smoothstep(-0.15, 0.6, f) * smoothstep(215.0, 270.0, d) * 5.0 / (1.0 + d * 0.0010); gl_Position = projectionMatrix * viewMatrix * w; gl_PointSize = px * clamp(900.0 / d, 1.8, 4.5); }',
+    fragmentShader: 'varying vec3 c; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(c * smoothstep(1.0, 0.1, r), 1.0); }' });
+  const p = new THREE.Points(g, m); p.name = 'car_lights'; p.frustumCulled = false; p.renderOrder = 3; return p;
 }
 
 // 색 보정(렌더의 nv_film.grade 와 같은 생각): 그림자는 청록, 밝은 곳은 따뜻하게, 대비, 가장자리 어둡게, 필름 알갱이.
@@ -130,3 +193,13 @@ void main(){ vec2 d = u - 0.5; float rr = dot(d * vec2(1.0, 0.8), d * vec2(1.0, 
   a += (1.0 - day) * lift * (1.0 - clamp(L * 3.0, 0.0, 1.0)); a *= 1.0 - mix(0.85, 0.45, day) * rr; a += (h(u * 913.0 + t) - 0.5) * 0.028;
   gl_FragColor = vec4(a, 1.0); }`,
 };
+
+// 해상도 자동 조절: 한 장이 오래 걸리면 화소 수를 줄이고, 여유가 있으면 되돌린다. 창을 가리거나 탭을 바꿔 튄 시간은 세지 않는다
+export class AutoRes {
+  constructor(apply, max, { min = 0.6, slow = 1 / 38, fast = 1 / 57 } = {}) { Object.assign(this, { apply, max, min, slow, fast, k: 1, t: 0, n: 0, calm: 0 }); }
+  tick(dt) {
+    if (dt > 0.25) return; this.t += dt; if (++this.n < 45) return; const a = this.t / this.n; this.t = this.n = 0; const was = this.k;
+    if (a > this.slow) { this.k = Math.max(this.min, this.k * 0.85); this.calm = 0; } else if (a < this.fast && this.k < 1 && ++this.calm >= 6) { this.k = Math.min(1, this.k * 1.1); this.calm = 0; }
+    if (this.k !== was) this.apply(this.max * this.k);
+  }
+}
