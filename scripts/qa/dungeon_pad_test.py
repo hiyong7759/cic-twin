@@ -13,7 +13,7 @@ def check(name, ok):
     if not ok: fails.append(name)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    b = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] if sys.platform == "darwin" else ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     page = b.new_page(viewport={"width": 1600, "height": 900})
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     page.add_init_script("""
@@ -65,10 +65,10 @@ with sync_playwright() as p:
         while time.time() - t0 < 60:   # 느린 컴퓨터에서는 한 걸음이 커서 지나치므로, 정말 멈춰 선 자리를 보고 끝낸다
             cx, cy = page.evaluate("[parseFloat(document.querySelector('#padcur').style.left), parseFloat(document.querySelector('#padcur').style.top)]")
             dx, dy = t[0]-cx, t[1]-cy
-            if abs(dx) < 8 and abs(dy) < 8:
+            if abs(dx) < 14 and abs(dy) < 14:   # 13.2 픽셀보다 가까우면 기울기가 스틱 무시 범위(main.js dead 0.22) 안이라 더는 안 움직인다
                 page.evaluate("window.__pad.axes=[0,0,0,0]"); frames(2)
                 cx, cy = page.evaluate("[parseFloat(document.querySelector('#padcur').style.left), parseFloat(document.querySelector('#padcur').style.top)]")
-                if abs(t[0]-cx) < 14 and abs(t[1]-cy) < 14: return True
+                if abs(t[0]-cx) < 16 and abs(t[1]-cy) < 16: return True
                 continue
             page.evaluate(f"window.__pad.axes=[{max(-1,min(1,dx/60))},{max(-1,min(1,dy/60))},0,0]"); frames(1)
             page.evaluate("window.__pad.axes=[0,0,0,0]"); frames(1)

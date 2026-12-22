@@ -25,6 +25,9 @@
 | `../../web/dungeon/runner_anim.js` | 러너 동작 재생기(게임·미리 보기 공용). 걷기·달리기를 아랫몸/윗몸으로 쪼개 따로 돌려, 걷는 중에도 쏘기·맞기 같은 윗몸 동작을 겹쳐 한 번 재생한다 |
 | `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
 | `nv_textures.py` · `nv_common.py` | 창·간판·바닥 질감을 코드로 그림 / 공통 도구 |
+| `build_cast.py` · `cast_kit.py` | **적 6종과 동네 사람 3명.** Blender 없이 numpy 로 `preview/cast/*.glb` 를 만든다(아래 「적과 동네 사람」) |
+| `../../web/dungeon/holo.js` | 홀로그램 재질(비늘·결·주사선·지직거림·흩어짐). 게임과 미리 보기 공용 |
+| `preview/cast.html` | 적·동네 사람 미리 보기 |
 | `preview/` | three.js 미리 보기(`index.html`) + glb + `views.json` |
 | `renders/` | Blender 렌더(JPEG) |
 | `run_city.sh` | 실행 순서 |
@@ -110,3 +113,25 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 - 동작을 고치려면 `build_runner_stock.py` 의 `a_<이름>` 함수를 고치고 `blender -b --python build_runner_stock.py -- --views ""` 로 다시 내보낸다. 한 동작씩 보려면 `NV_ACT=shot NV_FRAME=1,3,5 blender -b --python build_runner_stock.py -- --quick --no-glb --views side,front`.
 - 미리 보기(`preview/index.html`)는 `../../../web/dungeon/runner_anim.js` 를 불러오므로 **저장소 맨 위 폴더에서** 서버를 띄워 `/scripts/dungeon_art/preview/index.html` 로 연다(`python3 -m http.server`).
 - 한계: 임시 모델이라 손에 든 물건·총구 빛은 없다. 쏘기는 오른팔 뻗기, 물약은 손을 입으로 가져가는 정도.
+
+## 적과 동네 사람 (2026-12-22)
+글리치 = **간판에서 뜯겨 나온 홀로그램.** NEON-V 작품에 되풀이되는 용·연꽃·투영 인물과 거리의 등·비행차·네온 글자가 부서진 간판 틀과 전선을 매단 채 떠돈다. **적은 실제 동물을 닮게 만들지 않는다**(CBT-02. 쓰러뜨리는 적이 동물로 보이면 동물 애호가가 불편해할 수 있다 — 사용자 2026-12-22). 눈·입·이빨·지느러미를 붙이지 않는다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다. 간판 글자는 획을 조합한 가짜 글자다(실제 상호 없음).
+
+만들기: `.venv/bin/python scripts/dungeon_art/build_cast.py [이름 …]`
+
+| 파일 | 이름 | 쓰는 곳 | 키(m) |
+|---|---|---|---|
+| `mob_glyph` | 네온 글자 떼 | 무리 | 0.8 |
+| `mob_lantern` | 떠도는 연등 | 추격 | 1.5 |
+| `mob_lotus` | 전광 연꽃 | 원거리 | 1.1 |
+| `mob_rush` | 잔상 폭주차 | 돌진 | 1.1 |
+| `mob_giant` | 투영 거인 | 엘리트 | 3.1 |
+| `mob_dragon` | 간판 용 | 보스 | 6.5(뿔 끝), 머리 4.8 |
+| `npc_miro` `npc_harang` `npc_vito` | 정비공 미로·쉼터지기 하랑·소식꾼 비토 | 공방·쉼터·소식 | 1.8 안팎 |
+
+게임에 붙일 때:
+- 크기는 이미 게임 미터 단위다. `MOB_H` 로 키를 맞추지 말고 배율 1 로 쓴다. 앞은 +Z 라 지금 로봇의 회전 식을 그대로 쓴다.
+- 동작 이름은 지금 쓰는 여섯 그대로(`Idle Walking Running Punch Jump Death`). `Jump` = 공격 예고, `Death` = 약화(끝 자세 유지). 동네 사람은 `Idle`·`Talk`.
+- 복제(`SkeletonUtils.clone`)한 뒤 몹마다 `const h = holoize(root)` 를 한 번 부른다. 성질 색 `h.tint(색, 끝색)`, 상태 빛 `h.glow(색)`, 맞음 `h.flash(0~1)`, 봉인 `h.fade(0~1)`, 비침 `h.opacity(0~1)`. 프레임마다 `holoTime.value += dt` 는 전체에서 한 번만.
+- 지금 view.js 의 `o.all` 재질 칠하기(emissive 를 0 으로 되돌리는 줄)는 간판·눈 빛을 꺼 버리므로 새 모델에는 쓰지 않는다.
+- 60마리(글자 30·연등 14·연꽃 8·폭주차 6·거인·용)를 함께 움직여 한 장면 7~9ms(Apple M4, 1500×760). 휴대폰은 재지 않았다.

@@ -497,18 +497,21 @@ export function npcSpots(ctx) {
   if (ctx.cache.npcs) return ctx.cache.npcs;
   const [sx, sy] = startPoint(ctx), R = ctx.C['fld.npc_ring'], out = [];
   D.NPCS.forEach((n, i) => {
-    for (let k = 0; k < 32; k++) {
+    for (const see of [true, false]) for (let k = 0; k < 32; k++) {
       const a = (i / D.NPCS.length + k / 32) * 2 * PI + PI / 2, x = Math.round(sx + dcos(a) * R) + 0.5, y = Math.round(sy + dsin(a) * R) + 0.5;
-      if (ctx.city.open(x, y, 1)) { out.push({ ...n, x, y }); return; }
+      if (ctx.city.open(x, y, 1) && (!see || inView(ctx, x, y, 2)) && out.every((o) => len(o.x - x, o.y - y) > R * 0.7)) { out.push({ ...n, x, y }); return; }
     }
     out.push({ ...n, x: sx + 1.5 * (i + 1), y: sy });
   });
   return (ctx.cache.npcs = out);
 }
-export function startPoint(ctx) {                   // 시작 자리: 구역 가운데에서 가장 가까운 트인 바닥
-  for (let r = 0; r < 300; r += 2) for (let a = 0; a < 16; a++) {
+// 카메라(남쪽)에서 이 자리가 보이는지: 남쪽 fld.view_m 안에, 좌우 w m 폭으로 건물이 없다
+const inView = (ctx, x, y, w) => { for (let d = 1; d <= ctx.C['fld.view_m']; d++) for (let e = -w; e <= w; e += 2) if (ctx.city.at(x + e, y - d) !== 0) return false; return true; };
+export function startPoint(ctx) {                   // 시작 자리: 구역 가운데에서 가장 가까운 트인 바닥. 첫 화면에서 러너와 동네 사람이 건물에 가리지 않는 곳
+  if (ctx.cache.start) return ctx.cache.start;
+  for (const see of [true, false]) for (let r = 0; r < 300; r += 2) for (let a = 0; a < 16; a++) {
     const x = Math.round(dcos(a * PI / 8) * r) + 0.5, y = Math.round(dsin(a * PI / 8) * r) + 0.5;
-    if (ctx.city.open(x, y, 3)) return [x, y];
+    if (ctx.city.open(x, y, 3) && (!see || inView(ctx, x, y, 8))) return (ctx.cache.start = [x, y]);
   }
   return [0.5, 0.5];
 }

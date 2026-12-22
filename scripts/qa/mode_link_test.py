@@ -13,7 +13,7 @@ def check(name, ok):
 MAP = "window.__ready===true"
 GAME = "window.__dungeon && document.querySelector('#msg').hidden"
 with sync_playwright() as p:
-    b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    b = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] if sys.platform == "darwin" else ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     pg = b.new_page(viewport={"width": 1280, "height": 800}); pg.set_default_timeout(180000)
     errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://localhost:8000/"); pg.wait_for_function(MAP)

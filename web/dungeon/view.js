@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { holoize, holoTime } from './holo.js';
 import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift } from './engine/game.js';
 import { isRush, rushPlan, rushEdge, fitOf, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME } from './engine/data.js';
@@ -21,13 +22,15 @@ import { loadLook, patchLook, lampCones, nightEnv } from './city_look.js';
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const ATTR_COLOR = { 전기: 0x5fd8ff, 물: 0x3c7bff, 열: 0xff6a2a, 바이러스: 0x6bff6b, null: 0xe6e4ff };
 const TRAIT_COLOR = { '쇠 몸': 0x9aa7c7, '드러난 회로': 0x19f0ff, '냉각 약함': 0xff7a3a, '연결됨': 0x7dff6a, null: 0xd06bff };
-// 몹 모델 키(m): 임시 로봇(robot.glb, CC0)을 유형마다 크기만 달리 쓴다. 게임 판정 크기(반경)는 계수 표 값 그대로
-const MOB_H = { 무리: 0.95, 추격: 1.5, 원거리: 1.4, 돌진: 1.8, 엘리트: 2.9, 보스: 5.2 };
+// 몹·동네 사람 모델(assets/cast/, 만드는 법은 scripts/dungeon_art/README.md 「적과 동네 사람」). 크기는 이미 게임 미터라 그대로 쓴다. 게임 판정 크기(반경)는 계수 표 값 그대로
+const CAST_OF = { 무리: 'mob_glyph', 추격: 'mob_lantern', 원거리: 'mob_lotus', 돌진: 'mob_rush', 엘리트: 'mob_giant', 보스: 'mob_dragon' };
+const BAR_H = { 무리: 1.3, 추격: 2, 원거리: 1.6, 돌진: 1.6, 엘리트: 3.5, 보스: 6.8 };   // 체력 막대 높이(m)
+const FADE_S = 0.4;   // 봉인된 몹이 네모 조각으로 흩어지는 시간(초)
 const ATTR_CSS = { 전기: '#19f0ff', 물: '#4aa8ff', 열: '#ff7a3a', 바이러스: '#7dff6a' };
 const PART_KO = { arm: '팔', skin: '피부', nerve: '신경' };
 const SKILL_COLOR = { 휩쓸기: 0x19f0ff, 잔상: 0xff2bd6, 반격막: 0xffd21f };
 const SHAPE_COLOR = { 둘레: 0x19f0ff, 장판: 0xff2bd6, 밀침: 0xffd21f, 덮어쓰기: 0xffffff };   // 직업 스킬은 모양 색(SKL-14)
-const NPC_TINT = { 공방: 0xffb347, 쉼터: 0x7dffb0, 소식: 0x8fb8ff };
+const NPC_CAST = { 공방: 'npc_miro', 쉼터: 'npc_harang', 소식: 'npc_vito' };
 const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥과 확실히 대비되는 노랑(CBT-05)
 const CAM = { h: 7, back: 14, ahead: 3.5, fov: 58 };    // 필드: 러너 뒤 낮은 곳에서 약 27° — 젤다처럼 건물 앞면·입구·지형이 보이게(사용자 2026-12-19 "건물이 죄다 높으니까 지면·입구가 인지가 안 된다". 이전: 높이 10·뒤 14·약 35°, 2026-12-16 "너무 내려다보니까")
 const RIFT_COLOR = 0xff2bd6, RIFT_H = 2.5;   // 균열 색, 건물이 잘린 높이(m). 카메라를 가리지 않을 만큼 낮게(RFT-05)
@@ -73,7 +76,9 @@ export class View {
   async load(base, onProgress) {
     const loader = new GLTFLoader();
     const get = (u) => new Promise((res, rej) => loader.load(base + u, res, (e) => onProgress?.(u, e.loaded, e.total), rej));
-    const [city, runner, robot, look] = await Promise.all([get('assets/city_zone.glb'), get('assets/runner.glb'), get('assets/robot.glb'), loadLook(base + 'assets/', this.renderer)]);
+    const names = [...Object.values(CAST_OF), ...Object.values(NPC_CAST)];
+    const [city, runner, look, ...cast] = await Promise.all([get('assets/city_zone.glb'), get('assets/runner.glb'), loadLook(base + 'assets/', this.renderer), ...names.map((n) => get(`assets/cast/${n}.glb`))]);
+    this.cast = Object.fromEntries(names.map((n, i) => [n, { scene: cast[i].scene, clips: Object.fromEntries(cast[i].animations.map((a) => [a.name, a])) }]));
     look.u.uLk.value = 1.15; this.look = look;
     city.scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -91,11 +96,8 @@ export class View {
       if (m) ((this.slots[m[1]] ||= {})[m[2]] ||= []).push(o);
       if (o.isMesh) { o.frustumCulled = false; if (o.material?.name === 'chip_gem') this.gems.add(o.material); if (o.material?.name === 'skin' && !o.material.userData.dim) { o.material.color.multiplyScalar(0.55); o.material.userData.dim = 1; } }   // 임시 모델 피부가 바닥 위에서 하얗게 떠 보여 어둡게(모델 파일은 안 고침)
     });
-    // 동네 사람(NPC): 러너 모델을 옷 색만 바꿔 세운다(임시)
-    this.runnerSrc = runner;
-    // 몹: 로봇 모델 한 벌을 몹마다 복제해 움직인다(가까운 몹만, 멀면 둔다)
-    this.robot = robot; this.robotH = new THREE.Box3().setFromObject(robot.scene).getSize(new THREE.Vector3()).y || 1;
-    this.robotClips = Object.fromEntries(robot.animations.map((a) => [a.name, a]));
+    // 몹: 유형마다 모델 하나를 몹마다 복제해 움직인다. 봉인돼 사라진 것은 흩어진 뒤 this.spare 에 두었다가 다시 쓴다(폭주에서는 한 판에 수백 마리)
+    this.spare = {}; this.ghosts = [];
     this.mobObjs = new Map();
     this.mixer = new THREE.AnimationMixer(this.runner);
     this.clips = {}; runner.animations.forEach((a) => (this.clips[a.name.replace(/\..*$/, '').toLowerCase()] = a));
@@ -283,23 +285,26 @@ export class View {
       const anim = m.weak ? 'Death' : m.mode === 'dash' ? 'Running' : m.busy > 0 || m.mode === 'windup' ? 'Jump' : hitNow ? 'Punch' : moved > 0.3 ? (moved > 4 ? 'Running' : 'Walking') : 'Idle';
       this.mobPlay(o, anim);
       o.mixer.update(dt);
-      // 색: 성질 색, 상태(꺼짐·감전·과열)는 몸 빛으로
-      C.setHex(m.weak ? 0x444455 : TRAIT_COLOR[m.trait] ?? 0xd06bff);
-      o.main.color.copy(C);
-      const glow = m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : m.st.heat > 0 ? 0xff3a00 : m.mark > 0 ? 0xe0b800 : m.st.inf > 0 ? 0x1f9a2a : m.seed ? 0x7fd62a : m.st.wet > 0 ? 0x1f4fc0 : m.boss ? 0x5a1400 : m.elite ? 0x4a3a00 : 0x000000;
-      o.main.emissive.setHex(glow); o.main.emissiveIntensity = m.st.heat > 0 ? Math.min(1, m.st.heat / ctx.C['cbt.heat_max']) * 1.5 : 0.8;
+      // 색: 성질 색, 상태(꺼짐·감전·과열)는 몸 빛으로. 약해지면 회색, 꺼지면 어둡게
+      o.holo.tint(m.weak ? 0x555a70 : TRAIT_COLOR[m.trait] ?? 0xff2bd6, m.weak ? 0x8a90a8 : m.trait === '드러난 회로' ? 0xff4be0 : 0x19f0ff);
+      const heat = m.st.heat > 0 ? Math.min(1, m.st.heat / ctx.C['cbt.heat_max']) : 0;
+      o.holo.glow(m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : heat > 0 ? C.setHex(0xff3a00).multiplyScalar(0.3 + heat).getHex() : m.mark > 0 ? 0xe0b800 : m.st.inf > 0 ? 0x1f9a2a : m.seed ? 0x7fd62a : m.st.wet > 0 ? 0x1f4fc0 : 0x000000);
+      o.holo.glitch(m.weak ? 1.6 : m.st.off > 0 || m.st.stun > 0 ? 1.2 : 0.35);   // 멈추거나 약해지면 크게 지직거린다
       // 맞으면 몸 전체가 잠깐 하얗게 번쩍(장르 관례: 때린 손맛)
       const ht = this.hitT.get(m.id) || 0; if (ht > 0) this.hitT.set(m.id, ht - dt);
-      for (const mt of o.mains) { mt.color.copy(o.main.color); }
-      for (const mt of o.all) { if (ht > 0) { mt.emissive.setHex(0xffffff); mt.emissiveIntensity = 0.9 * (ht / 0.12); } else if (o.mains.includes(mt)) { mt.emissive.copy(o.main.emissive); mt.emissiveIntensity = o.main.emissiveIntensity; } else mt.emissive.setHex(0); }
+      o.holo.flash(ht > 0 ? 0.8 * Math.min(1, ht / 0.12) : 0);
       // 큰 몹(보스·엘리트)이 러너와 카메라 사이에 서면 반쯤 비친다 — 러너와 바닥 예고가 가려지지 않게
-      const big = m.boss || m.elite, cover = big && y < ry && y > ry - (m.boss ? 9 : 5) && Math.abs(x - rx) < (m.boss ? 3.5 : 2);
-      o.op = (o.op ?? 1) + ((cover ? 0.3 : 1) - (o.op ?? 1)) * Math.min(1, dt * 8);
-      if (big) for (const mt of o.all) { if (!mt.transparent) { mt.transparent = true; mt.needsUpdate = true; } mt.opacity = o.op; mt.depthWrite = o.op > 0.95; }
+      const big = m.boss || m.elite;
+      if (big) { const cover = y < ry && y > ry - (m.boss ? 9 : 5) && Math.abs(x - rx) < (m.boss ? 3.5 : 2); o.op = (o.op ?? 1) + ((cover ? 0.3 : 1) - (o.op ?? 1)) * Math.min(1, dt * 8); o.holo.opacity(o.op); }
       if (len2(x - rx, y - ry) < 32 * 32) bars.push([m, x, y]);
     }
-    for (const [id, o] of this.mobObjs) if (!keep.has(id)) { this.scene.remove(o.root); this.mobObjs.delete(id); }
-    this.drawNpcs(ctx, dt, inRift);
+    // 사라진 몹: 곁에서 봉인된 것은 흩어지며 사라지고, 판이 바뀌었거나 멀면 바로 치운다
+    const place = s.mode + (s.run?.kind || '') + (s.run?.place || s.run?.rift || ''), moved = place !== this.placeKey; this.placeKey = place;
+    for (const [id, o] of this.mobObjs) if (!keep.has(id)) { this.mobObjs.delete(id); if (moved) this.putAway(o); else { o.fade = 0; this.ghosts.push(o); } }
+    for (const o of this.ghosts) { o.fade += dt / FADE_S; if (moved || o.fade >= 1) this.putAway(o); else { o.holo.flash(0); o.holo.fade(o.fade); } }
+    this.ghosts = this.ghosts.filter((o) => o.root.visible);
+    holoTime.value += dt;
+    this.drawNpcs(ctx, dt, inRift, rx, ry);
     // 탄
     { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300);
       const core = this.instances.shotCore; core.count = im.count;
@@ -368,7 +373,7 @@ export class View {
       if (m.boss) continue;                                  // 보스는 위 가운데 큰 막대
       const show = m.hp < m.max || m === hover || m.elite || m.weak || this.altShow;   // Alt 를 누르는 동안은 모든 몹(장르 관례)
       if (!show) continue;
-      const [sx, sy, ok] = this.toScreen(x, y, (m.elite ? 3.2 : 1.9)); if (!ok) continue;
+      const [sx, sy, ok] = this.toScreen(x, y, BAR_H[m.elite ? '엘리트' : m.type] ?? 1.9); if (!ok) continue;
       const w = m.elite ? 70 : 44, h = m.elite ? 6 : 4;
       g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
       g.fillStyle = m.weak ? '#ffd21f' : '#d81e46'; g.fillRect(sx - w / 2, sy, w * (m.weak ? 1 : Math.max(0, m.hp / m.max)), h);
@@ -516,41 +521,39 @@ export class View {
     return [hit.x, -hit.z];
   }
   mobObj(m) {
+    const kind = CAST_OF[m.boss ? '보스' : m.elite ? '엘리트' : m.type];
     let o = this.mobObjs.get(m.id);
-    if (o) return o;
-    const root = SkeletonUtils.clone(this.robot.scene), k = m.boss ? '보스' : m.elite ? '엘리트' : m.type;
-    root.scale.setScalar(MOB_H[k] / this.robotH);
-    const mains = [], all = [];   // 한 조각에 재질이 여럿이라 Main 재질을 모두 모아 칠한다(하나만 칠하면 나머지가 원래 주황으로 남음)
-    root.traverse((c) => { if (!c.isMesh) return; c.frustumCulled = false; c.material = c.material.clone(); all.push(c.material); if (c.material.name === 'Main') mains.push(c.material); });
-    const main = { color: new THREE.Color(), emissive: new THREE.Color(), emissiveIntensity: 1 };
-    const mixer = new THREE.AnimationMixer(root);
-    o = { root, mixer, main, mains, all, act: null, name: '' };
-    this.scene.add(root); this.mobObjs.set(m.id, o);
+    if (o?.kind === kind) return o;
+    if (o) this.putAway(o);   // 판을 다시 시작하면 같은 번호가 다른 유형으로 돌아올 수 있다
+    o = this.spare[kind]?.pop() || this.castObj(kind);
+    o.root.visible = true; o.holo.fade(0); o.holo.opacity(o.op = 1); this.mobObjs.set(m.id, o);
     return o;
   }
+  castObj(kind) {
+    const root = SkeletonUtils.clone(this.cast[kind].scene), holo = holoize(root), o = { kind, root, holo, mixer: new THREE.AnimationMixer(root), act: null, name: '' };
+    this.scene.add(root); return o;
+  }
+  putAway(o) { o.root.visible = false; o.mixer.stopAllAction(); o.act = null; o.name = ''; (this.spare[o.kind] ||= []).push(o); }
   mobPlay(o, name) {
     if (o.name === name) return;
-    const clip = this.robotClips[name]; if (!clip) return;
+    const clip = this.cast[o.kind].clips[name]; if (!clip) return;
     const a = o.mixer.clipAction(clip);
-    if (name === 'Death' || name === 'Jump' || name === 'Punch') { a.setLoop(name === 'Death' ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = true; }
-    a.reset().play(); if (o.act) o.act.crossFadeTo(a, 0.15, false);
+    a.reset(); if (name === 'Death') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } a.play();
+    if (o.act) o.act.crossFadeTo(a, 0.15, false);
     o.act = a; o.name = name;
   }
-  // 동네 사람: 시작 자리 둘레(필드에서만)
-  drawNpcs(ctx, dt, inRift) {
-    if (!this.npcs) {
-      this.npcs = npcSpots(ctx).map((n) => {
-        const root = SkeletonUtils.clone(this.runnerSrc.scene), tint = new THREE.Color(NPC_TINT[n.role] ?? 0xffffff);
-        root.traverse((c) => { if (!c.isMesh) return; c.frustumCulled = false; c.material = c.material.clone(); if (c.material.name !== 'skin') c.material.color.lerp(tint, 0.6); else c.material.color.multiplyScalar(0.55); });
-        root.position.copy(V(n.x, n.y)); root.rotation.y = 0;   // 남쪽(카메라 쪽)을 본다
-        const mixer = new THREE.AnimationMixer(root), idle = this.runnerSrc.animations.find((a) => /idle/i.test(a.name));
-        if (idle) mixer.clipAction(idle).play();
-        mixer.update(Math.random() * 2);
-        this.scene.add(root);
-        return { ...n, root, mixer };
-      });
+  // 동네 사람: 시작 자리 둘레(필드에서만). 러너가 말 걸 만큼 다가오면 말하는 몸짓을 한다
+  drawNpcs(ctx, dt, inRift, rx, ry) {
+    if (!this.npcs) this.npcs = npcSpots(ctx).map((n) => {
+      const o = this.castObj(NPC_CAST[n.role]); o.root.position.copy(V(n.x, n.y)); this.mobPlay(o, 'Idle'); o.mixer.update(Math.random() * 2);   // 남쪽(카메라 쪽)을 본다
+      return { ...n, root: o.root, mixer: o.mixer, o };
+    });
+    for (const n of this.npcs) {
+      n.root.visible = !inRift && (!this.room || Math.hypot(n.x - this.room.x, n.y - this.room.y) <= this.room.r); if (!n.root.visible) continue;
+      const near = len2(n.x - rx, n.y - ry) < ctx.C['fld.npc_r'] ** 2 * 2.25; this.mobPlay(n.o, near ? 'Talk' : 'Idle');
+      n.root.rotation.y += angDiff(n.root.rotation.y, near ? Math.atan2(rx - n.x, -(ry - n.y)) : 0) * Math.min(1, dt * 5);
+      n.mixer.update(dt);
     }
-    for (const n of this.npcs) { n.root.visible = !inRift && (!this.room || Math.hypot(n.x - this.room.x, n.y - this.room.y) <= this.room.r); if (!inRift) n.mixer.update(dt); }
   }
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx) {
