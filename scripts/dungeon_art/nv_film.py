@@ -79,7 +79,7 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         boost_emission(0.0); _em("led", 1.8)
         sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = (1.0, .82, .58)
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
-        haze(.0004 if high else .0007, (1.0, .93, .80), 420, .6, 40000 if high else 12000)
+        haze(.00016 if high else .0007, (1.0, .93, .80), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
     else:
         sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.55)
         boost_emission(4.0)
