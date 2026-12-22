@@ -1,0 +1,515 @@
+"""러너(여자) — 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 치수로 처음부터 깎아 만든다 → runner.glb(동작 12개) + 렌더.
+
+왜: 사람 몸 위에 옷을 입힌 것(build_runner.py)은 시트와 계속 달랐고, 공개 모델(build_runner_stock.py)은 임시였다.
+    사용자 2026-12-22 "다시 러너 기존 레퍼런스 이미지 참고해서 다시 만들어봐".
+방식: 숫자는 모두 시트 그림의 픽셀 좌표다(앞모습 x / 옆모습 x / 세로 y). 단면을 쌓아 형태를 만들고, 판·선·주머니는 그 자리에 비춰 붙인다.
+    얼굴에는 눈코입이 없다(시트와 같음). 시트 그림 자체는 저장소에 넣지 않는다.
+조각: slot_<칸>_<변형> — README 표. 실행: blender -b --python build_runner_sheet.py -- [--views front,side,back] [--flat] [--no-glb]
+"""
+import sys, os, math, argparse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from nv_common import *
+from runner_kit import *
+from runner_kit import _fix
+import runner_motion
+from mathutils import Vector
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--views", default="front,side,back")
+ap.add_argument("--flat", action="store_true", help="색만 보이는 빠른 렌더(시트와 겹쳐 보기용)")
+ap.add_argument("--no-glb", action="store_true")
+ap.add_argument("--act", default=""); ap.add_argument("--frames", default="1")
+ap.add_argument("--px", type=float, default=2.0, help="시트 1픽셀을 렌더 몇 픽셀로")
+args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+sc = reset_scene()
+
+
+def fr(y, xl, xr, sf, sb, n=2.3, tx=0, ty=0):
+    """앞모습 왼쪽·오른쪽 끝, 옆모습 앞·뒤 끝 → 고리"""
+    return ((xl + xr) / 2, (sf + sb) / 2, y, (xr - xl) / 2, (sb - sf) / 2, n, tx, ty)
+
+
+# ───────── 뼈대(관절 자리, 픽셀) ─────────
+J = {
+    "root": ((194.5, 412, 656), (194.5, 440, 656), None),
+    "pelvis": ((194.5, 412, 292), (194.5, 411, 262), "root"),
+    "spine_01": ((194.5, 411, 262), (194.5, 408, 230), "pelvis"),
+    "spine_02": ((194.5, 408, 230), (194.5, 410, 190), "spine_01"),
+    "spine_03": ((194.5, 410, 190), (194.5, 414, 124), "spine_02"),
+    "neck_01": ((194.5, 414, 124), (194.5, 410, 98), "spine_03"),
+    "Head": ((194.5, 410, 98), (194.5, 410, 24), "neck_01"),
+}
+ARM = {"l": ((240, 428, 137), (258.5, 435, 222), (285.5, 431, 304)), "r": ((149, 428, 137), (124.5, 435, 222), (101, 431, 304))}
+LEG = {"l": ((226, 411, 300), (252, 419, 442), (289, 439, 588), (296, 398, 640)), "r": ((163, 411, 300), (158.5, 419, 442), (154, 439, 588), (153, 398, 640))}
+HANDK = {"l": (296, 429, 338), "r": (92, 429, 338)}
+FING = {}                                               # (손, 손가락) → 관절 4점
+for s_, g in (("l", 1), ("r", -1)):
+    kx = HANDK[s_][0]
+    J["clavicle_" + s_] = ((194.5 + g * 12, 418, 128), ARM[s_][0], "spine_03")
+    J["upperarm_" + s_] = (ARM[s_][0], ARM[s_][1], "clavicle_" + s_)
+    J["lowerarm_" + s_] = (ARM[s_][1], ARM[s_][2], "upperarm_" + s_)
+    J["hand_" + s_] = (ARM[s_][2], HANDK[s_], "lowerarm_" + s_)
+    for i, (f, sy, ln) in enumerate((("index", 418.5, 1.0), ("middle", 425, 1.06), ("ring", 431, 1.0), ("pinky", 436.5, .82))):
+        a = (kx + g * .2, sy, 337 + (1.5 if f == "pinky" else 0) - 1)
+        FING[s_, f] = [a, (a[0] + g * 1.2, sy, a[2] + 10.5 * ln), (a[0] - g * 1.8, sy, a[2] + 19 * ln), (a[0] - g * 6.5, sy, a[2] + 26 * ln)]
+    wx = ARM[s_][2][0]
+    FING[s_, "thumb"] = [(wx - g * 1.5, 421, 312), (wx - g * 3.5, 415.5, 322), (wx - g * 4, 413.5, 333), (wx - g * 2.8, 413.5, 345)]
+    for f in runner_motion.FINGERS:
+        for k in range(3):
+            J[f"{f}_0{k + 1}_{s_}"] = (FING[s_, f][k], FING[s_, f][k + 1], f"{f}_0{k}_{s_}" if k else "hand_" + s_)
+    h, k, a, t = LEG[s_]
+    J["thigh_" + s_] = (h, k, "pelvis"); J["calf_" + s_] = (k, a, "thigh_" + s_); J["foot_" + s_] = (a, t, "calf_" + s_)
+    J["ball_" + s_] = (t, (t[0], t[1] - 22, t[2] + 4), "foot_" + s_)
+
+ad = bpy.data.armatures.new("RunnerRig"); RIG = bpy.data.objects.new("RunnerRig", ad); sc.collection.objects.link(RIG)
+bpy.context.view_layer.objects.active = RIG; bpy.ops.object.mode_set(mode="EDIT")
+for n, (a, b, p) in J.items():
+    e = ad.edit_bones.new(n); e.head = P3(*a); e.tail = P3(*b)
+    if p: e.parent = ad.edit_bones[p]
+bpy.ops.object.mode_set(mode="OBJECT")
+
+# 가중치
+TORSO = chain([(n, J[n][0]) for n in ("pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head")] + [(None, J["Head"][1])], [10, 13, 16, 8, 5])
+HEAD = rigid("Head")
+WARM = {s: chain([("upperarm_" + s, ARM[s][0]), ("lowerarm_" + s, ARM[s][1]), ("hand_" + s, ARM[s][2]), (None, HANDK[s])], [9, 5]) for s in "lr"}
+WLEG = {s: chain([("thigh_" + s, LEG[s][0]), ("calf_" + s, LEG[s][1]), (None, LEG[s][2])], 13) for s in "lr"}
+
+
+def w_hip(s):
+    """허벅지 위쪽·반바지 가랑이: 골반 → 허벅지로 부드럽게"""
+    def w(p):
+        y = GROUND - p.z / S; k = ss((y - 286) / 34)
+        if k >= 1: return WLEG[s](p)
+        return {"pelvis": 1 - k, "thigh_" + s: k}
+    return w
+
+
+def w_shoulder(s):
+    """어깨: 가슴 → 윗팔"""
+    def w(p):
+        x = abs(p.x / S); k = ss((x - 30) / 15)
+        a = WARM[s](p); out = {b: v * k for b, v in a.items()}; out["spine_03"] = out.get("spine_03", 0) + 1 - k
+        return out
+    return w
+
+
+# ───────── 재질 ─────────
+PAL = make_palette(os.path.join(OUT, "runner_palette.png"))
+GLOW = make_palette(os.path.join(OUT, "runner_glow.png"), lambda k: {"skin": .05, "white": .08, "plate": .12}.get(k, .24))   # 어두운 옷만 밤거리에서 살짝 떠 보이게
+TOON = make_mat("runner_toon", base_tex=PAL, emit_tex=GLOW, emit_strength=1.0, rough=.95)
+TOON.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = .1; TOON.use_backface_culling = True
+MATS = {"toon": TOON,
+        "neon_c": make_mat("neon_c", base=(0.0, .55, .66), emit=(.02, .86, .97), emit_strength=.5, rough=.6),
+        "neon_m": make_mat("neon_m", base=(.5, .08, .5), emit=(.80, .15, .80), emit_strength=.6, rough=.6),
+        "chip_gem": make_mat("chip_gem", base=(0.0, .55, .66), emit=(.02, .86, .97), emit_strength=.55, rough=.5),
+        "outline": make_mat("outline", base=(.035, .03, .055), rough=1.0)}
+MATS["outline"].use_backface_culling = True; MATS["outline"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0
+for k, c in (("neon_c", (.01, .72, .93, 1)), ("chip_gem", (.01, .72, .93, 1)), ("neon_m", (.6, .02, .6, 1)), ("outline", (.004, .003, .008, 1)), ("toon", (1, 1, 1, 1))):
+    MATS[k].diffuse_color = c
+PARTS = []
+
+
+def part(slot, variant):
+    p = Part(slot, variant); PARTS.append(p); return p
+
+
+# ═════════ 몸(피부) ═════════
+body = part("base", "body")
+# 얼굴·머리통: 턱이 뾰족한 V자. 눈코입 없음
+body.loft([(192.3, 392, 100.6, 1.0, 2.5), fr(98.4, 187.5, 197.2, 387.5, 404, 2.0), fr(94.5, 180.5, 204, 384, 412, 2.1), fr(90, 174.3, 209.8, 381, 420, 2.3), fr(85.5, 172.4, 211.4, 379.3, 428, 2.5),
+           fr(76, 171.6, 212, 378.2, 434, 2.5), fr(62, 171.5, 212, 378.5, 437, 2.4), fr(46, 173, 211, 381, 438, 2.2), fr(34, 180, 204, 392, 430, 2)], "skin", HEAD, N=24, smooth=True)
+# 허리(배)
+WAIST = [fr(188, 163, 225, 386, 430, 2.4), fr(196, 162, 225.5, 384, 429, 2.3), fr(204, 161, 225.5, 382.3, 429, 2.3), fr(212, 161.5, 224.5, 382.5, 428, 2.3), fr(222, 161, 225, 383, 427, 2.3), fr(232, 157.5, 229, 381.5, 428, 2.3),
+         fr(243, 152.5, 235, 379, 431, 2.3), fr(255, 147.5, 241, 376, 435, 2.4), fr(264, 146, 243, 375, 437, 2.4)]
+body.loft(WAIST, "skin", TORSO, N=28, smooth=True, caps=(False, False))
+# 허리 양옆을 지나는 검은 띠(재킷 밑 → 벨트)
+for g in (1, -1):
+    for q in ([(50, 202), (128, 202), (124, 221), (54, 221)], [(54, 221), (77, 221), (73, 256), (64, 256)], [(86, 221), (124, 221), (116, 256), (96, 256)]):
+        body.patch([(d * g, y) for d, y in q], "ring", "top", h=1.0, axis=(194.5, 407), tone=1)
+# 어깨(왼쪽은 맨살, 오른쪽은 소매 틈으로 보임)
+for s, xs in (("l", ((230.5, 5.5), (234, 10.5), (236.8, 13.2), (238.2, 13), (239.8, 12), (241.5, 11.2), (244, 10.6))), ("r", ((158, 5.5), (155, 10), (152.2, 12.4), (150.6, 12), (148.8, 11.4), (146.5, 11), (143.5, 10.6)))):
+    ys = (125.3, 128, 133.5, 141, 149, 158, 170); bs = (7, 12, 15.5, 17, 16.5, 15.5, 14)
+    body.loft([(x, 429 + .3 * i, y, a, b, 2.2) for i, ((x, a), y, b) in enumerate(zip(xs, ys, bs))], "skin", w_shoulder(s), N=18, smooth=True)
+
+# ═════════ 다리(피부) ═════════
+RL = [(296, 139, 188), (312, 134.6, 189), (330, 135.4, 186), (350, 137.4, 183.3), (370, 140, 180.8), (390, 143, 178), (410, 145.8, 176), (424, 147.4, 174.8), (433, 147.6, 173), (441, 145, 171), (449, 142, 170), (457, 139, 169.6), (467, 137, 169.2), (478, 136.2, 168.6), (492, 137.6, 167), (510, 141, 164.6), (530, 144.4, 162.4), (550, 146.2, 161.3), (572, 147, 161)]
+SD = {408: (399.8, 430.5), 415: (404, 427), 296: (378, 440), 311: (378, 442), 312: (377, 443), 330: (383, 440), 350: (387, 437), 370: (391.5, 434), 390: (396, 432), 410: (400, 430.5), 424: (402.5, 431), 433: (403, 432.5), 441: (403.5, 434.5), 449: (404.5, 438), 457: (406, 441.5), 467: (407.5, 444.5), 478: (409.5, 446), 492: (412, 446.5), 510: (415.5, 446), 530: (419.5, 445), 550: (423.5, 445), 572: (427.5, 447)}
+body.loft([fr(y, a, b, *SD[y], 2.1) for y, a, b in RL], "skin", w_hip("r"), N=22, smooth=True, caps=(True, False))
+LL = [(296, 206, 248), (311, 203.5, 253.5), (330, 207, 256.6), (350, 213, 258.4), (370, 219.6, 259.8), (390, 226.2, 260.8), (408, 232, 261.4), (415, 236.5, 259)]
+legs = part("skin_legs", "frame")                       # 왼 아랫다리 = 기계
+body.loft([fr(y, a, b, *SD[y], 2.1) for y, a, b in LL], "skin", w_hip("l"), N=22, smooth=True, caps=(True, True))
+
+# ═════════ 머리카락 ═════════
+hair = part("hair", "bob")
+PROF = [(19.6, 0.5), (20.4, 8), (22.2, 15.5), (25.5, 22), (30, 27.8), (36, 33), (43, 37.4), (51, 40.8), (60, 43.6), (70, 45.8), (80, 47.4), (90, 48), (100, 47), (112, 45)]
+
+
+def prof(y):
+    if y <= PROF[0][0]: return PROF[0][1]
+    for (y0, r0), (y1, r1) in zip(PROF, PROF[1:]):
+        if y <= y1: t = (y - y0) / (y1 - y0); return r0 + (r1 - r0) * t
+    return PROF[-1][1]
+
+
+HCX, HCY = 194.5, 411.0
+
+
+def hp(ph, y, r):                                       # 머리 둘레 한 점(위로 갈수록 가운데, 옆이 조금 넓은 타원)
+    k = max(0, math.cos(math.radians(ph)));  # 앞쪽은 이마를 따라 조금 눌림
+    return P3(HCX + r * 1.03 * math.sin(math.radians(ph)), HCY - r * (1 - .05 * k) * math.cos(math.radians(ph)), y)
+
+
+def t_hair(y): return (y - 50) / 50                      # 50 위는 검정, 100 근처에서 마젠타
+
+
+def lock(ph, hw, tip, lift=0.0, shift=0.0, cut=0.0, flare=0.0, tone=None, start=19.6, mat="toon", ol=True, ridge=1.7, sharp=.5, t0=0.0, grad=1.0, slope=0.0):
+    """머리 가닥 하나. ph=각도(0 앞, + 캐릭터 왼쪽), hw=각도 반폭, tip=끝 y, shift=끝에서 각도 이동, cut>0 이면 뭉툭한 끝(끝 폭 비율), flare=끝이 밖으로"""
+    n = 13; vs, uv, fs = [], [], []
+    for i in range(n + 1):
+        t = i / n; y = start + (tip - start) * (t ** 1.18)
+        q = max(0.0, (t - sharp) / (1 - sharp)); wd = hw * (1 - (1 - cut) * q ** 1.1)
+        if t < .12: wd *= 1 + .25 * (1 - t / .12)
+        c = ph + shift * ss((t - .35) / .65); r = prof(y) + lift + flare * q ** 1.5 - (1 - ss(t / .1)) * lift
+        for j, (u, dr) in enumerate(((-1, -1.6), (-.45, ridge * .55), (.1, ridge), (.6, ridge * .5), (1, -1.6), (0, -9.0))):
+            vs.append(hp(c + u * wd, y + slope * u * ss((t - .5) * 2), max(.3, r + (dr * (.35 + .65 * ss(t * 1.5)) * (1 - .95 * q * (1 - cut)) if j == 5 else dr * min(1, t * 6) * (1 - .5 * q * (1 - cut)))))); uv.append(uv_hair(t0 + grad * t_hair(y) * (.72 if j == 5 else 1), 0 if j == 5 else 1 if tone is None else tone))
+    M = 6
+    for i in range(n):
+        for j in range(M):
+            k = (j + 1) % M; fs.append((i * M + j, i * M + k, (i + 1) * M + k, (i + 1) * M + j))
+    fs.append(tuple(n * M + j for j in range(M))); fs.append(tuple(range(M))[::-1])
+    a, b, c = (vs[k] for k in fs[(n // 2) * M + 1][:3]); m = (a + b + c) / 3; nn = (b - a).cross(c - a); d = m - P3(HCX, HCY, 60)
+    if nn.dot(Vector((d.x, d.y, 0))) < 0: fs = [f[::-1] for f in fs]
+    hair.add(vs, fs, "jacket", HEAD, mat, True, ol, uvs=uv if mat == "toon" else None, tone=1 if tone is None else tone)
+
+
+# 속머리: 가닥 틈으로 머리통이 비치지 않게 받치는 어두운 덮개. 앞은 앞머리 위까지만, 뒤·옆은 목덜미까지
+vs, fs, uv = [], [], []
+NU, NV = 36, 10
+for i in range(NU):
+    ph = -180 + 360 * i / NU; a = abs(ph); end = 60 if a < 26 else 60 + 26 * ss((a - 26) / 34)
+    for j in range(NV + 1):
+        y = 21 + (end - 21) * j / NV; vs.append(hp(ph, y, max(.5, prof(y) - 3.6))); uv.append(uv_hair(.0, 0))
+for i in range(NU):
+    for j in range(NV):
+        k = (i + 1) % NU; fs.append((i * (NV + 1) + j, i * (NV + 1) + j + 1, k * (NV + 1) + j + 1, k * (NV + 1) + j))
+fs = fs if (vs[fs[5][1]] - vs[fs[5][0]]).cross(vs[fs[5][2]] - vs[fs[5][0]]).dot(vs[fs[5][0]] - P3(HCX, HCY, 60)) > 0 else [f[::-1] for f in fs]
+hair.add(vs, fs + [f[::-1] for f in fs], "jacket", HEAD, "toon", True, False, uvs=uv, tone=0)
+# 앞머리: 비스듬히 자른 일자(왼쪽 낮고 오른쪽 높음), 13~19도 사이는 이마가 보이는 틈
+for ph, hw, tip, sl in ((-26, 8.6, 78.2, -1.6), (-12, 9.4, 75.0, -1.9), (3.5, 9.4, 71.4, -1.9)):
+    lock(ph, hw, tip, lift=.8, cut=.96, ridge=1.0, sharp=.8, grad=.25, slope=sl)
+lock(-19, 6, 70, lift=2.0, cut=.0, ridge=.8, sharp=.3, tone=2, ol=False, grad=.2)
+lock(27.5, 10.5, 108.5, lift=1.6, shift=-6, ridge=2.0, sharp=.58)                       # 얼굴 왼쪽으로 내려오는 긴 가닥
+lock(-37.5, 9.5, 110, lift=1.6, shift=8, ridge=2.0, sharp=.55)                          # 얼굴 오른쪽 긴 가닥
+# 안쪽 줄(틈을 메우는 짧은 가닥) → 바깥 줄(뾰족한 큰 가닥)
+for ph in (-62, -84, -106, -128, -150, 150, 128, 106, 84, 60):
+    lock(ph, 15, 93 + 3 * math.sin(ph), lift=-1.6, flare=-1, tone=0, ol=False, cut=.45, sharp=.6, ridge=1.0)
+for ph, hw, tip, sh, fl, lf in ((-55, 13.5, 100, 5, .4, .8), (-77, 14, 97.5, 2, 1.8, 1.4), (-99, 14, 95, 5, 2.6, .5), (-121, 14, 101, -4, 1.4, 1.5), (-143, 14, 105.5, -5, -.6, .7),
+                                (143, 14, 104.5, 5, -.6, .7), (121, 14, 101, 4, 1.4, 1.5), (99, 14, 92, -5, 2.6, .5), (77, 14, 97, -3, 1.6, 1.4), (52, 13, 97.5, -6, .4, .8)):
+    lock(ph, hw, tip, lift=lf, shift=sh, flare=fl)
+for ph, tip in ((-166, 103), (-180, 101.5), (166, 103)):
+    lock(ph, 10.5, tip, lift=.7, cut=.8, ridge=1.2, sharp=.75)
+# 겉에 얹힌 가는 가닥(결)
+for ph, hw, tip, sh, lf, tn in ((-66, 5, 90, 6, 3.0, 2), (-110, 5, 92, 5, 3.0, 2), (-158, 5.5, 99, -4, 2.4, 2), (152, 5, 98, 4, 2.4, 2), (64, 5, 88, -5, 2.8, 2)):
+    lock(ph, hw, tip, lift=lf, shift=sh, tone=tn, ol=False, sharp=.35, ridge=1.0)
+lock(108, 5.2, 89, lift=3.2, shift=-6, flare=2.8, sharp=.35, ridge=1.2, start=29, mat="neon_m")        # 왼쪽 뒤로 흐르는 마젠타 빛줄기
+
+# ═════════ 귀 장치 ═════════
+chip = part("chip", "neonv")
+ph = math.radians(62); nr = Vector((math.sin(ph), -math.cos(ph), .04)); ec = (HCX + 46.5 * 1.05 * math.sin(ph), HCY - 46.5 * math.cos(ph), 67.5)
+hexa = [(-5.5, 6), (1.5, 10), (6, 6.5), (6.5, -3), (0, -10), (-5.5, -7)]
+chip.slab(ec, nr, (0, 0, 1), hexa, 4.2, "grey", HEAD, bevel=.12, tone=2)
+chip.slab(tuple(a + b * 3.4 for a, b in zip(ec[:2], nr[:2])) + (ec[2],), nr, (0, 0, 1), [(x * .82, y * .82) for x, y in hexa], 1.6, "frame", HEAD, bevel=.1, tone=0, outline=False)
+chip.slab(tuple(a + b * 4.2 for a, b in zip(ec[:2], nr[:2])) + (ec[2],), nr, (0, 0, 1), [(-2.6, 4), (3.2, 4.6), (3.4, -2.6), (-1.5, -5)], 1.8, None, HEAD, mat="neon_c", outline=False)
+chip.slab(tuple(a + b * 3.6 for a, b in zip(ec[:2], nr[:2])) + (ec[2],), nr, (0, 0, 1), [(-5.6, 6.4), (1.5, 10.6), (6.2, 7), (4.6, 5.2), (1.2, 7.4), (-4.2, 4.4)], 1.6, None, HEAD, mat="neon_c", outline=False)
+
+# ═════════ 상의: 목 높은 크롭탑 ═════════
+top = part("top", "crop")
+top.loft([fr(94, 180.5, 208.5, 393, 425, 2.2), fr(103, 181, 208.5, 392.5, 427, 2.2), fr(112, 180.5, 209, 392, 430, 2.2), fr(119, 179, 211, 392, 434, 2.2), fr(125, 172, 218, 392, 438, 2.3), fr(133, 163, 226, 391, 441, 2.4),
+          fr(145, 159, 229.5, 386, 441.5, 2.5), fr(157, 157, 231, 378.5, 441, 2.5), fr(167, 156.5, 231.5, 375.5, 440, 2.5), fr(176, 157, 231, 377.5, 438.5, 2.5), fr(184, 158, 230, 381, 436.5, 2.4), fr(191, 159, 229, 381.5, 435, 2.4),
+          fr(199, 158.8, 228, 380.6, 433.5, 2.4, 0, 3), fr(211.5, 159, 227.4, 380.6, 431.5, 2.3, 0, 14.5)], "top", TORSO, N=28, smooth=True, caps=(True, False))
+top.patch([[(176, 183), (194, 180), (194, 183), (176, 187)], [(194, 180), (212, 183), (212, 187), (194, 183)]], "front", "top", h=.5, tone=0)     # 가슴 아래 그늘
+top.patch([(181, 105), (208, 105), (196, 114), (194, 114)], "front", "top", h=.5, tone=0)
+
+# ═════════ 재킷 ═════════
+jacket = part("jacket", "open")
+
+
+def hem(d): return 205 + 2.5 * (1 - math.cos(math.radians(d))) / 2
+
+
+JR = [(194, 413, hem, 39.5, 34, 2.6, 27, 333), (194, 413, 197, 39.8, 34.5, 2.6, 27, 333), (194, 411, 184, 40.2, 36.5, 2.6, 26, 334), (194, 409.5, 170, 40.4, 38.5, 2.6, 26, 334), (193.5, 410.5, 157, 39.3, 36.5, 2.6, 25.5, 334.5),
+      (193.5, 414, 145, 37.2, 32.5, 2.6, 25, 335), (193.8, 416, 134, 34.5, 28.8, 2.5, 25, 335), (194, 416.5, 127, 32, 26.5, 2.4, 26, 334), (194.3, 416, 122, 25, 24, 2.3, 28, 332), (194.3, 415.5, 119.5, 21.5, 22.5, 2.2, 30, 330)]
+jacket.shell(JR, "jacket", TORSO, N=26, thick=2.4, smooth=True)
+# 세운 깃: 뒤가 높고 앞이 벌어짐
+def coll(d): b = (1 - math.cos(math.radians(d))) / 2; return 105.5 - 1.5 * b + 5.5 * math.sin(math.radians(d)) ** 2 * b
+jacket.shell([(194.3, 415.5, 124, 24, 23.5, 2.3, 30, 330), (194.3, 415, 119, 23.5, 24, 2.3, 30, 330), (194.3, 414, 111, 27.5, 27.5, 2.3, 31, 329), (194.3, 413.5, coll, 31.5, 31.5, 2.3, 33, 327)], "jacket", TORSO, N=22, thick=2.0, smooth=True)
+jacket.bar((180.5, 389.5, 121), (178, 384, 106.5), 4.5, 2.0, "jacket", TORSO, tone=0)
+jacket.bar((208.2, 389.5, 121), (210.5, 384, 106.5), 4.5, 2.0, "jacket", TORSO, tone=0)
+jacket.patch([(171.5, 119.5), (181, 121), (181, 127), (176, 124)], "front", "grey", h=.8, tone=0)
+# 앞판: 가장자리 밝은 접힘선, 가슴 시안 선, 단추, 옆 그늘
+jacket.patch([(176.5, 128), (179.2, 128), (177.4, 204), (174.2, 204)], "front", "jacket", h=.7, tone=0)
+jacket.patch([(209.6, 128), (212.3, 128), (215, 204), (211.8, 204)], "front", "jacket", h=.7, tone=0)
+jacket.patch([(161.5, 153), (171.5, 153), (171.5, 155.2), (161.5, 155.2)], "front", None, "neon_c", h=1.2)
+jacket.patch([[(215.5, 153.4), (221, 153.4), (221, 155.4), (215.5, 154.6)], [(221, 152.4), (225, 151.8), (225, 156.4), (221, 155.4)]], "front", None, "neon_c", h=1.2)
+for q in ([(171, 194), (174, 194), (174, 197), (171, 197)], [(214.5, 194), (217.5, 194), (217.5, 197), (214.5, 197)]): jacket.patch(q, "front", "inner", h=1.1)
+# 등판: 가운데 솔기와 밝은 판
+jacket.patch([(615, 130), (616.4, 130), (616.4, 204), (615, 204)], "back", "inner", h=.6, tone=1)
+jacket.patch([(622, 160), (640, 163), (633, 182), (622, 180)], "back", "jacket", h=.6, tone=2)
+jacket.patch([(606, 121), (638, 121), (630, 126), (610, 126)], "back", "jacket", h=.7, tone=0)
+jacket.patch([(588, 160), (593.5, 160), (593.5, 164.5), (588, 164.5)], "back", "grey", h=1, tone=0)
+# 빛 선: 깃 왼쪽(마젠타)·뒤쪽(시안), 왼어깨 솔기(마젠타)
+jacket.patch([(56, 107), (66, 108), (64, 119), (57, 119)], "ring", None, "neon_m", h=1.1, axis=(194.3, 414))
+jacket.patch([[(118, 110), (128, 108.5), (128, 120), (120, 121)], [(105, 117), (120, 114), (120, 121), (112, 121)]], "ring", None, "neon_c", h=1.1, axis=(194.3, 414))
+jacket.bar((217, 420, 119.8), (228, 424, 125), 2.2, 3.5, None, TORSO, mat="neon_m", outline=False)
+# 오른 소매: 어깨 → 부푼 팔 → 뒤집은 소맷단. 뒤쪽은 어깨 살이 보이게 낮게 시작
+SL = [(153.5, 427, 131, 11.5, 14.5, 2.3, -2.5, 8), (150.5, 428, 139, 14.2, 18, 2.4, -2, 6), (147, 429, 150, 14.4, 18.5, 2.4, -2, 2), (143.5, 430, 163, 14.4, 18.5, 2.4), (140.5, 431, 176, 15.6, 19.5, 2.4), (137, 432.5, 189, 18.6, 21.5, 2.5),
+      (133, 434, 203, 22.6, 23.5, 2.6, 0, 1), (131.5, 435, 215, 23.6, 24, 2.6, 2), (131, 435.5, 224, 21.5, 22.5, 2.5, 4), (130.5, 435.5, 229.5, 18.4, 19.5, 2.4, 5)]
+jacket.loft(SL, "jacket", w_shoulder("r"), N=14, off=.5, smooth=True)
+jacket.loft([(130.5, 435.5, 227.5, 20, 20.5, 2.6, 5.5), (127.2, 435.5, 241, 19.2, 19.8, 2.6, 5.5), (127.2, 435.5, 241.2, 15, 16, 2.6, 5.5)], "jacket", WARM["r"], N=14, off=.5, smooth=True)
+# 소맷단 위 그늘 골과 접힌 주름
+jacket.loft([(130.7, 435.5, 225.6, 20.8, 21.8, 2.5, 4.6), (130.6, 435.5, 228.6, 19.9, 20.8, 2.5, 5)], "jacket", w_shoulder("r"), N=14, off=.5, caps=(False, False), smooth=True, tone=0, outline=False, grow=.5)
+for q in ([(-70, 186), (-20, 194), (-20, 195.2), (-66, 190)], [(-30, 212), (28, 203), (30, 204.2), (-20, 216)], [(-62, 158), (-14, 163), (-14, 164), (-58, 162)], [(-160, 196), (-112, 205), (-112, 206.2), (-154, 201)], [(-172, 214), (-130, 220), (-130, 221), (-168, 218)]):
+    jacket.patch(q, "ring", "jacket", h=.6, axis=lambda y: (152 - (y - 131) * .24, 431), tone=0)
+# 어깨 덧판(연회색)과 시안 어깨선, 소매 옆 회색 판
+jacket.patch([(144.5, 130), (157, 127), (161.5, 134.5), (147.5, 138.5)], "front", "white", h=1.3, tone=1)
+jacket.patch([(161.5, 133), (167.5, 135.5), (167, 138), (161, 135)], "front", "grey", h=1.2, tone=1)
+jacket.patch([(144.5, 127.5), (163, 122.5), (164.5, 125.5), (146.5, 131)], "front", None, "neon_c", h=2.0)
+jacket.patch([(-93, 168), (-80, 168), (-80, 187), (-97, 187)], "ring", "grey", h=1.0, axis=(140, 431), tone=1)
+jacket.patch([[(-112, 200), (-104, 200), (-104, 216), (-110, 216)], [(-110, 216), (-104, 216), (-112, 233), (-118, 233)]], "ring", None, "neon_c", h=1.2, axis=(132, 434))
+
+for a, b in (((172, 434, 128.5), (159.5, 436, 131.5)), ((152.5, 444, 150.5), (138.5, 440, 154)), ((138, 440, 154), (133.6, 440, 171)), ((133.6, 440, 171), (124.6, 441, 191))):
+    jacket.bar(a, b, 2.2, 2.2, None, w_shoulder("r"), mat="neon_m", outline=False)
+
+# ═════════ 왼 소매(따로 걸린 것) ═════════
+slv = part("sleeve_l", "puff")
+slv.loft([(245, 431, 155.5, 13.4, 20.5, 2.6, -2.5), (246.6, 432, 168.5, 13, 20, 2.6, -2.5)], "jacket", WARM["l"], N=14, off=.5, smooth=True)
+slv.loft([(246.4, 432, 167.5, 12, 18.5, 2.5, -2), (248.2, 433, 174, 15, 21, 2.5, -1), (249.6, 434, 184, 16.4, 22.6, 2.5), (250.6, 435, 192, 16.6, 23.4, 2.5, -1), (251, 435, 198, 12.5, 17.5, 2.4, -2)], "jacket", WARM["l"], N=14, off=.5, smooth=True)
+slv.loft([(251, 435, 197, 11.4, 15.5, 2.5, -2), (253, 435.5, 207, 10.8, 14.5, 2.5, -2)], "jacket", WARM["l"], N=14, off=.5, tone=0, smooth=True)
+slv.patch([(82, 155), (92, 155), (92, 167.5), (82, 167.5)], "ring", None, "neon_m", h=1.0, axis=(246, 432))
+slv.patch([(80, 172), (84, 172), (88, 191), (84, 191)], "ring", None, "neon_m", h=.8, axis=(249, 434))
+
+for q in ([(-10, 179), (50, 184), (50, 185.2), (-6, 182.4)], [(60, 189), (110, 184), (110, 185), (64, 192)], [(-120, 180), (-60, 186), (-60, 187), (-114, 184)]):
+    slv.patch(q, "ring", "jacket", h=.6, axis=(249.5, 434.5), tone=0)
+
+# ═════════ 하의: 반바지·벨트·허벅지 끈 ═════════
+bot = part("bottom", "shorts")
+HIP = [fr(262, 146, 243, 373.5, 438, 2.5), fr(272, 143.5, 245.5, 372, 440.5, 2.5), fr(283, 139, 249, 370.5, 444, 2.5), fr(294, 135, 252.5, 370.3, 446.5, 2.5), fr(303, 133.4, 254.6, 371.5, 447.2, 2.5), fr(309, 140, 249, 382, 442, 2.4)]
+bot.loft(HIP, "shorts", TORSO, N=26, caps=(False, True), smooth=True)
+bot.loft([fr(290, 135.6, 192.5, 371, 446.5, 2.4), fr(302, 133.4, 192.5, 372, 447.5, 2.4), fr(313.5, 132.8, 190.2, 374.6, 447, 2.4, 5.5, 5), ], "shorts", w_hip("r"), N=20, caps=(False, False), smooth=True)
+bot.loft([fr(290, 197, 252.6, 371, 446.5, 2.4), fr(302, 199.5, 255.8, 371.5, 448, 2.5), fr(312.5, 201.4, 258, 374, 448, 2.5, -5.8, 5)], "shorts", w_hip("l"), N=20, caps=(False, False), smooth=True)
+# 밑단 안쪽을 막는 어두운 고리
+bot.loft([fr(312, 134, 189, 376, 446, 2.4, 5.5, 5), fr(306, 138, 186, 380, 442, 2.4, 5.5, 5)], "inner", w_hip("r"), N=20, caps=(False, False), outline=False, smooth=True)
+bot.loft([fr(311, 202.4, 255.6, 376, 446, 2.4, -5.8, 5), fr(305, 206, 252, 380, 442, 2.4, -5.8, 5)], "inner", w_hip("l"), N=20, caps=(False, False), outline=False, smooth=True)
+bot.patch([(193.6, 271), (194.6, 271), (194.6, 303), (193.6, 303)], "front", "inner", h=.5)
+bot.patch([(190, 271), (226, 283), (226, 284.2), (190, 272.2)], "front", "inner", h=.5)
+bot.patch([(166, 272), (146, 283), (146, 284), (166, 273)], "front", "inner", h=.5)
+bot.patch([(621.4, 271), (622.8, 271), (622.8, 312), (621.4, 312)], "back", "inner", h=.6)
+for x0 in (578.5, 640.5):                              # 뒷주머니: 아래가 뾰족한 오각형 + 뾰족한 덮개
+    m, e = x0 + 14.5, x0 + 29
+    bot.patch([[(x0 + 1, 281.5), (m, 287.5), (m, 311), (x0 + 1, 303)], [(m, 287.5), (e - 1, 281.5), (e - 1, 303), (m, 311)]], "back", "frame", h=.9, tone=1)
+    bot.patch([[(x0, 278.5), (m, 278.5), (m, 290), (x0, 283.5)], [(m, 278.5), (e, 278.5), (e, 283.5), (m, 290)]], "back", "frame", h=1.7, tone=2)
+# 벨트와 고리·버클
+BELT = [fr(253.6, 144, 245, 371.5, 439, 2.6), fr(255, 143, 246, 370.4, 440, 2.6), fr(267.5, 140.8, 248.4, 368.8, 442.4, 2.6), fr(269, 141.6, 247.6, 369.8, 441.4, 2.6)]
+bot.loft(BELT, "shorts", TORSO, N=28, caps=(False, False)); belt_only = Part("x", "x"); belt_only.loft(BELT, "shorts", TORSO, N=28, smooth=True)
+for x in (163, 224.5): bot.patch([(x - 3.6, 253), (x + 3.6, 253), (x + 3.6, 270.5), (x - 3.6, 270.5)], "front", "jacket", h=1.8, base=belt_only, tone=2, outline=True)
+for x in (592.5, 652): bot.patch([(x - 3.6, 253.5), (x + 3.6, 253.5), (x + 3.6, 271), (x - 3.6, 271)], "back", "jacket", h=1.8, base=belt_only, tone=2, outline=True)
+for sd in ("left", "right"): bot.patch([(410, 253.5), (416, 253.5), (416, 270.5), (410, 270.5)], sd, "jacket", h=1.8, base=belt_only, tone=2, outline=True)
+for sy, nn, cx_ in ((369.6, (0, -1, 0), 195), (441.2, (0, 1, 0), 192.5)):
+    g = nn[1]
+    bot.slab((cx_, sy, 262), nn, (0, 0, 1), [(-11, 8), (11, 8), (11, -8), (-11, -8)], 3.2, "grey", TORSO, bevel=.06, tone=1)
+    bot.slab((cx_, sy + g * 3, 262), nn, (0, 0, 1), [(-6.6, 4.4), (6.6, 4.4), (6.6, -4.4), (-6.6, -4.4)], .8, "inner", TORSO, tone=2, outline=False)
+# 왼쪽 앞에 걸린 회색 끈과 시안 띠
+bot.patch([[(223.5, 269.5), (228.5, 269.5), (230.5, 276), (225.5, 276)]], "front", "white", h=1.6)
+bot.patch([[(225.5, 276), (230.8, 276), (234.5, 290), (229, 290)]], "front", "grey", h=1.8, tone=2)
+bot.patch([[(229.8, 291), (235.6, 291), (239.6, 307), (233.4, 307.8)]], "front", "white", h=1.6)
+bot.patch([(47, 277), (92, 284.5), (92, 294), (47, 286.5)], "ring", None, "neon_c", h=1.8, axis=(196, 408))
+bot.patch([[(410, 270), (415, 270), (416, 286), (411, 286)], [(409, 286), (415.5, 286), (414, 310), (408.5, 310)]], "left", "grey", h=2.2, tone=0, outline=True)
+# 허벅지 끈(오른다리)
+bot.loft([fr(333, 134.4, 186.8, 382.2, 441.2, 2.1, 3, 1), fr(343.8, 135.5, 185.2, 384.3, 439.4, 2.1, 2.6, 1)], "shorts", WLEG["r"], N=22, grow=.7, caps=(False, False), tone=1, smooth=True)
+
+# ═════════ 기계 팔 ═════════
+def fingers(P_, s):
+    g = 1 if s == "l" else -1
+    x0, sy0, y0 = ARM[s][2]; kx = HANDK[s][0]
+    # 손바닥: 손목 → 손가락 뿌리(앞에서 보면 얇고 옆에서 보면 넓다)
+    P_.loft([(x0 + g * 1, 429, 306, 6, 7.6, 2.8), (x0 + g * 2.8, 428.5, 315, 6.8, 9.4, 2.8), (x0 + g * 6, 428, 326, 6.8, 11.2, 3), (kx + g * .2, 428, 334, 6.2, 11.8, 3), (kx + g * .2, 428, 339.5, 5.2, 11, 3)], "glove", rigid("hand_" + s), N=10, off=.5)
+    P_.patch([(x0 + g * (6 - g * 0) - 2.4, 317), (x0 + g * 6 + 2.4, 317), (kx + g * 1 + 2.4, 330), (kx + g * 1 - 2.4, 330)], "front", "plate", h=1.0, tone=1)
+    P_.patch([(435, 319), (438.5, 319), (438.8, 334), (436, 334)], "left" if s == "l" else "right", None, "neon_c", h=.9)
+    for f in runner_motion.FINGERS:
+        J_ = FING[s, f]; wd = 5.4 if f != "pinky" else 4.6
+        for k in range(3):
+            a, b = Vector(J_[k]), Vector(J_[k + 1]); a = a - (b - a) * .06
+            c = "glove" if k < 2 else "skin"
+            P_.bar(tuple(a), tuple(b), wd * (1 - .07 * k), wd * (1.02 - .1 * k), c, rigid(f"{f}_0{k + 1}_{s}"), side=(0, 1, 0), taper=.86 if k < 2 else .55, tone=1 if k == 2 else None)
+
+
+def cuff(P_, s):
+    x0, sy0, y0 = ARM[s][2]; g = 1 if s == "l" else -1
+    P_.loft([(x0 - g * .6, 431, 295.5, 9.4, 10.6, 4, -g * 2.2), (x0 + g * .6, 431, 298, 9.9, 11, 4, -g * 2.2), (x0 + g * 1.4, 430.5, 308.5, 9.4, 10.4, 4, -g * 2.2), (x0 + g * 1.8, 430.3, 311, 8.4, 9.4, 4, -g * 2.2)], "glove", WARM[s], N=8, off=.5)
+
+
+aL = part("arm_l", "cyber")
+aL.loft([(247.5, 434, 170, 9.6, 12, 2.6), (251, 435, 200, 8.8, 11, 2.6), (254.5, 435.5, 212, 9.4, 11, 2.6), (258, 435.5, 222, 10.8, 12, 2.6), (260.6, 435.5, 231, 11.6, 12.4, 2.6), (263.4, 435, 243, 11.8, 12, 2.6),
+         (267, 434.5, 256, 10.2, 11.2, 2.6), (271, 433.5, 270, 8.2, 10, 2.6), (276.6, 432.5, 285, 6.6, 8.8, 2.6), (281.8, 431.5, 299, 5.8, 8, 2.6)], "frame", WARM["l"], N=10, off=.5)
+aL.patch([(252, 201), (258, 199), (262, 211), (256, 214)], "front", "frame", h=1.4, tone=2, outline=True)
+aL.patch([[(252, 218), (258.5, 212), (264.5, 226), (253, 229)]], "front", None, "chip_gem", h=2.0)
+aL.patch([(253.5, 229), (263.5, 225), (265.5, 234), (258.5, 239)], "front", "plate", h=3.0, tone=0, outline=True)
+aL.patch([[(248.6, 228), (252, 226), (257.5, 243), (253, 245)], [(256.5, 240), (266.6, 236), (266, 243.5), (260, 246.5)], [(264.4, 230), (267, 229), (267, 241), (265, 241)]], "front", None, "neon_c", h=1.8)
+aL.patch([[(253, 245), (260, 246.5), (265, 257), (260, 257.5)], [(260, 246.5), (270.5, 243), (270.5, 253), (264.5, 257)]], "front", "plate", h=2.0, tone=1, outline=True)
+aL.patch([(267.5, 222), (271, 224), (276, 244), (271, 249)], "front", "white", h=2.4, tone=0, outline=True)
+aL.patch([(260.5, 258), (272, 252), (276.5, 263), (265.5, 268)], "front", "frame", h=2.6, tone=2, outline=True)
+aL.patch([(268, 269), (272.4, 267), (283, 297), (279.8, 298.5)], "front", None, "neon_c", h=1.8)
+aL.patch([(274.6, 265), (279, 262), (287, 296), (284.2, 297.5)], "front", "plate", h=1.6, tone=1, outline=True)
+# 뒤에서 본 판
+aL.patch([[(559, 201), (563.5, 200), (561.5, 224), (557.5, 222)], [(553.4, 246), (566, 246), (562.5, 259), (554, 256.5)], [(566.4, 231), (571, 232), (566, 246), (561, 246)]], "back", None, "neon_c", h=1.8)
+aL.patch([(558.8, 226), (568.5, 224), (566.5, 239), (558.5, 236.5)], "back", "plate", h=3.0, tone=0, outline=True)
+aL.patch([(549, 232), (553.4, 230), (553.4, 256), (546.5, 260)], "back", "white", h=2.2, tone=0, outline=True)
+aL.patch([(549, 261), (562, 259.5), (558, 272), (551, 275)], "back", "frame", h=2.4, tone=2, outline=True)
+aL.patch([(545.4, 262), (548.6, 263), (541.6, 300), (538.8, 301)], "back", None, "neon_c", h=1.6)
+aL.patch([(441, 266), (443, 266), (437.8, 296), (435.8, 296)], "left", None, "neon_c", h=1.4)
+aL.patch([(428, 262), (437, 262), (433, 296), (428, 296)], "left", "frame", h=1.6, tone=2, outline=True)
+cuff(aL, "l"); fingers(aL, "l")
+
+aR = part("arm_r", "cyber")
+aR.loft([(141, 433, 172, 9.8, 12, 2.6), (131, 435, 205, 9.2, 11.4, 2.6), (125.6, 435.5, 222, 10.8, 12, 2.6), (124, 435.5, 236, 11, 12, 2.6), (121, 435, 250, 9.9, 11.4, 2.6), (116, 434, 266, 8.6, 10.4, 2.6), (110, 432.5, 282, 7.3, 9, 2.6), (104.6, 431.5, 299, 6, 8, 2.6)], "frame", WARM["r"], N=10, off=.5, tone=None)
+aR.patch([[(123.8, 243), (133.4, 243), (127, 264), (117.6, 266)]], "front", "plate", h=2.0, tone=2, outline=True)
+aR.patch([[(117, 267.4), (125.4, 266), (110.6, 297), (104, 297)]], "front", "plate", h=1.8, tone=1, outline=True)
+aR.patch([[(127.6, 243), (134.6, 243), (131.6, 252), (125.6, 247.5)], [(101.4, 289), (105, 290), (104.6, 298), (100.4, 298)]], "front", None, "neon_c", h=2.6)
+aR.patch([[(693.4, 272), (700.6, 264), (713, 299), (706.6, 301)]], "back", "plate", h=1.8, tone=2, outline=True)
+aR.patch([[(695.4, 243), (699.4, 245), (703.6, 260), (701, 263)]], "back", None, "neon_c", h=2.0)
+aR.patch([(682, 246), (694, 245), (697, 262), (691, 270)], "back", "frame", h=2.0, tone=2, outline=True)
+aR.patch([(441, 262), (443, 262), (437.8, 296), (435.8, 296)], "right", None, "neon_c", h=1.4)
+cuff(aR, "r"); fingers(aR, "r")
+
+# ═════════ 기계 다리(왼 아랫다리) ═════════
+WL = WLEG["l"]
+SH = [fr(410, 231.4, 262.4, 398.5, 432, 2.4), fr(417, 233.6, 263, 398, 434, 2.6), fr(426, 235.6, 265.6, 398.5, 436.5, 2.8), fr(437, 237.6, 269, 399.5, 438, 2.8), fr(449, 240.6, 273.6, 402, 442.5, 2.8), fr(462, 243, 278.6, 405.4, 449, 2.8), fr(476, 245.4, 282, 409.5, 453, 2.8),
+      fr(489, 249.6, 283.6, 413, 453, 2.8), fr(503, 255, 285.4, 416.6, 452, 2.8), fr(525, 263, 288.6, 421, 451, 2.8), fr(547, 272, 292, 425, 449.5, 2.8), fr(572, 281, 296.6, 429, 448.5, 2.8)]
+def at(y, k=1.0, sf=None, sb=None, gx=0.0):
+    """다리 단면 하나(y 높이). k=굵기 배율, sf/sb=앞/뒤 끝을 바꿈"""
+    r = ([r for r in SH if r[2] <= y] or SH[:1])[-1]; r2 = SH[min(SH.index(r) + 1, len(SH) - 1)]; u = 0 if r2 is r else (y - r[2]) / (r2[2] - r[2])
+    x, sy, _, a, b, n = (p + (q - p) * u for p, q in zip(r[:6], r2[:6])); f, e = sy - b * k, sy + b * k
+    f, e = f if sf is None else f + sf, e if sb is None else e + sb; return (x, (f + e) / 2, y, a * k + gx, (e - f) / 2, n)
+# 심: 검은 관절(무릎 뒤·마디 틈으로 보임)
+legs.loft([at(y, .84) for y in (411, 424, 440, 456, 470, 486, 505, 530, 572)], "frame", WL, N=12, off=.5, caps=(True, False), tone=0)
+legs.loft([at(411, 1.0), at(413, 1.03), at(420, 1.02), at(422, .95)], "frame", WL, N=12, off=.5, tone=0)               # 허벅지를 무는 고리
+legs.loft([at(422, .95, 0, -17), at(425, 1.02, 0, -15), at(440, 1.03, 0, -17), at(456, 1.02, 0, -23), at(465, .93, 1, -26)], "frame", WL, N=10, off=.5)      # 무릎 덮개
+legs.loft([at(442, .88, 14, 0), at(447, 1.03, 10, 0), at(462, 1.04, 5, 0), at(478, 1.04, 1, 0), at(486, .98, 1, 0), at(488.5, .84, 2, -2)], "frame", WL, N=12, off=.5)   # 종아리 덮개
+legs.loft([at(486, .80, 2, -2), at(491, .97), at(503, 1.0), at(525, 1.0), at(547, 1.0), at(572, 1.0)], "frame", WL, N=10, off=.5, caps=(True, False))       # 정강이
+# 무릎 판 두 겹(앞)
+legs.patch([(238.6, 414), (254.6, 411.4), (263, 440), (246, 443)], "front", "frame", h=4.4, tone=2, outline=True)
+legs.patch([(246, 443), (263, 440), (266.4, 461), (253.6, 465)], "front", "frame", h=3.8, tone=2, outline=True)
+legs.patch([(242.6, 419), (253, 417.4), (254, 423.8), (243.6, 425.8)], "front", "inner", h=5.0, tone=0)
+legs.patch([(254, 451.6), (260, 450.6), (260.6, 454.6), (255, 455.6)], "front", "frame", h=4.4, tone=0)
+legs.patch([(253.4, 466.4), (266.6, 462.4), (270.6, 488), (259.6, 491)], "front", "frame", h=2.6, tone=1, outline=True)
+legs.patch([(262, 493), (271.6, 490.4), (291.6, 564), (283, 565)], "front", "frame", h=1.8, tone=2, outline=True)
+legs.patch([[(236.4, 430), (240.6, 431), (252.4, 464.6), (249, 462)], [(267, 460), (272, 459.4), (277.2, 479.6), (270.6, 481)], [(246.4, 476), (249.6, 479), (250.8, 487), (247.8, 485)]], "front", None, "neon_c", h=2.6)
+legs.patch([[(252.6, 493.6), (260.6, 500.6), (268, 524), (264, 524)], [(264, 524), (268, 524), (282, 565), (278, 565)]], "front", None, "neon_c", h=2.2)
+# 바깥(옆): 넓적한 판, 정강이 판
+legs.patch([(430, 443), (447, 446), (451, 468), (430, 476)], "left", "frame", h=2.6, tone=1, outline=True)
+legs.patch([(430, 476), (451, 468), (446, 484), (434, 486)], "left", "frame", h=2.0, tone=0, outline=True)
+legs.patch([(433, 489), (446, 489), (445, 560), (438, 560)], "left", "frame", h=1.8, tone=2, outline=True)
+legs.patch([[(417, 458), (423, 461), (427.6, 479), (420, 483)]], "left", None, "neon_c", h=2.4)
+legs.patch([(401, 420), (414, 418), (419, 444), (411, 456)], "left", "frame", h=2.4, tone=2, outline=True)
+legs.patch([(418, 446), (436, 446), (440, 478), (424, 480)], "right", "frame", h=2.0, tone=1, outline=True)
+legs.patch([(430, 489), (445, 489), (444, 560), (436, 560)], "right", "frame", h=1.6, tone=1, outline=True)
+# 바깥 뒤 마젠타 테두리 선
+def edge(y, o=.6):
+    r = [r for r in SH if r[2] <= y][-1]; r2 = SH[min(SH.index(r) + 1, len(SH) - 1)]; u = 0 if r2 is r else (y - r[2]) / (r2[2] - r[2])
+    x, sy, _, a, b = (p + (q - p) * u for p, q in zip(r[:5], r2[:5])); return (x + .87 * a + o, sy + .69 * b + o, y)
+for y0, y1, wd in ((426, 437, 3), (437, 449, 3), (449, 462, 2.8), (462, 471, 2.8), (478, 489, 3.4), (489, 503, 2.8), (503, 525, 2.8), (525, 547, 2.8), (547, 566, 2.8)):
+    legs.bar(edge(y0), edge(y1), wd, wd, None, WL, mat="neon_m", outline=False)
+# 뒤: 가운데 마디들, 시안 테두리, 연푸른 종아리 판
+def lb(q):
+    """뒷모습 그림은 왼다리가 앞모습보다 덜 벌어져 있다 → 같은 높이의 다리 가운데끼리 맞춰 옮긴다"""
+    if not isinstance(q[0][0], (int, float)): return [lb(x) for x in q]
+    out = []
+    for x, y in q:
+        t = (y - 425) / 140; cb = 584 - 7.5 * t; r = min(SH, key=lambda r: abs(r[2] - y)); i = SH.index(r); r2 = SH[min(i + 1, len(SH) - 1)] if y > r[2] else SH[max(i - 1, 0)]
+        u = 0 if r2[2] == r[2] else (y - r[2]) / (r2[2] - r[2]); cf = r[0] + (r2[0] - r[0]) * u; lim = (r[3] + (r2[3] - r[3]) * u) * .92; out.append((CXB - (cf - max(-lim, min(lim, x - cb)) - CX), y))
+    return out
+
+
+for y0, y1, xa, xb, tn in ((428, 441, 577, 593, 2), (441, 458, 578, 592, 1), (458, 468, 578, 591, 0), (469, 484, 574, 591, 2), (485, 499, 573, 591, 1), (500, 531, 573, 590, 0)):
+    legs.patch(lb([(xa, y0), (xb, y0), (xb - .4, y1), (xa + .4, y1)]), "back", "frame", h=2.6, tone=tn, outline=True)
+legs.patch(lb([(571.6, 535), (585.4, 535), (581.6, 567), (571, 567)]), "back", "plate", h=2.0, tone=2, outline=True)
+legs.patch(lb([[(566.6, 505), (570, 505), (572, 535), (569, 535)], [(592.6, 505), (596, 505), (588.6, 535), (585.4, 535)], [(569.8, 474), (573.4, 474), (572, 487), (568.4, 484)]]), "back", None, "neon_c", h=2.0)
+
+# ═════════ 부츠 ═════════
+boots = part("boots", "platform")
+for s, cx, g in (("r", 153.2, -1), ("l", 294.5, 1)):
+    wf = rigid("foot_" + s); sm = {"r": "right", "l": "left"}[s]
+
+    def wb(p, s=s):
+        y = p.y / S + CYS; k = ss((402 - y) / 14); return {"ball_" + s: k, "foot_" + s: 1 - k} if k > 0 else {"foot_" + s: 1.0}
+    acx = 154 if s == "r" else 289.5
+    wa = chain([("calf_" + s, LEG[s][1]), ("foot_" + s, LEG[s][2]), (None, (LEG[s][2][0], 439, 640))], 10)
+    # 목 덮개(각진 통) + 발목
+    boots.loft([(acx, 435.5, 565.5, 13.4, 18.6, 4.2), (acx, 435.5, 564.6, 16, 21, 4.2), (acx + .2, 435, 577, 15.4, 20.6, 4.2), (acx + .4, 434.8, 589.5, 14.6, 19.8, 4.2), (acx + .5, 434.8, 590, 12, 17, 4)], "boot", wa, N=12, off=.5, caps=(True, True), smooth=True)
+    boots.loft([(acx + .5, 435.5, 586, 12.8, 17, 3.2), (acx + 1, 436, 598, 13.6, 19, 3.2), (cx, 437, 612, 14.6, 20.6, 3.2), (cx, 438, 628, 15.2, 21.4, 3.4), (cx, 438.5, 643, 15, 21, 3.6)], "boot", wa, N=12, off=.5, smooth=True)
+    # 발등·앞코: 발 방향으로 자른 단면
+    sec = [(374.6, 11.5, 636.6, 646), (376.5, 14.6, 633, 647), (384, 16.6, 629.6, 647.4), (396, 17.2, 624.6, 647.4), (407, 16.4, 616, 646.6), (418, 15.4, 606, 644.6), (430, 14.4, 598, 642)]
+    vs, fs, N = [], [], 12
+    for sy, hw, zt, zb in sec:
+        for i in range(N):
+            a = 2 * math.pi * (i + .5) / N; vs.append(P3(cx + hw * sgnpow(math.sin(a), .62), sy, (zt + zb) / 2 - (zb - zt) / 2 * sgnpow(math.cos(a), .62)))
+    for r in range(len(sec) - 1):
+        for i in range(N): k = (i + 1) % N; fs.append((r * N + i, r * N + k, (r + 1) * N + k, (r + 1) * N + i))
+    fs += [tuple(range(N)), tuple((len(sec) - 1) * N + i for i in range(N))]
+    boots.add(vs, _fix(vs, fs), "boot", wb)
+    # 발등 끈 세 줄
+    for (y, sy, hw, dp) in ((599.5, 420, 14.4, 11), (610, 411.6, 15.2, 11), (620, 402, 16, 10.5)):
+        boots.slab((cx + (.8 if y < 605 else 0) * -g, sy, y), (0, -.72, .70), (0, .70, .72), [(-hw, 5.4), (hw, 5.4), (hw + .8, -5.4), (-hw - .8, -5.4)], 3.4, "boot", wb, bevel=.05)
+    # 밑창: 앞(시안) · 가운데(회색) · 굽
+    def box(sy0, sy1, hw0, hw1, y0, y1, col, w, mat="toon", ol=True, tone=None):
+        vs = [P3(cx + sx * h, sy, y) for sy, h in ((sy0, hw0), (sy1, hw1)) for sx, y in ((-1, y0), (1, y0), (1, y1), (-1, y1))]
+        boots.add(vs, _fix(vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]), col, w, mat, False, ol, tone=tone)
+    box(374, 397, 15.6, 18, 646, 651.4, "grey", wb, tone=1); box(373.4, 397, 15.8, 18.2, 651.2, 656.5, None, wb, "neon_c", False)
+    box(397, 420, 17.8, 15.6, 645.5, 656.5, "grey", wb, tone=0)
+    box(434, 461, 14.4, 16, 640, 648.4, "boot", wf); box(433.6, 461.4, 14.6, 16.2, 648, 656.5, None, wf, "neon_c", False)
+    # 옆 회색 판(안팎)
+    for sd in ("left", "right"):
+        boots.patch([[(407, 631), (430, 612), (441, 618), (428, 641)], [(407, 631), (428, 641), (420, 645), (412, 645)]], sd, "grey", h=1.0, tone=0 if sd != sm else 1, outline=True)
+    # 바깥쪽 빛 선: 앞 옆모서리 시안, 뒤 마젠타
+    X = cx + g * 15.6
+    boots.bar((cx + g * 11.6, 452.6, 600), (cx + g * 13, 456.4, 620), 2.4, 2.4, None, wf, mat="neon_m", outline=False)
+    boots.bar((cx + g * 13, 456.4, 620), (cx + g * 15.6, 460, 656), 2.4, 2.4, None, wf, mat="neon_m", outline=False)
+    boots.bar((acx + g * 13.7, 453, 566), (acx + g * 12.9, 451.6, 588), 2.6, 2.6, None, wa, mat="neon_m", outline=False)
+    boots.bar((cx + g * 16.4, 404, 623), (cx + g * 17.6, 389, 634), 2.0, 2.0, None, wb, mat="neon_c", outline=False)
+    boots.bar((cx - g * 15.6, 414, 611), (cx - g * 16.8, 398, 627), 1.8, 1.8, None, wb, mat="neon_c", outline=False)
+
+# ───────── 물체로 만들고 동작 붙이기 ─────────
+OBJS = [p.build(MATS, RIG) for p in PARTS]
+print("조각", len(OBJS), "삼각형", sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in OBJS))
+SOLE = {s: [P3(cx + a, sy, 656.5) for a in (-14, 14) for sy in (374, 460)] for s, cx in (("l", 294.5), ("r", 153.2))}
+ACTS = runner_motion.make_actions(RIG, SOLE)
+RIG.animation_data.action = ACTS["idle"]; sc.frame_set(1)
+if not args.no_glb:
+    gp = os.path.join(OUT, "runner.glb")
+    export_glb(gp, [RIG] + OBJS, anim=True, extras=True)
+    runner_motion.strip_lower(gp)
+
+# ───────── 렌더: 시트와 같은 크기의 평행 투영 ─────────
+views = [v for v in args.views.split(",") if v]
+if views:
+    k = args.px; W_, H_ = 260, 660
+    sc.render.resolution_x, sc.render.resolution_y = int(W_ * k), int(H_ * k); sc.view_settings.view_transform = "Standard"
+    sc.world = bpy.data.worlds.new("w")
+    if args.flat:
+        sc.render.engine = "BLENDER_WORKBENCH"; sh = sc.display.shading; sh.light = "FLAT"; sh.color_type = "TEXTURE"; sh.show_backface_culling = True; sc.display.render_aa = "16"
+        sc.world.color = (.055, .05, .075)
+    else:
+        sky_world(sc, zenith=(.10, .09, .15), horizon=(.17, .14, .22), strength=1.0); setup_cycles(sc, int(W_ * k), int(H_ * k), 32)
+        for loc, col, e in (((-1.6, -3.2, 2.6), (1, .95, 1), 120), ((2.4, 1.8, 2.0), (1, .25, .95), 110), ((-2.4, 1.8, 1.6), (.2, .85, 1), 90)):
+            ld = bpy.data.lights.new("a", "AREA"); ld.energy = e; ld.color = col; ld.size = 1.6; lo = bpy.data.objects.new("a", ld); lo.location = loc; sc.collection.objects.link(lo)
+            lo.rotation_euler = (Vector((0, 0, .9)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    mid = (GROUND - 330) * S
+    D = {"front": (0, -6, 0), "side": (6, 0, 0), "back": (0, 6, 0), "right": (-6, 0, 0), "q": (3.4, -4.9, .6), "qr": (-3.4, -4.9, .6), "qb": (3.6, 4.8, .6), "head": (2.2, -5.5, .3), "headr": (-3.8, -4.6, .3), "game": (0, -4.4, 5.2)}
+    A = ACTS.get(args.act)
+    if A: RIG.animation_data.action = A
+    for fno in [int(x) for x in args.frames.split(",")]:
+        sc.frame_set(fno)
+        for v in views:
+            hd = v.startswith("head"); tgt = Vector((0, -.01 if v in ("side", "right") else 0, 1.52 if hd else mid)); cam = camera("c_" + v, tuple(tgt + Vector(D[v])), tuple(tgt), 85)
+            cam.data.type = "ORTHO"; cam.data.ortho_scale = (150 if hd else H_) * S; sc.camera = cam
+            sc.render.filepath = os.path.join(OUT, f"sheet_{v}{'_' + args.act + '_' + str(fno) if A else ''}.png"); bpy.ops.render.render(write_still=True)

@@ -11,7 +11,9 @@
 | `build_city.py` | 도시 구역을 Blender(bpy)로 절차 생성 → `city_zone.glb` + 렌더 |
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
-| `build_runner_stock.py` | **지금 게임에 쓰는 임시 러너.** 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). 나중에 시트와 같은 모델로 바꿀 때까지의 자리 |
+| `build_runner_sheet.py` | **지금 게임에 쓰는 러너.** 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 픽셀 치수로 몸·머리카락·옷·기계 팔다리를 처음부터 깎아 `runner.glb`(53뼈, 동작 12개)를 만든다. 추가 설치 없이 Blender 만 있으면 된다 |
+| `runner_kit.py` · `runner_motion.py` | 위 스크립트가 쓰는 도구(단면 쌓기·판 붙이기·만화식 색표·외곽선) / 동작 12개 |
+| `build_runner_stock.py` (보류) | 전에 쓰던 임시 러너. 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). |
 | `../../web/dungeon/runner_anim.js` | 러너 동작 재생기(게임·미리 보기 공용). 걷기·달리기를 아랫몸/윗몸으로 쪼개 따로 돌려, 걷는 중에도 쏘기·맞기 같은 윗몸 동작을 겹쳐 한 번 재생한다 |
 | `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
 | `nv_textures.py` · `nv_common.py` | 창·간판·바닥 질감을 코드로 그림 / 공통 도구 |
@@ -21,11 +23,11 @@
 
 ## 만들기
 ```
-python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely scikit-image   # 러너는 MPFB 2 가 깔린 Blender 에서: blender -b --python build_runner.py
+python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely scikit-image   
 ./scripts/get_raw_data.sh                       # data/raw/parcels.geojson
 .venv_art/bin/python scripts/dungeon_art/zone_plan.py
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
-.venv_art/bin/python scripts/dungeon_art/build_runner.py
+blender -b --python scripts/dungeon_art/build_runner_sheet.py -- --flat        # out/runner.glb + 앞·옆·뒤 그림(약 15초). 확인 뒤 preview/runner.glb 로 복사
 ```
 클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 렌더 1장 약 1~3분.
 Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gpu` 를 붙이면 Cycles 를 Metal(GPU)로 그린다 —
@@ -47,25 +49,26 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 `slot_<칸>_<변형>` — glb 노드 이름이자 extras(`nv_slot`, `nv_variant`).
 | 칸 | 변형 |
 |---|---|
-| base | body (몸 + 머리 + 단발) — 항상 보임 |
+| base | body (몸 + 눈코입 없는 얼굴 + 허벅지) — 항상 보임 |
+| hair | bob (끝이 마젠타인 단발) |
 | jacket | open (앞이 열린 크롭 재킷 + 부푼 소매) |
 | top | crop (목 높은 민소매 크롭탑) |
 | bottom | shorts (반바지 + 벨트 + 오른쪽 허벅지 끈) |
 | boots | platform (굽 두꺼운 부츠, 시안 밑창) |
-| arm_l / arm_r | stock · cyber (오른팔은 blade 도). 시트 기본은 양팔 사이버 |
+| arm_l / arm_r | cyber (시트 기본 = 양팔 사이버. stock·blade 는 지금 모델에 없음) |
 | sleeve_l | puff (왼쪽 윗팔에 따로 걸린 부푼 소매. 오른쪽 소매는 jacket 에 붙어 있다) |
-| skin_legs | stock · frame (왼쪽 아랫다리 사이버 — 시트 앞모습의 오른쪽 다리) |
+| skin_legs | frame (왼쪽 아랫다리 사이버 — 시트 앞모습의 오른쪽 다리) |
 | chip | neonv (귀 장치) |
 속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다. 남자 버전은 아직 없다.
 
 ## 한계
-- MPFB 2 확장(2.0.18, extensions.blender.org)이 Blender 에 설치되어 있어야 러너를 다시 만들 수 있다(`blender --command extension install-file -r user_default --enable mpfb.zip`).
-- 러너는 아직 시트와 많이 다르다(2026-12-13 비교 그림 기준): 다리가 짧고 굵음, 머리카락이 헬멧처럼 보임, 재킷·소매 디테일 부족.
+- 보류한 `build_runner.py` 를 돌리려면 MPFB 2 확장(2.0.18)이 Blender 에 있어야 한다.
+- 러너: 시트 그림 세 장이 서로 조금씩 달라(귀 장치 자리, 왼다리 벌어진 정도) 앞모습을 기준으로 맞췄다. 소매·재킷의 잔주름은 시트보다 단순하다. 칼날 팔·맨 팔다리 변형은 아직 없다.
 - 지형은 평평하게 두었다(구역 크기에서 현실 고저차가 작음, 확인 안 함).
 
 ## 러너 동작 (runner.glb 의 동작 이름 ↔ 게임 사건)
 
-임시 러너(`build_runner_stock.py`)는 서 있기·걷기·달리기 말고 싸움 동작 9개를 갖는다. 게임 화면은 `web/dungeon/runner_anim.js` 의 `RunnerAnim` 으로 `locomote('run')`(매 프레임) 과 `fire('shot')`(사건이 났을 때) 만 부르면 된다. 윗몸 동작은 발을 건드리지 않아 걸으면서 쏠 수 있다.
+러너는 서 있기·걷기·달리기 말고 싸움 동작 9개를 갖는다. 게임 화면은 `web/dungeon/runner_anim.js` 의 `RunnerAnim` 으로 `locomote('run')`(매 프레임) 과 `fire('shot')`(사건이 났을 때) 만 부르면 된다. 윗몸 동작은 발을 건드리지 않아 걸으면서 쏠 수 있다.
 
 | 동작 | 종류 | 길이 | 규칙부 사건(`note`) |
 |---|---|---|---|
