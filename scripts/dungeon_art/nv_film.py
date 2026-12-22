@@ -131,7 +131,10 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         print("등", n1, n2, stall_lights(cam, 90, 75))
     sc.view_settings.exposure = (.55 if not high else .75) if day else (.60 if not high else 1.0)
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
-    layered(sc, w, h, spp, out); grade(out, day)
+    if day and high:                 # 낮 높은 시점: 등이 없어 잡음이 없다. 나눠 찍으면 먼 하늘의 안개 빛이 빠져 까맣게 나와(원인 모름) 한 번에 찍는다
+        sc.render.image_settings.file_format = "PNG"; sc.render.filepath = out; bpy.ops.render.render(write_still=True)
+    else: layered(sc, w, h, spp, out)
+    grade(out, day)
 
 
 def _shot(sc, w, h, spp, path, denoise=True):
