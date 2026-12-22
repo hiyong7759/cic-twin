@@ -5,7 +5,8 @@
 
 좌표: 미터, Y 위, +Z 앞, +X 캐릭터의 왼쪽(게임·three.js 와 같다). 뼈는 모두 기본 자세에서 회전이 0 이라 동작을 세계 축 각도로 적는다.
 재질 이름: Main(홀로그램 몸, 게임이 성질 색으로 칠함) · holo_fin(지느러미·꽃잎) · tube(네온관) · core(하얗게 타는 심)
-          · toon(러너와 같은 만화식 색표) · sign(간판 글자) · outline(외곽선). 홀로그램 셋의 무늬·지직거림은 web/dungeon/holo.js 가 그린다.
+          · toon(러너와 같은 만화식 색표) · sign(간판 글자) · outline(외곽선).
+          적(mob_)은 Main·holo_fin 을 grid 가 저절로 각진 조각으로 깬다(shatter). 편을 가르는 테두리는 게임이 두른다(web/dungeon/rim.js). 홀로그램 셋의 무늬·지직거림은 web/dungeon/holo.js 가 그린다.
 """
 import io, json, math, struct
 import numpy as np
@@ -24,6 +25,14 @@ RAMP = {
     "teal": ((18, 52, 66), (28, 80, 96), (44, 112, 126)), "plum": ((52, 26, 66), (82, 42, 100), (112, 62, 132)),
     "cloak": ((36, 33, 62), (56, 52, 92), (80, 75, 124)), "cream": ((150, 134, 150), (206, 192, 200), (232, 222, 226)),
 }
+# 피아식별(사용자 2026-12-22): 색마다 뜻을 하나씩만 준다. 적 = 빨강, 동네 사람 = 주황·호박색. 노랑은 위험 예고에만 쓰므로 누구의 색표에도 넣지 않는다.
+SIDE_RAMP = {
+    "mob": {"jacket": ((26, 14, 20), (38, 20, 28), (52, 28, 38)), "frame": ((24, 13, 19), (40, 21, 29), (60, 32, 42)), "grey": ((42, 24, 32), (64, 36, 46), (92, 52, 64)), "inner": ((12, 6, 10), (17, 8, 13), (24, 11, 18)),
+            "steel": ((60, 34, 42), (92, 52, 62), (134, 78, 90)), "white": ((120, 60, 70), (170, 84, 96), (206, 110, 122)), "rust": ((84, 10, 20), (140, 16, 30), (190, 30, 44)), "amber": ((84, 10, 20), (140, 16, 30), (190, 30, 44)), "cream": ((104, 44, 54), (160, 70, 82), (204, 104, 116))},
+    "npc": {"jacket": ((44, 30, 28), (62, 43, 38), (84, 60, 50)), "frame": ((52, 38, 36), (78, 58, 52), (108, 82, 70)), "grey": ((84, 66, 60), (120, 96, 84), (156, 128, 110)), "inner": ((22, 14, 14), (30, 20, 18), (42, 28, 24)),
+            "steel": ((104, 84, 74), (150, 124, 106), (196, 166, 142)), "white": ((150, 116, 90), (190, 152, 120), (216, 180, 146)), "rust": ((112, 62, 28), (166, 98, 42), (208, 132, 62)), "amber": ((158, 80, 22), (222, 122, 36), (250, 156, 66)),
+            "teal": ((124, 70, 26), (182, 110, 40), (222, 144, 62)), "plum": ((82, 48, 30), (118, 72, 42), (154, 100, 60)), "cloak": ((84, 50, 34), (128, 78, 48), (172, 110, 68)), "cream": ((138, 106, 82), (180, 144, 112), (208, 172, 138)), "skin": ((196, 146, 126), (226, 178, 154), (238, 196, 172))},
+}
 KEYS = list(RAMP); CUT = (.36, .86); PW, PH = 128, 16 * len(KEYS)
 
 
@@ -31,21 +40,22 @@ def png(im):
     b = io.BytesIO(); im.save(b, "PNG", optimize=True); return b.getvalue()
 
 
-def palette(glow=1.0):
+def palette(glow=1.0, side=""):
+    ramp = {**RAMP, **SIDE_RAMP.get(side, {})}
     a = np.zeros((PH, PW, 3), np.uint8); u = np.linspace(0, 1, PW)
     for i, k in enumerate(KEYS):
-        a[i * 16:i * 16 + 16] = (np.array(RAMP[k])[np.where(u < CUT[0], 0, np.where(u > CUT[1], 2, 1))] * glow).astype(np.uint8)[None]
+        a[i * 16:i * 16 + 16] = (np.array(ramp[k])[np.where(u < CUT[0], 0, np.where(u > CUT[1], 2, 1))] * glow).astype(np.uint8)[None]
     return png(Image.fromarray(a))
 
 
-SIGN_COLS = ((255, 43, 214), (25, 240, 255), (255, 107, 53), (255, 210, 60))
+SIGN_COLS = {"mob": ((255, 34, 52), (214, 22, 44), (255, 74, 84), (168, 16, 36)), "npc": ((255, 132, 36), (255, 164, 84), (255, 108, 30), (255, 190, 132))}
 
 
-def sign_atlas():
+def sign_atlas(side):
     """간판 글자: 실제 글자·상호가 아니라 획을 조합해 만든 가짜 글자. 세로 간판 8칸(색 넷 × 두 벌)"""
     W, H = 512, 512; im = Image.new("RGB", (W, H), (10, 6, 24)); d = ImageDraw.Draw(im); rng = np.random.default_rng(7)
     for c in range(8):
-        col = SIGN_COLS[c % 4]; x0 = c * 64; dim = tuple(int(v * .13) + 6 for v in col)
+        col = SIGN_COLS[side][c % 4]; x0 = c * 64; dim = tuple(int(v * .13) + 6 for v in col)
         d.rectangle((x0 + 3, 3, x0 + 60, 508), fill=dim, outline=col, width=4)
         for r in range(8):
             y0 = 14 + r * 61; g = [(x0 + 15 + 17 * i, y0 + 5 + 14 * j) for j in range(4) for i in range(3)]
@@ -97,7 +107,7 @@ class Model:
     def __init__(self, name, bones):
         """bones: [(이름, 부모, (x, y, z))] — 부모가 먼저"""
         self.name = name; self.bn = [b[0] for b in bones]; self.par = [self.bn.index(b[1]) if b[1] else -1 for b in bones]; self.bp = np.array([b[2] for b in bones], float)
-        self.prim = {}; self.anims = []
+        self.prim = {}; self.anims = []; self.side = name[:3]; self.foe = self.side == "mob"; self.rng = np.random.default_rng(sum(map(ord, name)))
 
     # 가중치 ----------------------------------------------------------------------------------
     def W(self, w, P, ring=None):
@@ -133,6 +143,7 @@ class Model:
         G = np.asarray(G, float); R, C = G.shape[:2]
         if closed: G = np.concatenate([G, G[:, :1]], 1); C += 1
         uvg = np.stack(np.meshgrid(np.linspace(0, 1, C), np.linspace(0, 1, R)), -1)[..., ::-1] if uv is None else np.asarray(uv, float).reshape(R, C, 2)
+        if self.foe and mat in ("Main", "holo_fin") and self.shatter(G, mat, w, closed, out): return
         g_ = np.asarray(0 if grad is None else grad, float); gr = (np.concatenate([g_, g_[:, :1]], 1) if closed else g_).ravel() if g_.ndim == 2 else np.repeat(np.broadcast_to(g_, (R,)), C)
         i = np.arange(R * C).reshape(R, C); a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel(); F = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
         P = G.reshape(-1, 3)
@@ -146,6 +157,50 @@ class Model:
                 ring = G[r, :-1]; n = len(ring); Q = np.vstack([ring, ring.mean(0)]); f = np.array([(k, (k + 1) % n, n) for k in range(n)]); q = np.cross(Q[f[:, 1]] - Q[f[:, 0]], Q[f[:, 2]] - Q[f[:, 0]]).sum(0)
                 if q @ e.mean(0) < 0: f = f[:, ::-1]
                 self.add(mat, Q, f, (w[0], np.full(n + 1, w[1][r * C])) if isinstance(w, tuple) else w, None, gr[r * C], col, True, 0, tone=tone)
+
+    # 적의 몸 = 깨진 조각 -----------------------------------------------------------------------
+    def shatter(self, G, mat, w, closed, out):
+        """점판을 큰 각진 조각으로 쪼개 틈을 벌리고 들쭉날쭉 띄운다. 조각마다 뼈 무게를 하나로 맞춰 휘지 않고 통째로 움직인다.
+        왜: 적은 '사람도 동물도 아닌 각진 조각 모양'이어야 색을 못 가려도 모양으로 알아본다"""
+        R, C = G.shape[:2]; rng = self.rng; n = C - 1; ctr = G[:, :-1].mean(1) if closed else np.broadcast_to(A(*out), (R, 3)) if out is not None else None
+        L = np.linalg.norm(np.diff(G.mean(1), axis=0), axis=1).sum(); ring = np.linalg.norm(np.diff(G, axis=1), axis=2).sum(1); rad = ring.max() / (2 * np.pi) if closed else ring.max() / 2
+        if rad < 1e-4: return False
+        W = self.W((w[0], np.repeat(np.asarray(w[1], float), C)) if isinstance(w, tuple) else w, G.reshape(-1, 3)).reshape(R, C, -1); thin = rad < .05
+        nc = (4 if thin else int(np.clip(round(3.6 + rad * 7), 4, 7))) if closed else (1 if thin else 2); nc = min(nc, n); nr = int(np.clip(round(L / max(rad * (1.5 if closed else 1.7), .05)), 1, R - 1)); nr = min(nr, 34)
+        rb = np.unique(np.round(np.linspace(0, R - 1, nr + 1) + np.r_[0, rng.uniform(-.25, .25, max(0, nr - 1)) * (R - 1) / nr, 0]).astype(int))
+        for i in range(len(rb) - 1):
+            r0, r1 = rb[i], rb[i + 1]; cb = np.unique(np.round(np.linspace(0, n, nc + 1) + (np.r_[0, rng.uniform(-.28, .28, max(0, nc - 1)) * n / nc, 0])).astype(int)); shift = (i % 2) * (n // (2 * nc)) if closed else 0
+            for j in range(len(cb) - 1):
+                k0, k1 = cb[j] + shift, cb[j + 1] + shift; ix = [(r0, k0), (r0, k1), (r1, k1), (r1, k0)]; q = np.array([G[a, b % n if closed else b] for a, b in ix]); c = q.mean(0); N = np.cross(q[2] - q[0], q[3] - q[1]); ln = np.linalg.norm(N)
+                if ln < 1e-7: continue
+                N /= ln
+                if ctr is not None and N @ (c - (ctr[r0] + ctr[r1]) / 2) < 0: N = -N; q = q[::-1]
+                M = np.repeat(W[r0:r1 + 1, [b % n if closed else b for b in range(k0, k1 + 1)]].mean((0, 1))[None], 4, 0); idn = rng.random()
+                if closed:
+                    lift = rng.uniform(.0, .20, 4) + (rng.random(4) < .10) * rng.uniform(.2, .42); lift = lift * rad * (.35 if thin else 1); q = c + (q - c) * (.98 if thin else rng.uniform(.88, .97)) + N * lift[:, None]
+                    b = c + (q - c) * .74 - N * rad * .30
+                    self._shard(mat, q, 2000, idn, M)
+                    for a in range(4): e = (a + 1) % 4; self._shard(mat, np.array([q[a], b[a], b[e], q[e]]), 2010, idn, M)
+                else: self._shard(mat, c + (q - c) * (1 if thin else .93) + N * rng.uniform(-.05, .05) * rad, 2000, idn, M)
+        if closed and not thin:                                          # 안쪽 불씨: 틈으로 붉은 빛이 샌다
+            rr = np.unique(np.linspace(0, R - 1, min(R, nr + 2)).astype(int)); cc = np.unique(np.linspace(0, n, 9).astype(int))[:-1]; I = ctr[rr][:, None] + (G[rr][:, cc] - ctr[rr][:, None]) * .80; J = W[rr][:, cc]; K = len(cc)
+            for a in range(len(rr) - 1):
+                for b in range(K): e = (b + 1) % K; q = np.array([I[a, b], I[a, e], I[a + 1, e], I[a + 1, b]]); N = np.cross(q[2] - q[0], q[3] - q[1]); f = N @ (q.mean(0) - (ctr[rr[a]] + ctr[rr[a + 1]]) / 2) < 0; M = np.array([J[a, b], J[a, e], J[a + 1, e], J[a + 1, b]]); self._shard(mat, q[::-1] if f else q, 3000, .5, M[::-1] if f else M)
+        return True
+
+    def _shard(self, mat, q, kind, idn, M):
+        uv = np.array([(kind + .001, .001), (kind + .999, .001), (kind + .999, .999), (kind + .001, .999)]) if kind != 2010 else np.array([(2010.5, 1.), (2010.5, 0.), (2010.5, 0.), (2010.5, 1.)])
+        self._push(mat, q, np.array([(0, 1, 2), (0, 2, 3)]), np.repeat(nrm(np.cross(q[2] - q[0], q[3] - q[1]))[None], 4, 0), uv, np.full(4, idn), M)
+
+    def spike(self, c, d, L, wd, w, back=.35, mat="Main", tw=None):
+        """날 선 조각 하나: c 에서 d 로 L 만큼 뾰족하게, 뒤로는 back·L. 네 모 결정"""
+        c, d = A(*c), nrm(A(*d)); u = nrm(np.cross(d, A(0, 1, .2) if abs(d[1]) < .85 else A(1, 0, 0))); v = np.cross(d, u); a = self.rng.uniform(0, 1.5) if tw is None else tw; idn = self.rng.random()
+        ring = [c + wd * ((cos_ * u + sin_ * v) * k) for cos_, sin_, k in ((math.cos(a), math.sin(a), 1), (-math.sin(a), math.cos(a), .55), (-math.cos(a), -math.sin(a), .9), (math.sin(a), -math.cos(a), .6))]
+        for tip in (c + d * L, c - d * L * back):
+            for i in range(4):
+                p, q = ring[i], ring[(i + 1) % 4]; T = np.array([p, q, tip, tip]); N = np.cross(q - p, tip - p)
+                if N @ ((p + q + tip) / 3 - c) < 0: T = np.array([q, p, tip, tip]); N = -N
+                M = self.W(w, T); uv = np.array([(2000.001, .02), (2000.999, .02), (2000.5, .5), (2000.5, .5)]); self._push(mat, T, np.array([(0, 1, 2)]), np.repeat(nrm(N)[None], 4, 0), uv, np.full(4, idn), M)
 
     def sweep(self, path, prof, mat, w, N=20, side=(1, 0, 0), pw=2.0, scale=(0, 0), **k):
         """곡선을 따라 단면을 쌓은 통. prof: (줄, 2|3) = 가로 반폭, 위 반폭(, 아래 반폭). scale: (길이 방향, 둘레 방향) 비늘 수, 길이를 음수로 주면 비늘 대신 격자"""
@@ -229,6 +284,9 @@ class Model:
             "sign": dict(pbrMetallicRoughness=dict(baseColorFactor=[.05, .05, .08, 1], roughnessFactor=.6, metallicFactor=0), emissiveTexture=dict(index=2), emissiveFactor=[1, 1, 1]),
             "outline": dict(pbrMetallicRoughness=dict(baseColorFactor=[.006, .005, .012, 1], roughnessFactor=1, metallicFactor=0)),
         }
+        glow = {"mob": ((1, .045, .075), (1, .03, .05)), "npc": ((1, .30, .05), (1, .20, .03))}[self.side]      # 관·불빛도 편 색으로(게임 밖에서 그냥 열어도 구분되게)
+        for m_, c in (("Main", glow[0]), ("holo_fin", glow[0]), ("tube", glow[0]), ("hot", glow[1])): MAT[m_]["pbrMetallicRoughness"]["baseColorFactor"] = [*c, 1]; MAT[m_]["emissiveFactor"] = [v * (.4 if m_ in ("Main", "holo_fin") else 1) for v in c]
+        if self.side == "npc": MAT["core"]["emissiveFactor"] = [1, .72, .42]
         used = [m for m in MAT if m in self.prim]; prims, tris = [], 0
         for i, m in enumerate(used):
             d = self.prim[m]; P, N, uv, g, M = (np.concatenate(d[k]) for k in ("P", "N", "uv", "g", "M")); F = np.concatenate(d["F"]); tris += len(F)
@@ -263,7 +321,7 @@ class Model:
             an.append(dict(name=name, samplers=sa, channels=ch))
         js = dict(asset=dict(version="2.0", generator="cic-twin cast_kit"), scene=0, scenes=[dict(nodes=[B + 1])], nodes=nodes, meshes=[dict(name=self.name, primitives=prims)],
                   skins=[dict(joints=list(range(B)), inverseBindMatrices=put(ibm.astype("f"), "MAT4"), skeleton=roots[0])], animations=an)
-        imgs = [palette(), palette(.42), sign_atlas()] if "sign" in used else [palette(), palette(.42)]
+        sd = self.side; imgs = [palette(1, sd), palette(.42 if self.foe else .55, sd)] + ([sign_atlas(sd)] if "sign" in used else [])
         js["images"] = [dict(bufferView=view(b), mimeType="image/png") for b in imgs]; js["samplers"] = [dict(magFilter=9728, minFilter=9728), dict(magFilter=9729, minFilter=9987)]
         js["textures"] = [dict(source=i, sampler=1 if i == 2 else 0) for i in range(len(imgs))]; js["materials"] = [dict(name=m, **MAT[m]) for m in used]
         while len(bin_) % 4: bin_.append(0)
