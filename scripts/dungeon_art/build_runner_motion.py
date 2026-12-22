@@ -69,6 +69,26 @@ def build(rig):
         c = m2m(f); t = solve(rig, m2m(f)); lo = rig.soles(t.D, rig.fk(t.D, t.pel), "l")[..., 1].min(1); on = lo < .03; k = next((i for i in range(1, len(on)) if on[i] and not on[i - 1]), 0)
         r = lambda a: np.concatenate([a[k:-1], a[:k + 1]]); c = Clip(r(c.D), r(c.pel), {x: r(v) for x, v in c.ank.items()}, 60); n = c.at(np.linspace(0, len(c.D) - 1, 61) / 60); n.fps = 60; return n
 
+    def hang(c, out_, bend, drop, still=0):                                            # 늘어뜨린 팔을 가슴 기준으로 out_ 도 벌리고 팔꿈치를 bend 도 더 굽히고, 아래팔은 drop 도 안으로 되돌려 아래로 늘어지게 한다(러너는 옷과 기계 팔이 두꺼워 기록대로 두면 몸에 파묻힌다). still = 걸을 때 팔이 벌어졌다 오므라드는 폭을 줄이는 정도(0~1)
+        ch = c.D[:, rig.i["spine_03"]].copy(); q = lambda x, a: qmul(ch, qmul(qaxis(x, np.radians(a)), qinv(ch)))
+        for s, k in (("l", 1), ("r", -1)):
+            u = qrot(qmul(qinv(ch), c.D[:, rig.i["upperarm_" + s]]), rig.p[rig.i["lowerarm_" + s]] - rig.p[rig.i["upperarm_" + s]]); w = np.degrees(np.arctan2(k * u[:, 0], np.hypot(u[:, 1], u[:, 2])))
+            for top, a in (("upperarm_" + s, q("Z", k * (out_ + (w.mean() - w) * still))), ("lowerarm_" + s, qmul(q("Z", -k * drop), q("X", -bend)))):
+                for i in range(len(rig.names)):
+                    j = i
+                    while j >= 0 and rig.names[j] != top: j = rig.parent[j]
+                    if j >= 0: c.D[:, i] = qmul(a, c.D[:, i])
+        return c
+
+    def even(c):                                                        # 왼쪽 걸음과 오른쪽 걸음을 좌우로 뒤집어 평균 낸다 → 한쪽 팔만 뻣뻣하거나 몸이 한쪽으로 기운 것이 없어진다
+        n = len(c.D) - 1; h = (np.arange(n + 1) + n // 2) % n; o = [rig.i[x[:-2] + {"_l": "_r", "_r": "_l"}[x[-2:]]] if x[-2:] in ("_l", "_r") and x[:-2] + {"_l": "_r", "_r": "_l"}[x[-2:]] in rig.i else i for i, x in enumerate(rig.names)]
+        D = c.D[h][:, o] * np.array([1, -1, -1, 1.0]); X = np.array([-1, 1, 1.0]); a = {"l": c.ank["r"][h] * X, "r": c.ank["l"][h] * X}
+        return Clip(qslerp(c.D, D, .5), (c.pel + c.pel[h] * X) / 2, {x: (c.ank[x] + a[x]) / 2 for x in "lr"}, c.fps)
+
+    def calm(c, yaw, roll, side):                                       # 골반이 돌고 기울고 옆으로 가는 폭을 줄인다. 윗몸은 그대로 두고 발은 solve 가 제자리에 붙인다
+        i = rig.i["pelvis"]; q = c.D[:, i]; f = qrot(q, np.array([0, 0, 1.0])); y = np.arctan2(f[:, 0], f[:, 2]); u = qrot(qmul(qaxis("Y", -y), q), np.array([0, 1.0, 0])); z = np.arctan2(-u[:, 0], u[:, 1])
+        c.D[:, i] = qmul(qaxis("Y", y * yaw), qmul(qaxis("Z", z * roll), qmul(qaxis("Z", -z), qmul(qaxis("Y", -y), q)))); m = c.pel[:, 0].mean(); c.pel[:, 0] = m + (c.pel[:, 0] - m) * side; return c
+
     def add_gait(n, c, dur, stride=1.0, **k): c, v = gait(rig, c, dur, 32, stride, **k); out[n] = c; meta[n] = {"loop": True, "dur": dur, "speed": round(v, 3)}
 
     def add_loop(n, c, fps):                                            # 서 있는 반복 동작: 끝 0.5초를 처음과 겹쳐 잇는다
@@ -83,9 +103,9 @@ def build(rig):
         c = solve(rig, join(rig, parts, 30, blend), floor); out[n] = c; meta[n] = {"loop": False, "dur": round((len(c.D) - 1) / 30, 4), "speed": 0}
 
     # ── 서 있기·이동(숫자는 원본의 프레임) ──
-    add_loop("idle", look(bvh("ID", 420, 960), .13), 15)
+    add_loop("idle", hang(look(bvh("ID", 420, 960), .13), 11, 10, 9), 15)
     add_loop("ready", (lambda c: Clip(np.concatenate([c.D, c.D[1:31]]), np.concatenate([c.pel, c.pel[1:31]]), {x: np.concatenate([v, v[1:31]]) for x, v in c.ank.items()}, 60))(m2m("fighting-idle")), 20)
-    add_gait("walk", cycle("walk-female"), 1.02, 1.2);
+    add_gait("walk", hang(calm(even(cycle("walk-female")), .5, .55, .45), 6, 5, 6, .7), 1.02, 1.2)
     add_gait("jog", cycle("run-female"), .76); add_gait("run", cycle("run-female").mix(cycle("sprint"), .82), .68, 1.03)
     # ── 한 번 하는 동작: (원본, 시작 초, 끝 초, 나올 길이) ──
     late = lambda u: u ** 1.5; early = lambda u: 1 - (1 - u) ** 2

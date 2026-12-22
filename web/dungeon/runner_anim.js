@@ -7,13 +7,14 @@
 //   3. 이어짐: 동작이 바뀌는 순간의 자세와 빠르기를 이어받아 부드럽게 넘긴다(관성 이음). 몸 위치·온몸 관절·발은 빠르기가 한 장면 만에 바뀌지 않게 가속하며 따라간다(Chase)
 //   4. 무게: 출발·정지·방향 전환 때 몸이 쏠리고, 멈추면 무릎이 눌린다. 맞으면 맞은 만큼 밀린다
 //   5. 발: 디딘 발은 땅에 붙어 있고, 서서 몸을 돌리면 발을 떼어 옮겨 딛는다
-//   6. 머리카락·재킷(hair_*, jkt_* 뼈가 있으면)은 몸을 따라 늦게 흔들린다
+//   6. 팔: 옷과 몸의 두께만큼 팔을 벌려 몸을 뚫지 않게 한다
+//   7. 머리카락·재킷(hair_*, jkt_* 뼈가 있으면)은 몸을 따라 늦게 흔들린다
 // 화면(view.js)은 예전처럼 locomote(이름)·fire(이름)·update(dt)·reset() 만 부른다. 바라보는 방향은 러너의 회전에서 읽는다
 //   (더 정확히 하려면 update 전에 ra.face = 게임이 정한 방향(라디안) 을 넣는다). 동작 이름과 사건의 짝은 scripts/dungeon_art/README.md 「러너 동작」.
 export const UPPER_ONLY = ['shot', 'shot_l', 'wave', 'trap', 'guard', 'hurt', 'drink'];   // 달리는 중에는 윗몸만 쓰는 동작
 export const FULL_BODY = ['sweep', 'roll', 'down'];                                        // 늘 온몸을 쓰는 동작
 const GAITS = ['walk', 'jog', 'run'], AIMED = new Set(['shot', 'shot_l', 'wave', 'trap', 'guard']), HOLD = new Set(['down']), LOOPS = new Set(['idle', 'ready', ...GAITS]);
-const NOMINAL = { idle: 0, walk: 1.27, run: 6 };                                           // 제자리 미리 보기에서 쓰는 속도(m/s)
+const NOMINAL = { idle: 0, walk: 1.33, run: 6 };                                           // 제자리 미리 보기에서 쓰는 속도(m/s)
 const PI = Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const wrap = (a) => { a = (a + PI) % (2 * PI); return (a < 0 ? a + 2 * PI : a) - PI; }, ease = (dt, tau) => 1 - Math.exp(-dt / tau);
 
@@ -32,6 +33,11 @@ const qto = (a, b) => { const k = 1 / ((len(a) * len(b)) || 1); return qn([(a[1]
 /** 스프링 하나(값·빠르기). 무게가 있는 것처럼 목표를 따라간다 */
 class Spring { constructor(hz, damp) { this.k = (2 * PI * hz) ** 2; this.c = 2 * damp * 2 * PI * hz; this.x = 0; this.v = 0; } step(to, dt) { const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; for (let i = 0; i < n; i++) { this.v += (this.k * (to - this.x) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 
+// 몸의 두께(기본 자세에서 잰 값, m): [뼈, 가운데 x·z, 옆 반지름, 앞뒤 반지름, 아래 높이, 위 높이]. 팔이 옷과 몸을 뚫지 않게 밀어낼 때 쓴다. 허벅지는 따로(엉덩이 쪽 → 무릎 쪽)
+const TRUNK = [['pelvis', 0, 0.012, 0.166, 0.112, 0.9, 1.045], ['spine_01', 0, 0.015, 0.142, 0.102, 1.03, 1.15], ['spine_02', 0, 0.012, 0.105, 0.088, 1.14, 1.27], ['spine_03', 0, 0.002, 0.112, 0.102, 1.25, 1.42]], THIGH = [0.092, 0.062];
+// 팔에서 살펴보는 점: [마디(0 위팔, 1 아래팔, 2 손), 마디 위의 자리, 굵기]
+const ARM = [[0, 0.6, 0.038], [0, 1, 0.044], [1, 0.4, 0.04], [1, 0.75, 0.036], [1, 1, 0.032], [2, 0.09, 0.032], [2, 0.15, 0.024]], GAP = 0.004;
+
 /** 부드럽게 따라가기: 목표의 빠르기가 갑자기 바뀌어도 이쪽은 가속하며 따라간다. 목표가 고르게 움직이면 뒤처지지 않는다. a 가 클수록 바짝 붙는다 */
 class Chase {
   constructor(a, rot = false) { this.a = a; this.rot = rot; this.x = null; }
@@ -46,7 +52,7 @@ class Chase {
     this.u = u.slice(); return this.x;
   }
 }
-const BODY = 22, JOINT = 42, FOOT = 66;                                                    // 따라가는 빠르기: 몸 위치 · 관절 · 발
+const BODY = 22, JOINT = 42, FOOT = 66, ELBOW = 22;                                                    // 따라가는 빠르기: 몸 위치 · 관절 · 발
 
 export class RunnerAnim {
   /** mixer: 러너 AnimationMixer(뼈를 찾는 데만 쓴다), clips: {이름(소문자): AnimationClip}, inPlace: 제자리에서 보여 주는 미리 보기인지 */
@@ -202,7 +208,7 @@ export class RunnerAnim {
     // 온몸의 관절을 꺾임 없이 잇는다(골반은 세상 기준, 나머지는 붙은 뼈 기준)
     const Y = qy(yaw), Yi = qi(Y), loc = F.M.map((m, i) => (this.par[i] < 0 ? qm(Y, m) : qm(qi(F.M[this.par[i]]), m)));
     for (let i = 0; i < q.length; i++) { const j = this.par[i]; if (j < 0) { F.M[0] = qm(Yi, this.jq[0].step(loc[0], h)); F.P[0] = qr(Yi, this.hip.step(qr(Y, F.P[0]), h)); } else { F.M[i] = qm(F.M[j], this.grp[i] === 'dyn' ? loc[i] : this.jq[i].step(loc[i], h)); F.P[i] = add(F.P[j], mul(qr(F.M[j], this.off[i]), this.s0)); } }
-    this._feet(F, F0, o);
+    this._feet(F, F0, o); this._arms(F, h);
     // 뼈에 적기
     for (let i = 0; i < q.length; i++) { const j = this.par[i]; if (this.grp[i] === 'dyn') continue; const m = qn(qm(qi(j < 0 ? this.r0 : F.M[j]), F.M[i])); this.B[i].quaternion.set(m[0], m[1], m[2], m[3]); }
     const lag = qr(Yi, sub(this.at, [pos.x + this.drift[0], 0, pos.z + this.drift[1]])), pp = mul(qr(qi(this.r0), sub(add(F.P[0], lag), this.p0)), 1 / this.s0); this.B[0].position.set(pp[0], pp[1], pp[2]); if (this.dyn.length) this._sway(F, o);
@@ -234,6 +240,29 @@ export class RunnerAnim {
     const sag = clamp(this.sag.step(clamp(need, 0, 0.14), h), 0, 0.14); if (sag) for (const x of F.P) x[1] -= sag;
     this.kw += ((grip ? 1 : 0) - this.kw) * ease(h, grip ? 0.05 : 0.03); const kw = this.kw;      // 구를 때는 기록된 다리 자세를 쓰되, 발이 바닥 밑으로 들어가면 그만큼 들어 올린다
     this.side.forEach((f, i) => { const g = goal[i], toe = g.toe, t = mix3(F.P[f.a], g.t, kw), R = qmix(F.M[f.a], g.R, kw); if (kw < 0.99) { const u = -this._sole(i, t, R) - 0.02 * (1 - kw), up = (u + Math.sqrt(u * u + 0.0025 * (1 - kw) + 1.6e-5)) / 2; if (kw < 0.01 && up < 0.0005) return; t[1] += up; } this._ik(F, f, this.L[i], t); F.M[f.a] = R; F.M[f.b] = qm(R, toe); });
+  }
+  /** 팔이 몸통·허벅지를 뚫지 않게 어깨와 팔꿈치를 조금 벌린다. 기록한 사람과 러너는 몸과 옷의 두께가 달라서 그대로 옮기면 파고든다 */
+  _arms(F, h) {
+    const ix = this.ix, R0 = this.bind ||= this._fk(this.rest, this.off[0].slice()), on = this.full && this.full.n !== 'sweep' ? 0 : 1; this.aw = (this.aw ?? 1) + (on - (this.aw ?? 1)) * ease(h, 0.05);
+    this.limb ||= ['l', 'r'].map((x, k) => { const S = ix['upperarm_' + x], kids = this.par.map((p, i) => { let j = i, e = 0; while (j >= 0 && j !== S) { if (j === ix['lowerarm_' + x]) e = 1; j = this.par[j]; } return j === S ? 1 + e : 0; }); return { S, E: ix['lowerarm_' + x], H: ix['hand_' + x], k: k ? -1 : 1, kids, c: [new Chase(ELBOW), new Chase(ELBOW)] }; });
+    const T = TRUNK.map(([n, cx, cz, rx, rz, lo, hi]) => { const b = ix[n], fr = qm(F.M[b], qi(R0.M[b])); return { fr, inv: qi(fr), o: F.P[b], r: R0.P[b], cx, cz, rx, rz, lo, hi }; }), face = T[0];
+    const depth = (p, rad, side) => {                                                       // 가장 깊이 들어간 곳에서 빠져나올 방향과 거리
+      let best = 0, dir = null; const add1 = (d, v) => { if (d > best) { best = d; dir = v; } };
+      const oval = (x, z, ex, ez, w, fr) => { const u = x / ex, v = z / ez, q = Math.hypot(u, v); if (q >= 1 || w <= 0) return; const k = 1 - sm(0.45, 0.95, v), gx = u / ex * (1 - k) + side * (k + 0.6 * (1 - q)) / ex, gz = v / ez * (1 - k * 0.85), g = Math.hypot(gx, gz) || 1, d = Math.min(0.14, (1 - q) * Math.max(q, 0.35) / (Math.hypot(u / ex, v / ez) || 1 / ex)); add1(d * w, qr(fr, [gx / g, 0, gz / g])); };
+      for (const C of T) { const q = add(qr(C.inv, sub(p, C.o)), C.r), w = sm(C.lo - 0.03, C.lo + 0.01, q[1]) * (1 - sm(C.hi - 0.01, C.hi + 0.03, q[1])); oval(q[0] - C.cx, q[2] - C.cz, C.rx + rad, C.rz + rad, w, C.fr); }
+      for (const f of this.side) { const a = F.P[f.h], b = F.P[f.k], ab = sub(b, a), t = dot(sub(p, a), ab) / dot(ab, ab); if (t < 0 || t > 1) continue; const d = sub(p, add(a, mul(ab, t))), l = qr(face.inv, d), R = THIGH[0] + (THIGH[1] - THIGH[0]) * t + rad; oval(l[0], l[2], R, R, sm(0, 0.12, t) * (1 - sm(0.9, 1, t)), face.fr); }
+      return [best, dir];
+    };
+    for (const A of this.limb) {
+      const S = F.P[A.S], chest = T[3]; let E = F.P[A.E], H = F.P[A.H], hq = F.M[A.H], c0 = [0, 0, 0], c1 = [0, 0, 0]; const tip = A.tip ||= (() => { const m = this.par.findIndex((p, i) => p === A.H && this.B[i].name.startsWith('middle')), v = m < 0 ? [0, 1, 0] : this.off[m]; return mul(v, 1 / (len(v) || 1)); })();
+      for (let it = 0; it < 6; it++) {
+        let bd = 0.0005, bv = null, bp = null, bj = 0; for (const [j, t, rad] of ARM) { const p = j === 0 ? mix3(S, E, t) : j === 1 ? mix3(E, H, t) : add(H, mul(qr(hq, tip), t)), [d, v] = depth(p, rad + GAP, A.k); if (d > bd) { bd = d; bv = v; bp = p; bj = j; } } if (!bv) break;
+        const turn = (o, D) => { const l = sub(bp, o), w = [l[1] * D[2] - l[2] * D[1], l[2] * D[0] - l[0] * D[2], l[0] * D[1] - l[1] * D[0]]; return mul(w, 1 / (dot(l, l) || 1)); }, D = mul(bv, bd), ws = turn(S, mul(D, bj ? 0.65 : 1)), q0 = qvec(ws);
+        E = add(S, qr(q0, sub(E, S))); H = add(S, qr(q0, sub(H, S))); hq = qm(q0, hq); c0 = add(c0, ws); if (bj) { bp = add(S, qr(q0, sub(bp, S))); const we = turn(E, mul(D, 0.35)), q1 = qvec(we); H = add(E, qr(q1, sub(H, E))); hq = qm(q1, hq); c1 = add(c1, we); }
+      }
+      const cap = (v, m) => mul(v, 1 / Math.hypot(1, len(v) / m)), w0 = mul(qr(chest.fr, A.c[0].step(qr(chest.inv, cap(c0, 0.4)), h)), this.aw), w1 = mul(qr(chest.fr, A.c[1].step(qr(chest.inv, cap(c1, 0.35)), h)), this.aw), q0 = qvec(w0), q1 = qm(qvec(w1), q0), E0 = F.P[A.E], E1 = add(S, qr(q0, sub(E0, S)));
+      A.kids.forEach((g, i) => { if (g === 1) { F.P[i] = add(S, qr(q0, sub(F.P[i], S))); F.M[i] = qm(q0, F.M[i]); } else if (g) { F.P[i] = add(E1, qr(q1, sub(F.P[i], E0))); F.M[i] = qm(q1, F.M[i]); } });
+    }
   }
   _sole(i, a, rot) {                                                                        // 발목이 a 에 있고 발이 rot 만큼 돌았을 때 밑창(앞코·뒤꿈치)의 가장 낮은 높이
     const f = this.side[i], S = f.sole ||= (() => { const R = this._fk(this.rest, this.off[0]), A = R.P[f.a], q = qi(R.M[f.a]); return [0.092, -0.138].map((z) => qr(q, sub([A[0], 0, z], A))); })();
