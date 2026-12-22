@@ -165,7 +165,7 @@ export class RunnerAnim {
     P('pelvis', tw * 0.16); P('spine_01', tw * 0.2 + hd * 0.1); P('spine_02', tw * 0.26 + hd * 0.1); P('spine_03', tw * 0.26 + hd * 0.1); P('neck_01', hd * 0.3); P('Head', tw * 0.1 + hd * 0.4);
     if (!inAir) { const i = ix.Head, c = qvec([-lz * 0.7, 0, lx * 0.7]); pre[i] = pre[i] ? qm(c, pre[i]) : c; }   // 몸이 기울어도 눈높이는 지킨다
     const F0 = this._fk(q, p, W0); p[1] += 0; const F = this._fk(q, p, W, pre); if (dip) for (const x of F.P) x[1] += dip;
-    if (!inAir) this._feet(F, F0, o); else for (const x of this.side) { x.on = false; x.step = null; x.off = [0, 0, 0]; x.oyaw = 0; }
+    if (!inAir || this.full?.n === 'sweep') this._feet(F, F0, o); else for (const x of this.side) { x.on = false; x.step = null; x.off = [0, 0, 0]; x.oyaw = 0; }
     // 뼈에 적기
     for (let i = 0; i < q.length; i++) { const j = this.par[i]; if (this.grp[i] === 'dyn') continue; const m = qn(qm(qi(j < 0 ? this.r0 : F.M[j]), F.M[i])); this.B[i].quaternion.set(m[0], m[1], m[2], m[3]); }
     const pp = mul(qr(qi(this.r0), sub(F.P[0], this.p0)), 1 / this.s0); this.B[0].position.set(pp[0], pp[1], pp[2]); if (this.dyn.length) this._sway(F, o);
@@ -173,12 +173,12 @@ export class RunnerAnim {
   /** 디딘 발을 땅에 붙인다. 달릴 때는 디딘 동안만, 서 있을 때는 몸이 멀어지면 발을 떼어 옮긴다 */
   _feet(F, F0, { h, s, yaw, turn, pos }) {
     const cx = pos.x + this.drift[0], cz = pos.z + this.drift[1], c = Math.cos(yaw), n = Math.sin(yaw), toW = (p) => [cx + p[0] * c + p[2] * n, p[1], cz - p[0] * n + p[2] * c], toM = (w) => { const x = w[0] - cx, z = w[2] - cz; return [x * c - z * n, w[1], x * n + z * c]; };
-    const stand = s < 0.55, by = yaw + turn;
+    const stand = s < 0.55 && !this.full, by = yaw + turn;
     this.side.forEach((f, i) => {
       const A = F0.P[f.a], w = toW(A), low = A[1] < this.floor[i][0] + 0.055 && F0.P[f.b][1] < this.floor[i][1] + 0.028; let out = w, dy = 0, fy = 0; const other = this.side[1 - i];
-      if (f.step) { const S = f.step; S.t += h / S.d; if (!stand && S.t < 0.9) { f.step = null; f.on = false; f.off = sub([S.cx, 0, S.cz], [w[0], 0, w[2]]); f.oyaw = wrap(S.cyaw - by); } else { const e = sm(0, 1, S.t); S.cx = S.x + (w[0] - S.x) * e; S.cz = S.z + (w[2] - S.z) * e; S.cyaw = by + wrap(S.yaw - by) * (1 - e); out = [S.cx, w[1], S.cz]; dy = Math.sin(PI * clamp(S.t, 0, 1)) * S.up; fy = wrap(S.cyaw - by); if (S.t >= 1) { f.step = null; f.on = true; f.x = S.cx; f.z = S.cz; f.yaw = S.cyaw; } } }
+      if (f.step) { const S = f.step; S.t += h / S.d; if (!stand && S.t < 0.9) { f.step = null; f.on = false; f.off = sub([S.cx, 0, S.cz], [w[0], 0, w[2]]); f.oyaw = wrap(S.cyaw - by); } else { const e = sm(0.18, 0.88, S.t); S.cx = S.x + (w[0] - S.x) * e; S.cz = S.z + (w[2] - S.z) * e; S.cyaw = by + wrap(S.yaw - by) * (1 - e); out = [S.cx, w[1], S.cz]; dy = Math.sin(PI * clamp(S.t, 0, 1)) * S.up; fy = wrap(S.cyaw - by); if (S.t >= 1) { f.step = null; f.on = true; f.x = S.cx; f.z = S.cz; f.yaw = S.cyaw; } } }
       if (!f.step) {
-        const e = Math.exp(-0.6931 / 0.045 * h); f.off = mul(f.off, e); f.oyaw *= e; const cur = [w[0] + f.off[0], w[1], w[2] + f.off[2]];
+        const e = Math.exp(-0.6931 / 0.045 * h * (f.on ? 1 : 0.12 + 0.88 * sm(0.004, 0.03, f.lift || 0))); f.off = mul(f.off, e); f.oyaw *= e; const cur = [w[0] + f.off[0], w[1], w[2] + f.off[2]];
         if (f.on) {
           const err = Math.hypot(w[0] - f.x, w[2] - f.z), ey = Math.abs(wrap(by - f.yaw));
           if (!low || (!stand && (err > 0.2 || ey > 0.9))) { f.on = false; f.off = [f.x - w[0], 0, f.z - w[2]]; const l = Math.hypot(f.off[0], f.off[2]); if (l > 0.45) f.off = mul(f.off, 0.45 / l); f.oyaw = clamp(wrap(f.yaw - by), -0.8, 0.8); out = [w[0] + f.off[0], w[1], w[2] + f.off[2]]; fy = f.oyaw; }
