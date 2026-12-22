@@ -75,11 +75,11 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
     setup_cycles(sc, w, h, spp, gpu=gpu); cy = sc.cycles
     cy.volume_bounces = 0; cy.max_bounces = 6; cy.glossy_bounces = 3; cy.diffuse_bounces = 2; cy.transparent_max_bounces = 12; cy.use_light_tree = True; cy.sample_clamp_indirect = 3.0
     if day:
-        sky_world(sc, zenith=(.30, .52, .72), horizon=(.90, .84, .72), strength=1.35)
+        sky_world(sc, zenith=(.30, .52, .72), horizon=(.90, .84, .72) if not high else (.64, .60, .53), strength=1.35 if not high else .85)
         boost_emission(0.0); _em("led", 1.8)
         sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = (1.0, .82, .58)
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
-        haze(.00016 if high else .0007, (1.0, .93, .80), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
+        haze(.00026 if high else .0007, (1.0, .93, .80), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
     else:
         sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.55)
         boost_emission(4.0)
@@ -93,6 +93,6 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
             ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.62, .82, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
         for n in ("neon_mag", "neon_vio"): _em(n, 2.6)
         print("등", n1, n2)
-    sc.view_settings.exposure = .55 if day else .60
+    sc.view_settings.exposure = (.55 if not high else .75) if day else .60
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
     sc.render.filepath = out; bpy.ops.render.render(write_still=True); grade(out, day)
