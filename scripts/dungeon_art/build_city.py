@@ -998,6 +998,12 @@ def along(ls, s):
     return p, ((q.x - r.x) / m, (q.y - r.y) / m)
 
 
+def stage(kind, x, o, dyaw=0.0, z=0):
+    """시점 앞을 잡아 주는 차(기준 사진처럼 앞차의 뒷모습과 마주 오는 차)."""
+    p = (x + .528 * o, avenue_y(x) + .849 * o); taken.append((*p, z)); K.put(kind, *p, z, AVE + dyaw)
+
+
+stage("car_coupe_blk", -259.6, -8.7, .02); stage("car_sedan_gold", -196, 9.6, math.pi - .03); stage("car_sedan_blk", 160, 7.4, math.pi + .02)
 ncar = 0
 LANES.sort(key=lambda q: -q[1])      # 큰길부터 채운다
 for ls, w, med, nl, lw in LANES:
@@ -1082,8 +1088,12 @@ for ls, w, *_ in LANES:                                                         
                 o = drng.uniform(-w / 2 + 1, w / 2 - 1); e = drng.uniform(-3.6, -1.4) * (1 if s == 0 else -1); FOLK.append((p.x - t[1] * o + t[0] * e, p.y + t[0] * o + t[1] * e, math.atan2(t[0], -t[1]) + drng.choice((0, math.pi))))
 FOLK = [f for f in FOLK if not any(q[2] == 0 and math.dist(q[:2], f[:2]) < 3 for q in taken)]
 _c = (-268 - 2.6, avenue_y(-268))      # 큰길 눈높이 시점 바로 앞은 비운다(사람이 화면을 가리지 않게)
-FOLK = [f for f in FOLK if math.dist(f[:2], _c) > 16]
-FOLK.sort(key=lambda f: math.dist(f[:2], C0) + drng.uniform(0, 260))
+FOLK = [f for f in FOLK if not RD.contains(Point(f[:2])) or math.dist(f[:2], _c) > 16]
+for x_, o_, n_p in ((-246, 20.5, 7), (-188, 19.6, 8), (150, 20.5, 6), (-232, -20.5, 6)):        # 큰길 시점에 보이는 인도에 행인을 모은다
+    for _ in range(n_p):
+        x2, o2 = x_ + drng.uniform(-14, 16), o_ + drng.uniform(-.9, 1.6); p_ = (x2 + .528 * o2, avenue_y(x2) + .849 * o2)
+        if free(p_, .5) and not RD.contains(Point(p_)): FOLK.append((*p_, AVE + drng.choice((0, math.pi)) + drng.uniform(-.3, .3)))
+FOLK.sort(key=lambda f: min(math.dist(f[:2], C0), 1.4 * min(math.dist(f[:2], c) for c in CAMS)) + drng.uniform(0, 200))
 for f in FOLK[:220]:
     K.put(drng.choice(MEN), f[0], f[1], CURB if not RD.contains(Point(f[:2])) else 0, f[2], drng.uniform(.95, 1.05))
 print("사람", min(220, len(FOLK)), "/", len(FOLK))

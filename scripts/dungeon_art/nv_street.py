@@ -58,7 +58,7 @@ def asphalt(px=1024, seed=31):
     """아스팔트: 자갈 알갱이 + 땜질 자국 + 갈라진 틈 + 바퀴가 다져 매끈해진 곳(빛이 비친다). (바탕, 금속·거칠기)"""
     rng = random.Random(seed)
     g = 47 + _noise(px, 128, 4, seed) + _noise(px, 32, 2.5, seed + 1) + np.random.RandomState(seed).normal(0, 5, (px, px))
-    slick = np.clip(.5 + _noise(px, 200, .30, seed + 7) + _noise(px, 60, .22, seed + 8) + _noise(px, 18, .10, seed + 9), 0, 1)
+    slick = np.clip(.5 + _noise(px, 200, .30, seed + 7) + _noise(px, 60, .22, seed + 8) + _noise(px, 18, .02, seed + 9), 0, 1)
     patch = Image.new("L", (px, px), 0); pd = ImageDraw.Draw(patch)
     for _ in range(7):
         x, y, w, h = rng.randrange(px), rng.randrange(px), rng.randint(60, 260), rng.randint(40, 150)
@@ -71,12 +71,13 @@ def asphalt(px=1024, seed=31):
         for _ in range(rng.randint(12, 40)):
             nx, ny = x + 12 * math.cos(a), y + 12 * math.sin(a); cd.line([(x, y), (nx, ny)], fill=170, width=2); x, y = nx, ny; a += rng.uniform(-.6, .6)
     g = g - 22 * np.asarray(crack.filter(ImageFilter.GaussianBlur(.7)), np.float32) / 255
-    wet = np.clip((slick - .66) * 4.0, 0, 1)                      # 물기가 고여 거의 거울인 곳(비가 아니라 씻긴 길의 물기)
+    pool = np.clip(.5 + _noise(px, 200, .30, seed + 7) + _noise(px, 60, .16, seed + 8), 0, 1)      # 웅덩이는 큰 얼룩으로만(자잘한 점이 생기지 않게)
+    wet = np.clip((pool - .66) * 4.0, 0, 1)                      # 물기가 고여 거의 거울인 곳(비가 아니라 씻긴 길의 물기)
     g = g * (1 - .38 * wet); base = np.stack([g * .97, g * 1.0, g * 1.03], -1)
     rough = 150 - 62 * np.clip((slick - .2) * 1.3, 0, 1) - 20 * p; rough = rough * (1 - wet) + 26 * wet
     grit = np.random.RandomState(seed + 9).normal(0, 1, (px, px)).astype(np.float32)
     h = _blur(grit, 1.1) * 1.6 + _blur(grit, 3) * 2.2 - np.asarray(crack.filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255 * 1.6 + _blur(p, 1.2) * .7
-    nm = normal_map(h * (1 - .93 * wet), .24)
+    nm = normal_map(h * (1 - .96 * wet), .11)
     mr = np.stack([np.full((px, px), 255.), rough + np.random.RandomState(3).normal(0, 7, (px, px)), np.zeros((px, px))], -1)
     return _img(base), _img(mr), nm
 
@@ -99,7 +100,7 @@ def paving(px=1024, seed=41):
     a -= 42 * J
     rough = 190 - 60 * np.clip(_noise(px, 200, .6, seed + 5) + .3, 0, 1) + 30 * J
     a = a * .80 + _noise(px, 100, 5, seed + 3)
-    nm = normal_map(_blur(np.random.RandomState(seed).normal(0, 1, (px, px)).astype(np.float32), 1.2) * .8 - 2.6 * _blur(J, 1), .6)
+    nm = normal_map(_blur(np.random.RandomState(seed).normal(0, 1, (px, px)).astype(np.float32), 1.2) * .8 - 2.6 * _blur(J, 1), .26)
     wet = np.clip((_noise(px, 150, .5, seed + 6) - .35) * 3, 0, 1); rough = rough * (1 - wet) + 60 * wet; a = a * (1 - .25 * wet)
     return _img(np.stack([a * 1.0, a * .985, a * .96], -1)), _img(np.stack([np.full((px, px), 255.), rough, np.zeros((px, px))], -1)), nm
 
@@ -129,18 +130,18 @@ def concrete(px=512, seed=51):
 # pat: grid = 궁핍한 콘크리트(작은 창·때·창틀) · ribbon = 알록달록 상가(가로로 긴 창·색 띠) · curtain = 군수 유리탑(검은 멀리언) · fins = 고급(세로 돌기둥 사이 좁은 창)
 # wall = 벽 색, glassc = 유리 반사색, lit = 켜진 방 비율, cols = 방 불빛 색
 STYLE = {
-    "dark":  dict(pat="grid", wall=(74, 74, 76), glassc=(70, 78, 88), lit=.30, cols={WARM: 5, COOL: 2, TEAL: 1}, band=AMB),
-    "rust":  dict(pat="grid", wall=(122, 72, 52), glassc=(92, 84, 78), lit=.32, cols={WARM: 5, AMB: 3, COOL: 1}, band=ORA),
-    "ora":   dict(pat="grid", wall=(134, 108, 82), glassc=(100, 96, 90), lit=.32, cols={WARM: 4, AMB: 2, COOL: 2}, band=ORA),
-    "mix":   dict(pat="grid", wall=(84, 90, 98), glassc=(84, 98, 118), lit=.34, cols={COOL: 3, WARM: 3, TEAL: 2, MAG: .4}, band=CYA),
-    "mint":  dict(pat="ribbon", wall=(66, 112, 104), glassc=(70, 112, 112), lit=.36, cols={TEAL: 3, WARM: 3, COOL: 2}, band=CYA),
-    "mag":   dict(pat="ribbon", wall=(128, 64, 72), glassc=(112, 86, 104), lit=.34, cols={WARM: 4, MAG: 1, COOL: 2}, band=MAG),
-    "cya":   dict(pat="ribbon", wall=(60, 92, 112), glassc=(64, 110, 134), lit=.36, cols={COOL: 4, TEAL: 3, WARM: 1}, band=CYA),
-    "blu":   dict(pat="curtain", wall=(26, 30, 38), glassc=(78, 104, 138), lit=.30, cols={COOL: 5, TEAL: 2, WARM: 1}, band=BLU),
-    "vio":   dict(pat="curtain", wall=(30, 26, 40), glassc=(98, 88, 136), lit=.30, cols={COOL: 3, WARM: 2, VIO: 1}, band=VIO),
-    "glass": dict(pat="curtain", wall=(20, 24, 30), glassc=(104, 134, 158), lit=.24, cols={COOL: 4, TEAL: 1}, band=CYA),
-    "sand":  dict(pat="fins", wall=(172, 160, 138), glassc=(110, 118, 126), lit=.34, cols={WARM: 5, COOL: 1}, band=AMB),
-    "slate": dict(pat="fins", wall=(104, 112, 122), glassc=(92, 108, 128), lit=.32, cols={WARM: 2, COOL: 4}, band=WHT),
+    "dark":  dict(pat="grid", wall=(74, 74, 76), glassc=(70, 78, 88), lit=0.16, cols={WARM: 5, COOL: 2, TEAL: 1}, band=AMB),
+    "rust":  dict(pat="grid", wall=(122, 72, 52), glassc=(92, 84, 78), lit=0.17, cols={WARM: 5, AMB: 3, COOL: 1}, band=ORA),
+    "ora":   dict(pat="grid", wall=(134, 108, 82), glassc=(100, 96, 90), lit=0.17, cols={WARM: 4, AMB: 2, COOL: 2}, band=ORA),
+    "mix":   dict(pat="grid", wall=(84, 90, 98), glassc=(84, 98, 118), lit=0.18, cols={COOL: 3, WARM: 3, TEAL: 2, MAG: .4}, band=CYA),
+    "mint":  dict(pat="ribbon", wall=(66, 112, 104), glassc=(70, 112, 112), lit=0.19, cols={TEAL: 3, WARM: 3, COOL: 2}, band=CYA),
+    "mag":   dict(pat="ribbon", wall=(128, 64, 72), glassc=(112, 86, 104), lit=0.18, cols={WARM: 4, MAG: 1, COOL: 2}, band=MAG),
+    "cya":   dict(pat="ribbon", wall=(60, 92, 112), glassc=(64, 110, 134), lit=0.19, cols={COOL: 4, TEAL: 3, WARM: 1}, band=CYA),
+    "blu":   dict(pat="curtain", wall=(26, 30, 38), glassc=(78, 104, 138), lit=0.16, cols={COOL: 5, TEAL: 2, WARM: 1}, band=BLU),
+    "vio":   dict(pat="curtain", wall=(30, 26, 40), glassc=(98, 88, 136), lit=0.16, cols={COOL: 3, WARM: 2, VIO: 1}, band=VIO),
+    "glass": dict(pat="curtain", wall=(20, 24, 30), glassc=(104, 134, 158), lit=0.12, cols={COOL: 4, TEAL: 1}, band=CYA),
+    "sand":  dict(pat="fins", wall=(172, 160, 138), glassc=(110, 118, 126), lit=0.18, cols={WARM: 5, COOL: 1}, band=AMB),
+    "slate": dict(pat="fins", wall=(104, 112, 122), glassc=(92, 108, 128), lit=0.17, cols={WARM: 2, COOL: 4}, band=WHT),
 }
 FPX, FC = 1024, 8          # 한 장 = 8×8칸, 칸 128 px. 실제 크기는 nv_textures.WIN_W × WIN_H
 
@@ -181,14 +182,14 @@ def facade_tile(theme, seed=1):
     elif st["pat"] in ("grid", "fins"):                          # 판 이음 + 나사
         for y in range(0, px, 64): bd.line([(0, y), (px, y)], fill=tuple(int(v * .84) for v in st["wall"]), width=2)
         for x in range(0, px, 128): bd.line([(x, 0), (x, px)], fill=tuple(int(v * .80) for v in st["wall"]), width=2)
-    rowk = [rng.choice((.25, .7, 1.2, 1.9)) for _ in range(FC)]
+    rowk = [rng.choice((0, .3, .8, 1.6, 2.2)) for _ in range(FC)]      # 층마다 켜진 방 수가 크게 다르다(고르게 켜지면 모형처럼 보인다)
     def pick():
         ks = list(st["cols"]); return rng.choices(ks, [st["cols"][k] for k in ks])[0]
     def pane(x0, y0, x1, y1, r):
         q = rng.uniform(.7, 1.12); g = tuple(min(255, int(v * q)) for v in st["glassc"])
         bd.rectangle([x0, y0, x1, y1], fill=g); md.rectangle([x0, y0, x1, y1], fill=GL)
         if rng.random() < st["lit"] * rowk[r]:
-            _room(ed, rng, x0, y0, x1, y1, pick(), rng.uniform(.3, .95))
+            _room(ed, rng, x0, y0, x1, y1, pick(), rng.choice((.16, .24, .4, .55, .85)))
     for r in range(FC):
         y = r * c
         if st["pat"] == "grid":
@@ -593,10 +594,11 @@ def decal_atlas(seed=91):
             cx, cy = x + w / 2, y + h * .55; q = w * .28; d.ellipse([cx - q * .62, cy - q, cx + q * .62, cy + q * .5], fill=fg + (255,)); d.pieslice([cx - q * 1.3, cy + q * .3, cx + q * 1.3, cy + q * 2.6], 180, 360, fill=fg + (255,))
             for j in range(3): d.rectangle([x + 10, y + h - 26 + j * 7, x + w - 10 - rng.randint(0, 40), y + h - 23 + j * 7], fill=fg + (230,))
         put(i, rough_edge(c))
-    tags = ["NOVA", "V", "깨어나", "0x00", "RUN!", "신경", "ㅋㅋㅋ"]; ink = [(220, 60, 120), (60, 200, 190), (230, 190, 60), (225, 225, 220), (230, 90, 50), (120, 200, 90), (150, 110, 220)]
+    dull = lambda c: tuple(int(v * .52 + 14) for v in c)
+    tags = ["NOVA", "V", "깨어나", "0x00", "RUN!", "신경", "ㅋㅋㅋ"]; ink = [dull(c) for c in ((220, 60, 120), (60, 200, 190), (230, 190, 60), (225, 225, 220), (230, 90, 50), (120, 200, 90), (150, 110, 220))]
     for k, i in enumerate(DECALS["graf"]):
         c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c); w = tags[k]; f = ImageFont.truetype(F_BLACK if w.isascii() else F_KR, 100); sz = int(100 * min(1.6, 200 / max(1, d.textlength(w, font=f)))); f = ImageFont.truetype(F_BLACK if w.isascii() else F_KR, sz)
-        d.text((C / 2 + 5, C / 2 + 6), w, font=f, fill=(12, 12, 14, 235), anchor="mm", stroke_width=9, stroke_fill=(12, 12, 14, 235)); d.text((C / 2, C / 2), w, font=f, fill=ink[k] + (240,), anchor="mm", stroke_width=3, stroke_fill=tuple(min(255, v + 60) for v in ink[k]) + (240,))
+        d.text((C / 2 + 5, C / 2 + 6), w, font=f, fill=(12, 12, 14, 235), anchor="mm", stroke_width=9, stroke_fill=(12, 12, 14, 235)); d.text((C / 2, C / 2), w, font=f, fill=ink[k] + (240,), anchor="mm", stroke_width=3, stroke_fill=tuple(min(255, v + 18) for v in ink[k]) + (240,))
         for _ in range(7): x = rng.randint(40, 216); y = C // 2 + rng.randint(10, 40); d.line([(x, y), (x, y + rng.randint(20, 70))], fill=ink[k] + (190,), width=3)
         c = c.rotate(rng.uniform(-9, 9), resample=Image.BICUBIC); a = np.asarray(c, np.float32).copy(); a[..., 3] *= np.clip(_noise(C, 10, .35, k, wrap=False) + 1.0, .2, 1); put(i, _img4(a))
     c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c); d.ellipse([8, 8, 248, 248], fill=(48, 47, 46, 255)); d.ellipse([20, 20, 236, 236], outline=(18, 18, 18, 255), width=6)

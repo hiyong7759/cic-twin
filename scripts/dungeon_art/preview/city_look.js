@@ -41,8 +41,13 @@ export function patchLook(m, look, { reflect = false } = {}) {
     q = instanceMatrix * q;
   #endif
     vLw = (modelMatrix * q).xyz; }`);
+    const bare = !m.map && !(m.emissive && m.emissive.getHex() !== 0) || m.name === 'kit';     // 그림이 없는 단색 부품·물건: 때와 얼룩을 계산으로 얹는다
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+${bare ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
 varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk;' : ''}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (bare ? `
+  { float n = lkN(vLw * 1.7) * 0.5 + lkN(vLw * 4.3) * 0.3 + lkN(vLw * 11.0) * 0.2; diffuseColor.rgb *= mix(0.45, 1.08, smoothstep(0.30, 0.66, n)); roughnessFactor = clamp(roughnessFactor + mix(0.28, -0.02, smoothstep(0.38, 0.68, n)), 0.05, 1.0); }` : ''))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5;
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
@@ -60,7 +65,7 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'unifor
   }
 ` : '') + '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '');
+  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '');
   m.needsUpdate = true;
 }
 
