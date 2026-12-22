@@ -2,7 +2,8 @@
 
 존재 이유: 임시 로봇 하나를 색·크기만 바꿔 쓰던 적과, 러너 옷 색만 바꾼 동네 사람을 NEON-V 세계만의 모습으로 바꾼다.
 콘셉트: 글리치 = '간판에서 뜯겨 나온 홀로그램'(worldview.md 「어긋나게 입혀진 옷 조각, 간판의 잔상」). 작가 NEON-V 작품에 되풀이되는
-    홀로그램 잉어·용·연꽃·투영 인물이 부서진 간판 틀과 전선을 매단 채 떠돈다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다.
+    용·연꽃·투영 인물과 거리의 등·비행차·네온 글자가 부서진 간판 틀과 전선을 매단 채 떠돈다.
+    적은 실제 동물을 닮게 만들지 않는다(CBT-02) — 쓰러뜨리는 대상이 동물로 보이면 불편한 사람이 있다. 눈·입·이빨·아가미를 쓰지 않는다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다.
 게임과의 약속: 동작 이름은 지금 게임이 쓰는 여섯(Idle Walking Running Punch Jump Death) 그대로. Jump = 공격 예고(움츠림), Death = 약화.
 
 사용: .venv/bin/python scripts/dungeon_art/build_cast.py [이름 …]
@@ -14,9 +15,6 @@ from cast_kit import *
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview", "cast"); os.makedirs(OUT, exist_ok=True)
 pi = math.pi; sin, cos = math.sin, math.cos
 lin = np.linspace
-
-
-def smooth_ring(n): return lin(0, 1, n)
 
 
 # ═════════ 공통: 간판 틀·전선·세로 간판 ═════════
@@ -59,134 +57,114 @@ def fish_eye(m, c, r, w, g):
     m.ring(A(*c) + A(g * r * .25, 0, 0), r * 1.08, r * .16, w, "tube", "x", N=16, n=5, grad=1)
 
 
-# ═════════ 1. 무리 — 네온관 치어 ═════════
-def fry():
-    """부러진 물고기 모양 네온사인. 유리관을 구부려 만든 새장 같은 몸, 검은 전극과 끊긴 전선"""
-    y = .55; m = Model("mob_fry", [("root", None, (0, y, 0)), ("mid", "root", (0, y, .0)), ("tail1", "mid", (0, y, -.17)), ("tail2", "tail1", (0, y, -.32)), ("finl", "root", (.1, y - .03, .1)), ("finr", "root", (-.1, y - .03, .1))])
-    B = (["tail2", "tail1", "mid", "root"]); z = lambda s: -.42 + .84 * s
-    prof = [(0, .012, .02), (.18, .035, .055), (.42, .085, .125), (.66, .115, .155), (.84, .092, .12), (.95, .045, .06), (1, .012, .014)]
-    s = lin(0, 1, 22); ab = lerp_tab(prof, s); w = (B, s)
-    core = lin(.1, .97, 16); c2 = lerp_tab(prof, core) * .8; m.sweep(np.stack([core * 0, core * 0 + y, z(core)], 1), c2, "toon", (B, core), 14, col="plum", tone=0); m.sweep(np.stack([core * 0, core * 0 + y, z(core)], 1), c2 * 1.04, "Main", (B, core), 14, scale=(9, 10), grad=1 - core, caps=True)
-    for k in range(6):                                                  # 몸을 감싸는 관 여섯 줄
-        a = (k + .5) / 6 * 2 * pi; m.tube(np.stack([np.sin(a) * ab[:, 0] * 1.05, y + np.cos(a) * ab[:, 1] * 1.05, z(s)], 1), .0085, w, grad=1 - s)
-    for g in (1, -1):                                                   # 꼬리: 관 한 줄로 그린 갈래
-        m.tube([(0, y, -.40), (g * .0, y + .05 * g, -.50), (0, y + .20 * g, -.66), (0, y + .13 * g, -.60), (0, y + .03 * g, -.53), (0, y, -.46)], .012, "tail2", n=16, grad=1)
-        m.tube([(g * .10, y - .03, .12), (g * .24, y - .05, .02), (g * .30, y - .06, -.13), (g * .20, y - .05, -.07), (g * .11, y - .04, .02)], .010, "finl" if g > 0 else "finr", n=14, grad=1)
-        fish_eye(m, (g * .086, y + .035, .27), .036, "root", g)
-    m.tube([(0, y + .15, .14), (0, y + .26, .02), (0, y + .23, -.10), (0, y + .10, -.12)], .011, "mid", n=12, grad=.8)
-    m.bar((0, y - .13, .10), (0, y - .20, .10), .05, .05, "frame", "root"); m.bar((0, y - .10, -.10), (0, y - .165, -.10), .045, .045, "frame", "mid")   # 전극
-    cable(m, [(0, y - .20, .10), (.03, y - .30, .06), (.01, y - .36, -.05), (.05, y - .42, -.12)], "root", .008)
-    base = lambda t, k=1.0, f=1: mix(swim(["mid", "tail1", "tail2"], .55 * k, .55, t, f), {"finl": dict(r=[("z", .35 * k * sin(2 * pi * f * t))]), "finr": dict(r=[("z", -.35 * k * sin(2 * pi * f * t))])})
-    m.anim("Idle", 1.6, lambda t: mix(base(t, .5), {"root": dict(m=(0, .035 * sin(2 * pi * t), 0))}))
-    m.anim("Walking", .7, lambda t: mix(base(t, .9), {"root": dict(r=[("y", .12 * sin(2 * pi * t))], m=(0, .03 * sin(4 * pi * t), 0))}))
-    m.anim("Running", .4, lambda t: mix(base(t, 1.2), {"root": dict(r=[("y", .16 * sin(2 * pi * t)), ("x", .1)])}))
-    m.anim("Punch", .45, lambda t: mix(base(t, .8), {"root": dict(r=[("x", -.45 * sin(pi * t) ** 2 + .3 * sin(2 * pi * t))], m=(0, .06 * sin(pi * t), .28 * sin(pi * t) ** 2))}))
-    m.anim("Jump", .5, lambda t: mix(base(t, .4, 3), {"root": dict(m=(0, 0, -.12 * ss(t * 2) * ss(2 - 2 * t)), s=1 - .08 * sin(pi * t))}))
-    m.anim("Death", .7, lambda t: {"root": dict(r=[("z", 1.5 * ss(t * 1.3))], m=(0, -.40 * ss(t) ** 2, 0)), "tail1": dict(r=[("y", .4 * ss(t))]), "tail2": dict(r=[("y", .5 * ss(t))])})
+def glyph_uv(c, r):
+    """간판 글자판에서 한 글자(열 c 0~7, 줄 r 0~7) 자리"""
+    return (c / 8 + .020, (12 + 61 * r) / 512, c / 8 + .106, (12 + 61 * (r + 1)) / 512)
+
+
+# ═════════ 1. 무리 — 네온 글자 떼 ═════════
+def glyph():
+    """간판에서 떨어진 네온 글자 한 자. 왼쪽 획과 오른쪽 획이 경첩처럼 접혔다 펴지며 난다. 뒤로 빛 잔상을 끈다"""
+    y = .58; m = Model("mob_glyph", [("root", None, (0, y, 0)), ("wl", "root", (.03, y, 0)), ("wr", "root", (-.03, y, 0)), ("tail", "root", (0, y - .16, -.06))])
+    zf = lambda x: -.42 * abs(x) + .03; pt = lambda x, v: (x, y + v, zf(x))
+    ST = {"wl": [[(.05, .27), (.20, .29), (.40, .25), (.42, .08)], [(.06, .10), (.30, .10)], [(.18, .10), (.19, -.06), (.10, -.24)], [(.27, -.05), (.44, -.12), (.40, -.27), (.22, -.27)]],
+          "wr": [[(-.05, .29), (-.05, .05)], [(-.13, .22), (-.42, .27)], [(-.24, .24), (-.25, .02), (-.44, -.02)], [(-.06, -.04), (-.20, -.12), (-.42, -.16)], [(-.30, -.14), (-.27, -.29), (-.10, -.27)]]}
+    for b, L in ST.items():
+        for i, st in enumerate(L):
+            P = np.array([pt(*q) for q in st]); g = lin(.1 + .2 * i, 1, 14); C = curve(P, 14); m.tube(C, .0165, b, n=None, grad=g)
+            m.grid(np.stack([C + [0, 0, -.02], C * .97 + [0, y * .03, -.13], C * .92 + [0, y * .08, -.26]]), "holo_fin", b, uv=np.stack(np.meshgrid(lin(0, 5, 14), lin(1, 0, 3)), -1)[..., ::-1], grad=lin(.2, 1, 3))   # 빛 잔상
+            for e, n_ in ((C[0], C[1]), (C[-1], C[-2])): d = nrm(n_ - e); m.bar(e - d * .032, e + d * .012, .042, .042, "frame", b, line=.005)      # 검은 전극
+    for g, b in ((1, "wl"), (-1, "wr")):                                # 획을 붙들던 뒤판 조각
+        m.bar((g * .04, y + .16, -.035), pt(g * .33, .17), .03, .016, "frame", b, line=.004); m.bar((g * .04, y - .15, -.035), pt(g * .30, -.20), .03, .016, "frame", b, line=.004)
+    m.sweep([(0, y + .21, -.02), (0, y + .15, -.02), (0, y - .14, -.02), (0, y - .20, -.02)], [(.030, .030), (.042, .042), (.042, .042), (.030, .030)], "toon", "root", 6, (1, 0, 0), col="frame", flat=True, caps=True, line=.007)   # 경첩 기둥
+    m.sweep([(0, y + .085, -.005), (0, y, -.005), (0, y - .085, -.005)], [(.030, .035), (.058, .062), (.030, .035)], "Main", "root", 14, caps=True, grad=.1, scale=(-5, 8)); m.ball((0, y, .030), (.026, .040, .026), "root", "core", 10); m.ring((0, y, -.005), .066, .009, "root", N=18, grad=1)
+    cable(m, [(0, y - .20, -.03), (.03, y - .32, -.07), (-.02, y - .40, -.18), (.04, y - .45, -.28)], "tail", .010)
+    fl = lambda t, k, f=1, o=0: {"wl": dict(r=[("y", o + k * sin(2 * pi * f * t)), ("z", .18 * k * cos(2 * pi * f * t))]), "wr": dict(r=[("y", -o - k * sin(2 * pi * f * t)), ("z", -.18 * k * cos(2 * pi * f * t))]), "tail": dict(r=[("x", .3 * k * sin(2 * pi * f * t - 1))])}
+    m.anim("Idle", 1.8, lambda t: mix(fl(t, .22), {"root": dict(m=(0, .04 * sin(2 * pi * t), 0), r=[("z", .06 * sin(2 * pi * t))])}))
+    m.anim("Walking", .7, lambda t: mix(fl(t, .55), {"root": dict(m=(0, -.05 * cos(2 * pi * t), 0), r=[("x", .15), ("z", .10 * sin(2 * pi * t))])}))
+    m.anim("Running", .4, lambda t: mix(fl(t, .70), {"root": dict(m=(0, -.05 * cos(2 * pi * t), 0), r=[("x", .35)])}))
+    m.anim("Punch", .45, lambda t: mix(fl(t, .1, 1, -.95 * sin(pi * t) ** 2), {"root": dict(r=[("x", .5 * sin(pi * t) ** 2)], m=(0, 0, .30 * sin(pi * t) ** 2))}))
+    m.anim("Jump", .5, lambda t: mix(fl(t, .05, 4, .75 * ss(t * 2)), {"root": dict(m=(.008 * sin(20 * pi * t), .06 * ss(t * 2), -.10 * ss(t * 2)))}))
+    m.anim("Death", .7, lambda t: {"wl": dict(r=[("z", -.9 * ss(t)), ("y", .3 * ss(t))]), "wr": dict(r=[("z", .7 * ss(t)), ("y", -.4 * ss(t))]), "root": dict(r=[("x", -1.25 * ss(t * 1.2))], m=(0, -.33 * ss(t) ** 2, 0)), "tail": dict(r=[("x", 1.0 * ss(t))])})
     return m
 
 
-# ═════════ 2. 추격 — 간판 잉어 ═════════
-def koi():
-    """큰 전광판에서 헤엄쳐 나오다 간판 틀에 걸린 잉어. 틀과 전선을 끌고 다닌다"""
-    y = .95; zz = (.30, .05, -.25, -.52, -.76, -1.02); m = Model("mob_koi", [("root", None, (0, y, .3)), ("head", "root", (0, y, .45))] + [(f"b{i}", f"b{i-1}" if i else "root", (0, y, z)) for i, z in enumerate(zz[1:])] + [("finl", "root", (.2, y - .1, .42)), ("finr", "root", (-.2, y - .1, .42))])
-    B = ["b3", "b2", "b1", "b0", "root", "head"]; L0, L1 = -.80, .98
-    prof = [(0, .035, .085, .075), (.10, .05, .10, .09), (.25, .10, .165, .15), (.42, .175, .25, .22), (.58, .235, .285, .26), (.72, .25, .275, .265), (.84, .215, .22, .225), (.92, .165, .165, .175), (.97, .115, .11, .12), (1, .05, .045, .05)]
-    s = lin(0, 1, 46); ab = lerp_tab(prof, s); path = np.stack([s * 0, y + .03 * np.sin(s * pi), L0 + (L1 - L0) * s], 1); gr = np.clip(1.05 - s * 1.5, 0, 1)
-    m.sweep(path, ab, "Main", (B, s), 30, pw=2.15, scale=(22, 20), grad=gr, caps=True)
-    at = lambda q: (path[np.argmin(abs(s - q))], ab[np.argmin(abs(s - q))])
-    # 아가미·입·눈·수염
-    for g in (1, -1):
-        p, r = at(.80); a = lin(.35, 2.5, 12); m.tube(np.stack([g * np.sin(a) * r[0] * 1.03, p[1] + np.cos(a) * r[1] * 1.03, p[2] - .07 * np.sin(a) ** 2 + .02], 1), .011, "head", grad=.75)
-        fish_eye(m, (g * .163, y + .085, .815), .042, "head", g)
-        m.tube([(g * .07, y - .06, .95), (g * .15, y - .10, 1.03), (g * .20, y - .20, 1.02), (g * .19, y - .28, .95)], lin(.011, .004, 10), "head", n=10, grad=1)
-    m.ring((0, y + .005, .965), .062, .016, "head", ax="z", N=18, grad=.9)
-    # 지느러미: 등(긴 돛) · 가슴(크게) · 배 · 뒤 · 꼬리(갈래, 길게 흐름)
-    q = lin(.74, .30, 11); bz = np.array([at(k)[0] + A(0, at(k)[1][1] * .96, 0) for k in q]); hh = np.array([.05, .20, .25, .25, .225, .20, .175, .155, .135, .11, .05]); m.fan(bz, bz + np.stack([hh * 0, hh, -.16 - hh * .45], 1), lambda P: chain_z(m, P, B, L0, L1), ribs=11, grad=(.35, 1))
+# ═════════ 2. 추격 — 떠도는 연등 ═════════
+def lantern():
+    """야시장 처마에 줄줄이 달렸던 전광 연등. 줄이 끊긴 뒤 사슬째 물결치며 따라온다. 얼굴 자리에는 깨진 간판 글자"""
+    y = 1.0; bz = (.12, -.18, -.46, -.72, -.98); m = Model("mob_lantern", [("root", None, (0, y, .5))] + [(f"b{i}", f"b{i-1}" if i else "root", (0, y, z)) for i, z in enumerate(bz)] + [("finl", "root", (.30, y, .42)), ("finr", "root", (-.30, y, .42)), ("frame", "b0", (0, y, -.03))] + [(f"tas{i}", b, (0, y - r, z)) for i, (b, r, z) in enumerate((("root", .40, .50), ("b1", .29, -.18), ("b3", .19, -.72)))])
+    m.tube([(0, y, .5), (0, y, 0), (0, y, -.5), (0, y, -1.0)], .016, (["root", "b0", "b1", "b2", "b3", "b4"], lin(0, 1, 16)), "tube", n=16, grad=1)          # 가운데 줄
+    LN = (("root", .50, .36, .27, 0), ("b1", -.18, .26, .19, 1), ("b3", -.72, .165, .125, 2))
+    for b, z, R, hw, k in LN:                                           # 등 셋: 살이 비치는 통 + 위아래 테
+        q = lin(-1, 1, 19); ribs = 1 + .035 * np.cos(q * pi * 7); r = R * (1 - .52 * abs(q) ** 2.6) * ribs; m.sweep(np.stack([0 * q, y + 0 * q, z + hw * q], 1), np.stack([r * 1.04, r], 1), "Main", b, 28, scale=(-9, 14), grad=np.clip(.30 * k + .28 * (1 - q) / 2 * 1.4, 0, 1))
+        m.ball((0, y, z), R * .30, b, "core", 12)
+        for s in (1, -1): c = z + s * hw; rr = R * .52; m.sweep([(0, y, c - s * .02), (0, y, c + s * .035)], [(rr, rr), (rr * .86, rr * .86)], "toon", b, 8, col="frame", flat=True, caps=True, line=.008); m.ring((0, y, c - s * .012), rr * 1.04, .010, b, "hot" if k == 0 else "tube", ax="z", N=24, grad=1)
+        for i in range(8):                                              # 바깥 살
+            a = (i + .5) / 8 * 2 * pi; w = q[2:-2:2]; rr = R * (1 - .52 * abs(w) ** 2.6) * 1.05; m.tube(np.stack([np.sin(a) * rr * 1.04, y + np.cos(a) * rr, z + hw * w], 1), .0065, b, "toon", N=4, col="inner")
+    # 얼굴 자리: 둥근 간판 — 깨진 글자 하나와 끊긴 네온 고리(눈·입 없음)
+    z = .80; m.sweep([(0, y, z - .02), (0, y, z + .035)], [(.225, .225), (.215, .215)], "toon", "root", 10, col="inner", caps=True, flat=True, line=.009); m.ring((0, y, z + .04), .20, .015, "root", ax="z", N=32, arc=(.06, .80), grad=1); m.ring((0, y, z + .04), .20, .015, "root", ax="z", N=8, arc=(.86, .98), grad=0)
+    m.plate([(-.115, -.13), (.115, -.13), (.115, .10), (.05, .13), (-.115, .13)], .006, "sign", "root", (0, y, z + .040), (1, 0, 0), uvbox=glyph_uv(1, 2)); m.tube([(-.13, y + .135, z + .05), (-.03, y + .03, z + .052), (-.05, y - .02, z + .052), (.06, y - .14, z + .05)], .004, "root", "toon", N=4, col="inner")   # 금
+    for i in range(4): a = (i + .5) * pi / 2; m.bar((.20 * sin(a), y + .20 * cos(a), z - .10), (.225 * sin(a), y + .225 * cos(a), z + .03), .045, .035, "steel", "root", line=.005)
+    # 등 아래로 늘어진 천 깃발 세 폭씩(옆으로 뻗으면 지느러미로 보여 아래로 내린다)
     for g, b in ((1, "finl"), (-1, "finr")):
-        th = lin(-.35, 1.0, 10); base = np.stack([g * (.19 + .02 * np.sin(th)), y - .10 - .02 * th, .46 - .07 * th], 1); R = .46 * (1 - .28 * (th - .1) ** 2)
-        m.fan(base, base + np.stack([g * np.cos(th) * R, -.13 - .06 * th, -np.sin(th) * R - .13], 1), b, bow=(0, .05, 0), ribs=9, grad=(.3, 1))
-        th = lin(0, 1, 7); base = np.stack([g * (.10 + 0 * th), y - .19 + .02 * th, -.02 - .12 * th], 1); m.fan(base, base + np.stack([g * (.17 - .06 * th), -.13 + .03 * th, -.12 - .10 * th], 1), "b0", ribs=6, grad=(.4, 1))
-    th = lin(0, 1, 7); base = np.stack([0 * th, y - .125 + .03 * th, -.42 - .16 * th], 1); m.fan(base, base + np.stack([0 * th, -.17 + .10 * th, -.13 - .06 * th], 1), "b2", ribs=6, grad=(.5, 1))
-    for ang, ln in ((.62, .72), (-.62, .72), (pi - .30, .60), (pi + .30, .60)):   # 꼬리 네 갈래(위 둘은 넓게 벌려 위에서도 보인다)
-        th = lin(-.06, 1, 12); d = A(sin(ang), cos(ang), 0); base = A(0, y, -.79) + th[:, None] * d * .085; L = .26 + (ln - .26) * np.clip(th, 0, 1) ** 1.5
-        m.fan(base, base + np.outer(.02 + .36 * np.clip(th, 0, 1) ** 1.15, d) + np.stack([0 * th, 0 * th, -L], 1), lambda P: tail_w(m, P, "b3", "b4", -.80, -1.12), rows=9, bow=tuple(.05 * d), ribs=9, grad=(.55, 1))
-    # 걸린 간판 틀: 비스듬한 네모 테 + 꺼진 글자판 + 전선
-    fr = lambda p: rot(rot(np.array(p, float), "z", .20), "y", .16) + A(0, y + .02, .02); c = [fr(p) for p in ((-.42, -.40, 0), (.42, -.40, 0), (.42, .40, 0), (-.42, .40, 0))]; n = fr((0, 0, 1)) - fr((0, 0, 0))
-    for i in range(4):
-        a, b = c[i], c[(i + 1) % 4]; d = nrm(b - a) * .035; m.bar(a - d, b + d, .13, .055, "frame", "b0", up=np.cross(n, nrm(b - a)), line=.009)
-        if i != 1: m.tube([a + (b - a) * .1 + n * .072, a + (b - a) * .9 + n * .072], .012, "b0", "hot", n=4, caps=True)
-        m.bar(a - n * .078, a + n * .078, .075, .075, "steel", "b0", up=(1, 1, 0), line=.006)
-    sign_blade(m, c[1] + A(.03, .05, 0), c[2] - c[1], n, .62, .20, 1, "b0", start=2, rows=4)
-    cable(m, [c[0], c[0] + A(-.03, -.16, -.10), c[0] + A(.05, -.30, -.34), c[0] + A(.02, -.42, -.62)], "b0", .015); cable(m, [c[3], c[3] + A(-.12, .02, -.12), c[3] + A(-.18, -.16, -.22), c[3] + A(-.15, -.36, -.28)], "b0", .012)
-    fins = lambda t, k, f=1: {"finl": dict(r=[("z", .28 * k * sin(2 * pi * f * t)), ("x", .18 * k * cos(2 * pi * f * t))]), "finr": dict(r=[("z", -.28 * k * sin(2 * pi * f * t)), ("x", .18 * k * cos(2 * pi * f * t))])}
-    sw = lambda t, k, f=1: mix(swim(["b0", "b1", "b2", "b3", "b4"], .34 * k, .75, t, f, grow=.9), fins(t, k, f), {"head": dict(r=[("y", -.10 * k * sin(2 * pi * f * t + .6))])})
-    m.anim("Idle", 2.4, lambda t: mix(sw(t, .55), {"root": dict(m=(0, .05 * sin(2 * pi * t), 0))}))
-    m.anim("Walking", 1.0, lambda t: mix(sw(t, .95), {"root": dict(r=[("y", .10 * sin(2 * pi * t))], m=(0, .035 * sin(4 * pi * t), 0))}))
-    m.anim("Running", .6, lambda t: mix(sw(t, 1.35), {"root": dict(r=[("y", .14 * sin(2 * pi * t)), ("x", .06)])}))
-    m.anim("Punch", .55, lambda t: mix(sw(t, .9), {"root": dict(r=[("x", -.35 * sin(pi * min(1, t * 2.2)) + .30 * sin(pi * t)), ("z", .5 * sin(2 * pi * t))], m=(0, .10 * sin(pi * t), .45 * sin(pi * t) ** 2))}))
-    m.anim("Jump", .7, lambda t: mix(sw(t, .4, 3), {"root": dict(r=[("x", -.30 * sin(pi * t))], m=(0, .08 * sin(pi * t), -.22 * sin(pi * t)))}))
-    m.anim("Death", 1.0, lambda t: mix({f"b{i}": dict(r=[("y", .16 * ss(t) * (1 if i < 3 else 2))]) for i in range(5)}, {"root": dict(r=[("z", 1.35 * ss(t * 1.2)), ("x", .12 * ss(t))], m=(0, -.62 * ss(t) ** 1.5, 0)), "finl": dict(r=[("z", -.5 * ss(t))]), "finr": dict(r=[("z", .4 * ss(t))])}))
+        for j, (a, L) in enumerate(((.30, .58), (-.12, .66), (-.55, .50))):
+            d = A(g * .22, -1, -.20 - .10 * j); t = lin(0, 1, 7); base = np.stack([g * (.27 + 0 * t), y - .20 + 0 * t, .66 - .15 * j - .11 * t], 1); tip = base + nrm(d) * L * .72 + np.outer(t, (0, .02, -.02)); m.fan(base, tip, b, bow=(0, .06, 0), ribs=5, rows=9, grad=(.35, 1)); m.tube([base[0], base[0] + nrm(d) * L * .70], .008, b, "toon", N=5, col="steel", n=3)
+    for b, q0, L in (("root", .50, .30), ("b1", -.18, .22), ("b3", -.72, .15)):                                                     # 등마다 위에 달린 세로 깃발 간판
+        R = {"root": .36, "b1": .26, "b3": .165}[b]; sign_blade(m, (0, y + R * .96, q0), (0, 1, -.42), (0, .42, 1), L, L * .52, {"root": 0, "b1": 3, "b3": 1}[b], b, rows=2, start=2, th=.03)
+    # 노리개 술
+    for i, (b, R, z) in enumerate((("root", .36, .50), ("b1", .26, -.18), ("b3", .165, -.72))):
+        k = R / .36; o = A(0, y - R, z); w = f"tas{i}"; m.tube([o, o + A(0, -.09 * k, 0)], .007, w, "toon", N=5, n=3, col="amber"); m.ball(o + A(0, -.11 * k, 0), .035 * k + .008, w, "toon", 10, col="amber", line=.005); m.ring(o + A(0, -.16 * k, 0), .034 * k, .008, w, "hot", ax="z", N=14)
+        for j in range(5): a = j / 5 * 2 * pi; m.tube([o + A(.012 * sin(a), -.20 * k, .012 * cos(a)), o + A(.04 * k * sin(a), -.36 * k, .04 * k * cos(a) - .03), o + A(.03 * k * sin(a), -.50 * k, .03 * k * cos(a) - .09)], (.008, .008, .006, .003), w, n=4, N=5, grad=lin(.2, 1, 4))
+    # 꼬리 = 끊어진 끈 네 가닥
+    for i, a in enumerate((.7, 2.3, 3.9, 5.5)): d = A(sin(a), cos(a), 0); t = lin(0, 1, 12); C = np.stack([d[0] * (.05 + .20 * t) + .04 * np.sin(5 * t + i), y + d[1] * (.05 + .16 * t) + .05 * np.sin(4 * t + i), -.86 - .62 * t], 1); s_ = np.cross(d, (0, 0, 1)) * (.055 - .02 * t)[:, None]; m.grid(np.stack([C - s_, C, C + s_], 1), "holo_fin", (["b3", "b4"], t), uv=np.stack(np.meshgrid(lin(0, 2, 3), t), -1)[..., ::-1], grad=lin(.6, 1, 12))
+    # 끌고 다니는 처마 틀 조각
+    f = lambda p: rot(rot(np.array(p, float), "z", .22), "y", .18) + A(0, y + .02, -.03); c = [f(p) for p in ((-.40, -.36, 0), (.40, -.36, 0), (.40, .38, 0), (-.40, .38, 0))]; n = f((0, 0, 1)) - f((0, 0, 0))
+    for i in (0, 2, 3): a, b = c[i], c[(i + 1) % 4]; d = nrm(b - a) * .035; b = b if i != 2 else a + (b - a) * .62; m.bar(a - d, b + d, .11, .05, "frame", "frame", up=np.cross(n, nrm(b - a)), line=.009); m.tube([a + (b - a) * .1 + n * .062, a + (b - a) * .9 + n * .062], .011, "frame", "hot", n=4); m.bar(a - n * .068, a + n * .068, .07, .07, "steel", "frame", up=(1, 1, 0), line=.006)
+    cable(m, [c[1], c[1] + A(.05, -.14, -.12), c[1] + A(-.02, -.30, -.34), c[1] + A(.04, -.44, -.60)], "frame", .014); e = c[2] + (c[3] - c[2]) * .62; cable(m, [e, e + A(.02, .10, -.06), e + A(-.03, .04, -.22), e + A(.02, -.12, -.30)], "frame", .012)
+    sw = lambda t, k, f=1: mix(swim(["b0", "b1", "b2", "b3", "b4"], .34 * k, .75, t, f, grow=.9), swim(["b0", "b1", "b2", "b3", "b4"], .14 * k, .75, t, f, axis="x", grow=.9, ph=1.5), {"finl": dict(r=[("z", .26 * k * sin(2 * pi * f * t))]), "finr": dict(r=[("z", -.26 * k * sin(2 * pi * f * t))]), "frame": dict(r=[("z", .10 * k * sin(2 * pi * f * t + 2))])}, {f"tas{i}": dict(r=[("x", .30 * k * sin(2 * pi * f * t - i)), ("z", .18 * k * cos(2 * pi * f * t - i))]) for i in range(3)})
+    m.anim("Idle", 2.6, lambda t: mix(sw(t, .6), {"root": dict(m=(0, .05 * sin(2 * pi * t), 0), r=[("z", .06 * sin(2 * pi * t))])}))
+    m.anim("Walking", 1.1, lambda t: mix(sw(t, .95), {"root": dict(r=[("y", .10 * sin(2 * pi * t)), ("z", .08 * cos(2 * pi * t))], m=(0, .04 * sin(4 * pi * t), 0))}))
+    m.anim("Running", .65, lambda t: mix(sw(t, 1.3), {"root": dict(r=[("y", .14 * sin(2 * pi * t)), ("x", .10)])}))
+    m.anim("Punch", .55, lambda t: mix(sw(t, .8), {"root": dict(r=[("x", -.40 * sin(pi * min(1, t * 2.2)) + .40 * sin(pi * t)), ("z", .7 * sin(2 * pi * t))], m=(0, .10 * sin(pi * t), .45 * sin(pi * t) ** 2))}))
+    m.anim("Jump", .7, lambda t: mix(sw(t, .4, 3), {"root": dict(r=[("x", -.35 * sin(pi * t))], m=(0, .10 * sin(pi * t), -.22 * sin(pi * t)), s=1 + .10 * sin(pi * t))}))
+    m.anim("Death", 1.1, lambda t: mix({f"b{i}": dict(r=[("y", .24 * ss(t)), ("x", .05 * ss(t))]) for i in range(5)}, {"root": dict(r=[("z", .9 * ss(t * 1.2)), ("x", .15 * ss(t))], m=(0, -.60 * ss(t) ** 1.6, 0)), "finl": dict(r=[("z", -.6 * ss(t))]), "finr": dict(r=[("z", .5 * ss(t))]), "tas0": dict(r=[("x", 1.2 * ss(t)), ("z", -.8 * ss(t))])}))
     return m
 
 
-def chain_z(m, P, B, z0, z1):
-    return m.W((B, np.clip((P[:, 2] - z0) / (z1 - z0), 0, 1)), P)
-
-
-def tail_w(m, P, a, b, z0, z1):
-    f = np.clip((P[:, 2] - z0) / (z1 - z0), 0, 1); M = np.zeros((len(P), len(m.bn))); M[:, m.bn.index(a)] = 1 - f; M[:, m.bn.index(b)] = f; return M
-
-
-# ═════════ 3. 돌진 — 과속 상어 ═════════
+# ═════════ 3. 돌진 — 잔상 폭주차 ═════════
 def rush():
-    """비행차 광고와 상어 홀로그램이 한 몸으로 어긋난 것. 앞은 차체, 뒤는 상어"""
-    y = .82; zs = (-.10, -.42, -.74, -1.05); m = Model("mob_rush", [("root", None, (0, y, .2)), ("jaw", "root", (0, y - .10, .55))] + [(f"b{i}", f"b{i-1}" if i else "root", (0, y, z)) for i, z in enumerate(zs)] + [("winl", "root", (.33, y - .08, .15)), ("winr", "root", (-.33, y - .08, .15)), ("trail", "root", (0, y, -.3))])
-    # 뒤: 상어 홀로그램
-    B = ["b3", "b2", "b1", "b0", "root"]; s = lin(0, 1, 30); L0, L1 = -1.30, .30; ab = lerp_tab([(0, .03, .05, .045), (.15, .05, .08, .07), (.4, .13, .16, .15), (.7, .25, .23, .22), (1, .31, .25, .24)], s); P = np.stack([s * 0, y + .02 + 0 * s, L0 + (L1 - L0) * s], 1)
-    m.sweep(P, ab, "Main", (B, s), 28, scale=(20, 20), grad=np.clip(.95 - 1.1 * s, 0, 1), caps=True); W = lambda Q: chain_z(m, Q, B, L0, L1)
-    th = lin(0, 1, 9); base = np.stack([0 * th, y + .05 + .03 * th, -1.16 - .12 * th], 1); m.fan(base, base + np.stack([0 * th, .52 - .30 * (1 - th) ** 2 * 0 - .10 * (1 - th), -.42 + .28 * (1 - th) * 0 - .02 * th], 1), "b3", ribs=7, grad=(.5, 1), rows=8)
-    base = np.stack([0 * th, y - .01 - .02 * th, -1.16 - .12 * th], 1); m.fan(base, base + np.stack([0 * th, -.30 + .06 * (1 - th), -.24 - .02 * th], 1), "b3", ribs=6, grad=(.5, 1))
-    for g in (1, -1):                                                   # 꼬리 밑동 양옆 날개(위에서 보이는 갈래)
-        base = np.stack([g * .04 + 0 * th, y + .03 + 0 * th, -.92 - .20 * th], 1); m.fan(base, base + np.stack([g * (.30 - .05 * th), -.03 + 0 * th, -.24 - .05 * th], 1), "b2", ribs=6, grad=(.5, 1))
-        for i in range(4):                                              # 아가미 = 배기 틈
-            z = .30 - i * .085; a = lin(.95, 1.95, 7); r = lerp_tab([(0, .03, .05, .045), (.15, .05, .08, .07), (.4, .13, .16, .15), (.7, .25, .23, .22), (1, .31, .25, .24)], [(z - L0) / (L1 - L0)])[0]
-            m.tube(np.stack([g * np.sin(a) * r[0] * 1.03, y + .02 + np.cos(a) * r[1] * 1.03, z - .05 * np.sin(a * 1.2)], 1), .010, "root", "hot", n=8)
-    # 앞: 차체(납작한 쐐기). 위 판과 아래턱이 벌어진다
-    def hull(tab, col, w, y0, pw=2.9, **k):
-        t = np.array(tab, float); q = lin(0, 1, 16); v = lerp_tab(np.c_[lin(0, 1, len(t)), t], q); m.sweep(np.stack([0 * q, y0 + v[:, 1], v[:, 0]], 1), v[:, 2:], "toon", w, 24, pw=pw, col=col, caps=True, line=.010, **k)
-    HT = [(-.02, .02, .335, .235, .20), (.25, .03, .385, .235, .13), (.52, .03, .375, .215, .08), (.80, .005, .315, .175, .055), (1.02, -.03, .225, .12, .04), (1.17, -.06, .11, .055, .025)]
-    hull(HT, "frame", "root", y)
-    hull([(.24, -.20, .30, .05, .07), (.52, -.20, .29, .035, .07), (.80, -.195, .225, .025, .06), (.97, -.185, .12, .015, .035)], "grey", "jaw", y)
-    hx = lambda z, k=0: np.interp(z, [r[0] for r in HT], [r[2] for r in HT])
-    m.sweep([(0, y - .10, .20), (0, y - .10, .80)], [(.27, .07), (.17, .05)], "hot", "root", 12, caps=True)   # 벌어진 입 안의 불빛
-    for g in (1, -1):
-        for i in range(7):                                              # 이빨 = 불빛 앞의 창살
-            z = .42 + i * .082; x = g * (hx(z) - .045); h = .13 - .008 * i
-            m.bar((x, y - .035, z), (x * .96, y - .035 - h, z + .012), .058, .022, "white", "root", taper=.12, line=.004)
-            if i < 6: m.bar((x * .84, y - .195, z + .04), (x * .84, y - .105, z + .05), .045, .02, "white", "jaw", taper=.12, line=.004)
-        e = lambda z, dy, o=.012: (g * (hx(z) * .985 + o), y + dy, z)
-        m.bar(e(.60, .085), e(.86, .035, .02), .05, .055, "inner", "root", line=.006); m.bar(e(.63, .082, .032), e(.835, .042, .042), .028, .030, None, "root", mat="hot", line=0)   # 전조등 눈
-        m.bar(e(.53, .135, .0), e(.89, .062, .02), .07, .032, "grey", "root", line=.007)                            # 눈썹 판
-        m.tube([e(z, .015 - .02 * (z > .9), .004) for z in (.02, .25, .48)], .010, "root", n=6, grad=1)             # 옆구리 선
-        for z in (.10, .20, .30): m.bar((g * (hx(z) * .93), y + .125, z), (g * hx(z) * .80, y + .175, z - .02), .045, .02, "inner", "root", line=0)   # 흡기 틈
-        # 날개 = 가슴지느러미
-        b = "winl" if g > 0 else "winr"; q = [(0, 0), (.62, -.42), (.66, -.60), (.40, -.52), (0, -.46)]; m.plate([(g * a, c) for a, c in q], .05, "toon", b, (g * .31, y - .06, .36), (1, -.16 * g, 0), (0, 0, 1), col="frame", bevel=.12, line=.009)
-        m.tube([(g * .33, y - .03, .37), (g * .94, y - .13, -.05), (g * .985, y - .135, -.23)], .014, b, "hot", n=3)
-        m.plate([(g * .10, -.10), (g * .42, -.31), (g * .36, -.42), (g * .10, -.38)], .02, "toon", b, (g * .31, y - .025, .36), (1, -.16 * g, 0), (0, 0, 1), col="grey")
-        m.sweep([(g * .27, y - .13, .12), (g * .29, y - .13, -.10), (g * .29, y - .13, -.28)], [(.075, .075), (.10, .10), (.08, .08)], "toon", "root", 10, col="jacket", caps=True, line=.008, flat=True); m.ring((g * .29, y - .13, -.285), .062, .016, "root", "hot", "z", N=14); m.ball((g * .29, y - .13, -.27), (.05, .05, .02), "root", "core", 8)   # 분사구
-        m.tube([(g * .29, y - .13, -.30), (g * .29, y - .13, -.9), (g * .29, y - .13, -1.75)], (.030, .014, .002), "trail", "hot")
-    m.sweep([(0, y + .20, .12), (0, y + .23, .30), (0, y + .215, .52), (0, y + .15, .76)], [(.12, .03), (.20, .085), (.18, .08), (.08, .03)], "toon", "root", 16, col="inner", caps=True, line=.007, tone=0)   # 앞유리
-    m.tube([(-.17, y + .235, .56), (0, y + .295, .50), (.17, y + .235, .56)], .012, "root", n=8, grad=1)
-    sign_blade(m, (0, y + .19, .02), (0, .80, -.62), (0, .62, .80), .72, .30, 2, "root", rows=4, th=.04); sign_blade(m, (0, y + .16, -.42), (0, .7, -.72), (0, .72, .7), .30, .15, 3, "b0", rows=2, start=4)
-    m.plate([(-.13, 0), (.13, 0), (.06, .26), (-.06, .26)], .016, "toon", "root", (0, y + .172, .85), (1, 0, 0), (0, -.36, 1), col="rust", line=.005); cable(m, [(.1, y - .2, 0), (.14, y - .38, -.12), (.10, y - .50, -.36), (.16, y - .60, -.55)], "root", .012)
-    base_ = lambda t, k, f=1: mix(swim(["b0", "b1", "b2", "b3"], .26 * k, .6, t, f, grow=1), {"winl": dict(r=[("z", .07 * k * sin(2 * pi * f * t))]), "winr": dict(r=[("z", -.07 * k * sin(2 * pi * f * t))])}); j = lambda a: {"jaw": dict(r=[("x", a)])}; tr = lambda s: {"trail": dict(s=s)}
-    m.anim("Idle", 2.0, lambda t: mix(base_(t, .8), j(.05 + .05 * sin(2 * pi * t)), tr(.35), {"root": dict(m=(0, .04 * sin(2 * pi * t), 0), r=[("z", .03 * sin(2 * pi * t))])}))
-    m.anim("Walking", .9, lambda t: mix(base_(t, 1.1), j(.08), tr(.6), {"root": dict(r=[("y", .08 * sin(2 * pi * t)), ("z", .08 * sin(2 * pi * t))])}))
-    m.anim("Running", .36, lambda t: mix(base_(t, .8), j(.30), tr(1.25 + .1 * sin(4 * pi * t)), {"root": dict(r=[("x", .07)], m=(0, -.10, 0)), "winl": dict(r=[("y", .35)]), "winr": dict(r=[("y", -.35)])}))
-    m.anim("Punch", .5, lambda t: mix(base_(t, 1), j(.55 * sin(pi * min(1, t * 1.8))), tr(.8), {"root": dict(r=[("x", -.22 * sin(2 * pi * t))], m=(0, 0, .35 * sin(pi * t) ** 2))}))
-    m.anim("Jump", .8, lambda t: mix(base_(t, .5, 4), j(.15), tr(.4 + .9 * t), {"root": dict(r=[("x", -.13 * sin(pi * t))], m=(.012 * sin(24 * pi * t), .03, -.30 * sin(pi * t)))}))
-    m.anim("Death", .9, lambda t: mix({f"b{i}": dict(r=[("y", .22 * ss(t))]) for i in range(4)}, j(.5 * ss(t)), tr(.02 + .5 * (1 - ss(t * 2))), {"root": dict(r=[("z", .45 * ss(t)), ("x", .16 * ss(t))], m=(0, -.50 * ss(t) ** 2, 0)), "winl": dict(r=[("z", .5 * ss(t))])}))
+    """광고 속에서 뛰쳐나온 비행차. 너무 빨라 제 모습이 따라오지 못하고, 차체 잔상이 뒤에 겹겹이 끌린다"""
+    y = .74; zs = (-.42, -.74, -1.04, -1.32); m = Model("mob_rush", [("root", None, (0, y, .2))] + [(f"b{i}", f"b{i-1}" if i else "root", (0, y, z)) for i, z in enumerate(zs)] + [(f"pod{n}{k}", "root", (g * .47, y - .06, z)) for n, g in (("l", 1), ("r", -1)) for k, z in ((0, .52), (1, -.18))] + [("trail", "root", (0, y, -.35))])
+    HT = [(-.38, .03, .33, .17, .13), (-.15, .045, .37, .215, .16), (.20, .05, .385, .215, .16), (.55, .02, .37, .165, .14), (.85, -.02, .335, .105, .105), (1.06, -.05, .27, .055, .07), (1.12, -.055, .22, .03, .04)]
+    t = np.array(HT); q = lin(0, 1, 20); V = lerp_tab(np.c_[lin(0, 1, len(t)), t], q); m.sweep(np.stack([0 * q, y + V[:, 1], V[:, 0]], 1), V[:, 2:], "toon", "root", 24, pw=3.4, col="frame", caps=True, line=.010)
+    hx = lambda z: np.interp(z, t[:, 0], t[:, 2]); hy = lambda z: np.interp(z, t[:, 0], t[:, 1] + t[:, 3])
+    # 앞: 끝에서 끝까지 이어진 빛 띠 하나(눈·입으로 읽히지 않게 창살·전조등은 두지 않는다)
+    a = lin(-1, 1, 15); fr = lambda k, dy, dz=0: np.stack([k * (.36 * np.sin(a * 1.25) / np.sin(1.25)), y + dy + 0 * a, .80 + .345 * np.cos(a * 1.25) ** .8 + dz], 1)
+    m.sweep(fr(1, -.035, -.012), [(.030, .038)], "toon", "root", 8, (0, 1, 0), col="inner", caps=True, line=.006); m.tube(fr(1.01, -.035, .012), .017, "root", "hot", N=6); m.sweep(fr(1.0, -.100, -.03), [(.022, .040)], "toon", "root", 6, (0, 1, 0), col="frame", caps=True, line=.006)
+    m.plate([(-.17, 0), (.17, 0), (.10, .36), (-.10, .36)], .018, "toon", "root", (0, y + .172, .60), (1, 0, 0), (0, -.36, 1), col="rust", line=.006); m.plate([(-.030, 0), (.030, 0), (.018, .36), (-.018, .36)], .022, "toon", "root", (0, y + .174, .60), (1, 0, 0), (0, -.36, 1), col="amber")   # 보닛 줄무늬
+    m.sweep([(0, y + .19, -.26), (0, y + .235, -.05), (0, y + .235, .20), (0, y + .165, .50)], [(.17, .05), (.235, .105), (.225, .10), (.15, .02)], "toon", "root", 18, pw=2.8, col="inner", caps=True, line=.008, tone=0); m.tube([(-.20, y + .20, .36), (0, y + .262, .33), (.20, y + .20, .36)], .009, "root", n=8, grad=1); m.tube([(0, y + .345, .06), (0, y + .325, -.18)], .007, "root", n=3, grad=0)
+    for g, n in ((1, "l"), (-1, "r")):
+        m.tube([(g * (hx(z) + .006), y + .035, z) for z in (-.34, 0, .40, .78)], .011, "root", n=8, grad=lin(1, 0, 8)); m.bar((g * .355, y - .10, -.30), (g * .365, y - .10, .72), .05, .07, "grey", "root", line=.008)
+        for z in (-.10, .02, .14): m.bar((g * .375, y + .10, z + .03), (g * .355, y + .155, z - .03), .05, .02, "inner", "root")
+        for k, z in ((0, .52), (1, -.18)):                             # 떠 있게 하는 분사통 넷
+            b = f"pod{n}{k}"; c = A(g * .50, y - .09, z); m.bar((g * .34, y - .04, z), (g * .45, y - .07, z), .13, .06, "steel", b, line=.006); m.sweep([c + A(0, 0, .19), c + A(0, 0, .13), c + A(0, 0, -.10), c + A(0, 0, -.19)], [(.055, .055), (.095, .095), (.105, .105), (.08, .08)], "toon", b, 12, pw=2.6, col="jacket", caps=True, line=.009, flat=True); m.ring(c + A(0, 0, -.195), .064, .014, b, "hot", "z", N=16); m.ball(c + A(0, 0, -.18), (.052, .052, .02), b, "core", 8); m.ring(c + A(0, -.10, 0), .060, .010, b, N=16, grad=1); m.plate([(-.06, 0), (.06, 0), (.045, .16), (-.045, .16)], .014, "toon", b, c + A(0, .10, -.08), (1, 0, 0), (0, -.12, 1), col="amber" if k == 0 else "grey", line=.005)
+        c = A(g * .50, y - .09, -.40); m.tube([c, c + A(0, 0, -.6), c + A(0, 0, -1.35)], (.020, .010, .002), "trail", "hot")
+        sign_blade(m, (g * .27, y + .13, -.24), (g * .16, 1, -.55), (0, .55, 1), .46, .20, 2 if g > 0 else 3, "root", rows=3, start=2, th=.035)                                  # 뒷날개 = 세로 간판 두 장
+    m.bar((-.34, y + .455, -.46), (.34, y + .455, -.46), .13, .025, "frame", "root", up=(0, 1, .2), line=.008); m.tube([(-.33, y + .455, -.535), (.33, y + .455, -.535)], .010, "root", "hot", n=3)
+    # 잔상 넷: 차체 껍데기가 격자 홀로그램으로 어긋나 겹친다(뒤로 갈수록 얇고 흐트러짐)
+    for i, z in enumerate((-.56, -.84, -1.10, -1.33)):
+        k = .97 - .10 * i; ox, oy = ((.03, .01), (-.055, .03), (.075, -.02), (-.09, .04))[i]; L = .36 - .045 * i; g_ = .25 + .25 * i; p = lin(0, 1, 5); m.sweep(np.stack([ox + 0 * p, y + .04 + oy + 0 * p, z + L * (p - .5)], 1), np.array([(.35, .19, .15), (.365, .205, .155), (.37, .21, .16), (.365, .205, .155), (.35, .19, .15)]) * k, "Main", f"b{i}", 26, pw=3.4, scale=(-3, 26), grad=g_)
+        c_ = A(ox, y + .04 + oy, z); m.sweep([c_ + A(0, .20 * k, -L * .4), c_ + A(0, .235 * k, 0), c_ + A(0, .20 * k, L * .4)], np.array([(.17, .05), (.215, .095), (.20, .06)]) * k, "Main", f"b{i}", 16, scale=(-2, 12), grad=min(1, g_ + .15), caps=True)
+        for g in (1, -1): u = lin(0, 1, 5); base = np.stack([ox + g * .37 * k + 0 * u, y + .06 - .13 * u + oy, z + .06 - 0 * u], 1); m.fan(base, base + [g * .05, 0, -.30 + .03 * i], f"b{i}", ribs=3, rows=6, grad=(g_, 1)); e = c_ + A(g * .47 * k, -.12, 0); m.ring(e, .085 * k, .008, f"b{i}", ax="z", N=16, grad=1)
+    cable(m, [(.1, y - .13, -.1), (.14, y - .30, -.22), (.10, y - .42, -.46), (.16, y - .52, -.65)], "root", .012)
+    aft = lambda t, k, f=1, s=0: mix(swim(["b0", "b1", "b2", "b3"], .13 * k, .6, t, f, grow=1), {f"b{i}": dict(m=(.05 * k * sin(2 * pi * f * t * (i + 1) + i), .02 * k * cos(2 * pi * f * t + i), -.10 * s)) for i in range(4)})
+    pods = lambda x: {f"pod{n}{k}": dict(r=[("x", x)]) for n in "lr" for k in (0, 1)}; tr = lambda s: {"trail": dict(s=s)}
+    m.anim("Idle", 2.0, lambda t: mix(aft(t, .6), tr(.35), pods(.10 * sin(2 * pi * t)), {"root": dict(m=(0, .035 * sin(2 * pi * t), 0), r=[("z", .025 * sin(2 * pi * t))])}))
+    m.anim("Walking", .9, lambda t: mix(aft(t, .9, 1, .3), tr(.6), pods(.15), {"root": dict(r=[("y", .07 * sin(2 * pi * t)), ("z", .08 * sin(2 * pi * t))])}))
+    m.anim("Running", .36, lambda t: mix(aft(t, .8, 1, 1.5), tr(1.25 + .1 * sin(4 * pi * t)), pods(.35), {"root": dict(r=[("x", .05)], m=(0, -.10, 0))}))
+    m.anim("Punch", .5, lambda t: mix(aft(t, 1, 1, sin(pi * t)), tr(.9), {"root": dict(r=[("x", -.16 * sin(2 * pi * t)), ("y", .5 * sin(2 * pi * t) * sin(pi * t))], m=(0, 0, .35 * sin(pi * t) ** 2))}))
+    m.anim("Jump", .8, lambda t: mix(aft(t, .5, 3, -1.0 * sin(pi * t)), tr(.4 + .9 * t), pods(-.3 * sin(pi * t)), {"root": dict(r=[("x", -.13 * sin(pi * t))], m=(.012 * sin(24 * pi * t), .03, -.30 * sin(pi * t)))}))
+    m.anim("Death", .9, lambda t: mix(aft(t, .4 * (1 - t), 1, -1.4 * ss(t)), tr(.02 + .5 * (1 - ss(t * 2))), {"podl0": dict(r=[("z", .5 * ss(t))]), "podr1": dict(r=[("z", -.7 * ss(t))]), "root": dict(r=[("z", .28 * ss(t)), ("x", .14 * ss(t))], m=(0, -.42 * ss(t) ** 2, 0))}))
     return m
 
 
@@ -541,6 +519,6 @@ def vito():
     br = talk_idle(m, ex); m.anim("Talk", 3.0, lambda t: mix(br(t, 1.3), ex(t), {"spine": dict(r=[("x", .10 * sin(pi * t) ** 2)]), "arml": dict(r=[("x", -.30 * sin(2 * pi * t) ** 2)]), "head": dict(r=[("z", .08 * sin(4 * pi * t))])})); return m
 
 
-CAST = {"mob_fry": fry, "mob_koi": koi, "mob_rush": rush, "mob_lotus": lotus, "mob_giant": giant, "mob_dragon": dragon, "npc_miro": miro, "npc_harang": harang, "npc_vito": vito}
+CAST = {"mob_glyph": glyph, "mob_lantern": lantern, "mob_rush": rush, "mob_lotus": lotus, "mob_giant": giant, "mob_dragon": dragon, "npc_miro": miro, "npc_harang": harang, "npc_vito": vito}
 if __name__ == "__main__":
     for n in sys.argv[1:] or CAST: CAST[n]().save(os.path.join(OUT, n + ".glb"))

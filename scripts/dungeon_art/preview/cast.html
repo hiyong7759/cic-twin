@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NEON-V 적과 동네 사람</title>
-<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 간판에서 뜯겨 나온 홀로그램 적 여섯(네온 물고기 떼, 잉어, 상어, 연꽃, 거인, 용)과 동네 사람 셋을 돌려 보고, 동작과 색을 바꿔 본다. 어두운 네온 사이버펑크 무대, three.js.">
+<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 간판에서 뜯겨 나온 홀로그램 적 여섯(네온 글자 떼, 연등, 폭주차, 연꽃, 거인, 용)과 동네 사람 셋을 돌려 보고, 동작과 색을 바꿔 본다. 어두운 네온 사이버펑크 무대, three.js.">
 <style>
 /* 배치: 화면 가득 3D 무대 + 아래 얇은 조작 띠. 색은 index.html 과 같다 */
 :root { --bg: #07041a; --panel: rgba(14, 8, 38, .82); --line: #3a2a7a; --fg: #e6e4ff; --dim: #a19bd0; --mag: #ff2bd6; --cya: #19f0ff; color-scheme: dark; }
@@ -32,9 +32,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { holoize, holoTime } from "../../../web/dungeon/holo.js";      // 게임과 같은 재질(저장소의 web/dungeon)
 
 const CAST = [
-  ["mob_fry", "네온 치어", "적 · 무리", "부러진 물고기 네온사인. 유리관을 구부린 몸으로 떼 지어 몰려온다.", 0, 1.0],
-  ["mob_koi", "간판 잉어", "적 · 추격", "전광판에서 헤엄쳐 나오다 간판 틀에 걸렸다. 틀과 전선을 끌며 곧장 쫓아온다.", 1, 1.6],
-  ["mob_rush", "과속 상어", "적 · 돌진", "비행차 광고가 상어와 섞였다. 주황 불빛 줄을 남기며 똑바로 들이받는다.", 3, 1.7],
+  ["mob_glyph", "네온 글자 떼", "적 · 무리", "간판에서 떨어진 네온 글자들. 획을 접었다 펴며 떼 지어 날아온다.", 0, 1.0],
+  ["mob_lantern", "떠도는 연등", "적 · 추격", "야시장 처마에서 끊어진 연등 사슬. 얼굴 자리에 깨진 간판 글자를 달고 물결치며 쫓아온다.", 1, 1.6],
+  ["mob_rush", "잔상 폭주차", "적 · 돌진", "광고 속에서 뛰쳐나온 비행차. 너무 빨라 제 잔상을 겹겹이 끌고 들이받는다.", 3, 1.7],
   ["mob_lotus", "전광 연꽃", "적 · 원거리", "투영기에서 피어난 연꽃. 오므렸다 활짝 피며 빛을 쏜다.", 2, 1.5],
   ["mob_giant", "투영 거인", "적 · 엘리트", "탑에 서 있던 거대 광고 인물. 투영 고리에 갇힌 채 조각난 팔을 휘두른다.", 0, 2.9],
   ["mob_dragon", "간판 용", "적 · 보스", "거리의 세로 간판이 통째로 등지느러미가 된 용. 앞발에 홀로그램 구슬을 쥐고 있다.", 1, 5.2],
@@ -43,7 +43,7 @@ const CAST = [
   ["npc_vito", "소식꾼 비토", "동네 사람 · 소식", "두건 속 화면에 소식이 흐른다. 작은 소식 물고기가 곁을 맴돈다.", 4, 1.8],
 ];
 const TINT = [["분홍", 0xff2bd6, 0x19f0ff], ["하늘", 0x19d8ff, 0xff4be0], ["보라", 0x9a5bff, 0x19f0ff], ["주황", 0xff6a2a, 0xffd23c], ["초록", 0x5dff6a, 0x19f0ff], ["은빛", 0xa9b8e8, 0x19f0ff]];
-const DEF = { mob_fry: 1, mob_koi: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0, npc_miro: 0, npc_harang: 0, npc_vito: 0 };
+const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0, npc_miro: 0, npc_harang: 0, npc_vito: 0 };
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
 const R = new THREE.WebGLRenderer({ canvas: $("#view"), antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2));
 R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;                       // 게임(view.js)과 같은 값
@@ -74,7 +74,7 @@ const ACT = { Idle: "가만히", Walking: "다가옴", Running: "빠르게", Jum
 function show(id) {
   cur = id; const ids = Object.keys(all);
   if (id) { for (const k of ids) { all[k].root.visible = k === id; all[k].root.position.set(0, 0, 0); } }
-  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_koi: [-1.75, .6], mob_lotus: [1.8, .5], mob_fry: [0, 1.3], npc_miro: [-5.6, .4], npc_harang: [5.6, .5], npc_vito: [-4, 1.5] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
+  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_lantern: [-1.75, .6], mob_lotus: [1.8, .5], mob_glyph: [0, 1.3], npc_miro: [-5.6, .4], npc_harang: [5.6, .5], npc_vito: [-4, 1.5] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
   const c = CAST.find((x) => x[0] === id); $("#name").textContent = c ? `${c[1]} — ${c[2]}` : "NEON-V 적과 동네 사람"; $("#desc").textContent = c ? c[3] : "간판에서 뜯겨 나온 홀로그램들. 아래에서 하나를 골라 돌려 보세요.";
   $("#act").innerHTML = ""; const names = id ? all[id].clips.map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", ACT[n] || n, () => play(n), n);
   $("#tone").innerHTML = ""; if (id && id.startsWith("mob")) TINT.forEach(([t, a, b]) => btn("#tone", t, () => all[id].holo.tint(a, b)));
