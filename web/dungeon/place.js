@@ -84,7 +84,7 @@ export class Doors {
     this.light.intensity = near ? 60 : 0;
     if (near) { this.light.color.setHex(PLACE_COLOR[near.kind]); this.light.position.set(near.x + near.nx * 2.6, 2.6, -(near.y + near.ny * 2.6)); }
   }
-  behind(p, rx, ry) { return ry > p.y + 0.5 && ry < p.y + 16 && Math.abs(p.x - rx) < 9; }
+  behind(p, rx, ry) { return !this.view.chase.on && ry > p.y + 0.5 && ry < p.y + 16 && Math.abs(p.x - rx) < 9; }
   make(p) {
     const g = new THREE.Group(), T = kit(this.view, g), c = PLACE_COLOR[p.kind], out = this.proud(p); g.userData.p = p;
     g.position.set(p.x + p.nx * out, Math.max(...[1, 2, 3, 4, 5].map((d) => this.city.height(p.x + p.nx * d, p.y + p.ny * d))) + 0.03, -(p.y + p.ny * out));   // 앞 보도 위에: 바닥 빛이 보도에 묻히지 않게

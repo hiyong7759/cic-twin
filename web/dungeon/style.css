@@ -126,8 +126,9 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .r-0 { color: var(--r-0); } .r-1 { color: var(--r-1); } .r-2 { color: var(--r-2); } .r-boss { color: var(--r-boss); }
 .mapbox { position: absolute; right: 18px; top: 16px; width: 220px; }
 .mapring { position: relative; width: 220px; height: 220px; border-radius: 50%; background: rgba(5,3,16,.72); box-shadow: 0 0 0 1.5px #8a78dc, 0 0 0 6px rgba(13,8,38,.92), 0 0 0 7px #4a3a8a, 0 0 24px #000; }
-.mapring::before { content: "북"; position: absolute; left: 50%; top: -12px; transform: translateX(-50%); width: 20px; height: 18px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--cya); background: #0d0826; border: 1px solid #8a78dc; border-radius: 2px; z-index: 1; }
+.mapring::before { content: "북"; position: absolute; left: 50%; top: -12px; transform: translate(-50%, 113px) rotate(var(--north, 0deg)) translateY(-113px) rotate(calc(-1 * var(--north, 0deg))); width: 20px; height: 18px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--cya); background: #0d0826; border: 1px solid #8a78dc; border-radius: 2px; z-index: 1; }
 #minimap { width: 220px; height: 220px; border-radius: 50%; display: block; }
+#lookHint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 7px 14px; background: rgba(6,3,16,.85); border: 1px solid #6a56b8; color: #e6e4ff; font-size: 14px; pointer-events: none; }
 .objective { margin-top: 20px; text-align: right; font-size: 14px; line-height: 1.5; text-shadow: 0 0 3px #000, 0 0 6px #000, 0 1px 0 #000; }
 .objective .h { color: var(--gold); font-weight: 700; font-size: 16px; padding-bottom: 4px; margin-bottom: 5px; border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, #c8a24a) 1; }
 .objective .s { color: #c9c3ec; font-size: 13px; }

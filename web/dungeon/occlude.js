@@ -73,11 +73,21 @@ export class Occluder {
     }
     this.parts = this.parts.map(({ o, at, w }) => ({ o, at, w }));
   }
-  // 문 앞에 튀어나온 기둥·차양보다 앞에 문틀을 달려면 얼마나 내야 하는가(m)
+  // 문 앞에 튀어나온 벽면·기둥·차양보다 앞에 문을 달려면 얼마나 내야 하는가(m): 문 자리의 여러 점에서 벽을 향해 보아 가장 앞에 있는 면
   proud(b, d) {
-    let best = 0.1;
-    for (const { o, at, w } of this.parts) { const ix = o.geometry.index.array; for (let k = at[b + 1] * 3; k < at[b + 2] * 3; k++) { const i = ix[k] * 3, x = w[i] - d[0], y = -w[i + 2] - d[1], h = w[i + 1]; if (h < 0.3 || h > 2.7 || Math.abs(x * d[3] - y * d[2]) > 1.5) continue; const q = x * d[2] + y * d[3]; if (q > best && q < 1.4) best = q; } }
-    return best + 0.06;
+    let best = 0;
+    for (const { o, at, w } of this.parts) {
+      const ix = o.geometry.index.array, P = [[], [], []];
+      for (let t = at[b + 1]; t < at[b + 2]; t++) {
+        for (let i = 0; i < 3; i++) { const v = ix[t * 3 + i] * 3, x = w[v] - d[0], y = -w[v + 2] - d[1]; P[i] = [y * d[2] - x * d[3], w[v + 1], x * d[2] + y * d[3]]; }   // 옆으로, 높이, 벽 밖으로
+        const [A, B, C] = P, D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); if (Math.abs(D) < 1e-6 || Math.min(A[0], B[0], C[0]) > 1.4 || Math.max(A[0], B[0], C[0]) < -1.4 || Math.min(A[1], B[1], C[1]) > 2.7) continue;
+        for (const u of [-1.35, -0.9, -0.45, 0, 0.45, 0.9, 1.35]) for (const h of [0.3, 1.1, 1.9, 2.7]) {
+          const m = ((u - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (h - A[1])) / D, n = ((B[0] - A[0]) * (h - A[1]) - (u - A[0]) * (B[1] - A[1])) / D; if (m < 0 || n < 0 || m + n > 1) continue;
+          const q = A[2] + (B[2] - A[2]) * m + (C[2] - A[2]) * n; if (q > best && q < 1.5) best = q;
+        }
+      }
+    }
+    return best + 0.05;
   }
   glass(m, solid) {
     const c = m.clone(); this.view.dress(c); c.transparent = true; c.depthWrite = solid; c.colorWrite = !solid; c.side = THREE.FrontSide; return c;

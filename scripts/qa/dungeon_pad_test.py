@@ -20,7 +20,7 @@ with sync_playwright() as p:
       window.__pad = { connected: true, axes: [0,0,0,0], buttons: Array.from({length:17}, () => ({pressed:false, value:0})) };
       window.__rumbles = []; window.__pad.vibrationActuator = { playEffect: (t, o) => { window.__rumbles.push(o); return Promise.resolve(); } };
       navigator.getGamepads = () => [window.__pad];
-      localStorage.removeItem('dungeon.save');
+      localStorage.removeItem('dungeon.save'); localStorage.setItem('dungeon.view', 'top');
     """)
     import os
     if os.environ.get("PAD_SLOW"): page.context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": int(os.environ["PAD_SLOW"])})   # 느린 컴퓨터 흉내(검사가 느려도 되는지)
@@ -47,6 +47,9 @@ with sync_playwright() as p:
     x0 = pos()[0]; page.evaluate("window.__pad.axes=[1,0,0,0]")
     ok = until(f"window.__dungeon.state.runner.x - {x0} > 3"); page.evaluate("window.__pad.axes=[0,0,0,0]")
     check("왼쪽 스틱으로 이동", ok)
+    page.keyboard.press("v"); until("window.__dungeon.view.chase.on"); yaw0 = page.evaluate("window.__dungeon.view.chase.yaw"); page.evaluate("window.__pad.axes=[0,0,1,0]")
+    ok = until(f"window.__dungeon.view.chase.yaw < {yaw0} - 0.3"); page.evaluate("window.__pad.axes=[0,0,0,0]"); page.keyboard.press("v")
+    check("뒤따라가는 시점에서 오른쪽 스틱으로 둘러보기", ok and until("!window.__dungeon.view.chase.on"))
     # 구르기: B 를 누르고 바로 위쪽으로 — 구르는 동안 이동량이 걷기보다 크다
     page.evaluate("window.__pad.axes=[0,-1,0,0]")
     page.evaluate("window.__pad.buttons[1].pressed=true")

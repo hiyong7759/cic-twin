@@ -23,7 +23,7 @@ const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
 // 키 바꾸기(PoE2 옵션의 키 설정): 스킬 넷·구르기·물약 둘만 바꿀 수 있다. 이동(WASD)·창 열기 키는 고정. 이 브라우저에만 저장
 const BIND_DEF = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', dodge: 'Space', flask0: 'Digit1', flask1: 'Digit2', pick: 'KeyF' };
 const BIND_NAME = { Q: '스킬 칸 Q', E: '스킬 칸 E', R: '스킬 칸 R', T: '스킬 칸 T', dodge: '구르기', flask0: '체력 물약', flask1: '마나 물약', pick: '줍기·말 걸기' };
-const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyH', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
+const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyV', 'KeyH', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
 const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
 const codeLabel = (c) => c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '').replace(/^Arrow/, '→');
 const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
@@ -120,12 +120,14 @@ function act(a) {
 const pausedNow = () => openL === 'esc';
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  lookStep();
   pollPad();
   const paused = !!state && pausedNow();
   if (paused) { pendDodge = false; pendFlask = null; }   // 멈춘 동안 누른 구르기·물약은 버린다(닫자마자 저절로 나가지 않게)
   if (state && state.mode !== 'start' && !paused) {
     const g = view.screenToGround(mouse.x, mouse.y); if (g) { mouse.gx = g[0]; mouse.gy = g[1]; }
     if (pad.aiming) { const a = padAimPoint(); mouse.gx = a[0]; mouse.gy = a[1]; }   // 패드를 쓰는 동안은 마우스 대신 오른쪽 스틱·자동 조준
+    if (looking()) { const R = state.runner; mouse.gx = R.x + R.fx * 8; mouse.gy = R.y + R.fy * 8; }   // 둘러보는 동안 러너는 가던 쪽을 본다
     acc += dt;
     const T = ctx.dt; let n = 0;
     const inputs = [];
@@ -155,6 +157,7 @@ function curInput(first) {
   if (keys.has('KeyW') || keys.has('ArrowUp')) y += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) y -= 1;
   const l = Math.hypot(x, y); if (l) { x /= l; y /= l; }
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
+  if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
   const k = held[held.length - 1];
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null };
   if (first) { if (pendDodge) { inp.dodge = true; SFX.roll(); }  if (pendFlask !== null) inp.flask = pendFlask; pendDodge = false; pendFlask = null; }
@@ -252,7 +255,8 @@ function pollPad() {
   pad.mx = lx * sc; pad.my = -ly * sc;
   const cur = padCursorStep();   // 창이 열려 있으면 스틱은 커서(걷지 않는다)
   if (cur) { pad.walk = [pad.mx, pad.my]; pad.mx = pad.my = 0; }
-  const rx = dead(gp.axes[2]), ry = dead(gp.axes[3]);
+  let rx = dead(gp.axes[2]), ry = dead(gp.axes[3]);
+  if (looking()) { if (!cur) view.chase.turn(rx * 18, ry * 11); rx = ry = 0; }   // 도시에서 뒤따라갈 때 오른쪽 스틱은 둘러보기
   if (rx || ry) { const n = Math.hypot(rx, ry); pad.ax = rx / n; pad.ay = -ry / n; pad.aiming = true; pad.stick = true; } else pad.stick = false;
   const b = (i) => !!gp.buttons[i]?.pressed;
   for (let i = 0; i < 17; i++) {
@@ -338,12 +342,14 @@ function padClick(down) {
 // ───────── 키보드·마우스 ─────────
 function bindInput() {
   const cv = $('#view');
+  bindLook(cv);
   const BTN = { 0: 'LMB', 2: 'RMB' };
-  addEventListener('pointermove', (e) => { pad.aiming = false; if (e.isTrusted) pad.mouseAt = performance.now(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv; if (view.bigMap && e.isTrusted) view.hoverRift = view.riftOnMap(e.clientX, e.clientY)?.id || null; if (drag) moveDrag(e); });
+  addEventListener('pointermove', (e) => { pad.aiming = false; if (e.isTrusted) pad.mouseAt = performance.now(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv || lookLocked(); if (view.bigMap && e.isTrusted) view.hoverRift = view.riftOnMap(e.clientX, e.clientY)?.id || null; if (drag) moveDrag(e); });
   cv.addEventListener('pointerdown', (e) => {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
     hidePicker();
+    if (looking() && !view.bigMap) { lookLock(); if (k === 'LMB' && lookLocked() && (npcNear() || doorHere() || lootNear())) pickKey(); return; }   // 도시에서 뒤따라갈 때 클릭은 앞의 사람·문·물건
     if (k === 'LMB' && view.bigMap && state.mode === 'field') { const r = view.riftOnMap(e.clientX, e.clientY); if (r) { travel(r.id); return; } }
     if (k === 'LMB' && exitUnderCursor()) { exitBox(); return; }
     if (k === 'RMB') noFight();
@@ -376,6 +382,7 @@ function bindInput() {
     else if (b === 'flask0') pendFlask = 0;
     else if (b === 'flask1') pendFlask = 1;
     else if (b === 'pick') pickKey();
+    else if (c === 'KeyV') setChase(!view.chase.want);
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
     else if (c === 'KeyL') togglePanel('know');
@@ -392,6 +399,29 @@ function bindInput() {
   for (const b of document.querySelectorAll('.menus button')) b.addEventListener('click', () => togglePanel(b.dataset.panel));
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
+}
+// ───────── 뒤따라가는 시점(FLD-10, 시험): V 로 위에서 보는 시점과 오간다. 도시에서만 켜진다 ─────────
+// 마우스를 화면에 잡아 두고(커서가 사라진다) 움직인 만큼 둘러본다. 창·큰 지도를 열면 놓고, 닫으면 다시 잡는다
+const look = { free: true, mode: '', ours: false, deg: null, skip: false, held: false, asking: false };   // skip: 막 잡은 순간의 첫 움직임은 커서가 옮겨진 만큼 튀므로 버린다
+const looking = () => view.chase.on, lookLocked = () => document.pointerLockElement === $('#view');
+const lookWant = () => looking() && !openL && !openR && !view.bigMap && $('#center').hidden && !rebinding && !pad.aiming;
+const lootNear = () => (state.ground || []).some((d) => (d.where || 'field') === state.mode && Math.hypot(d.x - state.runner.x, d.y - state.runner.y) <= ctx.C['fld.pick_r']);
+function lookLock() { if (lookLocked() || look.asking || !lookWant()) return; look.asking = true; const end = () => { look.asking = false; }; try { const q = $('#view').requestPointerLock(); if (q?.then) q.then(end, end); else end(); } catch { end(); } }   // 브라우저가 거절하면(클릭 전) 안내 글이 남아 클릭을 기다린다
+function setChase(on) { view.chase.want = on; try { localStorage.setItem('dungeon.view', on ? 'chase' : 'top'); } catch {} lookStep(); lookLock(); toast(on ? '뒤따라가는 시점 — 도시에서만, 마우스로 둘러보기 (V)' : '위에서 보는 시점 (V)'); renderPanels(); }
+function lookStep() {
+  const c = view.chase; if (c.want === undefined) { try { c.want = localStorage.getItem('dungeon.view') !== 'top'; } catch { c.want = true; } }
+  const mode = state?.mode || 'start'; c.on = c.want && mode === 'field';
+  if (mode !== look.mode) { if (mode === 'field' && look.mode) { c.yaw = Math.atan2(state.runner.fy, state.runner.fx); } look.mode = mode; }   // 건물에서 나오면 나온 쪽을 본다
+  const want = lookWant(); if (want && look.free) lookLock(); look.free = !want;
+  if (!want && lookLocked()) { look.ours = true; document.exitPointerLock(); }
+  const deg = c.on ? Math.round((c.yaw * 180) / Math.PI - 90) : 0; if (deg !== look.deg) { look.deg = deg; document.querySelector('.mapring').style.setProperty('--north', deg + 'deg'); }
+  const hint = !(want && !lookLocked()); if ($('#lookHint').hidden !== hint) $('#lookHint').hidden = hint;
+}
+function bindLook(cv) {
+  document.body.append(el('div', { id: 'lookHint', hidden: true }, '화면을 클릭하면 마우스로 둘러볼 수 있다 · V 위에서 보기'));
+  let px = 0, py = 0;
+  addEventListener('pointermove', (e) => { if (!looking() || !e.isTrusted) return; if (lookLocked()) { if (look.skip) look.skip = false; else view.chase.turn(e.movementX, e.movementY); } else if (e.buttons && e.target === cv && !view.bigMap) view.chase.turn(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; });   // 잡지 못하는 브라우저에서는 끌어서
+  document.addEventListener('pointerlockchange', () => { if (lookLocked()) { look.skip = look.held = true; return; } if (look.held && !look.ours && lookWant()) togglePanel('esc'); look.ours = look.held = false; });   // Esc 는 브라우저가 먼저 가져가 마우스만 놓는다. 그때 메뉴를 연다
 }
 function noFight() { if (state?.mode === 'field') toast('도시는 안전지대 — 싸움은 불 켜진 문 안에서만'); }   // 스킬 키가 고장 난 줄 알지 않게(FLD-01)
 function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); }
@@ -1010,6 +1040,8 @@ function escPanel() {
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
       el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
       volumeRow()),
+    el('div', { class: 'card' }, el('div', { class: 't' }, '도시에서 보는 시점(시험)'), el('p', {}, '뒤따라가기는 러너 등 뒤에서 마우스(오른쪽 스틱)로 둘러본다. 싸움터 안은 늘 위에서 본다.'),
+      el('button', { on: () => setChase(!view.chase.want) }, view.chase.want ? '뒤따라가기' : '위에서 보기')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '패드 진동'), el('p', {}, '맞을 때·봉인할 때·쓰러질 때 패드가 떤다. 진동을 못 하는 패드에서는 아무 일도 없다.'),
       el('button', { class: rumbleOn ? 'primary' : '', on: () => { rumbleOn = !rumbleOn; try { localStorage.setItem('dungeon.rumble', rumbleOn ? '1' : '0'); } catch {} if (rumbleOn) rumble(0.5, 0.5, 200); renderPanels(); } }, rumbleOn ? '켜짐' : '꺼짐')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),

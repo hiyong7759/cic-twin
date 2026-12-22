@@ -1,4 +1,4 @@
-"""던전 화면 검사: 가리는 건물이 비치고 제자리로 돌아오는지, 입구·출구 표시가 뜨는지(FLD-09).
+"""던전 화면 검사: 가리는 건물이 비치고 제자리로 돌아오는지, 입구·출구 표시가 뜨는지(FLD-09), 뒤따라가는 시점이 도시에서만 켜지는지(FLD-10).
 
 왜: 원래 도시 그림에서 건물 조각을 뺐다 넣는 방식이라, 되돌리지 못하면 건물이 사라진 채 남는다. 눈으로는 놓치기 쉽다.
 쓰는 법: ./serve.sh 를 띄운 채 `python scripts/qa/dungeon_view_test.py [캡처 폴더]`
@@ -28,6 +28,7 @@ with sync_playwright() as p:
     err = []
     pg.on('pageerror', lambda e: err.append(str(e)))
     pg.on('console', lambda m: err.append(m.text[:200]) if m.type == 'error' else None)
+    pg.add_init_script("localStorage.getItem('dungeon.view') || localStorage.setItem('dungeon.view', 'top')")   # 먼저 위에서 보는 시점을 검사한다
     pg.goto('http://localhost:8000/dungeon/')
     pg.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
     pg.locator('.fam').first.click()
@@ -60,6 +61,25 @@ with sync_playwright() as p:
     q = pg.evaluate('__dungeon.state.places[0]')
     go(q['x'], q['y'] + 9, 'place_back')
     ck('되돌린 도시 그림이 처음과 같다', settle() == base)
+    # 뒤따라가는 시점: 동쪽을 보고 앞 단추를 누르면 동쪽으로 걷고, 카메라는 러너 서쪽에 있다
+    pg.keyboard.press('v')
+    x, y = pg.evaluate("()=>{const c=__dungeon.ctx.city;for(let r=5;r<200;r+=3)for(let a=0;a<6.3;a+=.3){const x=Math.cos(a)*r,y=Math.sin(a)*r;let ok=true;for(let d=-8;d<12&&ok;d++)ok=c.open(x+d,y,1.5);if(ok)return [x,y]}}")
+    go(x, y)
+    pg.evaluate('__dungeon.view.chase.yaw=0')
+    a = pg.evaluate('[__dungeon.state.runner.x,__dungeon.state.runner.y]')
+    pg.keyboard.down('w')
+    time.sleep(1)
+    pg.keyboard.up('w')
+    c = pg.evaluate('[__dungeon.state.runner.x,__dungeon.state.runner.y,__dungeon.view.cam.position.x,__dungeon.view.cam.position.y]')
+    ck('보고 있는 쪽이 앞이다', c[0] - a[0] > 1.5 and abs(c[1] - a[1]) < 0.5, [a, c])
+    ck('카메라가 러너 등 뒤 눈높이에 있다', 2 < c[0] - c[2] < 7 and c[3] < 4, c)
+    if OUT:
+        pg.screenshot(path=os.path.join(OUT, 'chase.png'))
+    pg.evaluate("__dungeon.patch(s=>{const p=s.places[0];s.runner.x=p.x+p.nx;s.runner.y=p.y+p.ny;return s})")
+    pg.evaluate("__dungeon.act({t:'door',place:__dungeon.state.places[0].id})")
+    time.sleep(1)
+    r = pg.evaluate('[__dungeon.state.mode,__dungeon.view.chase.on,__dungeon.view.cam.position.y]')
+    ck('싸움터에 들어가면 위에서 본다', r[0] == 'rift' and not r[1] and r[2] > 9, r)
     ck('화면 오류 없음', not err, err[:3])
     b.close()
 print('실패 ' + ', '.join(bad) if bad else '던전 화면 검사 통과')
