@@ -14,6 +14,7 @@ echo "▶ 던전 계수표·규칙부";   "$PY" scripts/dungeon/build_coef.py --
 echo "▶ 클릭·검색·토글";   "$PY" scripts/qa/func_test.py
 echo "▶ 층별 안내·출처 범례";   "$PY" scripts/qa/floor_test.py $OUT/floor
 echo "▶ 통합검색·필터·링크"; "$PY" scripts/qa/search_test.py $OUT/search
+echo "▶ 겉모습(셰이더·간판 상호)"; "$PY" scripts/qa/look_test.py
 echo "▶ GLB 내보내기";      "$PY" scripts/qa/export_test.py $OUT/export.glb
 echo "▶ 작성 화면 본문·메일 주소 계산"; node --no-warnings scripts/qa/write_intake_test.mjs
 echo "▶ 관리자 화면 서버";   "$PY" scripts/qa/admin_test.py

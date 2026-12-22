@@ -1,0 +1,22 @@
+"""겉모습 검사: 컴퓨터·휴대폰 화질에서 셰이더 오류가 없는지, 간판에 적힌 상호가 그 건물 업장 자료에 그 층으로 있는 것뿐인지.
+왜: 셰이더가 깨지면 pageerror 가 아니라 콘솔에만 찍혀 다른 검사가 못 잡고, 없는 간판을 지어내지 않는다는 약속(사용자 2026-12-22)을 지키는지 봐야 한다."""
+import sys
+from playwright.sync_api import sync_playwright
+FAILS = []
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    for gfx, size in (("high", (900, 600)), ("lite", (390, 700))):
+        pg = b.new_page(viewport={"width": size[0], "height": size[1]}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("console", lambda m: errs.append(m.text[:300]) if m.type == "error" and "Failed to load resource" not in m.text else None)   # 실시간 자료는 키가 없으면 503
+        pg.goto(f"http://localhost:8000/?gfx={gfx}"); pg.wait_for_function("window.__ready===true", timeout=120000)
+        pg.evaluate("()=>{const {camera,controls}=__v;controls.target.set(276,60,38);camera.position.set(150,95,150);controls.update();__v.setSun(21)}")
+        pg.wait_for_function("__v.signs.shown.length>0", timeout=60000); pg.wait_for_timeout(2000)
+        n, bad = pg.evaluate("""()=>{const by=new Map(__v.B.filter(Boolean).map(o=>[o.b.id,o.b.biz||[]]));const s=__v.signs.shown;
+          return [s.length, s.filter(([id,nm,f])=>!by.get(id)?.some(z=>z.n===nm&&z.f===f&&z.l?.open!==false))]}""")
+        print(gfx, "간판", n, "자료에 없는 것", bad[:3], "오류", errs[:2])
+        if bad: FAILS.append(f"{gfx} 자료에 없는 간판 {len(bad)}")
+        if errs: FAILS.append(f"{gfx} 화면 오류 {errs[:2]}")
+        pg.close()
+    b.close()
+if FAILS: sys.exit("실패: " + " / ".join(FAILS))

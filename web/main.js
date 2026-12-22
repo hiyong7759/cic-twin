@@ -3,6 +3,10 @@
 // 모듈끼리 나눠 쓰는 것(장면·카메라·건물 목록·선택 상태)은 ctx 에 모으고, 서로를 부르는 함수(select·showPin 등)는 부를 때 ctx 에서 읽는다.
 // window.__v·window.__ready 는 검수 스크립트(scripts/qa)가 기다리고 읽는 바깥 약속이라 이름과 시점을 바꾸지 않는다.
 import * as THREE from "three";
+import { LITE, U, litByStreet } from "./look.js";
+import { createPost } from "./post.js";
+import { createStreetLight } from "./streetlight.js";
+import { createSigns } from "./signs.js";
 import { OrbitControls } from "./vendor/jsm/OrbitControls.js";
 import { makeCars, makePeople } from "./traffic.js";
 import { createFloorGuide } from "./floorguide.js";
@@ -27,10 +31,16 @@ import { createPins } from "./pins.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: LITE, preserveDrawingBuffer: true });
+const maxPR = Math.min(devicePixelRatio, LITE ? 1.75 : 2);   // 휴대폰은 벽 그림이 자세해진 만큼 최대 해상도를 조금 낮춰 속도를 지킨다
+renderer.setPixelRatio(maxPR);
+renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 0.86;   // 필름처럼 밝기를 누르는 색 처리 (look.js)
+renderer.info.autoReset = false;                  // 한 화면을 여러 번에 나눠 그리므로 그린 양은 프레임마다 직접 비운다
+const post = LITE ? null : createPost(renderer);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;            // 그림자는 몇 프레임에 한 번만 다시 그린다(아래 매 프레임 루프). 건물·나무는 움직이지 않아 차 그림자만 조금 늦는다
+const shadowEvery = () => (LITE ? (U.uNight.value > 0.5 ? 12 : 6) : 2); let shadowN = 0;     // 밤 달빛 그림자는 거의 안 보여 더 드물게
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ec3e6);
 scene.fog = new THREE.Fog(0x9ec3e6, 2600, 7500);
@@ -39,7 +49,7 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x5d6650, 0.9);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.setScalar(LITE ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -1900, right: 1900, top: 1900, bottom: -1900, near: 100, far: 6000 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
 scene.add(sun, sun.target);
@@ -56,16 +66,17 @@ const Y = (h) => h - minH;
 // ---------- 장면 재료: 바닥·수면·공사 필지 → 하늘 → 원경 → 건물 → 나무 → 조각 관리 ----------
 const terrain = createTerrain({ scene, renderer, index, Y });
 const { terrainGroup, waterGroup, waterNormal } = terrain;
-const sky = createSky({ scene, sun, hemi, ctx, label: $("sunT") });
+const sky = createSky({ renderer, scene, sun, hemi, ctx, label: $("sunT") });
 const { skyDome, sunOff } = sky;
 const weather = createWeather({ scene, camera });
 await addOuterTerrain({ scene, Y, minH });
 const bld = createBuildings({ scene, Y });
-const { B, pickables, bgroup, nightMats, paintBuilding, repaintAll, paint } = bld;
-ctx.nightMats = nightMats;
+const { B, pickables, bgroup, paintBuilding, repaintAll, paint } = bld;
 
 
 const forest = makeForest(scene, Y);
+forest.group.traverse((o) => o.isMesh && litByStreet(o.material, 0.5, "0.62, 0.74, 0.70"));
+const lamps = createStreetLight(renderer);
 const trees = forest.group;
 $("season").value = seasonOfMonth(new Date().getMonth() + 1);
 forest.setSeason($("season").value);
@@ -74,6 +85,17 @@ $("season").onchange = (e) => forest.setSeason(e.target.value);
 const onsite = createOnsite();
 await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 1500))]);
 const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected, patch: onsite.patch });
+
+
+// ---------- 그리는 차례: 가까운 건물 → 차·사람·나무 → 땅 → 먼 산 ----------
+// 왜: 가까운 것을 먼저 그리면 그 뒤에 가려진 벽·땅의 색을 계산하지 않아도 된다. 조각은 모두 원점에 놓인 도형이라 three.js 의 기본 차례로는 멀고 가까움을 모른다.
+const depthOf = new WeakMap(), sph = new THREE.Vector3();
+function sortByDepth() {
+  const put = (m, base) => { const g = m.geometry; if (!g) return; g.boundingSphere || g.computeBoundingSphere(); depthOf.set(m, base + Math.max(0, sph.copy(g.boundingSphere.center).distanceTo(camera.position) - g.boundingSphere.radius)); };
+  for (const g of bgroup.children) for (const m of g.children) put(m, 0);
+  for (const m of terrainGroup.children) put(m, 1e6);
+}
+renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (depthOf.get(a.object) ?? 5e5) - (depthOf.get(b.object) ?? 5e5) || a.material.id - b.material.id || a.id - b.id);
 
 
 // ---------- 차량 · 보행자 ----------
@@ -94,6 +116,8 @@ function startTraffic() {
   disposeTraffic();
   cars = nc; people = makePeople(scene, walks, minH, 1500);
   cars.group.visible = $("tCar").checked; people.group.visible = $("tPpl").checked;
+  for (const t of [cars, people]) t.group.traverse((o) => o.isMesh && litByStreet(o.material, 0.7));
+  lamps.bake(roads, got.flatMap((T) => [...T.bg.idxs, ...T.bgL.idxs]).flatMap((i) => (B[i]?.sg ? B[i].sg.runs.filter((r) => r.L > 5).map((r) => { const a = r.pts[0], b = r.pts[r.pts.length - 1]; return { x: (a[0] + b[0]) / 2 + r.nx * 2.5, z: -((a[1] + b[1]) / 2 + r.nn * 2.5) }; }) : [])), c);
   trafficAt = c.clone();
   ctx.cars = cars;
   window.__v && Object.assign(window.__v, { cars, people });
@@ -111,8 +135,7 @@ $("tCar").onchange = (e) => { if (cars) cars.group.visible = e.target.checked; }
 $("tPpl").onchange = (e) => { if (people) people.group.visible = e.target.checked; };
 const clock = new THREE.Clock();
 // 해상도 자동 조절: 2초 평균 fps 가 35 미만이면 픽셀 비율을 낮추고, 55 이상이면 올림
-const maxPR = Math.min(devicePixelRatio, 2);
-let pr = maxPR, acc = 0, frames = 0;
+let pr = maxPR, acc = 0, frames = 0, slow = 0;
 function perf(dt) {
   acc += dt; frames++;
   if (acc < 2) return;
@@ -121,6 +144,8 @@ function perf(dt) {
   if (fps < 35 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
   else if (fps > 55 && pr < maxPR) pr = Math.min(maxPR, pr + 0.25);
   if (pr !== old) { renderer.setPixelRatio(pr); resize(); }
+  slow = fps < 25 && pr <= 0.75 ? slow + 1 : 0;
+  if (slow === 3) post?.setBloom(false);           // 해상도를 끝까지 낮춰도 6초 넘게 느리면 빛 번짐을 끈다(켰다 껐다 깜빡이지 않게 그 화면에서는 다시 켜지 않는다)
   $("fps").textContent = `${Math.round(fps)} fps · 해상도 ${Math.round(pr / maxPR * 100)}% · 근거리 나무 ${forest.nearCount.toLocaleString()}`;
 }
 
@@ -138,13 +163,13 @@ function updateViewOffset() {
   if (sheet) camera.setViewOffset(innerWidth, innerHeight, 0, sheet / 2, innerWidth, innerHeight);
   else camera.clearViewOffset();
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; updateViewOffset(); camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; updateViewOffset(); camera.updateProjectionMatrix(); post?.resize(); }
 addEventListener("resize", resize); resize();
 
 // 홀로그램 전광판·야간 불꽃놀이 (fx.js). 주소 뒤 ?fx=off|on|test 로 개발용 스위치
 const fx = await createFx({ scene, camera, renderer, groundAt: (x, z) => groundAt(x, z) });
 
-ctx.fx = fx; ctx.roadGlow = terrain.roadGlow;
+ctx.fx = fx; const signs = ctx.signs = createSigns({ scene, B, tiles, Y });
 // 실시간 시각·날씨 (사용자 2026-12-07, 시안 docs/realtime-sky-sian.html). 처음엔 실시간: 한국 시각으로 1분마다 태양을 맞추고, /api/env 날씨로 하늘·비·눈을 연출한다.
 // 슬라이더를 움직이면 실시간이 꺼지고(날씨 연출은 그대로), '실시간'을 누르면 다시 켜진다.
 // 자동 검사(브라우저 자동화, navigator.webdriver)에서는 화면이 실행 시각마다 달라지지 않게 14시·맑음으로 시작한다. 주소 ?wx=비|눈|흐림|구름많음|안개|맑음 은 날씨를 고정(확인용)
@@ -209,26 +234,27 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   cars?.update(dt, camera.position); people?.update(dt, camera.position);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
   forest.update(camera.position); tiles.frame();
-  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
+  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); sortByDepth(); signs.tick(controls.target, bgroup.visible && !paint.filterGroup && !paint.filterFx && !paint.colorMode && camera.position.distanceTo(controls.target) < 1500); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
 
   // 그림자: 카메라 주시점 중심, 보는 거리에 맞춰 범위 조절 (가까이 볼수록 선명·저렴)
-  const aim = controls.target, ext = Math.min(1900, Math.max(220, camera.position.distanceTo(aim) * 1.1));
+  const aim = controls.target, ext = Math.min(LITE ? 1300 : 1900, Math.max(220, camera.position.distanceTo(aim) * 1.1));
   sun.target.position.copy(aim); sun.position.copy(aim).add(sunOff); sun.target.updateMatrixWorld();
+  if (shadowN++ % shadowEvery() === 0) renderer.shadowMap.needsUpdate = true;
   const shCam = sun.shadow.camera;
   if (Math.abs(shCam.right - ext) > ext * 0.1) {
     Object.assign(shCam, { left: -ext, right: ext, top: ext, bottom: -ext }); shCam.updateProjectionMatrix();
     sun.shadow.normalBias = Math.max(0.15, ext / 1900 * 1.5);
   }
-  perf(dt); fx?.update(dt); weather.update(dt);
+  perf(dt); fx?.update(dt); sky.tick(dt); renderer.info.reset(); weather.update(dt);
   waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
   skyDome.position.copy(camera.position);
-  controls.update(); renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
+  controls.update(); if (post) post.render(scene, camera, U.uNight.value); else renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
 });
 
 const groundRay = new THREE.Raycaster();
 const groundAt = (x, z) => { groundRay.set(new THREE.Vector3(x, 5000, z), new THREE.Vector3(0, -1, 0)); return groundRay.intersectObject(terrainGroup, true)[0]?.point.y ?? 0; };
 fx?.place();
-window.__v = { fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, renderer, tiles, idle: tiles.idle,
+window.__v = { signs, fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, renderer, tiles, idle: tiles.idle,
   setSun: (h) => { setLive(false); $("sun").value = h; setSun(h); }, setWeather: (name) => { liveSky = false; $("sunLive").classList.remove("on"); sky.setWeather(name); weather.set(WX[name]?.p); $("wxT").textContent = name; setSun(curH); }, sky, weather };
 // 모바일: 레이어 패널 접기/펼치기
 $("ctlBtn").onclick = () => $("ctl").classList.toggle("open");
