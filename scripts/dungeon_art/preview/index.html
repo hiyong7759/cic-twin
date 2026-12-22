@@ -77,6 +77,7 @@ body.fold .panel { display: none !important; }
       <button id="bFar" aria-pressed="true">먼 배경</button>
       <button id="bSpin" aria-pressed="false">천천히 돌기</button>
       <button id="bDay" aria-pressed="false">낮 (조명 끔)</button>
+      <span class="note" id="fps" aria-live="off"></span>
     </div>
   </div>
   <div class="panel" id="runnerUI">
@@ -378,7 +379,7 @@ function buildRunnerStage() {
 }
 
 // 조작
-let mode = "city"; const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;      // 움직임 줄이기를 켠 사람에게는 차와 간판을 세워 둔다
+let fpsT = 0, fpsN = 0, mode = "city"; const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;      // 움직임 줄이기를 켠 사람에게는 차와 간판을 세워 둔다
 function setMode(m) {
   mode = m;
   rp.scene = m === "city" ? cityScene : runScene; rp.camera = m === "city" ? camCity : camRun;
@@ -407,7 +408,7 @@ setMode("city");
 
 window.__nv = { renderer, composer, bloom, camCity, ctlCity, cityScene, frame: null, get mirror() { return mirror; }, get props() { return props; }, get look() { return look; } };      // 성능 재기·확인용(scripts/qa/neon_perf.cjs)
 renderer.setAnimationLoop(window.__nv.frame = () => {
-  const raw = clock.getDelta(), dt = Math.min(raw, 0.05); if (!navigator.webdriver) autoRes.tick(raw);      // 자동 검사(느린 CPU 그림)에서는 해상도를 건드리지 않는다
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05); fpsT += raw; if (++fpsN >= 40) { $("#fps").textContent = `초당 ${Math.round(fpsN / fpsT)}장 · 해상도 ${renderer.getPixelRatio().toFixed(1)}배`; fpsT = fpsN = 0; } if (!navigator.webdriver) autoRes.tick(raw);      // 자동 검사(느린 CPU 그림)에서는 해상도를 건드리지 않는다
   if (mixer) mixer.update(dt);
   if (cast && cast.group.visible) cast.update(dt);
   (mode === "city" ? ctlCity : ctlRun).update();

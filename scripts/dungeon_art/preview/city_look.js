@@ -91,7 +91,18 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - q);      // 거리 불빛이 공기에 번진 빛: 그 동네 불빛의 평균색을 거리만큼 더한다
     vec3 b = pow(textureLod(uLm, q, 5.0).rgb, vec3(1.8)); float bl = dot(b, vec3(0.333)); b = max(bl + (b - bl) * 2.6, 0.0) * vec3(0.92, 0.80, 1.15); float d = length(vViewPosition);
     gl_FragColor.rgb += b * uAir * uLk * e.x * e.y * (1.0 - exp(-d * 0.0022)) * exp(-max(vLw.y, 0.0) / 42.0); }` : ''))
-      .replace('#include <opaque_fragment>', (wet ? `
+      .replace('#include <lights_fragment_end>', (worn ? `
+  #ifdef RE_IndirectSpecular
+    radiance *= 0.12;      // 둘레 그림의 가짜 빛판이 바닥에 경계가 잘린 얼룩으로 비치던 것을 누른다(이 three 판은 envMapIntensity 를 장면 환경 그림에 쓰지 않는다)
+  #endif
+` : '') + '#include <lights_fragment_end>')
+      .replace('#include <opaque_fragment>', (wet && worn ? `
+  if (uRk <= 0.0) {      // 거울 반사를 끈 기기(휴대폰): 눈길이 튀어 가 닿을 자리의 거리 불빛을 읽어 젖은 바닥의 번들거림만 낸다
+    vec3 V = normalize(cameraPosition - vLw), N = inverseTransformDirection(normalize(normal), viewMatrix), R = reflect(-V, normalize(N + vec3(0.0, 2.0, 0.0))); float ro = clamp(roughnessFactor, 0.05, 1.0);
+    vec2 h = R.xz / max(0.12, R.y) * 5.0, q = (vec2(vLw.x, -vLw.z) + vec2(h.x, -h.y)) / (2.0 * uLh) + 0.5; float fr = 0.05 + 0.95 * pow(1.0 - clamp(R.y, 0.0, 1.0), 4.0);
+    vec3 l = pow(textureLod(uLm, q, 1.0 + 3.0 * ro).rgb, vec3(3.0)); float a = dot(l, vec3(0.333)); outgoingLight += max(a + (l - a) * 3.0, 0.0) * 1.15 * fr * pow(1.0 - ro, 1.4) * uLk;
+  }
+` : '') + (wet ? `
   if (uRk > 0.0) {
     vec4 rc = uRm * vec4(vLw, 1.0); vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), nn = normalize(normal), vv = normalize(vViewPosition);
     vec2 no = (nn - up).xy; no = sign(no) * max(abs(no) - 0.012, 0.0); vec2 ruv = rc.xy / rc.w + no * 0.14; float ro = clamp(roughnessFactor, 0.05, 1.0), rg = smoothstep(0.12, 0.7, ro), s = 0.004 + 0.06 * rg, lod = uRl + 4.0 * rg; vec3 acc = vec3(0.0);
