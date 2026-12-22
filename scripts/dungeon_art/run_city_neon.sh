@@ -9,4 +9,5 @@ mkdir -p "$NV_OUT" preview/neon
 [ -f "$NV_OUT/zone_plan.json" ] || $PY zone_plan.py
 $PY build_city.py --views "" "$@"
 $PY pack_web.py "$NV_OUT/city_zone.glb" preview/neon/city_zone_web.glb.gz      # 내려받는 크기 줄이기(npm i meshoptimizer 필요)
-cp "$NV_OUT"/{views.json,light.jpg,lights.json,traffic.json} preview/neon/
+cp "$NV_OUT"/{views.json,lights.json,traffic.json} preview/neon/
+$PY -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).convert("RGB").save("preview/neon/light.webp", quality=84, method=6)' "$NV_OUT/light.jpg"      # 바닥 빛 그림 386 → 약 140 KB

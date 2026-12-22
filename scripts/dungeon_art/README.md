@@ -13,13 +13,13 @@
 | `nv_street.py` | 거리 질감을 코드로 그림: 아스팔트·인도·콘크리트·벽 네 양식(방 불빛)·가게 앞면·상호 간판·세로 네온 간판·LED 광고. 상호·상표는 모두 지어낸 이름 |
 | `nv_props.py` | 되풀이해 놓는 물건의 원형: 자동차 5종×색, 오토바이, 쓰레기, 자판기, 비상계단, 옥상 설비 등. 색은 색판 그림(`kit`) 한 장 |
 | `build_crowd.py` → `assets/crowd.json` | 행인 원형 10명. `preview/runner.glb`(공개 CC0 몸)를 걷는 자세로 굳혀 옷을 입힘. `--hi` = 렌더용 고해상도(`out/crowd_hi.npz`, 저장소에 안 올림. 없으면 렌더도 저해상도 행인을 쓴다) |
-| `build_near.py` → `preview/crowd_near.bin`·`cars_near.bin`·`props_near.bin` | 가까이 왔을 때만 바꿔 그릴 정교한 모형. 행인 `nv_folk.py`(옷을 한 겹씩), 차 `nv_cars.py`, 노점·오토바이·자판기 등 `nv_props_near.py`. `NV_THEME=neon` 으로 돌리고, 하나만 만들려면 `--folk`·`--cars`·`--props` |
+| `build_near.py` → `preview/crowd_near.bin`·`cars_near.bin`·`props_near.bin` | 가까이 왔을 때만 바꿔 그릴 정교한 모형. 행인 `nv_folk.py`(옷을 한 겹씩), 차 `nv_cars.py`, 노점·오토바이·자판기 등 `nv_props_near.py`. `NV_THEME=neon` 으로 돌리고, 하나만 만들려면 `--folk`·`--cars`·`--props`. 끝에 `pack_near.mjs` 가 잃는 것 없이 절반으로 다시 싼다(npm 의 meshoptimizer 필요) |
 | `build_rooms.py` → `preview/rooms.webp`·`rooms_z.webp` | 네온시티 가게 유리 안쪽 9종의 색과 깊이·물건 두께. 방 크기·보는 자리를 바꾸면 `city_look.js` 의 `ROOM` 값도 같이 바꾼다. `--only 0,3` 으로 몇 개만, `--pack` 으로 밝기만, `--depth` 로 깊이·두께만 다시 |
 | `build_walls.py` → `preview/walls.jpg` | 네온시티 벽·셔터를 가까이서 볼 때 겹치는 잔무늬(높낮이·물때·긁힘) |
 | `nv_film.py` | 렌더 찍는 법: 진짜 안개(부피 산란)·가로등 아래 빛·앞등·색 보정 |
 | `city_theme.py` | 도시 색 고르기(기본·네온시티). 아래 「도시 색 두 벌」 |
 | `preview/city_look.js` | 실시간 화면(미리 보기·`/dungeon`)의 밤빛: 구운 바닥 빛·빛줄기·젖은 길 반사·색 보정. `web/dungeon/city_look.js` 는 이 파일의 바로가기 |
-| `preview/light.jpg`·`lights.json` | `build_city.py` 가 굽는 바닥 빛 그림(위에서 본 800 m, 2048 px)과 가로등 자리 |
+| `preview/light.jpg`·`lights.json` | `build_city.py` 가 굽는 바닥 빛 그림(위에서 본 800 m, 2048 px)과 가로등 자리. 네온시티는 `preview/neon/light.webp` |
 | `pack_glb.py` | glb 줄이기(법선 제거·16비트 좌표)와 원형 복제(EXT_mesh_gpu_instancing, 133 m 칸마다 묶음). `build_city.py` 가 마지막에 부른다. 줄이기 전 파일은 `out/city_zone_full.glb` |
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |

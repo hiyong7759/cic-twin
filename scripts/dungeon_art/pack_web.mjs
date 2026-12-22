@@ -33,6 +33,30 @@ const size = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, comps = {
   }
   B = Buffer.concat([B.subarray(0, B.length), ...add]); console.log('먼 것용', done.size, '종, 삼각형', t0, '→', t1);
 }
+// 점과 삼각형의 순서를 다시 매긴다. 모양은 그대로인데 잘 접히고(파일이 작아지고), 그래픽 장치가 방금 계산한 점을 다시 쓰게 된다.
+// 가게(shop)는 네모마다 순서가 뜻이 있어 두고, 0~1 안의 그림 좌표는 2바이트로 줄인다(5 백분의 1 화소 차이).
+{
+  const T = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, add = []; let end = B.length, tris = 0, sh0 = 0, sh1 = 0;
+  const view = (bytes, stride, target) => { const pad = (4 - (end % 4)) % 4; add.push(Buffer.alloc(pad), bytes); end += pad; j.bufferViews.push({ buffer: 0, byteOffset: end, byteLength: bytes.length, ...(stride ? { byteStride: stride } : {}), target }); end += bytes.length; return j.bufferViews.length - 1; };
+  const raw_ = (i) => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], el = comps[a.type] * size[a.componentType], st = v.byteStride || el, D = B.subarray((v.byteOffset || 0) + (a.byteOffset || 0)); return { a, st: Math.max(el, st), at: (k) => D.subarray(k * st, k * st + el), el }; };
+  const miss = (I) => { const q = []; let n = 0; for (const i of I) { if (!q.includes(i)) { n++; q.push(i); if (q.length > 16) q.shift(); } } return n; };      // 점 16개를 기억하는 장치에서 새로 계산하는 점 수
+  const groups = new Map(); for (const m of j.meshes) for (const p of m.primitives) { if (p.indices === undefined || (p.mode ?? 4) !== 4) continue; const k = JSON.stringify(p.attributes); (groups.get(k) || groups.set(k, { name: m.name, ps: [] }).get(k)).ps.push(p); }
+  const seen = new Map(); for (const g of groups.values()) for (const i of new Set(Object.values(g.ps[0].attributes))) seen.set(i, (seen.get(i) || 0) + 1);
+  for (const g of groups.values()) {
+    const at = g.ps[0].attributes; if (g.name === 'shop' || Object.values(at).some((i) => seen.get(i) > 1)) continue; const ids = [...new Set(g.ps.map((p) => p.indices))];
+    const lists = ids.map((i) => { const r = raw_(i), o = new Uint32Array(r.a.count); for (let k = 0; k < o.length; k++) { const q = r.at(k); o[k] = r.el === 4 ? q.readUInt32LE(0) : r.el === 2 ? q.readUInt16LE(0) : q[0]; } return o; });
+    const n0 = j.accessors[at.POSITION].count, all = Uint32Array.from(lists.flatMap((l) => [...l])), big = lists.reduce((a, b) => b.length > a.length ? b : a); if (new Set(all).size !== new Set(big).size) continue;      // 먼 것용 목록은 원래 목록의 점만 쓴다
+    sh0 += miss(big); tris += big.length / 3; const [map, n] = E.reorderMesh(big, true, true); sh1 += miss(big); for (const l of lists) if (l !== big) for (let k = 0; k < l.length; k++) l[k] = map[l[k]];
+    ids.forEach((i, k) => { const u = n < 65536 ? Uint16Array.from(lists[k]) : lists[k]; j.accessors[i] = { ...j.accessors[i], bufferView: view(Buffer.from(u.buffer, u.byteOffset, u.byteLength), 0, 34963), componentType: n < 65536 ? 5123 : 5125 }; delete j.accessors[i].byteOffset; });
+    for (const [nm, i] of Object.entries(at)) {
+      const r = raw_(i), unit = nm.startsWith('TEXCOORD') && r.a.componentType === 5126; let ok = unit; if (unit) for (let k = 0; k < n0 && ok; k++) { const q = r.at(k); if (map[k] !== 0xffffffff) for (let c = 0; c < 2; c++) { const f = q.readFloatLE(c * 4); if (!(f >= 0 && f <= 1)) ok = false; } }
+      const st = ok ? 4 : (r.st + 3) & ~3, o = Buffer.alloc(n * st); for (let k = 0; k < n0; k++) { if (map[k] === 0xffffffff) continue; const q = r.at(k); if (ok) { o.writeUInt16LE(Math.round(q.readFloatLE(0) * 65535), map[k] * st); o.writeUInt16LE(Math.round(q.readFloatLE(4) * 65535), map[k] * st + 2); } else q.copy(o, map[k] * st); }
+      const v = view(o, st, 34962), a = { ...r.a, bufferView: v, count: n }; delete a.byteOffset; if (ok) { a.componentType = 5123; a.normalized = true; delete a.min; delete a.max; } j.accessors[i] = a;
+    }
+  }
+  B = Buffer.concat([B, ...add]); const live = new Set([...j.accessors.map((a) => a.bufferView), ...(j.images || []).map((i) => i.bufferView)]), to = []; let k = 0; j.bufferViews = j.bufferViews.filter((v, i) => live.has(i) ? (to[i] = k++, true) : false); for (const o of [...j.accessors, ...(j.images || [])]) if (o.bufferView !== undefined) o.bufferView = to[o.bufferView];
+  console.log('순서 정리: 삼각형', tris, '· 새로 계산하는 점', sh0, '→', sh1);
+}
 const use = new Map(); j.accessors.forEach((a, i) => { if (a.bufferView !== undefined) (use.get(a.bufferView) || use.set(a.bufferView, []).get(a.bufferView)).push(i); });
 const index = new Set(); for (const m of j.meshes) for (const p of m.primitives) if (p.indices !== undefined && (p.mode ?? 4) === 4) index.add(p.indices);
 let raw = 0, fall = 0, packed = 0, kept = 0;

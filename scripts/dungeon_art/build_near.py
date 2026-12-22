@@ -5,7 +5,7 @@
 정교한 차(nv_cars.py) → preview/cars_near.bin, 노점·자판기 같은 거리 물건(nv_props_near.py) → preview/props_near.bin 도 여기서 담는다.
 실행: python build_near.py   (하나만: --folk · --cars · --props)
 """
-import gzip, json, math, os, struct, sys
+import gzip, json, math, os, struct, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
@@ -92,3 +92,4 @@ if __name__ == "__main__":
     if "--folk" in pick: main()
     if "--cars" in pick: cars()
     if "--props" in pick: props()
+    subprocess.run(["node", os.path.join(HERE, "pack_near.mjs"), *(os.path.join(HERE, "preview", {"--folk": "crowd", "--cars": "cars", "--props": "props"}[k] + "_near.bin") for k in pick)], check=True)      # 다시 싸서 절반으로(잃는 것 없음)

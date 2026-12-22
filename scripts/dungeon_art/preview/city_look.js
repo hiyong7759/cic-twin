@@ -18,7 +18,7 @@ const rgb = (a) => `vec3(${a.map((v) => v.toFixed(3)).join(', ')})`;
 const FLOOR = /^(far_)?(ground|walk|curb|mark_w|mark_y|decal|void)/;
 
 export async function loadLook(base, renderer) {
-  const [tex, info] = await Promise.all([new THREE.TextureLoader().loadAsync(base + 'light.jpg'), fetch(base + 'lights.json').then((r) => r.json())]);
+  const [tex, info] = await Promise.all([new THREE.TextureLoader().loadAsync(base + (/neon\/$/.test(base) ? 'light.webp' : 'light.jpg')), fetch(base + 'lights.json').then((r) => r.json())]);
   tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1;
   const theme = THEMES[info.theme] || THEMES.base; let wear = null;
   if (theme.wear) { wear = await new THREE.TextureLoader().loadAsync(new URL('./wear.jpg', import.meta.url).href); wear.colorSpace = THREE.NoColorSpace; wear.wrapS = wear.wrapT = THREE.RepeatWrapping; wear.anisotropy = tex.anisotropy; }
@@ -376,7 +376,7 @@ export class CityProps {
   }
   // 가까운 행인만 바꿔 그릴 정교한 모형(preview/crowd_near.bin, build_near.py). 첫 화면 뒤에 받아 붙인다. 가벼운 원형과 같은 좌표 기준이라 자리 행렬을 그대로 쓴다
   addNear(buf, look) {
-    const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, [o, c]) => new T(buf, 4 + n + o, c), MAX = 8;
+    const [n, h] = nearHead(buf), at = (T, [o, c]) => new T(buf, 4 + n + o, c), MAX = 8;
     for (const s of this.sets) {
       const e = h.kinds[/^man_(.)/.exec(s.mesh.name.slice(2))?.[1]]; if (!e) continue; const g = new THREE.BufferGeometry();
       const q = at(Uint16Array, e.q), c = at(Uint8Array, e.c), p = new Float32Array(q.length), uv = new Float32Array(e.n * 2); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; for (let i = 0; i < e.n; i++) { const t = h.uv[e.cols[c[i]]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; }
@@ -388,7 +388,7 @@ export class CityProps {
   }
   // 가까운 차 세 대용 정교한 차(preview/cars_near.bin). 좌표는 0.1~0.9 로 줄여 16비트에 담았고, 도장 색은 차 이름에서 고른다
   addCars(buf) {
-    const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, [o, c]) => new T(buf, 4 + n + o, c), geo = {}, OFF = { head: 'head_off', tail: 'tail_off', amber: 'tail_off', dash: 'black' };
+    const [n, h] = nearHead(buf), at = (T, [o, c]) => new T(buf, 4 + n + o, c), geo = {}, OFF = { head: 'head_off', tail: 'tail_off', amber: 'tail_off', dash: 'black' };
     for (const s of this.sets) {
       const m_ = /^p_(car|off)_([a-z]+)_([a-z]+)/.exec(s.mesh.name); if (!m_) continue; const [, st, kind, paint] = m_, e = h.kinds[kind], part = s.base.name === 'glass' ? 'glass' : 'kit', d = e?.[part]; if (!d) continue;
       const b = geo[kind + part] ||= (() => { const q = at(Uint16Array, d.q), p = new Float32Array(q.length); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; return { p: new THREE.BufferAttribute(p, 3), nr: new THREE.BufferAttribute(at(Int8Array, d.nr), 3, true), ix: new THREE.BufferAttribute(at(Uint16Array, d.ix), 1), c: at(Uint8Array, d.c) }; })();
@@ -400,7 +400,7 @@ export class CityProps {
   }
   // 가까운 노점·오토바이·자판기·안내기·쓰레기통(preview/props_near.bin). 글씨와 재질이 든 전용 그림을 쓰고, 점마다 담긴 틈 그늘을 곱한다
   async addProps(buf, look) {
-    const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, o, c) => new T(buf, 4 + n + o, c), base = this.sets.find((s) => s.base.name === 'kit')?.base; if (!base) return;
+    const [n, h] = nearHead(buf), at = (T, o, c) => new T(buf, 4 + n + o, c), base = this.sets.find((s) => s.base.name === 'kit')?.base; if (!base) return;
     const tex = await Promise.all(h.img.map(async ([o, c], i) => { const t = new THREE.Texture(await createImageBitmap(new Blob([at(Uint8Array, o, c)], { type: 'image/webp' }), { colorSpaceConversion: 'none' })); t.flipY = false; t.anisotropy = 4; if (i < 2) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }));
     const m = base.clone(); m.userData = {}; m.onBeforeCompile = () => {}; Object.assign(m, { map: tex[0], emissiveMap: tex[1], roughnessMap: tex[2], metalnessMap: tex[2], vertexColors: true }); m.customProgramCacheKey = () => 'props'; patchLook(m, look, { reflect: true }); this.nearMat = [m, base];
     for (const s of this.sets) {
@@ -412,6 +412,15 @@ export class CityProps {
     this.dirty = true;
   }
   nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.lo) s.lo.visible = !on && s.lo.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
+}
+
+// *_near.bin 의 머리말을 읽고, pack_near.mjs 가 앞 값과의 차이로 적어 둔 묶음을 제자리에서 도로 편다
+function nearHead(buf) {
+  const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  for (const [o, c, by, st] of h.z || []) {
+    const b = new Uint8Array(buf, 4 + n + o, c * by), s = b.slice(), w = by === 2 ? new Uint16Array(buf, 4 + n + o, c) : b; for (let i = 0; i < c; i++) { const v = by === 2 ? s[i] | s[c + i] << 8 : s[i]; w[i] = (v & 1 ? -((v + 1) >> 1) : v >> 1) + (i >= st ? w[i - st] : 0); }
+  }
+  return [n, h];
 }
 
 // 차가 달리는 줄 하나(three 좌표 x·z). at = 처음부터 s m 앞, 옆으로 lat m 떨어진 자리와 방향
