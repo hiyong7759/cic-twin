@@ -13,7 +13,7 @@ WEB = ROOT / "web"
 OUT = ROOT / "dist/site"
 TOP = re.compile(r"^[\w.-]+\.(html|js|css)$|^fx-config\.json$|^og\.jpg$")   # web/ 바로 아래에서 담는 것
 DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"},
-        "dungeon": {".html", ".js", ".css", ".json", ".glb"}}   # dungeon/ = 던전 게임 모드(/dungeon). assets/*.glb 는 scripts/dungeon_art/preview 의 그림을 가리키는 바로가기(복사하면 실제 파일이 담긴다)
+        "dungeon": {".html", ".js", ".css", ".json", ".glb", ".jpg"}}   # dungeon/ = 던전 게임 모드(/dungeon). assets/*.glb 는 scripts/dungeon_art/preview 의 그림을 가리키는 바로가기(복사하면 실제 파일이 담긴다)
 # 위: 하위 폴더와 담는 확장자. field/ = 현장 입력 들어가는 곳(Access 로 막힘)
 
 ap = argparse.ArgumentParser(); ap.add_argument("--url", default=""); a = ap.parse_args()

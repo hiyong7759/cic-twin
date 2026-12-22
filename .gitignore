@@ -54,3 +54,6 @@ web/data/*.json
 worker/gen/
 .dev.vars
 .wrangler/
+
+# 실제 건물 자리에 지은 네온도시(시안). 실제 건물 외곽선이 들어 있어 만드는 방법(scripts/dungeon_art/run_city_real.sh)만 올린다
+scripts/dungeon_art/preview/real/

@@ -9,6 +9,14 @@
 |---|---|
 | `zone_plan.py` | 지적도 '도(도로)' 필지에서 큰 길 줄기·덩어리만 뽑아 구역 계획 저장(CTY-01). 건물·상호는 가져오지 않음 |
 | `build_city.py` | 도시 구역을 Blender(bpy)로 절차 생성 → `city_zone.glb` + 렌더 |
+| `city_kit.py` | 도시 부품: 길 표시·연석·고가·건물 입체(층 턱·발코니·버팀벽·꼭대기)·가게 앞면·간판·노점·사람·자동차 하나를 만드는 법. 어디에 놓을지는 `build_city.py` |
+| `nv_street.py` | 거리 질감을 코드로 그림: 아스팔트·인도·콘크리트·벽 네 양식(방 불빛)·가게 앞면·상호 간판·세로 네온 간판·LED 광고. 상호·상표는 모두 지어낸 이름 |
+| `nv_props.py` | 되풀이해 놓는 물건의 원형: 자동차 5종×색, 오토바이, 쓰레기, 자판기, 비상계단, 옥상 설비 등. 색은 색판 그림(`kit`) 한 장 |
+| `build_crowd.py` → `assets/crowd.json` | 행인 원형 10명. `preview/runner.glb`(공개 CC0 몸)를 걷는 자세로 굳혀 옷을 입힘. `--hi` = 렌더용 고해상도(`out/crowd_hi.npz`, 저장소에 안 올림. 없으면 렌더도 저해상도 행인을 쓴다) |
+| `nv_film.py` | 렌더 찍는 법: 진짜 안개(부피 산란)·가로등 아래 빛·앞등·색 보정 |
+| `preview/city_look.js` | 실시간 화면(미리 보기·`/dungeon`)의 밤빛: 구운 바닥 빛·빛줄기·젖은 길 반사·색 보정. `web/dungeon/city_look.js` 는 이 파일의 바로가기 |
+| `preview/light.jpg`·`lights.json` | `build_city.py` 가 굽는 바닥 빛 그림(위에서 본 800 m, 2048 px)과 가로등 자리 |
+| `pack_glb.py` | glb 줄이기(법선 제거·16비트 좌표)와 원형 복제(EXT_mesh_gpu_instancing, 133 m 칸마다 묶음). `build_city.py` 가 마지막에 부른다. 줄이기 전 파일은 `out/city_zone_full.glb` |
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
 | `build_runner_sheet.py` | **지금 게임에 쓰는 러너.** 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 픽셀 치수로 몸·머리카락·옷·기계 팔다리를 처음부터 깎아 `runner.glb`(53뼈, 동작 12개)를 만든다. 추가 설치 없이 Blender 만 있으면 된다 |
@@ -29,7 +37,7 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
 blender -b --python scripts/dungeon_art/build_runner_sheet.py -- --flat        # out/runner.glb + 앞·옆·뒤 그림(약 15초). 확인 뒤 preview/runner.glb 로 복사
 ```
-클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 렌더 1장 약 1~3분.
+클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 안개까지 계산하는 1600×900 한 장에 CPU 4개로 약 5분.
 Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gpu` 를 붙이면 Cycles 를 Metal(GPU)로 그린다 —
 첫 장은 GPU 준비에 약 1분 반, 그다음 1600×900·64샘플 한 장 약 10~15초. 낮 렌더는 `--day` 를 붙인다.
 ```
@@ -39,11 +47,26 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 `--views hover` = 하늘을 나는 자동차를 가까이서 보는 확인용 시점.
 
 ## 도시 구역에서 정해 둔 것
-- 거리 안개: 가까운 곳부터 고르게(LINEAR) 짙어져 멀수록 보랏빛으로 흐려진다. 안개색 = 하늘 지평선 색. 값은 `build_city.py` 의 `NIGHT_MIST`·`DAY_MIST` 한 곳, 미리 보기(`preview/index.html`)도 같은 값.
+- 공기: 렌더는 `nv_film.py` 의 공기 상자(부피 산란), 실시간 화면은 안개 + 가로등 원뿔 빛줄기. 밤은 청록 그림자에 따뜻한 밝은 곳, 낮은 따뜻한 먼지빛(이전 보라 한 색에서 바꿈 2026-12-22).
+- 바닥: 그림 한 장이 아니라 도로 면(`ground`)·인도 면(`walk`)·연석·차선을 따로 만든다. 차선·횡단보도·정지선은 도로 면의 가운데 줄을 뽑아 폭에 맞춰 자동으로 놓는다. 큰길(폭 36 m)은 중앙분리대가 있고 그 위에 고가 기둥이 선다.
+- 고가 두 줄: 큰길 위 15 m, 북북동 길 위 27 m. 고가가 지나가는 자리의 건물은 깎거나 비운다.
+- 메가빌딩: 가장 큰 덩어리 안에 가운데가 빈 네모 고리 모양으로 한 동(204 m).
+- 네온은 몇 동에만. 나머지 밤빛은 방·가게·간판·LED·가로등이 낸다. 가로등은 긴 막대 등.
+- 재질 이름 `fac_*`·`conc`·`skel` 로 땅에 닿는 세로 면은 게임에서 벽이 된다. 거리 물건은 다른 이름을 쓴다.
+- 도시를 바꾸면 `out/` 의 `city_zone.glb`·`views.json`·`light.jpg`·`lights.json` 을 `preview/` 로 복사하고 `python3 scripts/dungeon/build_city_data.py` 로 게임 땅 격자를 다시 만든다.
 - 옥상 바닥: 코드로 그린 판 이음매·얼룩·녹물 질감(`nv_textures.roof_tile`)을 모든 지붕에 깐다. 바닥에는 네온 없음.
 - 히어로 옥상: 실외기(팬)·배관·물탱크·계단실·안테나, 난간 턱에 가는 네온선 한 줄. 러너는 두지 않고 자리만 남긴다 — glb 의 빈 노드 `spot_runner`, `views.json` 의 `runner_spot`.
 - 하늘을 나는 자동차: 지붕 없는(위가 열린) 차체, 바퀴 자리에 부양 장치 넷. 빛은 앞등·꼬리등·부양 장치 아래 추진 빛만.
 - 먼 배경: 구역 밖 1900 m 까지 건물 + 1900~3600 m 낮은 건물. 안개에 묻혀 지평선까지 도시가 이어진다.
+
+## 도시 두 벌 (사용자 2026-12-22 "일단 둘다 가지고 있자 … 둘다 필요에 따라 쓸수 있을거 같아")
+| | 기본: 새로 지은 도시 | 실제 건물 자리 |
+|---|---|---|
+| 건물 | 필지를 나눠 새로 배치 | 실제 건물의 자리·모양 그대로, 높이만 약 2.6~4배, 겉모습은 네온 |
+| 만들기 | `build_city.py` | `run_city_real.sh`(`zone_real.py` → `build_city.py --real`) |
+| 파일 | `preview/`(저장소에 있음, 게임이 씀) | `preview/real/`(git 제외 — 실제 건물 외곽선이 들어 있어 만드는 방법만 올림) |
+| 보기 | `preview/index.html` | `preview/index.html#real` 또는 조작판의 「실제 건물 자리」 |
+길·고가·차·간판·밤빛 부품은 같이 쓴다. 실제 자리 쪽은 중심탑·메가빌딩을 빈 땅에만 세우고 남은 공터를 화물 상자 집·노점으로 채운다. 상호·주소는 가져오지 않는다(CTY-02).
 
 ## 러너 부품 이름 (GER-01 칸)
 `slot_<칸>_<변형>` — glb 노드 이름이자 extras(`nv_slot`, `nv_variant`).
