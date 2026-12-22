@@ -7,6 +7,8 @@
 조각: slot_<칸>_<변형> — README 표. 실행: blender -b --python build_runner_sheet.py -- [--views front,side,back] [--flat] [--no-glb]
 """
 import sys, os, math, argparse
+import numpy as np
+import bmesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nv_common import *
 from runner_kit import *
@@ -19,7 +21,7 @@ ap.add_argument("--views", default="front,side,back")
 ap.add_argument("--flat", action="store_true", help="색만 보이는 빠른 렌더(시트와 겹쳐 보기용)")
 ap.add_argument("--no-glb", action="store_true")
 ap.add_argument("--act", default=""); ap.add_argument("--frames", default="1")
-ap.add_argument("--px", type=float, default=2.0, help="시트 1픽셀을 렌더 몇 픽셀로")
+ap.add_argument("--hide", default="", help="뗄 칸 이름(쉼표). all = 기본 몸만"); ap.add_argument("--px", type=float, default=2.0, help="시트 1픽셀을 렌더 몇 픽셀로")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 sc = reset_scene()
 
@@ -113,33 +115,170 @@ def part(slot, variant):
     p = Part(slot, variant); PARTS.append(p); return p
 
 
-# ═════════ 몸(피부) ═════════
+# ═════════ 기본 몸 ═════════
+# 왜: 예전에는 옷 밖으로 보이는 살만 있어서 부품을 떼면 가슴·골반·팔·왼 종아리·발이 비었다. 이제 머리부터 발끝까지 이어진 몸이 항상 있고
+#     옷과 기계 부품은 모두 그 위에 얹는다(사용자 2026-12-22 "기본 몸뚱아리는 그려놓고 파츠는 파츠대로 그 위에 올리는 식으로").
+# 방식: 부위마다 통을 쌓아 겹쳐 놓고 하나로 녹여 붙인다(복셀 리메시) → 매끈하게 → 면 줄이기. 옷·부품보다 1~3픽셀 안쪽이라 입으면 보이지 않는다.
+#     세부 묘사 없는 마네킹 몸이고, 가슴과 골반에는 민무늬 속옷이 칠해져 있다(떼는 부품이 아님).
 body = part("base", "body")
-# 얼굴·머리통: 턱이 뾰족한 V자. 눈코입 없음
-body.loft([(192.3, 392, 100.6, 1.0, 2.5), fr(98.4, 187.5, 197.2, 387.5, 404, 2.0), fr(94.5, 180.5, 204, 384, 412, 2.1), fr(90, 174.3, 209.8, 381, 420, 2.3), fr(85.5, 172.4, 211.4, 379.3, 428, 2.5),
-           fr(76, 171.6, 212, 378.2, 434, 2.5), fr(62, 171.5, 212, 378.5, 437, 2.4), fr(46, 173, 211, 381, 438, 2.2), fr(34, 180, 204, 392, 430, 2)], "skin", HEAD, N=24, smooth=True)
-# 허리(배)
-WAIST = [fr(188, 163, 225, 386, 430, 2.4), fr(196, 162, 225.5, 384, 429, 2.3), fr(204, 161, 225.5, 382.3, 429, 2.3), fr(212, 161.5, 224.5, 382.5, 428, 2.3), fr(222, 161, 225, 383, 427, 2.3), fr(232, 157.5, 229, 381.5, 428, 2.3),
-         fr(243, 152.5, 235, 379, 431, 2.3), fr(255, 147.5, 241, 376, 435, 2.4), fr(264, 146, 243, 375, 437, 2.4)]
-body.loft(WAIST, "skin", TORSO, N=28, smooth=True, caps=(False, False))
-# 허리 양옆을 지나는 검은 띠(재킷 밑 → 벨트)
-WB = body.freeze(); body.base = None
-for g in (1, -1):
-    for q in ([(60, 202), (126, 202), (124, 222), (66, 222)], [(66, 222), (124, 222), (122, 232), (70, 230)], [(70, 230), (79, 230.4), (73, 239), (66.5, 237)], [(66.5, 237), (73, 239), (69.5, 247), (64.5, 246)],
-              [(64.5, 246), (69.5, 247), (69, 256), (64.5, 256)], [(76, 229), (122, 229), (120, 240), (89, 236)], [(88, 235), (120, 238), (116, 256), (96, 256)]):
-        body.patch([(d * g, y) for d, y in q], "ring", "top", h=1.0, axis=(194.5, 407), tone=1, base=WB)
-# 어깨(왼쪽은 맨살, 오른쪽은 소매 틈으로 보임)
-for s, xs in (("l", ((230.5, 5.5), (234, 10.5), (236.8, 13.2), (238.2, 13), (239.8, 12), (241.5, 11.2), (244, 10.6))), ("r", ((158, 5.5), (155, 10), (152.2, 12.4), (150.6, 12), (148.8, 11.4), (146.5, 11), (143.5, 10.6)))):
-    ys = (125.3, 128, 133.5, 141, 149, 158, 170); bs = (7, 12, 15.5, 17, 16.5, 15.5, 14)
-    body.loft([(x, 429 + .3 * i, y, a, b, 2.2) for i, ((x, a), y, b) in enumerate(zip(xs, ys, bs))], "skin", w_shoulder(s), N=18, smooth=True)
+flesh = Part("flesh", "x")
 
-# ═════════ 다리(피부) ═════════
-RL = [(296, 139, 188), (312, 134.6, 189), (330, 135.4, 186), (350, 137.4, 183.3), (370, 140, 180.8), (390, 143, 178), (410, 145.8, 176), (424, 147.4, 174.8), (433, 147.6, 173), (441, 145, 171), (449, 142, 170), (457, 139, 169.6), (467, 137, 169.2), (478, 136.2, 168.6), (492, 137.6, 167), (510, 141, 164.6), (530, 144.4, 162.4), (550, 146.2, 161.3), (572, 147, 161)]
-SD = {408: (399.8, 430.5), 415: (404, 427), 296: (378, 440), 311: (378, 442), 312: (377, 443), 330: (383, 440), 350: (387, 437), 370: (391.5, 434), 390: (396, 432), 410: (400, 430.5), 424: (402.5, 431), 433: (403, 432.5), 441: (403.5, 434.5), 449: (404.5, 438), 457: (406, 441.5), 467: (407.5, 444.5), 478: (409.5, 446), 492: (412, 446.5), 510: (415.5, 446), 530: (419.5, 445), 550: (423.5, 445), 572: (427.5, 447)}
-body.loft([fr(y, a, b, *SD[y], 2.1) for y, a, b in RL], "skin", w_hip("r"), N=22, smooth=True, caps=(True, False))
-LL = [(296, 206, 248), (311, 203.5, 253.5), (330, 207, 256.6), (350, 213, 258.4), (370, 219.6, 259.8), (390, 226.2, 260.8), (408, 232, 261.4), (415, 236.5, 259)]
-legs = part("skin_legs", "frame")                       # 왼 아랫다리 = 기계
-body.loft([fr(y, a, b, *SD[y], 2.1) for y, a, b in LL], "skin", w_hip("l"), N=22, smooth=True, caps=(True, True))
+
+def flow(rings, sub=3):
+    """단면 사이를 부드러운 곡선으로 잇는다(꺾인 윤곽이 나오지 않게)"""
+    R = [tuple(r) for r in rings]; n = len(R); K = min(map(len, R)); at_ = [0.0]
+    for a, b in zip(R, R[1:]): at_.append(at_[-1] + math.dist(a[:3], b[:3]) + .5)
+    T = []
+    for i in range(n):
+        a, b = max(0, i - 1), min(n - 1, i + 1); T.append([(R[b][k] - R[a][k]) / (at_[b] - at_[a]) for k in range(K)])
+    out = []
+    for i in range(n - 1):
+        h = at_[i + 1] - at_[i]
+        for j in range(sub):
+            t = j / sub; t2, t3 = t * t, t * t * t
+            out.append(tuple((2 * t3 - 3 * t2 + 1) * R[i][k] + (t3 - 2 * t2 + t) * h * T[i][k] + (3 * t2 - 2 * t3) * R[i + 1][k] + (t3 - t2) * h * T[i + 1][k] for k in range(K)))
+    return out + [R[-1][:K]]
+
+
+F = lambda rings, N=28, **k: flesh.loft(flow(rings), "skin", HEAD, N=N, smooth=True, **k)
+# 얼굴·머리통: 턱이 뾰족한 V자. 눈코입 없음. 앞머리에 가리는 70 위쪽은 머리카락을 떼도 어색하지 않게 넓힌다
+F([(192.3, 392, 100.6, 1.0, 2.5), fr(98.4, 187.5, 197.2, 387.5, 404, 2.0), fr(94.5, 180.5, 204, 384, 412, 2.1), fr(90, 174.3, 209.8, 381, 420, 2.3), fr(85.5, 172.4, 211.4, 379.3, 428, 2.4),
+   fr(77, 171.2, 212.6, 378.2, 436, 2.3), fr(66, 169.4, 215, 378, 441, 2.2), fr(54, 168.6, 217, 379, 443, 2.1), fr(44, 170, 216, 381.5, 441.5, 2.1), fr(35, 174.6, 212, 387, 436, 2), fr(28.5, 182, 205, 396, 426, 2), fr(26, 189, 198, 405, 417, 2)])
+for g in (1, -1): F([(193.4 + g * 22.4, 414, 61, 1.2, 1.5, 2), (193.4 + g * 23.8, 413.5, 64, 2.2, 5, 2), (193.4 + g * 23.8, 412.5, 70, 2.2, 5.4, 2), (193.4 + g * 22, 411.5, 76, 1.8, 3.2, 2), (193.4 + g * 20.6, 411.5, 79, 1.2, 1.6, 2)], N=12)      # 귀
+# 목 → 가슴 → 배 → 골반
+WAIST = [fr(188, 163, 225, 386, 430, 2.4), fr(196, 162, 225.5, 384, 429, 2.3), fr(204, 161, 225.5, 382.3, 429, 2.3), fr(212, 161.5, 224.5, 382.5, 428, 2.3), fr(222, 161, 225, 383, 427, 2.3), fr(232, 157.5, 229, 381.5, 428, 2.3), fr(243, 152.5, 235, 379, 431, 2.3), fr(255, 147.5, 241, 376, 435, 2.4)]
+F([fr(84, 183.5, 205.5, 398, 424, 2.1), fr(100, 183.2, 206, 396.5, 424.5, 2.1), fr(112, 182.6, 206.8, 395.6, 427, 2.1), fr(119, 180.6, 209, 395.4, 431, 2.2), fr(125.5, 174.5, 215.5, 395.4, 435, 2.2), fr(133, 166.5, 222.5, 394, 438, 2.3), fr(145, 162, 226.5, 388.6, 438.4, 2.35),
+   fr(157, 160, 228, 381.8, 438, 2.35), fr(167, 159.4, 228.6, 378.8, 437, 2.35), fr(176, 159.8, 228, 380.6, 435.6, 2.35), fr(184, 160.6, 227, 383.6, 433.6, 2.3), fr(194, 161.4, 225.8, 384, 431, 2.3)] + WAIST[2:]
+  + [fr(264, 147.4, 241.6, 375.8, 435.8, 2.3), fr(274, 145.4, 243.6, 375, 437.4, 2.3), fr(285, 141.8, 246.8, 374.4, 437.6, 2.3), fr(295, 143, 246, 377, 437, 2.3), fr(303, 152, 240, 384, 436, 2.2), fr(308, 172, 220, 396, 424, 2)])
+# 어깨와 팔(기계 팔보다 가늘게)
+for s, xs, ar in (("l", ((230.5, 5.5), (234, 10.5), (236.8, 13.2), (238.2, 13), (239.8, 12), (241.7, 11)), ((244.8, 434, 171, 9.6, 12.8), (248.4, 434.6, 186, 9.1, 11.8), (251.4, 435, 200, 8.6, 10.8), (254.7, 435.5, 212, 8.3, 9.9), (258, 435.5, 222, 9, 10.4), (260.6, 435.5, 231, 9.6, 10.8),
+                   (263.4, 435, 243, 9.8, 10.4), (267, 434.5, 256, 8.5, 9.6), (271, 433.5, 270, 6.9, 8.4), (276.6, 432.5, 285, 5.4, 7.4), (281.8, 431.5, 299, 4.8, 6.7))),
+                  ("r", ((158, 5.5), (155, 10), (152.2, 12.4), (150.6, 12), (148.8, 11.4), (146.4, 10.9)), ((142.2, 433, 172, 9.5, 12.4), (136.6, 434, 188, 9, 11.6), (131.4, 435, 205, 8.5, 10.7), (125.8, 435.5, 222, 9, 10.4), (124, 435.5, 236, 9.4, 10.4), (121, 435, 250, 8.5, 9.8), (116, 434, 266, 7.2, 8.8), (110, 432.5, 282, 5.8, 7.5), (104.6, 431.5, 299, 4.9, 6.7)))):
+    g = 1 if s == "l" else -1; x0 = ARM[s][2][0]; kx = HANDK[s][0]
+    F([(x, 429 + .3 * i, y, a, b_, 2.2) for i, ((x, a), y, b_) in enumerate(zip(xs, (125.3, 128, 133.5, 141, 149, 158), (7, 12, 15.5, 17, 16.5, 15.3)))] + [r + (2.2,) for r in ar]
+      + [(x0 + g * 1, 429, 306, 4.7, 6.3, 2.3), (x0 + g * 2.8, 428.5, 315, 5.3, 8, 2.5), (x0 + g * 6, 428, 326, 5.2, 9.8, 2.6), (kx + g * .2, 428, 334, 4.6, 10.4, 2.6), (kx + g * .2, 428, 338.5, 3.6, 9.4, 2.6)], N=22)
+    # 목 밑동 → 어깨를 잇는 살(옆으로 누운 통). 재킷 어깨 안쪽에 들어간다
+    vs, fs, N = [], [], 18; sec = flow([(6, 416, 130, 10, 14), (16, 416.5, 132, 10, 13.4), (26, 419.5, 137, 11.6, 12.6), (35, 425.5, 141, 14, 13), (42, 429, 142, 14.6, 13.4)])
+    for ax, sy, y, h_, d_ in sec:
+        for i in range(N): a = 2 * math.pi * i / N; vs.append(P3(194.5 + g * ax, sy + d_ * math.sin(a), y - h_ * math.cos(a)))
+    for r in range(len(sec) - 1):
+        for i in range(N): k = (i + 1) % N; fs.append((r * N + i, r * N + k, (r + 1) * N + k, (r + 1) * N + i))
+    fs += [tuple(range(N)), tuple((len(sec) - 1) * N + i for i in range(N))]; flesh.add(vs, _fix(vs, fs), "skin", HEAD)
+# 다리: 허벅지 → 종아리 → 발목
+RL = [(276, 149, 186), (290, 139.6, 190), (301, 136, 189.6), (312, 134.6, 189), (330, 135.4, 186), (350, 137.4, 183.3), (370, 140, 180.8), (390, 143, 178), (410, 145.8, 176), (424, 147.4, 174.8), (433, 147.6, 173), (441, 145, 171), (449, 142, 170), (457, 139, 169.6), (467, 137, 169.2), (478, 136.2, 168.6), (492, 137.6, 167), (510, 141, 164.6), (530, 144.4, 162.4), (550, 146.2, 161.3), (572, 147, 161)]
+SD = {276: (382, 432), 290: (377.4, 437.4), 301: (377, 440), 312: (377, 443), 330: (383, 440), 350: (387, 437), 370: (391.5, 434), 390: (396, 432), 408: (399.8, 430.5), 410: (400, 430.5), 424: (402.5, 431), 433: (403, 432.5), 441: (403.5, 434.5), 449: (404.5, 438), 457: (406, 441.5), 467: (407.5, 444.5), 478: (409.5, 446), 492: (412, 446.5), 510: (415.5, 446), 530: (419.5, 445), 550: (423.5, 445), 572: (427.5, 447)}
+LL = [(276, 207, 240), (290, 204, 248.6), (301, 203.4, 252), (312, 203.5, 253.7), (330, 207, 256.6), (350, 213, 258.4), (370, 219.6, 259.8), (390, 226.2, 260.8), (408, 233.2, 260.6)]
+# 기계 다리의 단면(왼쪽). 왼 종아리는 이 안에 들어간다
+SH = [fr(410, 231.4, 262.4, 398.5, 432, 2.4), fr(417, 233.6, 263, 398, 434, 2.6), fr(426, 235.6, 265.6, 398.5, 436.5, 2.8), fr(437, 237.6, 269, 399.5, 438, 2.8), fr(449, 240.6, 273.6, 402, 442.5, 2.8), fr(462, 243, 278.6, 405.4, 449, 2.8), fr(476, 245.4, 282, 409.5, 453, 2.8),
+      fr(489, 249.6, 283.6, 413, 453, 2.8), fr(503, 255, 285.4, 416.6, 452, 2.8), fr(525, 263, 288.6, 421, 451, 2.8), fr(547, 272, 292, 425, 449.5, 2.8), fr(572, 281, 296.6, 429, 448.5, 2.8)]
+FEET = {"r": (154.4, 153.2), "l": (290.2, 294.5)}          # (발목 x, 발 x)
+for s, up in (("r", [fr(y, a, b_, *SD[y], 2.1) for y, a, b_ in RL]), ("l", [fr(y, a, b_, *SD[y], 2.1) for y, a, b_ in LL] + [(r[0], r[1], r[2], r[3] * .82, r[4] * .82, 2.2) for r in SH[1:]])):
+    ax, fx = FEET[s]; g = 1 if s == "l" else -1
+    F(up + [(ax, 437.2, 586, 7.3, 10.2, 2.2), ((ax + fx) / 2, 437, 600, 8.4, 12.4, 2.2), (fx, 437.4, 615, 9.4, 14.6, 2.3), (fx, 438, 628, 10, 15.8, 2.4), (fx, 438.4, 637, 9.8, 15.4, 2.4), (fx, 440.6, 641.6, 9.2, 12, 2.4), (fx, 442.6, 644.8, 7.4, 8.8, 2.4)], N=26)
+    # 발등·발바닥: 앞뒤로 누운 통(발가락 다섯은 앞끝에 따로)
+    vs, fs, N = [], [], 16; sec = [(381.5, 9.6, 637.5, 644.4), (386, 11.6, 635.6, 645), (394, 12.4, 631, 645), (404, 11.8, 624, 644.4), (414, 10.8, 615, 643), (424, 9.8, 605, 641.6), (434, 8.6, 600, 640)]
+    for sy, hw, zt, zb in sec:
+        for i in range(N): a = 2 * math.pi * i / N; vs.append(P3(fx + hw * sgnpow(math.sin(a), .85), sy, (zt + zb) / 2 - (zb - zt) / 2 * sgnpow(math.cos(a), .85)))
+    for r in range(len(sec) - 1):
+        for i in range(N): k = (i + 1) % N; fs.append((r * N + i, r * N + k, (r + 1) * N + k, (r + 1) * N + i))
+    fs += [tuple(range(N)), tuple((len(sec) - 1) * N + i for i in range(N))]; flesh.add(vs, _fix(vs, fs), "skin", HEAD)
+    for x, r_, tip in ((-8, 2.9, 377.6), (-2.9, 2.2, 377.8), (1.6, 2.1, 379), (5.6, 2, 380.6), (9.1, 1.9, 382.6)):      # 엄지 → 새끼(엄지가 안쪽)
+        vs, fs = [], []; ring = ((tip, .35), (tip + .9, .8), (tip + 2.6, 1), (tip + 6, .92), (tip + 13, .9))
+        for sy, q in ring:
+            for i in range(10): a = 2 * math.pi * i / 10; vs.append(P3(fx + g * x + r_ * q * math.sin(a), sy, 641.6 - r_ * q * math.cos(a)))
+        for r in range(len(ring) - 1):
+            for i in range(10): k = (i + 1) % 10; fs.append((r * 10 + i, r * 10 + k, (r + 1) * 10 + k, (r + 1) * 10 + i))
+        fs += [tuple(range(10)), tuple((len(ring) - 1) * 10 + i for i in range(10))]; flesh.add(vs, _fix(vs, fs), "skin", HEAD)
+
+WFOOT = {s: chain([("calf_" + s, LEG[s][1]), ("foot_" + s, LEG[s][2]), (None, (LEG[s][2][0], 439, 640))], 10) for s in "lr"}
+
+
+def w_body(p):
+    """기본 몸의 뼈 가중치: 자리마다 몸통·팔·다리·발 중 어디인지 골라, 그 위에 얹는 옷과 같은 식으로 섞는다"""
+    x, sy, y = p.x / S + CX, p.y / S + CYS, GROUND - p.z / S
+    s = "l" if x > 194.5 else "r"; ax = abs(x - 194.5)
+    if y > 290 and ax < 70 or y > 345:                      # 다리
+        m = ss((x - 191.5) / 11) if y < 330 else float(x > 197); out = {}
+        for q, k in (("l", m), ("r", 1 - m)):
+            if k <= 0: continue
+            w = w_hip(q)(p) if y < 500 else WFOOT[q](p)
+            if y > 596:
+                t = ss((402 - sy) / 14); w = {b_: v * (1 - t) for b_, v in w.items()}; w["ball_" + q] = t
+            for b_, v in w.items(): out[b_] = out.get(b_, 0) + v * k
+        return out
+    if y < 122: return TORSO(p)
+    c, h = (37.5, 7.5) if y < 150 else (37.5 + (y - 150) * .06, max(1.5, 7.5 - (y - 150) * .7)); k = ss((ax - c + h) / (2 * h))      # 겨드랑이 아래로는 팔과 옆구리가 갈라진다
+    if y > 172: k = float(ax > float(np.interp(y, (172, 200, 222, 243, 262, 290), (37.6, 40, 42.5, 50, 57, 66))))      # 팔과 옆구리 사이 빈틈의 한가운데
+    out = {b_: v * k for b_, v in WARM[s](p).items()} if k else {}
+    if k < 1:
+        for b_, v in ({"spine_03": 1.0} if y < 150 and k else TORSO(p)).items(): out[b_] = out.get(b_, 0) + v * (1 - k)
+    return out
+
+
+def melt(src, voxel=.0024, smooth=7, tris=11000):
+    """겹쳐 놓은 통들을 한 겹의 매끈한 살로. 어깨·골반처럼 통이 만나는 곳은 더 많이 문질러 이음새를 없앤다"""
+    def run(me, *mods):
+        ob = bpy.data.objects.new("flesh", me); sc.collection.objects.link(ob)
+        for t, kw in mods:
+            m = ob.modifiers.new(t, t)
+            for k, v in kw.items(): setattr(m, k, v)
+        bm = bmesh.new(); bm.from_mesh(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data); bpy.data.objects.remove(ob); return bm
+    me = bpy.data.meshes.new("flesh"); me.from_pydata([tuple(v) for v in src.v], [], src.f)
+    bm = run(me, ("REMESH", dict(mode="VOXEL", voxel_size=voxel)), ("SMOOTH", dict(factor=.5, iterations=smooth)), ("TRIANGULATE", {}))
+    px = lambda v: (abs(v.co.x / S), GROUND - v.co.z / S)
+    seam = [v for v in bm.verts if (24 < px(v)[0] < 42 and 119 < px(v)[1] < 166) or (px(v)[0] < 62 and 268 < px(v)[1] < 326)]
+    for _ in range(45): bmesh.ops.smooth_vert(bm, verts=seam, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    n = len(bm.faces); me = bpy.data.meshes.new("flesh2"); bm.to_mesh(me); bm.free()
+    bm = run(me, ("DECIMATE", dict(ratio=min(1, tris / n))))
+    # 줄이면서 생긴 바늘 같은 면·뒤집힌 면을 없앤다(외곽선이 점처럼 새어 나온다)
+    for _ in range(3):
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=.0012); bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bmesh.ops.smooth_vert(bm, verts=bm.verts[:], factor=.25, use_axis_x=True, use_axis_y=True, use_axis_z=True); bm.normal_update()
+        bad = {min(f.edges, key=lambda e: e.calc_length()) for f in bm.faces if min(f.normal.dot(v.normal) for v in f.verts) < .35}
+        print("찌그러진 면", len(bad))
+        if bad: bmesh.ops.collapse(bm, edges=list(bad)); bm.normal_update()
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); return bm
+
+
+bm = melt(flesh)
+# 속옷 경계를 매끈한 선으로 자른다(가슴 띠 위·아래, 허리, 다리 둘레 양쪽)
+CUTS = [((194.5, 400, 153), (0, 0, 1)), ((194.5, 400, 189), (0, 0, 1)), ((194.5, 400, 262), (0, 0, 1)), ((197, 400, 310.5), (-.62, 0, .78)), ((197, 400, 310.5), (.62, 0, .78)), ((194.5 + 34.8, 400, 170), (1, 0, 0)), ((194.5 - 34.8, 400, 170), (1, 0, 0))]
+for i, (o_, n_) in enumerate(CUTS):                    # 팔다리까지 잘리지 않게 그 자리 면만 자른다
+    lo, hi, wd = (145, 197, 37.5) if i in (0, 1, 5, 6) else (254, 318, 58)
+    fs = [f for f in bm.faces if (lambda c: lo < GROUND - c.z / S < hi and abs(c.x / S) < wd)(f.calc_center_median())]
+    bmesh.ops.bisect_plane(bm, geom=list({*fs, *(e for f in fs for e in f.edges), *(v for f in fs for v in f.verts)}), dist=2e-4, plane_co=P3(*o_), plane_no=Vector(n_).normalized())
+bmesh.ops.triangulate(bm, faces=bm.faces[:])
+bm.verts.ensure_lookup_table(); bm.verts.index_update()
+
+
+def cloth(f):
+    c = f.calc_center_median(); x, y = c.x / S + CX, GROUND - c.z / S
+    if 153 < y < 189: return abs(x - 194.5) < 34.8
+    return y > 262 and all((c - P3(*o_)).dot(Vector(n_)) > 0 for o_, n_ in CUTS[3:5]) and abs(x - 194.5) < 58
+COL = ["top" if cloth(f) else "skin" for f in bm.faces]
+body.add([v.co.copy() for v in bm.verts], [tuple(v.index for v in f.verts) for f in bm.faces], lambda i: COL[i], w_body, smooth=True); bm.free()
+body.base = None
+WB = Part("waist", "x"); WB.loft(WAIST, "skin", TORSO, N=28)      # 허리 끈을 붙일 바탕(팔이 걸리지 않게 허리만)
+# 손가락: 기계 손가락보다 가는 둥근 통. 마디마다 그 뼈를 따른다
+for s in "lr":
+    for f in runner_motion.FINGERS:
+        J_ = [Vector(q) for q in FING[s, f]]; r0 = 2.05 if f != "pinky" else 1.75
+        if f == "thumb": r0 = 2.1
+        pts = [(J_[0] - (J_[1] - J_[0]) * .35, 1.05, 0), (J_[0], 1.0, 0), (J_[0].lerp(J_[1], .5), .95, 0), (J_[1], .98, .5), (J_[1].lerp(J_[2], .5), .88, 1), (J_[2], .9, 1.5), (J_[2].lerp(J_[3], .45), .78, 2), (J_[2].lerp(J_[3], .7), .6, 2), (J_[2].lerp(J_[3], .8), .3, 2)]
+        vs, ws, fs, N = [], [], [], 8
+        for i, (c, q, bn) in enumerate(pts):
+            d = (pts[min(i + 1, len(pts) - 1)][0] - pts[max(i - 1, 0)][0]).normalized(); u = Vector((0, 1, 0)); u = (u - d * u.dot(d)).normalized(); v = d.cross(u)
+            for k in range(N):
+                a = 2 * math.pi * k / N; vs.append(P3(*(c + (u * math.cos(a) + v * math.sin(a)) * r0 * q)))
+                ws.append({f"{f}_0{int(bn) + 1}_{s}": 1.0} if bn == int(bn) else {f"{f}_0{int(bn) + 1}_{s}": .5, f"{f}_0{int(bn) + 2}_{s}": .5})
+        for r in range(len(pts) - 1):
+            for k in range(N): m = (k + 1) % N; fs.append((r * N + k, r * N + m, (r + 1) * N + m, (r + 1) * N + k))
+        fs += [tuple(range(N)), tuple((len(pts) - 1) * N + k for k in range(N))]
+        a, b_, c = (vs[k] for k in fs[N * 2][:3]); mid = sum(vs[2 * N:3 * N], Vector()) / N
+        if (b_ - a).cross(c - a).dot(a - mid) < 0: fs = [t[::-1] for t in fs]
+        it = iter(ws); body.add(vs, fs, "skin", lambda p: next(it), smooth=True)
+print("기본 몸 면", len(body.f))
+legs = part("skin_legs", "frame")                       # 왼 아랫다리를 감싸는 기계
 
 # ═════════ 머리카락 ═════════
 hair = part("hair", "bob")
@@ -224,6 +363,7 @@ lock(122, 4.2, 93, lift=2.6, shift=-3, flare=3.0, sharp=.5, ridge=1.0, start=70,
 chip = part("chip", "neonv")
 ph = math.radians(62); nr = Vector((math.sin(ph), -math.cos(ph), .04)); ec = (HCX + 46.5 * 1.05 * math.sin(ph), HCY - 46.5 * math.cos(ph), 67.5)
 hexa = [(-5.5, 6), (1.5, 10), (6, 6.5), (6.5, -3), (0, -10), (-5.5, -7)]
+chip.bar((HCX + 21.5, 412.5, 69), tuple(ec), 5, 3.4, "frame", HEAD, side=(0, 0, 1), tone=1)      # 귀에서 뻗은 받침(머리카락 속). 머리카락을 떼도 장치가 떠 보이지 않게
 chip.slab(ec, nr, (0, 0, 1), hexa, 4.2, "grey", HEAD, bevel=.12, tone=2)
 chip.slab(tuple(a + b * 3.4 for a, b in zip(ec[:2], nr[:2])) + (ec[2],), nr, (0, 0, 1), [(x * .82, y * .82) for x, y in hexa], 1.6, "frame", HEAD, bevel=.1, tone=0, outline=False)
 chip.slab(tuple(a + b * 4.2 for a, b in zip(ec[:2], nr[:2])) + (ec[2],), nr, (0, 0, 1), [(-2.6, 4), (3.2, 4.6), (3.4, -2.6), (-1.5, -5)], 1.8, None, HEAD, mat="neon_c", outline=False)
@@ -237,6 +377,11 @@ top.loft([fr(94, 180.5, 208.5, 393, 425, 2.2), fr(103, 181, 208.5, 392.5, 427, 2
 top.freeze()
 top.patch([[(172, 182), (194, 178.5), (194, 199), (172, 199)], [(194, 178.5), (216, 182), (216, 199), (194, 199)]], "front", "top", h=.5, tone=0)     # 가슴 아래 그늘
 top.patch([[(174, 120), (188, 118), (188, 119.2), (174, 122)], [(200, 118), (214, 120), (214, 122), (200, 119.2)]], "front", "top", h=.5, tone=0)      # 목깃 접힘
+# 허리 양옆을 지나 벨트로 내려가는 검은 끈(상의에 달린 것 — 상의를 떼면 함께 없어진다)
+for g in (1, -1):
+    for q in ([(60, 202), (126, 202), (124, 222), (66, 222)], [(66, 222), (124, 222), (122, 232), (70, 230)], [(70, 230), (79, 230.4), (73, 239), (66.5, 237)], [(66.5, 237), (73, 239), (69.5, 247), (64.5, 246)],
+              [(64.5, 246), (69.5, 247), (69, 256), (64.5, 256)], [(76, 229), (122, 229), (120, 240), (89, 236)], [(88, 235), (120, 238), (116, 256), (96, 256)]):
+        top.patch([(d * g, y) for d, y in q], "ring", "top", h=1.0, axis=(194.5, 407), tone=1, base=WB)
 
 # ═════════ 재킷 ═════════
 jacket = part("jacket", "open")
@@ -379,7 +524,7 @@ def cuff(P_, s):
 
 
 aL = part("arm_l", "cyber")
-aL.loft([(247.5, 434, 170, 9.6, 12, 2.6), (251, 435, 200, 8.8, 11, 2.6), (254.5, 435.5, 212, 9.4, 11, 2.6), (258, 435.5, 222, 10.8, 12, 2.6), (260.6, 435.5, 231, 11.6, 12.4, 2.6), (263.4, 435, 243, 11.8, 12, 2.6),
+aL.loft([(245.6, 434, 170, 11, 14.4, 2.6), (251, 435, 200, 10, 12.4, 2.6), (254.5, 435.5, 212, 9.8, 11.4, 2.6), (258, 435.5, 222, 10.8, 12, 2.6), (260.6, 435.5, 231, 11.6, 12.4, 2.6), (263.4, 435, 243, 11.8, 12, 2.6),
          (267, 434.5, 256, 10.2, 11.2, 2.6), (271, 433.5, 270, 8.2, 10, 2.6), (276.6, 432.5, 285, 6.6, 8.8, 2.6), (281.8, 431.5, 299, 5.8, 8, 2.6)], "frame", WARM["l"], N=10, off=.5)
 aL.freeze()
 aL.patch([(252, 201), (258, 199), (262, 211), (256, 214)], "front", "frame", h=1.4, tone=2, outline=True)
@@ -402,7 +547,7 @@ aL.patch([(428, 262), (437, 262), (433, 296), (428, 296)], "left", "frame", h=1.
 aL.base = None; cuff(aL, "l"); fingers(aL, "l")
 
 aR = part("arm_r", "cyber")
-aR.loft([(141, 433, 172, 9.8, 12, 2.6), (131, 435, 205, 9.2, 11.4, 2.6), (125.6, 435.5, 222, 10.8, 12, 2.6), (124, 435.5, 236, 11, 12, 2.6), (121, 435, 250, 9.9, 11.4, 2.6), (116, 434, 266, 8.6, 10.4, 2.6), (110, 432.5, 282, 7.3, 9, 2.6), (104.6, 431.5, 299, 6, 8, 2.6)], "frame", WARM["r"], N=10, off=.5, tone=None)
+aR.loft([(141.8, 433, 172, 10.9, 14, 2.6), (131, 435, 205, 9.9, 12.2, 2.6), (125.6, 435.5, 222, 10.8, 12, 2.6), (124, 435.5, 236, 11, 12, 2.6), (121, 435, 250, 9.9, 11.4, 2.6), (116, 434, 266, 8.6, 10.4, 2.6), (110, 432.5, 282, 7.3, 9, 2.6), (104.6, 431.5, 299, 6, 8, 2.6)], "frame", WARM["r"], N=10, off=.5, tone=None)
 aR.freeze()
 aR.patch([[(123.8, 243), (133.4, 243), (127, 264), (117.6, 266)]], "front", "plate", h=2.0, tone=2, outline=True)
 aR.patch([[(117, 267.4), (125.4, 266), (110.6, 297), (104, 297)]], "front", "plate", h=1.4, tone=1, outline=True)
@@ -415,15 +560,13 @@ aR.base = None; cuff(aR, "r"); fingers(aR, "r")
 
 # ═════════ 기계 다리(왼 아랫다리) ═════════
 WL = WLEG["l"]
-SH = [fr(410, 231.4, 262.4, 398.5, 432, 2.4), fr(417, 233.6, 263, 398, 434, 2.6), fr(426, 235.6, 265.6, 398.5, 436.5, 2.8), fr(437, 237.6, 269, 399.5, 438, 2.8), fr(449, 240.6, 273.6, 402, 442.5, 2.8), fr(462, 243, 278.6, 405.4, 449, 2.8), fr(476, 245.4, 282, 409.5, 453, 2.8),
-      fr(489, 249.6, 283.6, 413, 453, 2.8), fr(503, 255, 285.4, 416.6, 452, 2.8), fr(525, 263, 288.6, 421, 451, 2.8), fr(547, 272, 292, 425, 449.5, 2.8), fr(572, 281, 296.6, 429, 448.5, 2.8)]
 def at(y, k=1.0, sf=None, sb=None, gx=0.0):
     """다리 단면 하나(y 높이). k=굵기 배율, sf/sb=앞/뒤 끝을 바꿈"""
     r = ([r for r in SH if r[2] <= y] or SH[:1])[-1]; r2 = SH[min(SH.index(r) + 1, len(SH) - 1)]; u = 0 if r2 is r else (y - r[2]) / (r2[2] - r[2])
     x, sy, _, a, b, n = (p + (q - p) * u for p, q in zip(r[:6], r2[:6])); f, e = sy - b * k, sy + b * k
     f, e = f if sf is None else f + sf, e if sb is None else e + sb; return (x, (f + e) / 2, y, a * k + gx, (e - f) / 2, n)
 # 심: 검은 관절(무릎 뒤·마디 틈으로 보임)
-legs.loft([at(y, .84) for y in (411, 424, 440, 456, 470, 486, 505, 530, 572)], "frame", WL, N=12, off=.5, caps=(True, False), tone=0)
+legs.loft([at(y, .91) for y in (411, 424, 440, 456, 470, 486, 505, 530, 572)], "frame", WL, N=12, off=.5, caps=(True, False), tone=0)
 legs.loft([at(411, 1.0), at(413, 1.03), at(420, 1.02), at(422, .95)], "frame", WL, N=12, off=.5, tone=0)               # 허벅지를 무는 고리
 legs.loft([at(422, .95, 0, -17), at(425, 1.02, 0, -15), at(440, 1.03, 0, -17), at(456, 1.02, 0, -23), at(465, .93, 1, -26)], "frame", WL, N=10, off=.5)      # 무릎 덮개
 legs.loft([at(442, .88, 14, 0), at(447, 1.03, 10, 0), at(462, 1.04, 5, 0), at(478, 1.04, 1, 0), at(486, .98, 1, 0), at(488.5, .84, 2, -2)], "frame", WL, N=12, off=.5)   # 종아리 덮개
@@ -540,6 +683,8 @@ if not args.no_glb:
     runner_motion.strip_lower(gp)
 
 # ───────── 렌더: 시트와 같은 크기의 평행 투영 ─────────
+if args.hide:
+    for o in OBJS: o.hide_render = o["nv_slot"] != "base" and (args.hide == "all" or o["nv_slot"] in args.hide.split(","))
 views = [v for v in args.views.split(",") if v]
 if views:
     k = args.px; W_, H_ = 260, 660
@@ -562,4 +707,4 @@ if views:
         for v in views:
             hd = v.startswith("head"); tgt = Vector((0, -.01 if v in ("side", "right") else 0, 1.52 if hd else mid)); cam = camera("c_" + v, tuple(tgt + Vector(D[v])), tuple(tgt), 85)
             cam.data.type = "ORTHO"; cam.data.ortho_scale = (150 if hd else H_) * S; sc.camera = cam
-            sc.render.filepath = os.path.join(OUT, f"sheet_{v}{'_' + args.act + '_' + str(fno) if A else ''}.png"); bpy.ops.render.render(write_still=True)
+            sc.render.filepath = os.path.join(OUT, f"sheet_{v}{'_bare' if args.hide else ''}{'_' + args.act + '_' + str(fno) if A else ''}.png"); bpy.ops.render.render(write_still=True)
