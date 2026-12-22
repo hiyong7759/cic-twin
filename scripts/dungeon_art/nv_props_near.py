@@ -133,6 +133,7 @@ def paint():
     im = _tone(96, 96, (36, 44, 92), 230, .14, .45); d = ImageDraw.Draw(im); d.rectangle([3, 3, 92, 92], outline=(16, 18, 40), width=2); d.polygon([(26, 14), (44, 44), (8, 44)], fill=(190, 184, 214)); d.line([(27, 20), (22, 32), (30, 32), (25, 41)], fill=(90, 30, 90), width=3); _t(d, (68, 20), "고압", 17, ICE, maxw=40); _t(d, (68, 38), "만지지 마시오", 10, (170, 168, 200), maxw=42)
     [d.rectangle([12, 58 + k * 6, 84, 60 + k * 6], fill=(12, 12, 22)) for k in range(5)]; [d.line([(x, 60), (x + r.randrange(-2, 3), 60 + r.randrange(12, 32))], fill=(66, 46, 64)) for x in (14, 40, 71, 88)]; A.put("pbox", 96, 96, im, rough=.45, metal=.3)
     im = _tone(192, 32, (104, 88, 108), 250, .22, .3); d = ImageDraw.Draw(im); [d.line([(x, y), (x + r.randrange(20, 80), y + r.randrange(-1, 2))], fill=r.choice(((52, 42, 56), (74, 62, 78), (134, 118, 136)))) for x, y in ((r.randrange(-20, 190), r.randrange(32)) for _ in range(46))]; A.put("slat", 192, 32, im, rough=.7); A.put("slat_v", 32, 96, im.resize((96, 32)).rotate(90, expand=True), rough=.7)      # 벤치 널: 결이 길이를 따라간다
+    A.put("post", 96, 64, metal((44, 44, 62), 245, 96, 64), rough=.45, metal=.35)
     A.put("castiron", 64, 64, metal((92, 30, 72), 240, 64, 64), rough=.45, metal=.3)
     return A
 
@@ -426,4 +427,17 @@ def bollard(A):
     return s
 
 
-def props(A): return {"bags1": bags(A, 1), "bags2": bags(A, 2), "bags3": bags(A, 5), "barrier": barrier(A), "cone": cone(A), "hydrant": hydrant(A), "bench": bench(A), "powerbox": powerbox(A), "bollard": bollard(A), "stall_food": stall(A, "food"), "stall_parts": stall(A, "parts"), "stall_wear": stall(A, "wear"), "moto": moto(A), "vending": vending(A), "kiosk": kiosk(A), "dumpster": dumpster(A)}
+def post(A):
+    """가로등·신호등 기둥 아랫도리: 볼트 박은 받침, 점검문 달린 통, 조임띠, 덧붙은 전단과 뜯긴 테이프."""
+    s = G(A); s.lathe("steel", (0, 0, 0), [(.255, 0), (.255, .020), (.20, .026)], 20, (True, False)); [(s.lathe("chrome", (.226 * math.cos(a), .226 * math.sin(a), .02), [(.020, 0), (.020, .018), (.010, .024)], 6), s.lathe("steel", (.226 * math.cos(a), .226 * math.sin(a), .04), [(.008, 0), (.008, .022)], 6)) for a in np.linspace(.39, 6.67, 9)[:-1]]
+    s.lathe("post", (0, 0, .02), [(.195, 0), (.180, .05), (.180, 1.02), (.172, 1.06), (.132, 1.12)], 16, (False, False), uvs=(1, 1)); s.lathe("dark", (0, 0, 1.10), [(.128, 0), (.124, 2.0)], 16, (False, True))
+    for z, q in ((1.135, .131), (2.34, .127), (2.98, .126)): s.lathe("steel", (0, 0, z), [(q, 0), (q + .010, .004), (q + .010, .046), (q, .05)], 16, (False, False)); s.box("steel", (0, q + .022, z + .025), (.030, .030, .034), .004); s.tube("chrome", [(-.026, q + .024, z + .025), (.026, q + .024, z + .025)], .005, 6)
+    s.box("post", (.176, 0, .62), (.022, .150, .44), .006); s.box("black", (.1885, 0, .62), (.003, .128, .418), .001); s.box("post", (.190, 0, .62), (.006, .118, .408), .003); s.lathe("chrome", (0, .036, .62), [(.010, .190), (.010, .199), (.005, .202)], 8, ax="x"); [s.box("steel", (.186, -.074, z), (.014, .016, .05), .003) for z in (.48, .76)]; s.box("tag3", (.1945, -.008, .74), (.002, .070, .046), 0)
+    def wrap(cell, a0, z, w, h, r, tilt=0.0):      # 둥근 기둥에 감겨 붙은 종이
+        n = 6; f = lambda u, v: (r * math.cos(a0 + (u - .5) * w / r), r * math.sin(a0 + (u - .5) * w / r), z + (v - .5) * h + (u - .5) * tilt); P = [[f(i / n, j) for i in range(n + 1)] for j in (0, 1)]; s.rings(cell, P, closed=False)
+    wrap("bill0", 1.2, 1.62, .15, .19, .1285, .02); wrap("bill2", 2.55, 1.70, .15, .19, .1285, -.015); wrap("bill1", 4.3, 1.58, .15, .19, .1285, .01); wrap("bill2", 5.7, 1.86, .13, .165, .1285, .03); wrap("bill1", 1.25, 1.84, .13, .165, .1283, -.03)
+    for a0, z, h in ((3.4, 1.9, .10), (.3, 1.66, .16), (5.0, 1.85, .06)): wrap("cream", a0, z, .035, h, .1283, .01)
+    wrap("bill0", 3.9, .82, .15, .19, .1815, .01); wrap("carton1", 2.2, .45, .16, .12, .1815, -.01); return s
+
+
+def props(A): return {"post": post(A), "bags1": bags(A, 1), "bags2": bags(A, 2), "bags3": bags(A, 5), "barrier": barrier(A), "cone": cone(A), "hydrant": hydrant(A), "bench": bench(A), "powerbox": powerbox(A), "bollard": bollard(A), "stall_food": stall(A, "food"), "stall_parts": stall(A, "parts"), "stall_wear": stall(A, "wear"), "moto": moto(A), "vending": vending(A), "kiosk": kiosk(A), "dumpster": dumpster(A)}

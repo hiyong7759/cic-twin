@@ -126,7 +126,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
   const live = look.theme.live ? { led: 1, blade: 2, signs: 2, shop: 3 }[m.name] : 0;      // 전광판은 줄이 훑고 가끔 어긋나고, 간판 몇 개는 깜빡이고, 가게 유리에는 얼룩이 있다. crisp = 가까이서 확대될 때 그림 경계를 또렷하게
   const shiny = !!look.theme.gloss && /^(kit|glass|hull|shop)$/.test(m.name || '');      // 차체·유리·매끈한 물건: 둘레 거리 불빛이 비친다
   const worn = !!look.theme.wear && /^(ground|walk|mark_|curb)/.test(m.name || ''), air = !!look.theme.air;
-  const wall = !look.theme.wear ? '' : /^fac_/.test(m.name || '') ? 'fac' : m.name === 'shop' ? 'shop' : /^(trim_|conc|metal$|skel)/.test(m.name || '') ? 'full' : '';
+  const wall = !look.theme.wear ? '' : /^fac_/.test(m.name || '') ? 'fac' : m.name === 'shop' ? 'shop' : /^(trim_|conc|metal(_d)?$|skel)/.test(m.name || '') ? 'full' : '';
   const fit = !!look.u.uSh;
   const film = !!look.theme.wear && m.name === 'decal'; if (film) { m.transparent = true; m.alphaTest = 0.03; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1; }      // 벽보·낙서 가장자리를 부드럽게. 바닥의 기름·땜질은 아래에서 얇은 막으로(바닥의 젖은 반사가 비치게)
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);

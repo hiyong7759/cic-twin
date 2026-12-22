@@ -498,7 +498,8 @@ def sedan(mb, x, y, z, yaw, rng, fronts, rears, lights=True):
 def lamp(mb, p, n, rng):
     """가로등: 인도 기둥 → 길 쪽으로 뻗은 팔 밑에 긴 막대 등(둥근 등 아님, 사용자 2026-12-13)."""
     H = rng.choice((8.5, 9.0, 9.5)); yaw = math.atan2(n[1], n[0]); P = lambda o, z: (p[0] + n[0] * o, p[1] + n[1] * o, z)
-    mb.box("metal_d", P(0, H / 2), (.24, .24, H), yaw); 
+    if NEON: mb.box("metal_d", P(0, H / 2), (.17, .17, H), yaw); put("post", *P(0, .08), yaw)      # 아랫도리(받침·점검문·조임띠·전단)는 가까울 때만 그리는 물건
+    else: mb.box("metal_d", P(0, H / 2), (.24, .24, H), yaw)
     mb.beam("metal_d", P(0, H - 1.4), P(1.3, H), .14); mb.box("metal_d", P(2.1, H), (4.4, .3, .16), yaw)
     glow(*P(2.9, 0)[:2], H, two((.86, 1.0, .93), (.84, .86, 1.0)), 1.5, 5.6)
     mb.box("lamp", P(2.5, H - .14), (3.4, .4, .12), yaw, bottom=True)
@@ -507,7 +508,9 @@ def lamp(mb, p, n, rng):
 def signal(mb, p, n, rng):
     """신호등: 인도에서 길 위로 뻗은 팔 + 세로 등 상자."""
     P = lambda o, z: (p[0] + n[0] * o, p[1] + n[1] * o, z); yaw = math.atan2(n[1], n[0])
-    mb.box("metal_d", P(0, 3.1), (.2, .2, 6.2), yaw); mb.box("metal_d", P(2.2, 6.1), (4.6, .14, .14), yaw); mb.box("trim_d", P(4.2, 5.6), (.34, .34, 1.0), yaw)
+    if NEON: mb.box("metal_d", P(0, 3.1), (.17, .17, 6.2), yaw); put("post", *P(0, .08), yaw)
+    else: mb.box("metal_d", P(0, 3.1), (.2, .2, 6.2), yaw)
+    mb.box("metal_d", P(2.2, 6.1), (4.6, .14, .14), yaw); mb.box("trim_d", P(4.2, 5.6), (.34, .34, 1.0), yaw)
     c = rng.choice(("neon_red", "neon_red", "neon_grn"))
     mb.box(c, P(4.2, 5.9 if c == "neon_red" else 5.3), (.2, .38, .2), yaw); mb.box(c, P(4.2, 5.9 if c == "neon_red" else 5.3), (.38, .2, .2), yaw)
 

@@ -3,7 +3,7 @@
 // build_near.py 가 끝에 부른다. 따로: node pack_near.mjs preview/crowd_near.bin …   (meshoptimizer 필요, MESHOPT 는 pack_web.mjs 와 같다)
 import fs from 'node:fs'; import zlib from 'node:zlib'; import { pathToFileURL } from 'node:url';
 const { MeshoptEncoder: E, MeshoptSimplifier: Z } = await import(process.env.MESHOPT ? pathToFileURL(process.env.MESHOPT + '/index.module.js').href : 'meshoptimizer'); await E.ready; await Z.ready; Z.useExperimentalFeatures = true;
-const MID = { man: [2600, 300], stall: [4600, 900], stall_wear: [6000, 1100], moto: [2400, 420], vending: [1500, 420], dumpster: [2200, 320], kiosk: [684, 260], bags1: [1100, 160], bags2: [1100, 160], bags3: [1100, 160], barrier: [700, 160], cone: [300, 80], hydrant: [520, 120], bench: [600, 120], powerbox: [700, 140], bollard: [340, 80] };      // 종류마다 중간 판·먼 판의 삼각형 수
+const MID = { man: [2600, 300], stall: [4600, 900], stall_wear: [6000, 1100], moto: [2400, 420], vending: [1500, 420], dumpster: [2200, 320], kiosk: [684, 260], bags1: [1100, 160], bags2: [1100, 160], bags3: [1100, 160], barrier: [700, 160], cone: [300, 80], hydrant: [520, 120], bench: [600, 120], powerbox: [700, 140], bollard: [340, 80], post: [620, 70] };      // 종류마다 중간 판·먼 판의 삼각형 수
 const gz = (b) => zlib.gzipSync(b, { level: 9 });
 for (const f of process.argv.slice(2)) {
   const src = fs.readFileSync(f), raw = Buffer.from(zlib.gunzipSync(src)), n = raw.readUInt32LE(0), h = JSON.parse(raw.subarray(4, 4 + n)), D0 = Buffer.from(raw.subarray(4 + n)); let D = D0; if (h.z) { console.log(f, '이미 싼 것'); continue; } const z = [];
