@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 out = sys.argv[1]
 JS = """([kind, idx, dist, h]) => {
   const {camera, controls, cars, people} = window.__v;
-  const m = (kind === 'car' ? cars : people).group.children[0].instanceMatrix.array;
+  const m = (kind === 'car' ? cars.meshes.reduce((a, b) => (b.count > a.count ? b : a)) : people.group.children[0]).instanceMatrix.array;
   const x = m[idx*16+12], y = m[idx*16+13], z = m[idx*16+14];
   controls.target.set(x, y + 1, z); camera.position.set(x + dist, y + h, z + dist * 0.6); controls.update();
   return [x, y, z].map(v => +v.toFixed(1));

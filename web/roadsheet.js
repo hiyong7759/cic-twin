@@ -24,8 +24,15 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
     for (const T of tiles.all) if (T.gMesh && T.gl === 0) { const w = T.m.win; if (w[2] > ox && w[0] < ox + PXR * 2 && w[3] > oz && w[1] < oz + PXR * 2) cx.drawImage(T.gMesh.material.map.image, w[0] - ox, w[1] - oz); }
     img = cx.getImageData(0, 0, PXR * 2, PXR * 2).data;
   }
-  /** (x, z) 의 땅 높이(m, 화면 좌표). 조각의 고도 격자를 바로 읽는다 */
-  const groundY = (x, z) => { const j = Math.round((x + W / 2) / W * (NX - 1)), i = Math.round((z + D / 2) / D * (NY - 1)), T = tiles.all.find((t) => t.hb && j >= t.m.j[0] && j <= t.m.j[1] && i >= t.m.i[0] && i <= t.m.i[1]); return T ? T.hb[(i - T.m.ext[2]) * (T.m.ext[1] - T.m.ext[0] + 1) + j - T.m.ext[0]] - minH : 0; };
+  /** 고도 격자 칸 (j, i) 의 땅 높이(m, 화면 좌표). 조각이 없으면 null */
+  let last = null; const has = (t, j, i) => t.hb && j >= t.m.j[0] && j <= t.m.j[1] && i >= t.m.i[0] && i <= t.m.i[1];
+  const cell = (j, i) => { const T = last && has(last, j, i) ? last : tiles.all.find((t) => has(t, j, i)); if (!T) return null; last = T; return T.hb[(i - T.m.ext[2]) * (T.m.ext[1] - T.m.ext[0] + 1) + j - T.m.ext[0]] - minH; };
+  const groundY = (x, z) => cell(Math.round((x + W / 2) / W * (NX - 1)), Math.round((z + D / 2) / D * (NY - 1))) ?? 0;
+  /** (x, z) 의 땅 높이를 칸 사이까지 이어서 읽는다(자동차 바퀴를 땅에 붙일 때). 조각이 없으면 null */
+  function ground(x, z) {
+    const u = (x + W / 2) / W * (NX - 1), v = (z + D / 2) / D * (NY - 1), j = Math.floor(u), i = Math.floor(v), a = cell(j, i), b = cell(j + 1, i), c = cell(j, i + 1), d = cell(j + 1, i + 1);
+    if (a === null || b === null || c === null || d === null) return null; const s = u - j, t = v - i; return (a * (1 - s) + b * s) * (1 - t) + (c * (1 - s) + d * s) * t;
+  }
   /** 바닥 그림의 (x, z) 색(0~255). 그림이 아직 없으면 null */
   const at = (x, z, o) => {
     const px = (x + W / 2) / W * iw - ox - .5, pz = (z + D / 2) / D * ih - oz - .5, x0 = Math.floor(px), z0 = Math.floor(pz); if (x0 < 0 || z0 < 0 || x0 > PXR * 2 - 2 || z0 > PXR * 2 - 2) return null;
@@ -200,7 +207,7 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
   }
   let built = null, wide = null, close = null, stamp = "", state = { roads: 0, wait: 0 }; const fwd = new THREE.Vector3(), c = new THREE.Vector3();
   return {
-    get state() { return state; }, groundY, list: () => (state.list || []).map((r) => { const { g, m } = info.get(r); const [x, z] = g.pt(g.L / 2); return { l: r.l, L: g.L, m, why: g.why, x, z, d: Math.hypot(x - built.x, z - built.z) }; }),
+    get state() { return state; }, ground, groundY, list: () => (state.list || []).map((r) => { const { g, m } = info.get(r); const [x, z] = g.pt(g.L / 2); return { l: r.l, L: g.L, m, why: g.why, x, z, d: Math.hypot(x - built.x, z - built.z) }; }),
     /** 카메라가 움직였거나 새 조각이 왔을 때만 다시 그린다 (0.2초마다 불림) */
     tick(aim) {
       const h = camera.position.y - groundY(camera.position.x, camera.position.z); if (h > 420) { ROAD.uRk.value = 0; return; }

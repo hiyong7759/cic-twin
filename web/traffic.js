@@ -1,5 +1,6 @@
-// 차량(도로 중심선 그래프 주행)과 보행자(보도 순환) — 모두 InstancedMesh 로 그린다.
+// 차량(도로 중심선 그래프 주행)과 보행자(보도 순환) — 모두 InstancedMesh 로 그린다. 차 모양은 cars.js.
 import * as THREE from "three";
+import { createCarMeshes, NEAR, MID } from "./cars.js";
 
 const rand = (() => { let s = 12345; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();   // 결정적 난수
 const pick = (a) => a[Math.floor(rand() * a.length)];
@@ -27,47 +28,38 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(
 const UP = new THREE.Vector3(0, 1, 0);
 
 // ---------- 차량 ----------
-const CAR_TYPES = [                     // [길이, 폭, 차체높이, 캐빈높이, 캐빈길이비, 가중치, 색상들]
-  { name: "sedan", L: 4.6, W: 1.85, H: 0.75, CH: 0.6, CL: 0.5, w: 50, cols: [0xf2f2f2, 0x1c1c1c, 0x8a8f96, 0xc8ccd2, 0x2a3f6b, 0x7a1f24] },
-  { name: "suv", L: 4.8, W: 1.95, H: 0.95, CH: 0.75, CL: 0.62, w: 30, cols: [0xffffff, 0x222222, 0x5b636b, 0x3d4a3a, 0xb7b09e] },
-  { name: "truck", L: 6.5, W: 2.2, H: 1.4, CH: 1.1, CL: 0.25, w: 8, cols: [0x2f62b5, 0xe8e8e8, 0x9aa0a6] },
-  { name: "bus", L: 11, W: 2.5, H: 2.2, CH: 0.9, CL: 0.92, w: 6, cols: [0x2b8c3e, 0x2a64c4, 0xd9481e] },
-  { name: "taxi", L: 4.6, W: 1.85, H: 0.75, CH: 0.6, CL: 0.5, w: 6, cols: [0xf2b705, 0xe7e2d6] },
+const CAR_TYPES = [                     // 모양 이름(cars.js SHAPES), 가중치, 색(흰·검정·회색이 많은 거리에 맞춘 임의 값)
+  { name: "sedan", w: 38, cols: [0xe9eaea, 0xe9eaea, 0x17181a, 0x17181a, 0x6d7278, 0xa9adb1, 0x24344f, 0x5a1a1e] },
+  { name: "compact", w: 12, cols: [0xeceded, 0xeceded, 0xb9bdbd, 0x8b9a9f, 0x93231f, 0x3d6d86, 0xd8cda8] },
+  { name: "suv", w: 30, cols: [0xeeefef, 0xeeefef, 0x1a1b1d, 0x1a1b1d, 0x565c61, 0x35402f, 0x9c968a, 0x26374d] },
+  { name: "truck", w: 5, cols: [0x25519a, 0x25519a, 0xe4e6e6] },
+  { name: "boxtruck", w: 3, cols: [0xe4e6e6, 0x25519a] },
+  { name: "bus", w: 6, cols: [0x2b7c3c, 0x2458a8, 0xb8431c] },
+  { name: "taxi", w: 6, cols: [0xd9a514, 0xdcd9cf, 0xb9bdc1] },
 ];
-export function makeCars(scene, roadsData, minH, count = 600) {
+const SINK = 0.1;                       // 경로는 땅보다 0.15m 위에 있다(자료). 바퀴가 떠 보이지 않게 내리는 높이(m)
+/** ground(x, z) = 땅 높이. 주면 가까운 차의 앞뒤를 땅에 붙인다. 땅과 1.5m 넘게 다르면(다리·지하차도) 경로 높이를 그대로 쓴다 */
+export function makeCars(scene, roadsData, minH, count = 600, ground = null) {
   const roads = roadsData.map((r) => ({ ...makePath(r.p, minH), lanes: r.l, f: r.f, t: r.t }));
   const adj = new Map();
   roads.forEach((r, i) => { for (const n of [r.f, r.t]) { if (!adj.has(n)) adj.set(n, []); adj.get(n).push(i); } });
-  const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
-  const wheelG = new THREE.CylinderGeometry(0.34, 0.34, 1, 10); wheelG.rotateX(Math.PI / 2);
-  const body = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), count);
-  const cabin = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0x29323b }), count);
-  const wheels = new THREE.InstancedMesh(wheelG, new THREE.MeshLambertMaterial({ color: 0x111111 }), count * 2);   // 앞·뒤 축
-  // 전조등·후미등: 밤에 emissive 를 올림
-  const headMat = new THREE.MeshLambertMaterial({ color: 0xe8e8e0, emissive: 0xfff4d6, emissiveIntensity: 0 });
-  const tailMat = new THREE.MeshLambertMaterial({ color: 0x8a1d1d, emissive: 0xff2a1a, emissiveIntensity: 0 });
-  const heads = new THREE.InstancedMesh(box, headMat, count), tails = new THREE.InstancedMesh(box, tailMat, count);
-  body.castShadow = cabin.castShadow = true;
   const total = CAR_TYPES.reduce((s, t) => s + t.w, 0);
   // 큰길일수록 차가 많게: 가중치 = 차로수² × 길이
   const wts = roads.map((r) => (r.len < 30 ? 0 : r.lanes * r.lanes * r.len)), wsum = wts.reduce((a, b) => a + b, 0);   // 30m 미만 토막길에는 차를 두지 않는다
   if (!wsum) return null;                                   // 둘 길이 없으면 만들지 않는다 (부르는 쪽이 다음 기회에 다시 시도)
   const pickRoad = () => { let x = rand() * wsum; for (let i = 0; i < roads.length; i++) if ((x -= wts[i]) < 0) return i; return 0; };
-  const cars = [];
-  const col = new THREE.Color();
+  const cars = [], counts = {};
   for (let i = 0; i < count; i++) {
     let r = rand() * total, T = CAR_TYPES[0];
     for (const t of CAR_TYPES) { if ((r -= t.w) < 0) { T = t; break; } }
     const ri = pickRoad();
     const dir = rand() < 0.5 ? 1 : -1;
+    counts[T.name] = (counts[T.name] || 0) + 1;
     cars.push({ T, r: ri, dir, s: rand() * roads[ri].len, seg: 0, lane: Math.floor(rand() * roads[ri].lanes),
-      v: (T.name === "bus" || T.name === "truck" ? 8 : 10) + rand() * 6, col: new THREE.Color(pick(T.cols)), far: false });
-    body.setColorAt(i, col.set(0xffffff));
+      v: (/bus|truck/.test(T.name) ? 8 : 10) + rand() * 6, col: new THREE.Color(pick(T.cols)), far: false });
   }
-  const group = new THREE.Group(); group.add(body, cabin, wheels, heads, tails); scene.add(group);
-  // 가까운 차만 앞쪽 슬롯에 몰아 담고 count 를 줄여 그림 (먼 차는 그리기 비용 0). 인스턴스가 움직이므로 컬링은 끔
-  for (const m of [body, cabin, wheels, heads, tails]) m.frustumCulled = false;
-  const owner = new Int32Array(count).fill(-1);
+  // 이번 프레임에 보이는 차만 차종 묶음에 담는다: 가까우면 자세한 모양, 멀면 단순한 모양, 더 멀면 그리지 않는다
+  const mesh = createCarMeshes(counts), { group } = mesh; scene.add(group);
 
   function nextRoad(c) {
     const R = roads[c.r], node = c.dir > 0 ? R.t : R.f;
@@ -82,13 +74,14 @@ export function makeCars(scene, roadsData, minH, count = 600) {
     c.r = ni; c.s = c.dir > 0 ? 0 : N.len; c.seg = c.dir > 0 ? 0 : N.pts.length - 2;
     c.lane = Math.min(c.lane, N.lanes - 1);
   }
-  const right = new THREE.Vector3(), tmp = new THREE.Vector3(), base = new THREE.Vector3();
-  const FAR2 = 1500 * 1500;
-  let frame = 0, colorsDirty = false;
-  function update(dt, cam) {
+  const right = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), ball = new THREE.Sphere(new THREE.Vector3(), 12);
+  const FAR2 = 1500 * 1500, FLOOR2 = (NEAR * 2.5) ** 2;      // 차 밑 그늘·전조등 자리는 가까운 차에만
+  let frame = 0;
+  /** view = 카메라 시야(THREE.Frustum). 주면 화면 밖 차는 담지 않는다(움직임은 계속된다) */
+  function update(dt, cam, view) {
     if (!group.visible) return;
     frame++;
-    let j = 0;                                               // 이번 프레임에 채운 슬롯 수
+    mesh.begin();
     cars.forEach((c, i) => {
       c.s += c.v * dt * c.dir;
       if (c.s > roads[c.r].len || c.s < 0) nextRoad(c);
@@ -98,32 +91,21 @@ export function makeCars(scene, roadsData, minH, count = 600) {
       if (c.dir < 0) Dv.negate();
       right.set(-Dv.z, 0, Dv.x).normalize();                  // 진행 방향의 오른쪽 (우측 통행)
       P.addScaledVector(right, R.lanes === 1 ? 1.4 : 1.0 + c.lane * 3.0);   // 측정(traffic_check.py) 기반 차로 오프셋
+      const d2 = cam ? (P.x - cam.x) ** 2 + (P.y - cam.y) ** 2 + (P.z - cam.z) ** 2 : 0;
       c.far = !!cam && (P.x - cam.x) ** 2 + (P.z - cam.z) ** 2 > FAR2;
       if (c.far) return;
-      const slot = j++;
-      if (owner[slot] !== i) { owner[slot] = i; body.setColorAt(slot, c.col); colorsDirty = true; }
-      const yaw = Math.atan2(-Dv.z, Dv.x), pitch = Math.asin(Math.max(-0.3, Math.min(0.3, Dv.y)));
-      q.setFromEuler(e.set(0, yaw, pitch, "YZX"));
-      const T = c.T;
-      m4.compose(base.copy(P).addScaledVector(UP, 0.3), q, sc.set(T.L, T.H, T.W)); body.setMatrixAt(slot, m4);
-      tmp.set(T.L * (T.name === "truck" ? 0.36 : -0.05), 0.3 + T.H, 0).applyQuaternion(q).add(P);   // 트럭은 캐빈이 앞쪽
-      m4.compose(tmp, q, sc.set(T.L * T.CL, T.CH, T.W * 0.92)); cabin.setMatrixAt(slot, m4);
-      for (const [k, fx] of [[0, 0.32], [1, -0.32]]) {
-        tmp.set(T.L * fx, 0.34, 0).applyQuaternion(q).add(P);
-        m4.compose(tmp, q, sc.set(1, 1, T.W * 1.02)); wheels.setMatrixAt(slot * 2 + k, m4);
+      ball.center.copy(P); if (view && d2 > 3600 && !view.intersectsSphere(ball)) return;      // 60m 안은 화면 밖이어도 그림자가 들어올 수 있어 그린다
+      const yaw = Math.atan2(-Dv.z, Dv.x); let pitch = Math.asin(Math.max(-0.3, Math.min(0.3, Dv.y)));
+      P.y -= SINK;
+      if (ground && d2 < FLOOR2) {
+        const a = ground(P.x + Dv.x * 1.4, P.z + Dv.z * 1.4), b = ground(P.x - Dv.x * 1.4, P.z - Dv.z * 1.4);
+        if (a !== null && b !== null && Math.abs((a + b) / 2 - P.y) < 1.5) { P.y = (a + b) / 2 + 0.02; pitch = Math.max(-0.3, Math.min(0.3, Math.atan2(a - b, 2.8))); }
       }
-      tmp.set(T.L / 2 + 0.02, 0.3 + T.H * 0.45, 0).applyQuaternion(q).add(P);
-      m4.compose(tmp, q, sc.set(0.08, 0.16, T.W * 0.82)); heads.setMatrixAt(slot, m4);
-      tmp.set(-T.L / 2 - 0.02, 0.3 + T.H * 0.5, 0).applyQuaternion(q).add(P);
-      m4.compose(tmp, q, sc.set(0.08, 0.14, T.W * 0.82)); tails.setMatrixAt(slot, m4);
+      mesh.put(c.T.name, d2 < NEAR * NEAR ? 0 : d2 < MID * MID ? 1 : 2, m4.compose(P, q.setFromEuler(e.set(0, yaw, pitch, "YZX")), ONE), c.col, d2 < FLOOR2);
     });
-    body.count = cabin.count = heads.count = tails.count = j; wheels.count = j * 2;
-    if (colorsDirty) { body.instanceColor.needsUpdate = true; colorsDirty = false; }
-    body.instanceMatrix.needsUpdate = cabin.instanceMatrix.needsUpdate = wheels.instanceMatrix.needsUpdate = true;
-    heads.instanceMatrix.needsUpdate = tails.instanceMatrix.needsUpdate = true;
+    mesh.end();
   }
-  const setNight = (n) => { headMat.emissiveIntensity = n * 3; tailMat.emissiveIntensity = 0.15 + n * 2.5; };
-  return { group, update, count, setNight, get drawn() { return body.count; } };
+  return { group, update, count, meshes: mesh.all, setNight() {}, get drawn() { return mesh.drawn; } };       // 등은 look.js 의 밤 값(uNight)을 셰이더가 바로 읽는다
 }
 
 // ---------- 보행자 ----------
