@@ -1,8 +1,9 @@
-"""가까이 온 행인만 바꿔 그릴 정교한 모형 → preview/crowd_near.bin (gzip). 멀리서는 가벼운 원형(assets/crowd.json)을 쓴다.
+"""가까이 온 행인과 차만 바꿔 그릴 정교한 모형 → preview/crowd_near.bin · cars_near.bin (gzip). 멀리서는 가벼운 원형(assets/crowd.json)을 쓴다.
 
 왜: 가벼운 원형(삼각형 1300개)은 코앞에서 얼굴과 옷 끝이 거칠다. 렌더용 고해상도(out/crowd_hi.npz, 4만 개)를 9천 개로 줄여, 화면은 12 m 안쪽 몇 명에게만 쓴다.
     첫 화면이 뜬 뒤에 따로 받으므로 처음 여는 시간은 그대로다. 걷는 사람은 build_walk.py 와 같은 방법으로 12장의 점 이동을 함께 담는다.
-실행: python build_crowd.py --hi && python build_near.py
+정교한 차(nv_cars.py)도 여기서 같이 담는다 → preview/cars_near.bin.
+실행: python build_crowd.py --hi && python build_near.py   (차만: --cars)
 """
 import gzip, json, math, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,5 +47,30 @@ def main():
     h = json.dumps(head_, separators=(",", ":")).encode(); h += b" " * (-len(h) % 4); f = os.path.join(HERE, "preview", "crowd_near.bin"); open(f, "wb").write(gzip.compress(struct.pack("<I", len(h)) + h + bytes(blob), 9, mtime=0)); print(os.path.getsize(f) // 1024, "KB")
 
 
+def cars():
+    """정교한 차 다섯 종 → preview/cars_near.bin. 도장 색만 화면에서 바꿔 입힌다(점마다 색 이름 번호를 담는다)."""
+    import bmesh
+    import nv_cars as NC
+    head_, blob = {"kinds": {}, "uv": {n: [round(NP.uv(n)[0], 5), round(1 - NP.uv(n)[1], 5)] for n in NP.NAMES}}, bytearray(); reset_scene()
+    def put(a): o = len(blob); blob.extend(a.tobytes()); blob.extend(b"\0" * (-len(blob) % 4)); return [o, a.size]
+    for kind in NP.CARS:
+        L = np.array(NP.car(kind, "paint_blk").v); g = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], -1); lo = g(L).min(0); ext = float((g(L).max(0) - lo).max()); s = NC.car(kind); cols = sorted({c for _, c in s.f}); e = {"cols": cols}
+        for part in ("kit", "glass"):
+            fs = [(f, cols.index(c)) for f, c in s.f if (c == "glass") == (part == "glass")]; me = bpy.data.meshes.new(kind); me.from_pydata(s.v, [], [f for f, _ in fs]); me.attributes.new("c", "INT", "FACE").data.foreach_set("value", [c for _, c in fs])
+            bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS"); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0006); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+            me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(38)); me.calc_loop_triangles(); cn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3); vs = np.array([v.co for v in me.vertices]); ca = me.attributes["c"].data; key, ix, out = {}, [], []
+            for t in me.loop_triangles:
+                c = ca[t.polygon_index].value
+                for l, v in zip(t.loops, t.vertices):
+                    k = (v, c, *np.round(cn[l] * 12).astype(int).tolist())
+                    if k not in key: key[k] = len(out); out.append((v, l, c))
+                    ix.append(key[k])
+            V = vs[[o[0] for o in out]]; assert len(V) < 65536
+            e[part] = {"n": len(V), "q": put(np.round((((g(V) - lo) / ext) * .8 + .1) * 65535).astype(np.uint16)), "nr": put(np.round(g(cn[[o[1] for o in out]]) * 127).astype(np.int8)), "c": put(np.array([o[2] for o in out], np.uint8)), "ix": put(np.array(ix, np.uint16))}; print(kind, part, "점", len(V), "삼각형", len(ix) // 3)
+        head_["kinds"][kind] = e
+    h = json.dumps(head_, separators=(",", ":")).encode(); h += b" " * (-len(h) % 4); f = os.path.join(HERE, "preview", "cars_near.bin"); open(f, "wb").write(gzip.compress(struct.pack("<I", len(h)) + h + bytes(blob), 9, mtime=0)); print(os.path.getsize(f) // 1024, "KB")
+
+
 if __name__ == "__main__":
-    main()
+    if "--cars" not in sys.argv: main()
+    cars()

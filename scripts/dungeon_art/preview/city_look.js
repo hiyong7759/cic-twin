@@ -224,13 +224,15 @@ export class CityProps {
   update(cam, all = false) {
     cam.updateMatrixWorld(); const PV = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const still = !all && !this.dirty && PV.equals(this.last); if (still && !this.moved) return; this.moved = false;
     this.last.copy(PV); this.dirty = all; this.f.setFromProjectionMatrix(PV); const e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], z = Math.min(2.2, Math.max(1, 0.9 / Math.tan(cam.fov * Math.PI / 360) / 1.6));      // 망원일수록 멀리까지
+    const best = []; if (!all) for (const s of this.sets) if (s.fine && s.base.name === 'kit') for (let i = 0; i < s.n; i++) { const d = (s.pos[i * 3] - cx) ** 2 + (s.pos[i * 3 + 1] - cy) ** 2 + (s.pos[i * 3 + 2] - cz) ** 2; if (d < 484 && d > (s.car ? s.tall ? 36 : 30 : 0)) { this.s.center.set(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]); this.s.radius = 3; if (this.f.intersectsSphere(this.s)) best.push([d, s.fine + i]); } }
+    const fine = new Set(best.sort((a, b) => a[0] - b[0]).slice(0, 3).map((q) => q[1]));      // 22 m 안에서 보이는 차 가운데 가장 가까운 셋만 정교하게
     for (const s of this.sets) {
-      if (still && !s.move.length) continue;
+      if (still && !s.move.length && !s.fine) continue;
       const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0, hn = 0;
       for (let i = 0; i < s.n; i++) {
-        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 64 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
+        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
-        if (!all && s.hi && d < 169 && hn < 8) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
+        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < 169 && hn < 8)) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
         if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);
       }
       s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.hi) { s.hi.count = hn; s.hi.visible = hn > 0; s.hi.instanceMatrix.needsUpdate = true; if (s.hiPh) s.hiPh.needsUpdate = true; }
@@ -267,6 +269,18 @@ export class CityProps {
       g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, e.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(at(Float32Array, e.uv), 2)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix), 1));
       const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (e.o) this.vat(m, at(Uint8Array, e.o), h.frames, 1 / h.scale, look); this.group.add(m); s.hi = m; s.hiPh = g.getAttribute('aPh');
+    }
+    this.dirty = true;
+  }
+  // 가까운 차 세 대용 정교한 차(preview/cars_near.bin). 좌표는 0.1~0.9 로 줄여 16비트에 담았고, 도장 색은 차 이름에서 고른다
+  addCars(buf) {
+    const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, [o, c]) => new T(buf, 4 + n + o, c), geo = {}, OFF = { head: 'head_off', tail: 'tail_off', amber: 'tail_off', dash: 'black' };
+    for (const s of this.sets) {
+      const m_ = /^p_(car|off)_([a-z]+)_([a-z]+)/.exec(s.mesh.name); if (!m_) continue; const [, st, kind, paint] = m_, e = h.kinds[kind], part = s.base.name === 'glass' ? 'glass' : 'kit', d = e?.[part]; if (!d) continue;
+      const b = geo[kind + part] ||= (() => { const q = at(Uint16Array, d.q), p = new Float32Array(q.length); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; return { p: new THREE.BufferAttribute(p, 3), nr: new THREE.BufferAttribute(at(Int8Array, d.nr), 3, true), ix: new THREE.BufferAttribute(at(Uint16Array, d.ix), 1), c: at(Uint8Array, d.c) }; })();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', b.p); g.setAttribute('normal', b.nr); g.setIndex(b.ix);
+      if (part === 'kit') { const uv = new Float32Array(d.n * 2), tab = e.cols.map((c) => h.uv[c === 'PAINT' ? 'paint_' + paint : st === 'off' && OFF[c] || c] || [0, 0]); for (let i = 0; i < d.n; i++) { const t = tab[b.c[i]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); } else g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(d.n * 2), 2));
+      const m = new THREE.InstancedMesh(g, s.base, 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = part === 'kit'; m.name = 'n_' + s.mesh.name; m.renderOrder = s.mesh.renderOrder; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); s.hi = m; s.fine = m_[0];
     }
     this.dirty = true;
   }

@@ -306,8 +306,8 @@ async function loadRunners() {
   buildRunnerStage();
   useRunner("f");
   if (mode === "runner") msg.hidden = true;
-  if (CITY === "neon" && window.DecompressionStream) for (const u of ["crowd_near.wasm", "crowd_near.bin"]) {      // 가까운 행인용 정교한 모형: 없거나 못 풀면 가벼운 원형 그대로
-    try { const r = await fetch(u); if (!r.ok) continue; const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); props.addNear(buf, look); break; } catch (e) { console.warn(e); }
+  if (CITY === "neon" && window.DecompressionStream) for (const [name, add] of [["cars_near", (b) => props.addCars(b)], ["crowd_near", (b) => props.addNear(b, look)]]) for (const u of [name + ".wasm", name + ".bin"]) {      // 가까운 차·행인용 정교한 모형: 없거나 못 풀면 가벼운 것 그대로
+    try { const r = await fetch(u); if (!r.ok) continue; const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); add(buf); break; } catch (e) { console.warn(e); }
   }
   if (views) { cast = await castStage(cityScene, load, views.walk); document.querySelector('[data-cam="cast"]').hidden = !cast; }
 }
