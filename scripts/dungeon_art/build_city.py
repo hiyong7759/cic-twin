@@ -1310,23 +1310,6 @@ def bake_light(path, px=2048):
 
 
 bake_light(os.path.join(OUT, "light.jpg"))
-if NEON:      # 실시간 화면에서 차가 달릴 줄(preview/city_look.js 의 CityProps): 큰길 안쪽 차로와 고가 두 줄. lat = 가운데에서 차까지 옆 거리(m)의 최대, v = 빠르기(m/s, 근거 없음)
-    _w, _med, _nl, _lw = next((w, med, nl, lw) for ls, w, med, nl, lw in LANES if w == 34); _r = lambda ps: [[round(p[0], 1), round(p[1], 1)] for p in ps]
-    # 걷는 사람: 바라보는 쪽 앞뒤로 건물·차도·물건에 닿지 않고 갈 수 있는 거리(m). 둘을 합쳐 4 m 가 안 되면 그대로 서 있다
-    _ob = [(q[1], q[2], 2.4 if q[0].startswith("stall") else 1.0) for q in K.INST if q[2] is not None and not q[0].startswith(("man_", "car_", "off_")) and q[3] < 2]; _wk = []
-    def reach(x, y, c, d):
-        r = 0.0
-        while r < 22:
-            p = (x + c * (r + .6), y + d * (r + .6))
-            if not free(p, .55) or RD.contains(Point(p)) or max(map(abs, p)) > HALF or any(abs(p[0] - u) < e and abs(p[1] - v) < e and math.hypot(p[0] - u, p[1] - v) < e for u, v, e in _ob): break
-            r += .5
-        return r
-    for q in K.INST:
-        if q[0][:4] == "man_" and q[0][4] in "abcdhi" and not RD.contains(Point(q[1], q[2])):
-            c_, d_ = math.cos(q[4]), math.sin(q[4]); f_, b_ = reach(q[1], q[2], c_, d_), reach(q[1], q[2], -c_, -d_)
-            if f_ + b_ >= 4: _wk.append([round(q[1], 2), round(q[2], 2), round(q[4], 3), b_, f_])
-    print("걷는 사람", len(_wk))
-    json.dump({"walk": _wk, "paths": [{"pts": _r([(x, avenue_y(x)) for x in (-HALF, HALF) if abs(avenue_y(x)) <= HALF * 1.2]), "z": 0, "lat": round(_med + (_nl - 1) * _lw, 2), "v": 11}] + [{"pts": _r(hw), "z": z, "lat": wd + 1.2, "v": 18} for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1))]}, open(os.path.join(OUT, "traffic.json"), "w"), separators=(",", ":"))
 lm_ = bpy.data.objects["lamp"].data; seen_ = {}
 for p in lm_.polygons:
     if p.normal.z < -.9 and p.area > .5: seen_[tuple(round(c) for c in p.center)] = [round(c, 1) for c in p.center]
@@ -1337,6 +1320,28 @@ for nm, sh in NP.props().items():
     if any(q[0] == nm for q in K.INST):
         PROTO[nm] = sh.mesh("p_" + nm, mats, 50 if nm.startswith("man") else 32)
 print("복제 물건", len(K.INST), "종류", len(PROTO), "삼각형", sum(len(PROTO[q[0]].polygons) for q in K.INST))
+if NEON:      # 실시간 화면에서 차가 달릴 줄(preview/city_look.js 의 CityProps): 큰길 안쪽 차로와 고가 두 줄. lat = 가운데에서 차까지 옆 거리(m)의 최대, v = 빠르기(m/s, 근거 없음)
+    _w, _med, _nl, _lw = next((w, med, nl, lw) for ls, w, med, nl, lw in LANES if w == 34); _r = lambda ps: [[round(p[0], 1), round(p[1], 1)] for p in ps]
+    # 걷는 사람: 바라보는 쪽 앞뒤로 건물·차도·물건에 닿지 않고 갈 수 있는 거리(m). 둘을 합쳐 4 m 가 안 되면 그대로 서 있다
+    # 물건은 원형의 사람 키 높이(0.2~1.9 m) 둘레를 놓인 방향대로 돌려 쓴다. 전에는 둥근 반지름으로 어림해 64명 가운데 11명이 노점·오토바이를 뚫고 지나갔다
+    def foot_(n):
+        v = np.array([p.co[:] for p in PROTO[n].vertices]); v = v[(v[:, 2] > .2) & (v[:, 2] < 1.9)]
+        return sbox(*v[:, :2].min(0), *v[:, :2].max(0)) if len(v) else None
+    _ft = {n: foot_(n) for n in PROTO if n[:4] not in ("man_", "off_") or n[4:5] in "efgj"}; _wk = []
+    _ob = [affinity.translate(affinity.rotate(affinity.scale(_ft[q[0]], q[5], q[5], origin=(0, 0)), q[4], (0, 0), use_radians=True), q[1], q[2]).buffer(.35) for q in K.INST if q[2] is not None and q[3] < 2 and _ft.get(q[0]) is not None]; _tr = STRtree(_ob)
+    def reach(x, y, c, d):
+        ln = LineString([(x, y), (x + c * 22, y + d * 22)]); top = min([22.0] + [Point(x, y).distance(ln.intersection(_ob[k])) for k in _tr.query(ln, "intersects")]); r = 0.0
+        while r < 22:
+            p = (x + c * (r + .6), y + d * (r + .6))
+            if r + .5 > top or not free(p, .55) or RD.contains(Point(p)) or max(map(abs, p)) > HALF: break
+            r += .5
+        return r
+    for q in K.INST:
+        if q[0][:4] == "man_" and q[0][4] in "abcdhi" and not RD.contains(Point(q[1], q[2])):
+            c_, d_ = math.cos(q[4]), math.sin(q[4]); f_, b_ = reach(q[1], q[2], c_, d_), reach(q[1], q[2], -c_, -d_)
+            if f_ + b_ >= 4: _wk.append([round(q[1], 2), round(q[2], 2), round(q[4], 3), b_, f_])
+    print("걷는 사람", len(_wk))
+    json.dump({"walk": _wk, "paths": [{"pts": _r([(x, avenue_y(x)) for x in (-HALF, HALF) if abs(avenue_y(x)) <= HALF * 1.2]), "z": 0, "lat": round(_med + (_nl - 1) * _lw, 2), "v": 11}] + [{"pts": _r(hw), "z": z, "lat": wd + 1.2, "v": 18} for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1))]}, open(os.path.join(OUT, "traffic.json"), "w"), separators=(",", ":"))
 zone_objs = [o for o in objs if not o.name.startswith("far_")]
 far_objs = [o for o in objs if o.name.startswith("far_") and o.name != "far_void"]
 if not args.no_glb:

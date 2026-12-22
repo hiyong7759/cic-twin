@@ -1,9 +1,9 @@
 """가까이 온 행인과 차만 바꿔 그릴 정교한 모형 → preview/crowd_near.bin · cars_near.bin (gzip). 멀리서는 가벼운 원형(assets/crowd.json)을 쓴다.
 
-왜: 가벼운 원형(삼각형 1300개)은 코앞에서 얼굴과 옷 끝이 거칠다. 렌더용 고해상도(out/crowd_hi.npz, 4만 개)를 9천 개로 줄여, 화면은 12 m 안쪽 몇 명에게만 쓴다.
+왜: 가벼운 원형(삼각형 1300개)은 코앞에서 얼굴과 옷 끝이 거칠다. 옷을 겹겹이 입힌 모형(nv_folk.py, 1만~2만 개)을 13 m 안쪽 몇 명에게만 쓴다.
     첫 화면이 뜬 뒤에 따로 받으므로 처음 여는 시간은 그대로다. 걷는 사람은 build_walk.py 와 같은 방법으로 12장의 점 이동을 함께 담는다.
 정교한 차(nv_cars.py)도 여기서 같이 담는다 → preview/cars_near.bin.
-실행: python build_crowd.py --hi && python build_near.py   (차만: --cars)
+실행: python build_near.py   (차만: --cars, 사람만: --folk)
 """
 import gzip, json, math, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,38 +12,33 @@ import numpy as np
 from scipy.spatial import cKDTree
 from nv_common import *
 import nv_props as NP
-from build_crowd import KINDS, SRC, DST
+from build_crowd import KINDS, DST
+from nv_folk import Folk
 from build_walk import rig, pose_at, F, K
-
-TARGET = 9000
 
 
 def main():
-    z = np.load(os.path.join(HERE, "out", "crowd_hi.npz")); low = json.load(open(DST)); sc = reset_scene(); arm, body, names, W, head = rig(); head_, blob = {"frames": F, "scale": K, "kinds": {}}, bytearray()
+    low = json.load(open(DST)); sc = reset_scene(); arm, body, names, W, head = rig(); head_, blob = {"frames": F, "scale": K, "kinds": {}, "uv": {n: [round(NP.uv(n)[0], 5), round(1 - NP.uv(n)[1], 5)] for n in NP.NAMES}}, bytearray()      # glTF 는 그림 위쪽이 0
     def put(a): o = len(blob); blob.extend(a.tobytes()); blob.extend(b"\0" * (-len(blob) % 4)); return [o, a.size]
-    for (nm, act, ph, sex, *_ ) in KINDS:
-        cols = z[nm + "_n"].tolist(); me = bpy.data.meshes.new(nm); me.from_pydata(z[nm + "_v"].tolist(), [], z[nm + "_f"].tolist()); [me.materials.append(bpy.data.materials.new(c)) for c in cols]; me.polygons.foreach_set("material_index", z[nm + "_c"].astype(np.int32)); me.update()
-        ob = bpy.data.objects.new(nm, me); sc.collection.objects.link(ob); F_, C_ = z[nm + "_f"], z[nm + "_c"]; first = np.full(len(me.vertices), -1); edge = np.zeros(len(me.vertices), bool)
-        for k in range(3):      # 옷 색이 갈리는 점: 줄일 때 되도록 건드리지 않아야 지퍼·옷단이 톱니가 되지 않는다
-            v = F_[:, k]; new = first[v] < 0; first[v[new]] = C_[new]; edge[v[first[v] != C_]] = True
-        for k in range(3): edge[F_[:, k][first[F_[:, k]] != C_]] = True
-        vg = ob.vertex_groups.new(name="keep"); vg.add(np.flatnonzero(~edge).tolist(), 1.0, "REPLACE"); vg.add(np.flatnonzero(edge).tolist(), 0.0, "REPLACE")
-        m = ob.modifiers.new("d", "DECIMATE"); m.vertex_group = "keep"; m.vertex_group_factor = 60; m.ratio = TARGET / len(me.polygons); m.use_collapse_triangulate = True; bpy.context.view_layer.update()
-        q = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); q.polygons.foreach_set("use_smooth", [True] * len(q.polygons)); q.set_sharp_from_angle(angle=math.radians(62)); q.calc_loop_triangles()
-        cn = np.empty(len(q.loops) * 3, np.float32); q.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3); vs = np.array([v.co for v in q.vertices]); key, ix, out = {}, [], []
-        for t in q.loop_triangles:
-            for l, v in zip(t.loops, t.vertices):
-                k = (v, t.material_index, *np.round(cn[l] * 6).astype(int).tolist())
-                if k not in key: key[k] = len(out); out.append((v, l, t.material_index))
-                ix.append(key[k])
-        vi = np.array([o[0] for o in out]); V = vs[vi]; N = cn[[o[1] for o in out]]; UV = np.array([NP.uv(cols[o[2]]) for o in out], np.float32); UV[:, 1] = 1 - UV[:, 1]      # glTF 는 그림 위쪽이 0
-        g = lambda a: np.stack([-a[:, 1], a[:, 2], -a[:, 0]], -1); L = g(np.array(low[nm]["v"])); lo = L.min(0); ext = float((L.max(0) - lo).max())      # 가벼운 원형과 같은 자리 행렬을 쓰도록 같은 기준으로 맞춘다
-        e = {"n": len(V), "p": put(((g(V) - lo) / ext).astype(np.float32)), "nr": put(np.round(g(N) * 127).astype(np.int8)), "uv": put(UV), "ix": put(np.array(ix, np.uint16))}
+    for (nm, act, ph, sex, top, bot, hd, ext) in KINDS:
+        f0, q0, M0, B, org, sk = pose_at(sc, arm, body, names, head, act, ph, sex); me = bpy.data.meshes.new_from_object(body.evaluated_get(bpy.context.evaluated_depsgraph_get())); me.transform(body.matrix_world)
+        folk = Folk(arm, body, me, W, names, org); parts = folk.dress(nm, act, sex, top, bot, hd, ext); cols = sorted({p[2] for p in parts}); V, N, C, ix, PW = [], [], [], [], []
+        for (P, T, c), (_, _, _, (rp, rw)) in zip(parts, folk.parts):      # 겹마다 매끈한 면으로, 꺾인 곳만 각지게
+            q = bpy.data.meshes.new("p"); q.from_pydata(P.tolist(), [], T.tolist()); q.shade_smooth(); q.set_sharp_from_angle(angle=math.radians(62)); q.calc_loop_triangles(); cn = np.empty(len(q.loops) * 3, np.float32); q.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3); key = {}
+            for t in q.loop_triangles:
+                for l, v in zip(t.loops, t.vertices):
+                    k = (v, *np.round(cn[l] * 6).astype(int).tolist())
+                    if k not in key: key[k] = len(V); V.append(P[v]); N.append(cn[l]); C.append(cols.index(c))
+                    ix.append(key[k])
+            d, nn = cKDTree(rp).query(np.array([P[k[0]] for k in key]) / folk.k, k=4); w = 1 / (d + .003) ** 2; w /= w.sum(1, keepdims=True); PW.append((rw[nn] * w[..., None]).sum(1))      # 뼈 무게는 그 옷이 되기 전 자리의 몸에서(손 옆 옷자락이 손에 붙지 않게)
+        V, N = np.array(V), np.array(N); assert len(V) < 65536
+        g = lambda a: np.stack([-a[:, 1], a[:, 2], -a[:, 0]], -1); L = g(np.array(low[nm]["v"])); lo = L.min(0); ext_ = float((L.max(0) - lo).max())      # 가벼운 원형과 같은 자리 행렬을 쓰도록 같은 기준으로 맞춘다
+        e = {"n": len(V), "cols": cols, "q": put(np.clip(np.round((((g(V) - lo) / ext_) * .8 + .1) * 65535), 0, 65535).astype(np.uint16)), "nr": put(np.round(g(N) * 127).astype(np.int8)), "c": put(np.array(C, np.uint8)), "ix": put(np.array(ix, np.uint16))}
         if act == "walk":
-            f0, q0, M0, B, org, sk = pose_at(sc, arm, body, names, head, act, ph, sex); P = V / sk + org; d, nn = cKDTree(B).query(P, k=8); w = 1 / (d + .01) ** 2; w /= w.sum(1, keepdims=True); PW = (W[nn] * w[..., None]).sum(1); H = np.c_[P, np.ones(len(P))]; I0 = np.linalg.inv(M0); fr = []
-            for k in range(F): o = ((np.einsum("vb,bij,vj->vi", PW, f0(q0 + k / F) @ I0, H)[:, :3] - org) * sk - V) / ext; fr.append(g(o))
+            P = V / sk + org; PW = np.vstack(PW); PW /= np.maximum(PW.sum(1, keepdims=True), 1e-6); H = np.c_[P, np.ones(len(P))]; I0 = np.linalg.inv(M0); fr = []
+            for k in range(F): o = ((np.einsum("vb,bij,vj->vi", PW, f0(q0 + k / F) @ I0, H)[:, :3] - org) * sk - V) / ext_; fr.append(g(o))
             e["o"] = put(np.clip(np.round(np.stack(fr) * K) + 128, 0, 255).astype(np.uint8))
-        head_["kinds"][nm] = e; print(nm, "경계점", int(edge.sum()), "점", len(V), "삼각형", len(ix) // 3)
+        head_["kinds"][nm] = e; print(nm, "점", len(V), "삼각형", len(ix) // 3)
     h = json.dumps(head_, separators=(",", ":")).encode(); h += b" " * (-len(h) % 4); f = os.path.join(HERE, "preview", "crowd_near.bin"); open(f, "wb").write(gzip.compress(struct.pack("<I", len(h)) + h + bytes(blob), 9, mtime=0)); print(os.path.getsize(f) // 1024, "KB")
 
 
@@ -73,4 +68,4 @@ def cars():
 
 if __name__ == "__main__":
     if "--cars" not in sys.argv: main()
-    cars()
+    if "--folk" not in sys.argv: cars()

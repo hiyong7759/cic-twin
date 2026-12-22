@@ -284,7 +284,8 @@ export class CityProps {
     const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, [o, c]) => new T(buf, 4 + n + o, c), MAX = 8;
     for (const s of this.sets) {
       const e = h.kinds[/^man_(.)/.exec(s.mesh.name.slice(2))?.[1]]; if (!e) continue; const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, e.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(at(Float32Array, e.uv), 2)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix), 1));
+      const q = at(Uint16Array, e.q), c = at(Uint8Array, e.c), p = new Float32Array(q.length), uv = new Float32Array(e.n * 2); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; for (let i = 0; i < e.n; i++) { const t = h.uv[e.cols[c[i]]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; }
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix), 1));
       const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (e.o) this.vat(m, at(Uint8Array, e.o), h.frames, 1 / h.scale, look); this.group.add(m); s.hi = m; s.hiPh = g.getAttribute('aPh');
     }
