@@ -17,6 +17,7 @@ dist/
 !scripts/dungeon_art/preview/*.glb
 !scripts/dungeon_art/preview/cast/*.glb
 !web/dungeon/assets/cast/*.glb
+!scripts/dungeon_art/preview/neon/*.glb
 scripts/dungeon_art/out/
 /tmp/
 

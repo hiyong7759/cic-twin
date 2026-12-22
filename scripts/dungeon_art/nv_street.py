@@ -10,13 +10,37 @@ import math, random, colorsys
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
+from city_theme import NEON, two
 from nv_textures import _font, MAG, CYA, ORA, BLU, VIO, WHT
 
 F_BLACK = _font("/usr/share/fonts/opentype/inter/InterDisplay-Black.otf", "/System/Library/Fonts/Avenir Next.ttc")
 F_BOLD = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/System/Library/Fonts/Avenir Next.ttc")
 F_KR = _font("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/System/Library/Fonts/AppleSDGothicNeo.ttc")
 
-WARM, COOL, TEAL, AMB = (255, 196, 128), (196, 222, 255), (120, 222, 208), (255, 158, 72)
+WARM, COOL, TEAL, AMB = two(((255, 196, 128), (196, 222, 255), (120, 222, 208), (255, 158, 72)), ((236, 206, 240), (188, 200, 255), (96, 196, 255), (214, 130, 236)))
+ROSE, AZUR = (255, 142, 206), (92, 176, 255)
+# 네온시티의 빛(사용자 2026-12-22 "퀄리티는 사이버 펑크 2077이지만 아이덴티티는 네온시티"): 남보라 밤에 분홍·파랑·보라. 청록·노랑·주황·빨강은 쓰지 않는다
+RAMPS = [((14, 6, 40), (120, 20, 160), (255, 48, 196), (255, 214, 246)), ((8, 10, 48), (28, 60, 190), (40, 150, 255), (222, 240, 255)), ((20, 6, 46), (96, 40, 210), (170, 110, 255), (240, 226, 255)), ((12, 14, 40), (70, 60, 140), (190, 150, 230), (244, 236, 255))]
+LED_CELLS = [(x * 512, y * 256, x * 512 + 512, y * 256 + 256) for y in range(4) for x in range(4)] + [(x * 256, 1024 + y * 512, x * 256 + 256, 1536 + y * 512) for y in range(2) for x in range(8)]
+
+
+def brand(im, cells, keep=.12, order=(0, 1, 2, 0, 1, 3)):
+    """광고 그림을 네온시티 색으로 다시 물들인다: 칸마다 어두움→밝음을 남보라→분홍(또는 파랑·보라·연보라)로 바꾼다. cells = [(x0, y0, x1, y1)]. 기본 도시에서는 그대로 돌려준다."""
+    if not NEON: return im
+    a = np.array(im.convert("RGB"), np.float32)
+    for n, (x0, y0, x1, y1) in enumerate(cells):
+        q = a[y0:y1, x0:x1]; L = (q @ np.array([.30, .52, .18], np.float32)) / 255; R = np.array(RAMPS[order[n % len(order)]], np.float32); t = np.clip(L, 0, 1) * 3; k = np.clip(t.astype(int), 0, 2); f = (t - k)[..., None]
+        a[y0:y1, x0:x1] = (R[k] * (1 - f) + R[k + 1] * f) * (1 - keep) + q * keep
+    return _img(a)
+
+
+def cool(im):
+    """네온시티에서 노랑·주황·빨강을 비운다(위험 예고·동네 사람·적의 색): 그 색상만 분홍·보라 쪽으로 돌리고 진하기를 조금 낮춘다. 기본 도시에서는 그대로."""
+    if not NEON: return im
+    rgb = im.convert("RGB"); h = np.asarray(rgb.convert("HSV"), np.float32); H, S_, V = h[..., 0] * 360 / 255, h[..., 1] / 255, h[..., 2]; w = np.clip((S_ - .22) / .18, 0, 1) * np.clip(1 - np.abs((H + 180) % 360 - 180 - 32) / 62, 0, 1) ** .5      # 색상 -30~94도(빨강~연두)
+    t = np.where((H > 300) | (H < 18), 322.0, 292.0); o = np.stack([t * 255 / 360, S_ * 255 * .72, V], -1).astype(np.uint8); q = np.asarray(Image.fromarray(o, "HSV").convert("RGB"), np.float32); a = np.asarray(rgb, np.float32); out = _img(a * (1 - w[..., None]) + q * w[..., None])
+    if im.mode == "RGBA": out = out.convert("RGBA"); out.putalpha(im.getchannel("A"))
+    return out
 
 
 def _noise(px, cell, amp, seed, wrap=True):
@@ -143,6 +167,11 @@ STYLE = {
     "sand":  dict(pat="fins", wall=(172, 160, 138), glassc=(110, 118, 126), lit=0.18, cols={WARM: 5, COOL: 1}, band=AMB),
     "slate": dict(pat="fins", wall=(104, 112, 122), glassc=(92, 108, 128), lit=0.17, cols={WARM: 2, COOL: 4}, band=WHT),
 }
+if NEON:      # 벽은 어두운 남보라로 물러나고, 방 불빛은 분홍·파랑·보라
+    for k_, (w_, c_, b_) in {"dark": ((52, 51, 62), {ROSE: 4, COOL: 3, VIO: 2, WARM: 2}, VIO), "rust": ((78, 52, 66), {ROSE: 5, WARM: 3, VIO: 2}, MAG), "ora": ((78, 68, 86), {ROSE: 4, WARM: 2, COOL: 2}, VIO), "mix": ((56, 62, 82), {COOL: 4, VIO: 3, ROSE: 2}, BLU),
+                             "mint": ((48, 66, 92), {AZUR: 4, COOL: 3, ROSE: 2}, AZUR), "mag": ((86, 46, 74), {ROSE: 4, MAG: 1, VIO: 2}, MAG), "cya": ((42, 64, 98), {AZUR: 4, COOL: 3, VIO: 1}, AZUR), "blu": ((22, 24, 42), {COOL: 4, AZUR: 3, ROSE: 1}, BLU),
+                             "vio": ((34, 24, 52), {VIO: 4, ROSE: 2, COOL: 2}, VIO), "glass": ((18, 20, 38), {AZUR: 4, COOL: 2, VIO: 1}, AZUR), "sand": ((112, 104, 124), {ROSE: 4, WARM: 2, COOL: 1}, ROSE), "slate": ((76, 80, 106), {COOL: 4, VIO: 2, ROSE: 1}, WHT)}.items():
+        STYLE[k_].update(wall=w_, cols=c_, band=b_)
 FPX, FC = 1024, 8          # 한 장 = 8×8칸, 칸 128 px. 실제 크기는 nv_textures.WIN_W × WIN_H
 
 
@@ -261,6 +290,7 @@ def _shop(i, rng):
     b = Image.new("RGB", (W, H), wall); d = ImageDraw.Draw(b); e = Image.new("RGB", (W, H)); g = ImageDraw.Draw(e)
     kind = ["bar", "shelf", "shutter", "clinic", "arcade", "vend", "repair", "shutter", "cafe", "lobby", "shelf", "garage"][i % 12]
     tone = {"bar": AMB, "shelf": COOL, "clinic": TEAL, "arcade": (210, 120, 255), "vend": COOL, "repair": WARM, "cafe": WARM, "lobby": WARM}.get(kind, WARM)
+    if NEON: tone = {"bar": MAG, "clinic": AZUR, "arcade": (236, 90, 255), "vend": ROSE, "repair": (176, 130, 255), "cafe": ROSE}.get(kind, tone)
     def light(x0, y0, x1, y1, k=.8, fall=.55):
         for y in range(y0, y1):
             f = k * (1 - fall * (y - y0) / max(1, y1 - y0)); g.line([(x0, y), (x1, y)], fill=tuple(int(v * f) for v in tone))
@@ -293,7 +323,7 @@ def _shop(i, rng):
         for t0, t1 in ((.05, .30), (.42, .62), (.72, .90)): a_, b_, c_, d_ = P(u - .035, 0, t0), P(u + .035, 0, t0), P(u + .035, 0, t1), P(u - .035, 0, t1); g.polygon([a_, b_, c_, d_], fill=_mix(tone, WHT, .65))
     for v in (.25, .5, .75): g.line([P(0, 1, v), P(1, 1, v)], fill=T(side, .16), width=1)
     for u in (.2, .4, .6, .8): g.line([P(u, 1, 0), P(u, 1, 1)], fill=T(side, .16), width=1)
-    goods = [(176, 92, 70), (188, 160, 92), (96, 132, 104), (92, 116, 150), (196, 190, 176), (150, 96, 120), (70, 74, 80)]
+    goods = two([(176, 92, 70), (188, 160, 92), (96, 132, 104), (92, 116, 150), (196, 190, 176), (150, 96, 120), (70, 74, 80)], [(150, 78, 118), (160, 124, 146), (86, 98, 150), (78, 114, 160), (168, 160, 184), (118, 80, 150), (66, 64, 84)])
     def rack(t0, t1, u, rows, k=1.0):      # 옆벽을 따라 깊이로 뻗은 진열대
         for r in range(rows):
             v = .24 + r * .62 / rows; n = 16
@@ -321,7 +351,7 @@ def _shop(i, rng):
             if rng.random() < .8: body(u + rng.uniform(-.03, .03), .33, .05, True)
         body(.55, .7, .30)
         if kind == "bar":
-            for k in range(6): xx = x0 + 6 + k * 80; g.rectangle([xx, y0, xx + 74, y0 + 40 + rng.randint(-3, 3)], fill=(126, 26, 18)); d.rectangle([xx, y0, xx + 74, y0 + 40], fill=(120, 26, 20)); g.ellipse([xx + 26, y0 + 9, xx + 48, y0 + 31], outline=(236, 190, 140), width=3)
+            for k in range(6): xx = x0 + 6 + k * 80; g.rectangle([xx, y0, xx + 74, y0 + 40 + rng.randint(-3, 3)], fill=two((126, 26, 18), (150, 18, 96))); d.rectangle([xx, y0, xx + 74, y0 + 40], fill=two((120, 26, 20), (140, 22, 92))); g.ellipse([xx + 26, y0 + 9, xx + 48, y0 + 31], outline=two((236, 190, 140), (255, 200, 236)), width=3)
     elif kind == "clinic":
         g.rectangle([vx - 60, by0 + 16, vx - 6, by0 + 70], fill=(214, 250, 244)); [g.rectangle(a, fill=(20, 110, 100)) for a in ((vx - 38, by0 + 24, vx - 28, by0 + 62), (vx - 52, by0 + 38, vx - 14, by0 + 48))]
         for q, u in ((.35, .24), (.35, .74)): a_, b_ = P(u - .16, .70, q), P(u + .16, .80, q); g.rounded_rectangle([*a_, *b_], 6, fill=(150, 196, 190)); g.rectangle([a_[0] + 8, b_[1], a_[0] + 14, P(.5, 1, q)[1]], fill=(40, 70, 70)); g.line([P(u + .1, .0, q), P(u + .04, .42, q)], fill=(30, 60, 60), width=4); g.ellipse([P(u + .04, .42, q)[0] - 13, P(u + .04, .42, q)[1] - 5, P(u + .04, .42, q)[0] + 13, P(u + .04, .42, q)[1] + 8], fill=(240, 255, 252))
@@ -374,8 +404,8 @@ SHOP_NAMES = ["달빛국밥", "24시 수리점", "네온세탁", "칩 상가", "
 def shop_signs(seed=83):
     """가로 상호 간판 32장(칸 512×128, 4열 8행 = nv_textures.sign_uv 와 같은 배치). 불 켜진 판 · 채널 글자 · 가는 네온관 세 종류를 섞는다."""
     rng = random.Random(seed); im = Image.new("RGB", (2048, 1024))
-    lit = [((236, 226, 200), (150, 30, 24)), ((200, 52, 40), (255, 236, 200)), ((28, 96, 104), (225, 250, 245)), ((240, 176, 50), (40, 24, 10)), ((225, 232, 235), (20, 60, 110))]
-    tube = [(255, 80, 160), (80, 235, 255), (255, 176, 70), (255, 80, 64), (130, 255, 180), (255, 238, 200)]
+    lit = two([((236, 226, 200), (150, 30, 24)), ((200, 52, 40), (255, 236, 200)), ((28, 96, 104), (225, 250, 245)), ((240, 176, 50), (40, 24, 10)), ((225, 232, 235), (20, 60, 110))], [((226, 214, 240), (110, 20, 116)), ((180, 34, 134), (255, 232, 250)), ((34, 60, 170), (226, 240, 255)), ((104, 60, 200), (240, 230, 255)), ((206, 212, 244), (40, 40, 140))])
+    tube = two([(255, 80, 160), (80, 235, 255), (255, 176, 70), (255, 80, 64), (130, 255, 180), (255, 238, 200)], [(255, 80, 200), (80, 180, 255), (170, 120, 255), (255, 120, 190), (110, 150, 255), (244, 224, 255)])
     for i, w in enumerate(SHOP_NAMES):
         k = i % 3; W, H = 512, 128
         bg, fg = lit[rng.randrange(len(lit))] if k == 0 else ((12, 12, 15), rng.choice(tube))
@@ -401,7 +431,7 @@ BLADE_WORDS = ["국밥", "수리점", "전당포", "노래방", "약국", "개�
 def blade_atlas(seed=71):
     """세로 간판 32장(128×512 px). 검은 판 위에 가는 네온관 글자와 테두리 선."""
     rng = random.Random(seed); im = Image.new("RGB", (2048, 1024))
-    pal = [(255, 60, 160), (60, 235, 255), (255, 170, 60), (255, 70, 60), (120, 255, 170), (255, 235, 190), (150, 110, 255)]
+    pal = two([(255, 60, 160), (60, 235, 255), (255, 170, 60), (255, 70, 60), (120, 255, 170), (255, 235, 190), (150, 110, 255)], [(255, 60, 200), (60, 180, 255), (170, 110, 255), (255, 110, 190), (90, 140, 255), (246, 214, 255), (150, 110, 255)])
     for i, w in enumerate(BLADE_WORDS):
         c = Image.new("RGB", (128, 512), (9, 9, 12)); d = ImageDraw.Draw(c); a = pal[i % len(pal)]; b2 = pal[(i * 3 + 2) % len(pal)]
         d.rectangle([7, 7, 120, 504], outline=a, width=3)
@@ -585,7 +615,7 @@ def decal_atlas(seed=91):
     def put(i, c): im.paste(c, ((i % DECAL_N) * C, (i // DECAL_N) * C))
     def rough_edge(c, amt=.5):                                       # 찢기고 바랜 가장자리
         a = np.asarray(c, np.float32).copy(); n = _noise(C, 24, .5, rng.randrange(999), wrap=False) + _noise(C, 8, .3, rng.randrange(999), wrap=False); a[..., 3] *= (n > -amt - .35); a[..., :3] *= (.80 + .2 * np.clip(n + .6, 0, 1))[..., None]; return _img4(a)
-    txt = ["실종", "방 있음", "VOTE 0", "임플란트 반값", "LIVE 금요일", "구함", "NO DATA", "혁명?"]; pal = [((196, 186, 160), (30, 26, 24)), ((172, 44, 34), (236, 224, 196)), ((28, 60, 70), (214, 190, 90)), ((210, 170, 46), (24, 20, 18)), ((36, 34, 40), (210, 60, 120)), ((186, 190, 186), (150, 30, 26))]
+    txt = ["실종", "방 있음", "VOTE 0", "임플란트 반값", "LIVE 금요일", "구함", "NO DATA", "혁명?"]; pal = two([((196, 186, 160), (30, 26, 24)), ((172, 44, 34), (236, 224, 196)), ((28, 60, 70), (214, 190, 90)), ((210, 170, 46), (24, 20, 18)), ((36, 34, 40), (210, 60, 120)), ((186, 190, 186), (150, 30, 26))], [((150, 144, 170), (34, 20, 60)), ((112, 26, 82), (236, 214, 236)), ((30, 40, 100), (150, 190, 255)), ((132, 84, 128), (30, 10, 40)), ((30, 26, 46), (200, 60, 160)), ((146, 150, 178), (80, 30, 126))])
     for k, i in enumerate(DECALS["poster"]):
         c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c)
         for (x, y, w, h) in ((22 + rng.randint(-8, 8), 14, 118, 170), (128, 40 + rng.randint(-10, 20), 110, 160)) if k % 2 else ((40, 10, 170, 236),):
