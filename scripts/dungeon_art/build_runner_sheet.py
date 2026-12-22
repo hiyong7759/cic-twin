@@ -705,7 +705,7 @@ sway("slot_jacket", ("spine_01", "spine_02", "spine_03"), ("jkt_l", "jkt_r", "jk
 if not args.no_glb:
     gp = os.path.join(OUT, "runner.glb")
     export_glb(gp, [RIG] + OBJS, anim=False, extras=True)
-    build_runner_motion.inject(gp)                                      # 동작 넣기(runner_clips.npz)
+    build_runner_motion.inject(gp); build_runner_motion.slim(gp)                                      # 동작 넣기(runner_clips.npz)
 
 # ───────── 렌더: 시트와 같은 크기의 평행 투영 ─────────
 if args.hide:
