@@ -112,7 +112,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes } from "./city_look.js";
+import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, nearFirst } from "./city_look.js";
 import { castStage } from "./cast_colors.js";
 
 const $ = (s) => document.querySelector(s);
@@ -272,6 +272,7 @@ try {
   gc.scene.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => patchLook(m, look, { reflect: true })); if (o.isMesh && !o.name.startsWith("far_")) { o.castShadow = !/^(ground|walk|mark|decal|glass)/.test(o.material?.name || ""); o.receiveShadow = true; } });
   gc.scene.traverse((o) => { if (o.isMesh && /^fac_/.test(o.material?.name || "") && !facs.includes(o.material)) facs.push(o.material); });
   cones = lampCones(look); cityScene.add(cones);
+  splitStatic(gc.scene); renderer.setOpaqueSort(nearFirst(camCity));
   mirror = new WetMirror(look); mirror.collect(gc.scene);
   let traffic = null, walk = null; if (CITY === "neon") { try { [traffic, walk] = await Promise.all([BASE + "traffic.json", "walk.json"].map(async (u) => (await fetch(u)).json())); } catch (e) { /* 없으면 차가 서 있다 */ } }
   props = new CityProps(gc.scene, traffic, walk, look); for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = renderer.getPixelRatio(); if (CITY === "neon") props.lights.material.uniforms.tail.value.set(1, 0.12, 0.5);

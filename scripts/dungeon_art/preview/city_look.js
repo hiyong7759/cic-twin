@@ -135,7 +135,8 @@ export class WetMirror {
   render(renderer, scene, camera, extra = [], props = null) {
     const c = this.cam, dir = camera.getWorldDirection(new THREE.Vector3()), p = camera.getWorldPosition(new THREE.Vector3());
     if (p.y < 0.2 || p.y > 90) { this.look.u.uRk.value = 0; return; }
-    c.fov = camera.fov; c.aspect = camera.aspect; c.near = 0.3; c.far = 900; c.updateProjectionMatrix();
+    c.fov = camera.fov; c.aspect = camera.aspect; c.near = 0.3; c.far = 480;      // 그보다 먼 것은 안개에 묻혀 반사에 안 보인다
+    c.updateProjectionMatrix();
     c.position.set(p.x, -p.y, p.z); c.up.set(0, 1, 0); c.lookAt(p.x + dir.x, -p.y - dir.y, p.z + dir.z); c.updateMatrixWorld();
     this.look.u.uRm.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
     const off = [...this.floor, ...extra], was = off.map((o) => o.visible), tone = renderer.toneMapping, tgt = renderer.getRenderTarget();
@@ -144,6 +145,32 @@ export class WetMirror {
     props?.nearOnly(false); off.forEach((o, i) => { o.visible = was[i]; }); this.look.u.uRt.value = this.rt.texture; this.look.u.uRk.value = this.look.theme.wet;
   }
 }
+
+// 도시 전체가 재질마다 한 덩어리인 것(벽·턱·쇠·길)을 구역 칸으로 나눈다. 점 자료는 그대로 함께 쓰고 삼각형 목록만 나눠 메모리가 거의 늘지 않는다.
+// 왜: 한 덩어리면 등 뒤 건물까지 모두 계산하고, 가까운 것부터 그릴 수 없어 가려질 벽을 칠했다 지운다. 작은 덩어리는 그대로 둔다(호출만 늘어난다)
+export function splitStatic(root, cell = 270, least = 12000) {
+  const list = []; root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.name.startsWith('far_') && o.geometry.index && o.geometry.index.count / 3 >= least) list.push(o); });
+  const v = new THREE.Vector3(); let made = 0;
+  for (const o of list) {
+    const g = o.geometry, P = g.attributes.position, I = g.index.array, n = P.count, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), bins = new Map();
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); X[i] = v.x; Y[i] = v.y; Z[i] = v.z; }
+    for (let t = 0; t < I.length; t += 3) { const k = Math.floor((X[I[t]] + X[I[t + 1]] + X[I[t + 2]]) / 3 / cell) * 1000 + Math.floor((Z[I[t]] + Z[I[t + 1]] + Z[I[t + 2]]) / 3 / cell); let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(I[t], I[t + 1], I[t + 2]); }
+    if (bins.size < 2) continue; const inv = o.matrixWorld.clone().invert(), box = new THREE.Box3();
+    for (const b of bins.values()) {
+      const q = new THREE.BufferGeometry(); for (const a in g.attributes) q.setAttribute(a, g.attributes[a]); q.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(b) : new Uint16Array(b), 1));
+      box.makeEmpty(); for (const i of b) box.expandByPoint(v.set(X[i], Y[i], Z[i])); q.boundingBox = box.clone().applyMatrix4(inv); q.boundingSphere = q.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(q, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.userData = o.userData; m.renderOrder = o.renderOrder; o.add(m); made++;
+    }
+    o.geometry = EMPTY;
+  }
+  return made;
+}
+// 불투명한 것 그리는 차례: 거리 구간이 가까운 것부터, 같은 구간에서는 재질끼리 모아서. three 기본값은 재질이 먼저라 뒤 건물을 먼저 칠한다
+export function nearFirst(cam) {
+  const n = cam.near, f = cam.far, bin = (z) => Math.floor(Math.log2(Math.max(1, 2 * n * f / Math.max(1e-6, f + n - z * (f - n)))) * 1.4);
+  return (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (b.object.isInstancedMesh ? 1 : 0) - (a.object.isInstancedMesh ? 1 : 0) || bin(a.z) - bin(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+}
+const EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)); EMPTY.setIndex([]);
 
 // 거리 물건(차·사람·노점·말뚝 …) 4천여 개: 종류마다 한 묶음으로 합치고, 카메라가 움직일 때마다 보이는 것만 앞에서부터 채워 그린다.
 // 왜: 구역 칸마다 따로 그리면 호출이 900번이 넘고, 점만 하게 보이는 먼 물건까지 모두 그려 삼각형 절반이 낭비였다. 반사에는 가까운 것만 넣는다.
