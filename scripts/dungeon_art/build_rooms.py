@@ -9,7 +9,7 @@ import argparse, math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from mathutils import Matrix, Vector
 from nv_common import *
 import nv_props as NP
@@ -127,8 +127,8 @@ class Room:
                     ok, p, n, *_ = sc.ray_cast(dg, p + d * .0015, d)
                     if not ok or p.y - end > (THICK if inside and n.dot(d) > 0 else .10): break      # 들어간 뒤 나오는 면까지는 속, 그 밖에 10 cm 넘게 비면 다른 물건
                     end = p.y; inside = n.dot(d) < 0
-                Z[y, x, 0] = min(1, max(0, z0 / RD_)); Z[y, x, 1] = min(1, math.ceil(math.sqrt(min(1, (end - z0) / THICK)) * 21) / 21)      # 제곱근으로 21단계: 의자 다리는 mm, 큰 가구는 10 cm 단위(용량이 반으로 준다)
-        [setattr(o, "hide_viewport", False) for o in HID]; Image.fromarray((Z * 255 + .5).astype(np.uint8)).save(f + "_z.png"); print("방", i, "삼각형", len(s.g.f), "두께 가운데값", round(float(np.median(Z[..., 1])) * THICK, 3), flush=True)
+                Z[y, x, 0] = min(1, max(0, z0 / RD_)); Z[y, x, 1] = min(1, math.ceil(math.sqrt(min(1, (end - z0) / THICK)) * 21) / 21)      # 제곱근으로 21단계: 의자 다리는 mm, 큰 가구는 10 cm 단위(85단계로 늘려도 화면은 같았다)
+        [setattr(o, "hide_viewport", False) for o in HID]; fine = np.floor(np.clip(Z[..., 0], 0, 1) * 255 * 8).astype(int).clip(0, 2047); Image.fromarray(np.dstack([fine >> 3, np.round(Z[..., 1] * 255), fine & 7]).astype(np.uint8)).save(f + "_z.png"); print("방", i, "삼각형", len(s.g.f), "두께 가운데값", round(float(np.median(Z[..., 1])) * THICK, 3), flush=True)
         for o in s.ob: bpy.data.objects.remove(o)
 
 
@@ -263,5 +263,5 @@ if __name__ == "__main__":
     for i in range(9):
         f = os.path.join(TMP, f"r{i}")
         if os.path.exists(f + ".png"): C.paste(level(Image.open(f + ".png").convert("RGB"), GAIN[i]), (i % 3 * CW, i // 3 * CH))
-        if os.path.exists(f + "_z.png"): Z.paste(Image.open(f + "_z.png").convert("RGB"), (i % 3 * CW, i // 3 * CH))
+        if os.path.exists(f + "_z.png"): z = np.asarray(Image.open(f + "_z.png").convert("RGB")).copy(); near = np.asarray(Image.fromarray(z[..., 0]).filter(ImageFilter.MinFilter(7))); z[..., 2] = (near & 248) | (z[..., 2] & 7); Z.paste(Image.fromarray(z), (i % 3 * CW, i // 3 * CH))      # 셋째 칸: 위 5비트 = 둘레 3칸 안에서 가장 앞에 있는 깊이(가는 물건 곁만 촘촘히 훑는 데 쓴다), 아래 3비트 = 깊이의 잔눈금(2.4 cm → 3 mm)
     args.depth or C.save(os.path.join(HERE, "preview", "rooms.webp"), quality=84, method=6); Z.save(os.path.join(HERE, "preview", "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")

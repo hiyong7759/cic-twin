@@ -75,10 +75,12 @@ const WALL = (kind) => `
 const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
 // 가게 유리 너머를 실제 방처럼: 눈길을 방 안으로 조금씩 밀어 넣어 깊이 그림과 만나는 곳의 색을 읽는다. 방 크기·보는 자리는 build_rooms.py 의 RW·RH·RD_·EYE·EH 와 같아야 한다
 const ROOM = `
-#define RM_N ${LITE ? '30.0' : '64.0'}
-#define RM_PX ${LITE ? '9.0' : '4.0'}
+#define RM_N ${LITE ? '30.0' : '48.0'}
+#define RM_PX ${LITE ? '9.0' : '5.0'}
+#define RM_F ${LITE ? 3 : 5}
 uniform sampler2D uRo, uRz; uniform float uRn;
 vec2 rmP(vec3 p){ float k = 4.5 / (4.5 + p.y); return clamp(vec2(((p.x - 2.79) * k + 2.79) / 5.58, 1.0 - ((p.z - 1.6) * k + 1.6) / 3.3), vec2(0.004), vec2(0.996)); }
+float rmZ(vec2 q){ vec3 t = textureLod(uRz, q, 0.0).rgb * 255.0; return (floor(t.r + 0.5) + mod(floor(t.b + 0.5), 8.0) * 0.125) * 0.0243137; }      // 6.2 / 255
 bool rmIn(vec2 uv, out vec3 col){
   vec2 g = uv * 2048.0, s = vec2(512.0, 341.0), c = floor(g / s), q = g - c * s; float k = mod(c.x + c.y * 4.0, 12.0), r = k < 1.5 ? k : k < 2.5 ? -1.0 : k < 6.5 ? k - 1.0 : k < 7.5 ? -1.0 : k < 10.5 ? k - 2.0 : -1.0;
   vec2 w = (q - vec2(18.0, 30.0)) / vec2(476.0, 281.0), sx = dFdx(g), sy = dFdy(g); if (uRn < 0.5 || r < 0.0 || w.x < 0.0 || w.x > 1.0 || w.y < 0.0 || w.y > 1.0) return false;
@@ -86,12 +88,16 @@ bool rmIn(vec2 uv, out vec3 col){
   vec3 d = vec3(dot(V, T), max(-dot(V, N), 1e-3), V.y); d /= d.y; vec3 p = vec3(w.x * 5.58, 0.0, (1.0 - w.y) * 3.3); vec2 o = vec2(mod(r, 3.0), floor(r / 3.0)), a = w; float far = smoothstep(16.0, 26.0, length(V)), z = 0.0, e = 0.0;
   if (far < 1.0) {
     float zb = min(6.0, min(d.x > 0.0 ? (5.56 - p.x) / d.x : d.x < 0.0 ? (0.02 - p.x) / d.x : 9.0, d.z > 0.0 ? (3.28 - p.z) / d.z : d.z < 0.0 ? (0.02 - p.z) / d.z : 9.0)), hit = 0.0, n = clamp(ceil(length((rmP(p + d * zb) - a) * vec2(680.0, 402.0)) / RM_PX), 8.0, RM_N), st = zb / n;      // zb = 방의 벽·천장·바닥까지. 걸음 수는 그림 위를 지나는 길이로: 정면은 몇 걸음, 비스듬하면 촘촘히(의자 다리가 끊기지 않게)
-    e = -textureLod(uRz, (a + o) / 3.0, 0.0).r * 6.2;
+    e = -rmZ((a + o) / 3.0);
     for (int i = 1; i <= int(RM_N); i++) { if (float(i) > n) break;      // 앞에 있다가 뒤로 넘어간 자리에서, 물건 두께(둘째 칸)보다 덜 뒤면 부딪힌 것이고 더 뒤면 그 뒤로 지나간 것이다
-      float zn = st * float(i), en = zn - textureLod(uRz, (rmP(p + d * zn) + o) / 3.0, 0.0).r * 6.2;
-      if (e < 0.0 && en >= 0.0) { float lo = z, hi = zn, rh = en; for (int j = 0; j < 5; j++) { float m = 0.5 * (lo + hi), rm = m - textureLod(uRz, (rmP(p + d * m) + o) / 3.0, 0.0).r * 6.2; if (rm >= 0.0) { hi = m; rh = rm; } else lo = m; }
-        float th = textureLod(uRz, (rmP(p + d * hi) + o) / 3.0, 0.0).g; if (rh < th * th * 1.5 + 0.028) { z = hi; hit = 1.0; break; } }
-      z = zn; e = en;
+      float z0 = z, z1 = st * float(i); if (z1 < floor(textureLod(uRz, (rmP(p + d * (z0 + z1) * 0.5) + o) / 3.0, 0.0).b * 31.875 + 0.01) * 0.19451) { z = z1; e = -1.0; continue; }      // 둘레에 닿을 것이 없다
+      for (int f = 1; f <= RM_F; f++) {
+        float zn = mix(z0, z1, float(f) / float(RM_F)), en = zn - rmZ((rmP(p + d * zn) + o) / 3.0);
+        if (e < 0.0 && en >= 0.0) { float lo = z, hi = zn, rh = en; for (int j = 0; j < 3; j++) { float m = 0.5 * (lo + hi), rm = m - rmZ((rmP(p + d * m) + o) / 3.0); if (rm >= 0.0) { hi = m; rh = rm; } else lo = m; }
+          float th = textureLod(uRz, (rmP(p + d * hi) + o) / 3.0, 0.0).g; if (rh < th * th * 1.5 + 0.012) { z = hi; hit = 1.0; break; } }
+        z = zn; e = en;
+      }
+      if (hit > 0.5) break;
     }
     vec3 P = p + d * z; if (hit < 0.5 || min(min(P.x, 5.58 - P.x), min(P.z, 3.3 - P.z)) < 0.065) z = zb;      // 벽·천장에 붙은 것(등·벽보)은 깊이 눈금이 거칠어 가장자리가 계단진다 → 면에 바로 찍는다
     a = mix(rmP(p + d * z), w, far);
@@ -122,6 +128,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
   const worn = !!look.theme.wear && /^(ground|walk|mark_|curb)/.test(m.name || ''), air = !!look.theme.air;
   const wall = !look.theme.wear ? '' : /^fac_/.test(m.name || '') ? 'fac' : m.name === 'shop' ? 'shop' : /^(trim_|conc|metal$|skel)/.test(m.name || '') ? 'full' : '';
   const fit = !!look.u.uSh;
+  const film = !!look.theme.wear && m.name === 'decal'; if (film) { m.transparent = true; m.alphaTest = 0.03; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1; }      // 벽보·낙서 가장자리를 부드럽게. 바닥의 기름·땜질은 아래에서 얇은 막으로(바닥의 젖은 반사가 비치게)
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
@@ -145,6 +152,8 @@ export function patchLook(m, look, { reflect = false } = {}) {
 ${bare && !cheap ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
 varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }\nvec3 crisp(sampler2D t, vec2 uv){ vec2 z = vec2(textureSize(t, 0)), p = uv * z, w = fwidth(p); vec3 c = texture2D(t, uv).rgb; if (max(w.x, w.y) > 0.7) return c; vec2 q = p - 0.5, f = fract(q); f = clamp((f - 0.5) / max(w, vec2(0.30)) + 0.5, 0.0, 1.0); return textureLod(t, (floor(q) + 0.5 + f) / z, 0.0).rgb; }' : ''} ${worn || cheap || live === 3 ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${live === 3 ? ROOM : ''} ${wall ? 'uniform sampler2D uWd; uniform float uWn;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
+      .replace('#include <alphatest_fragment>', (film ? `{ vec2 c = floor(vMapUv * 5.0); float k = c.x + c.y * 5.0; if (abs(k - 17.0) < 1.5 && k > 16.5) diffuseColor.a = smoothstep(0.0, 1.0, diffuseColor.a) * 0.62; else if (abs(k - 24.0) < 0.5) diffuseColor.a *= 0.70; }
+` : '') + '#include <alphatest_fragment>')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (cheap ? `
   { vec3 dx = dFdx(vLp), dy = dFdy(vLp), an = abs(cross(dx, dy)); vec2 t, tx, ty; if (an.y >= an.x && an.y >= an.z) { t = vLp.xz; tx = dx.xz; ty = dy.xz; } else if (an.x > an.z) { t = vLp.zy; tx = dx.zy; ty = dy.zy; } else { t = vLp.xy; tx = dx.xy; ty = dy.xy; }      // 면이 바라보는 쪽에 맞춰 붙인다
     float lv = 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 9.0, a = textureLod(uWe, t * 0.105, lv - 3.25).g; vec3 b = textureLod(uWe, t * 0.43 + 0.5, lv - 1.22).rgb;      // 흐림 단계를 직접 구한다(textureGrad 는 훨씬 느리다)
@@ -202,7 +211,7 @@ ${shiny ? `  { vec3 V = normalize(cameraPosition - vLw), N = inverseTransformDir
   if (any(isnan(outgoingLight)) || !(outgoingLight.r + outgoingLight.g + outgoingLight.b < 1.0e5)) outgoingLight = vec3(0.0);   // 아주 가는 면은 법선 계산이 깨질 수 있다. 한 점이라도 새면 빛 번짐이 화면 절반을 검게 만든다
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '') + (shiny ? 's' : '') + (live || '') + wall + (fit ? 'f' : '');
+  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '') + (shiny ? 's' : '') + (live || '') + wall + (fit ? 'f' : '') + (film ? 'd' : '');
   m.needsUpdate = true;
 }
 
