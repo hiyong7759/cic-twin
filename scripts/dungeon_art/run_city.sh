@@ -8,3 +8,4 @@ cd "$(dirname "$0")"
 PY=${PY:-../../.venv_art/bin/python}
 $PY zone_plan.py
 $PY build_city.py "$@"
+$PY match_signs.py out/city_zone.glb   # 가게 종류에 맞는 상호로 바꾼다
