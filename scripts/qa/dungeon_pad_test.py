@@ -68,7 +68,7 @@ with sync_playwright() as p:
             page.evaluate(f"window.__pad.axes=[{max(-1,min(1,dx/60))},{max(-1,min(1,dy/60))},0,0]"); time.sleep(0.15)
         page.evaluate("window.__pad.axes=[0,0,0,0]"); time.sleep(0.2)
     until("document.querySelectorAll('#panelR .item').length > 0", 20)
-    item = page.evaluate("(()=>{const es=[...document.querySelectorAll('#panelR .item')].map(e=>e.getBoundingClientRect()).filter(b=>b.y>360); if(!es.length) return null; const b=es[0]; return [b.x+b.width/2,b.y+b.height/2];})()")
+    item = page.evaluate("(()=>{const es=[...document.querySelectorAll('#panelR .grid .item')].map(e=>e.getBoundingClientRect()); if(!es.length) return null; const b=es[0]; return [b.x+b.width/2,b.y+b.height/2];})()")
     check("가방에 부품이 보임", item is not None)
     if item:
         goto(item); check("커서를 올리면 설명이 뜸", page.evaluate("!document.querySelector('#tip').hidden"))
@@ -104,7 +104,7 @@ with sync_playwright() as p:
     t_menu = page.evaluate("window.__dungeon.state.t"); frames(20)
     menu_paused = page.evaluate("window.__dungeon.state.t") == t_menu and page.evaluate("document.querySelector('#panelL').textContent.includes('일시 정지')")
     page.locator(".card", has_text="패드 진동").locator("button").click(); time.sleep(0.3)
-    press(1); time.sleep(1.0)
+    press(1, done="document.querySelector('#panelL').hidden"); time.sleep(0.5)   # 닫힐 때까지 누른다 — 고정 시간이면 느린 CI 에서 눌림을 놓쳐 메뉴가 열린 채 남고 뒤 검사까지 실패했다
     check("메뉴에서 진동을 끄면 더는 안 떪", page.evaluate("localStorage.getItem('dungeon.rumble')") == "0")
     check("메뉴를 연 동안은 게임이 멈추고(일시 정지 표시), 닫으면 이어짐", menu_paused and until(f"window.__dungeon.state.t > {t_menu}", 20))
     # 바닥 장비: 오른쪽 스틱을 그쪽으로 기울이면 줍기 전에 설명이 뜬다(조준점 8 m 와 다른 4 m·15° 자리에 두어 방향으로 고르는지 본다)
@@ -120,7 +120,7 @@ with sync_playwright() as p:
     page.evaluate("""window.__dungeon.patch(st => { const R = st.runner; st.ground = []; st.ground.push({ id: 'gp', kind: 'credit', v: 7, x: R.x + 1, y: R.y, where: st.mode }); return st; })""")
     time.sleep(0.5); frames(20)
     still = page.evaluate("window.__dungeon.state.ground.some(d => d.id === 'gp')")
-    press(0); time.sleep(0.5)
+    press(0, done="!window.__dungeon.state.ground.some(d => d.id === 'gp')"); time.sleep(0.2)
     taken = page.evaluate("!window.__dungeon.state.ground.some(d => d.id === 'gp')")
     check("가까이 있어도 자동으로 먹지 않고, A 를 눌러야 줍는다", still and taken)
     check("콘솔 오류 없음", not errs)
