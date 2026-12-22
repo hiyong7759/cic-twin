@@ -6,8 +6,10 @@ import * as THREE from 'three';
 // 도시 색 두 벌(scripts/dungeon_art/city_theme.py 와 같은 뜻): 기본 = 청록 밤거리, neon = 네온시티(남보라 밤, 분홍·파랑). lights.json 의 theme 로 고른다
 export const THEMES = {
   base: { env: [[0.10, 0.17, 0.17], [0.012, 0.03, 0.04], [0.05, 0.045, 0.04]], panels: [0xffb070, 0x70ffe0, 0xff5080, 0xfff0d0, 0x60a0ff], bar: 0xe6fff4, cone: [0.80, 1.0, 0.92], sh: [0.82, 1.04, 1.02], hi: [1.06, 1.0, 0.90], lift: [0.004, 0.012, 0.013], sat: 1.26,
+    day: { fog: 0xe6dbc7, sky: 0x5c9edb, env: [0x5c9edb, 0xe6dbc7, 0x6e6a62], sun: 0xffd294, power: 5.2, hemi: [0xc4dcf0, 0x6e6354, 0.7], from: [-330, 400, 330], envK: 1.0, exposure: 1.2 },
     fog: 0x1b2c2f, sky: 0x030612, hemi: [0x9cc8c4, 0x2a2622], dir: 0xbfe6e0, wet: 2.2 },
   neon: { env: [[0.07, 0.08, 0.17], [0.008, 0.012, 0.040], [0.022, 0.024, 0.036]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.94, 0.95, 1.10], hi: [1.03, 0.985, 1.02], lift: [-0.022, -0.022, -0.012], sat: 1.30,
+    day: { fog: 0xcfa6ea, sky: 0x2f4cc4, env: [0x4a68d0, 0xd8b4e4, 0x4c4858], sun: 0xffd9b8, power: 9.0, hemi: [0xb8c4f0, 0x54505e, 0.35], from: [-470, 395, -30], envK: 0.55, exposure: 1.15 },      // 라일락 하늘에 낮게 비치는 해(렌더와 같은 방향)
     fog: 0x12162e, sky: 0x03040f, hemi: [0x8890c8, 0x1a1a24], dir: 0xc4c8ff, wet: 1.6, wear: true, air: 0.13, live: true, gloss: 1.0 },
 };
 const rgb = (a) => `vec3(${a.map((v) => v.toFixed(3)).join(', ')})`;
@@ -48,7 +50,9 @@ export function patchLook(m, look, { reflect = false } = {}) {
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     Object.assign(sh.uniforms, look.u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLw, vLp;')
+    // 용량을 줄이려고 법선을 뺀 물건이 많다. 그림자 자리를 법선만큼 밀 때 길이 0 을 정규화하면 값이 깨져 그림자가 통째로 사라진다 → 법선이 없으면 밀지 않는다
+    sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('inverseTransformDirection( transformedNormal, viewMatrix )', '(dot(transformedNormal, transformedNormal) > 1e-6 ? inverseTransformDirection(transformedNormal, viewMatrix) : vec3(0.0))'))
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLw, vLp;')
       .replace('#include <project_vertex>', `#include <project_vertex>
   { vec4 q = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
@@ -209,7 +213,7 @@ export class CityProps {
       mesh.name = 'p_' + name; mesh.castShadow = src[0].castShadow; mesh.receiveShadow = src[0].receiveShadow; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       let shade = null; if (kit && /^(car|off|man|moto|stall|kiosk|vending|dumpster|bench)/.test(name)) { shade = new THREE.InstancedMesh(footShade(g, /^man/.test(name) ? 0.12 : 0.05), SHADE, 0); shade.instanceMatrix = mesh.instanceMatrix; shade.frustumCulled = false; shade.renderOrder = 1; shade.name = 's_' + name; this.group.add(shade); }
       let ph = null; const kd = walk?.kinds[/^man_(.)/.exec(name)?.[1]]; if (kd && kit && look) { ph = new Float32Array(n0); this.walker(mesh, kd, walk, look); }
-      this.group.add(mesh); this.sets.push({ mesh, base: src[0].material, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
+      this.group.add(mesh); this.sets.push({ mesh, base: src[0].material, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, go: move.length ? new Set(move.map((v) => v.i)) : null, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
     }
     gone.forEach((o) => { o.removeFromParent(); o.dispose(); }); root.add(this.group);
     this.lights = carLights(cars); this.sky = traffic ? skyLanes() : null; if (this.sky) root.add(this.sky); root.add(this.lights); this.last = new THREE.Matrix4(); this.f = new THREE.Frustum(); this.s = new THREE.Sphere(); this.dirty = true;
@@ -231,7 +235,7 @@ export class CityProps {
     }
     if (any) { P.needsUpdate = D.needsUpdate = true; this.moved = true; }
   }
-  // 보이는 것만 채운다. all = 그림자 한 장을 그릴 때(모두 넣는다)
+  // 보이는 것만 채운다. all = 낮 그림자 한 장을 그릴 때(서 있는 것을 모두 넣는다. 움직이는 차와 사람은 빼야 그림자만 제자리에 남지 않는다)
   update(cam, all = false) {
     cam.updateMatrixWorld(); const PV = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const still = !all && !this.dirty && PV.equals(this.last); if (still && !this.moved) return; this.moved = false;
     this.last.copy(PV); this.dirty = all; this.f.setFromProjectionMatrix(PV); const e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], z = Math.min(2.2, Math.max(1, 0.9 / Math.tan(cam.fov * Math.PI / 360) / 1.6));      // 망원일수록 멀리까지
@@ -241,7 +245,7 @@ export class CityProps {
       if (still && !s.move.length && !s.fine) continue;
       const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0, hn = 0;
       for (let i = 0; i < s.n; i++) {
-        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
+        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (all && s.go?.has(i)) continue; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
         if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < 169 && hn < 8)) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
         if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);

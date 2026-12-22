@@ -151,7 +151,7 @@ function makeEnv(top, mid, bot) {
   })));
   return pmrem.fromScene(s).texture;
 }
-const ENV_NIGHT = nightEnv(renderer, TH), ENV_DAY = makeEnv(0x5c9edb, 0xe6dbc7, 0x6e6a62), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
+const ENV_NIGHT = nightEnv(renderer, TH), ENV_DAY = makeEnv(...TH.day.env), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
 cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.4;
 runScene.environment = ENV_RUN; runScene.environmentIntensity = 0.55;
 
@@ -197,8 +197,8 @@ function tune(root, boost) {
 }
 
 // 낮: 네온·창·가로등 빛을 모두 끄고 해와 하늘빛만 쓴다(사용자 "낮에는 어떻게 되는지 … 조명 없는 상태")
-const sunHemi = new THREE.HemisphereLight(0xc4dcf0, 0x6e6354, 0.7), sunDir = new THREE.DirectionalLight(0xffd294, 5.2);
-sunDir.position.set(-330, 400, 330); sunDir.castShadow = true; sunDir.shadow.mapSize.set(4096, 4096); sunDir.shadow.bias = -0.0006; sunDir.shadow.normalBias = 0.35;
+const sunHemi = new THREE.HemisphereLight(...TH.day.hemi), sunDir = new THREE.DirectionalLight(TH.day.sun, TH.day.power);
+sunDir.position.set(...TH.day.from); sunDir.castShadow = true; sunDir.shadow.mapSize.set(4096, 4096); sunDir.shadow.bias = -0.0006; sunDir.shadow.normalBias = 0.35;
 Object.assign(sunDir.shadow.camera, { left: -560, right: 560, top: 560, bottom: -560, near: 10, far: 1500 });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;   // 도시는 움직이지 않으니 낮을 켤 때 한 번만 그린다
  sunHemi.visible = sunDir.visible = false;
@@ -206,7 +206,7 @@ cityScene.add(sunHemi, sunDir);
 // 밤: 구름에 비친 도시 빛과 가로등 아래 밝기를 고른 빛으로 대신한다(실시간 화면에서는 가로등 수백 개가 길을 비출 수 없다)
 const nightHemi = new THREE.HemisphereLight(...TH.hemi, 0.55), nightDir = new THREE.DirectionalLight(TH.dir, 0.12);
 nightDir.position.set(-40, 80, 30); cityScene.add(nightHemi, nightDir);
-const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(0xd9d6cc), DAY_FOG = new THREE.Color(0xe6dbc7);
+const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(TH.day.fog), DAY_FOG = new THREE.Color(TH.day.fog);
 // 하늘: 위는 짙은 남색, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
 const skyU = { top: { value: new THREE.Color(TH.sky) }, hor: { value: FOGC.clone() } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
@@ -222,10 +222,10 @@ function setDay(on) {
   if (on) renderer.shadowMap.needsUpdate = true;
   sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
-  skyU.top.value.set(on ? 0x5c9edb : TH.sky); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on; if (props) { props.night = !on; props.lights.visible = !on; }
-  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.0 : 0.4;
+  skyU.top.value.set(on ? TH.day.sky : TH.sky); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on; if (props) { props.night = !on; props.lights.visible = !on; }
+  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? TH.day.envK : 0.4;
   if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); }
-  renderer.toneMappingExposure = on ? 1.2 : 1.45;
+  renderer.toneMappingExposure = on ? TH.day.exposure : 1.45;
   bloom.strength = on ? 0 : (bBloomOn ? 0.34 : 0);
 }
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
