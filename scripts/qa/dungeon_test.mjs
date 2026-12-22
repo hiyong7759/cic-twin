@@ -1,7 +1,8 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft } from '../../web/dungeon/engine/game.js';
+import { distMap } from '../../web/dungeon/engine/core.js';
 
 const root = new URL('../../', import.meta.url);
 const ctx = makeCtx(JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root))), JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
@@ -12,14 +13,24 @@ for (const f of fs.readdirSync(new URL('web/dungeon/engine/', root)).filter((f) 
   const src = fs.readFileSync(new URL('web/dungeon/engine/' + f, root), 'utf8').replace(/\/\/.*$/gm, '');
   ok(!/Math\.(random|sin|cos|tan|atan)|Date\.now|performance\.now/.test(src), `engine/${f}: Math.random·Math.sin/cos·Date.now 없음`);
 }
-// 정해진 입력 목록(필드에서 걷기 → 균열 들어가 원 그리기)
+const still = (n) => Array.from({ length: n }, () => ({ x: 0, y: 0 }));
+const begin = (seed) => structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: '사출' }, ctx));
+// 첫 입구로 들어간 판. 싸움 검사는 둘레 15 m 가 트인 입구 자리에서 하려고 첫 무리를 그리로 옮긴다
+function enterRift(s0, tier = 1) {
+  let s = structuredClone(s0); const r = s.rifts[0]; s.runner.x = r.x; s.runner.y = r.y;
+  s = structuredClone(step(s, { t: 'enter', rift: r.id, tier }, ctx));
+  const g = s.run.groups[0]; g.home = [r.x, r.y]; for (const m of g.mobs) { m.x = m.hx = r.x; m.y = m.hy = r.y; }
+  return s;
+}
+// 정해진 입력 목록(도시에서 걷기 → 균열에 들어가 첫 무리 쪽으로)
 function play(seed) {
   let s = step(newGame(seed, ctx), { t: 'pickArm', family: '사출' }, ctx);
   const sticks = Array.from({ length: 600 }, (_, i) => ({ x: (i % 200) < 100 ? 1 : -0.5, y: (i % 150) < 75 ? 0.3 : -1 }));
   s = advance(s, sticks, ctx);
   const r = s.rifts[0]; s = structuredClone(s); s.runner.x = r.x; s.runner.y = r.y;
   s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
-  s = advance(s, Array.from({ length: 1500 }, (_, i) => ({ x: Math.round(Math.cos(i / 40) * 100) / 100, y: Math.round(Math.sin(i / 40) * 100) / 100 })), ctx);
+  const to = distMap(landOf(s, ctx), ...s.run.groups[0].home, 3);
+  for (let i = 0; i < 400 && !s.run.dead; i++) { const d = to.dir(s.runner.x, s.runner.y) || [0, 0]; s = advance(s, [{ x: d[0], y: d[1] }], ctx); }
   return s;
 }
 const a = play('qa-1'), b = play('qa-1'), c = play('qa-2');
@@ -27,72 +38,130 @@ ok(JSON.stringify(a) === JSON.stringify(b), '같은 seed·같은 입력 → 같�
 ok(JSON.stringify(a) !== JSON.stringify(c), '다른 seed → 다른 state');
 const before = JSON.stringify(a); advance(a, [{ x: 1, y: 0 }], ctx); step(a, { t: 'leave' }, ctx);
 ok(JSON.stringify(a) === before, 'advance·step 은 받은 state 를 바꾸지 않음');
-ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run.wave}, 남은 몹 ${a.cb.mobs.length})`);
-// 줍기: 무리를 정리하면 보상이 바닥에 떨어지고, 자동으로 먹지 않고 눌러야('pick') 크롬·재료가 더해진다
+ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a.run.dead), `균열에서 첫 무리와 싸움(남은 몹 ${mobsOf(a).length})`);
+// 안전지대 도시(FLD-01): 몹이 없고, 공격이 나가지 않고, 체력이 줄지 않는다
 {
-  let s = step(newGame('qa-pick', ctx), { t: 'pickArm', family: '사출' }, ctx);
-  s = structuredClone(s);
-  const g = s.fieldMobs.find((x) => !x.cleared && x.mobs.length);
-  for (const m of g.mobs) { m.sealed = true; m.weak = true; }
+  let s = begin('qa-city');
+  ok(mobsOf(s).length === 0 && !s.fieldMobs, '도시에는 몹이 없음');
+  s.runner.hp = 40; s.runner.st.inf = 100; s.runner.st.infDps = 50;
+  s = advance(s, Array.from({ length: 60 }, () => ({ x: 0, y: 0, ax: s.runner.x + 5, ay: s.runner.y, cast: '기본 공격' })), ctx);
+  ok(!s.fx.some((f) => f.k === 'skill' || f.k === 'dead') && s.runner.hp >= 1 && s.mode === 'field', '도시에서는 공격이 나가지 않고 쓰러지지 않음');
+  const x0 = s.runner.x; s = advance(s, [{ x: 1, y: 0, ax: 0, ay: 0, dodge: true }, ...still(9)], ctx);
+  ok(s.fx.some((f) => f.k === 'roll') && Math.abs(s.runner.x - x0) > 2, '구르기는 도시에서도 됨');
+  ok((s.acts['걷기'] || 0) === 0, '도시 걷기는 걷기 행동 수치에 세지 않음(SKL-02)');
+}
+// 외곽 입구(RFT-01, 04)와 찾은 입구로 바로 이동(FLD-05)
+{
+  let s = begin('qa-gate'); const C = ctx.C;
+  ok(s.rifts.length === C['rft.per_zone'] && s.rifts.every((r) => Math.max(Math.abs(r.x), Math.abs(r.y)) >= C['rft.outer_m']), `입구 ${s.rifts.length}곳이 모두 외곽 띠에 있음`);
+  ok(s.rifts.every((r, i) => s.rifts.every((q, j) => i === j || Math.hypot(r.x - q.x, r.y - q.y) >= C['rft.min_gap'])), `입구끼리 ${C['rft.min_gap']} m 넘게 떨어짐`);
+  const r = s.rifts[1]; let no = step(s, { t: 'travel', rift: r.id }, ctx);
+  ok(no.runner.x === s.runner.x && no.fx.some((f) => f.k === 'deny'), '찾지 못한 입구로는 바로 갈 수 없음');
+  const home = [s.runner.x, s.runner.y]; s.runner.x = r.x + C['fld.find_m'] - 2; s.runner.y = r.y; s = structuredClone(advance(s, still(1), ctx));
+  ok(s.rifts[1].found && s.fx.some((f) => f.k === 'found'), '가까이 가면 찾은 입구가 됨');
+  [s.runner.x, s.runner.y] = home; s = step(s, { t: 'travel', rift: r.id }, ctx);
+  ok(Math.hypot(s.runner.x - r.x, s.runner.y - r.y) <= C['rft.enter_r'] * 2, '찾은 입구로 바로 이동');
+  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx); ok(s.mode === 'rift', '도착한 자리에서 바로 들어갈 수 있음');
+  ok(step(s, { t: 'travel', rift: s.rifts[2].id }, ctx).runner.x === s.runner.x, '균열 안에서는 바로 이동이 안 됨');
+}
+// 길가 자원(FLD-04): 개수·간격·걸어서 닿는 바닥, 눌러 줍기, 균열을 정리하면 다시 참
+{
+  let s = begin('qa-road'); const C = ctx.C, road = (z) => z.ground.filter((d) => d.road);
+  ok(road(s).length === C['fld.road_n'] && road(s).every((d) => d.kind === 'mat' && d.attr && ctx.city.at(d.x, d.y) === 0), `길가 자원 ${road(s).length}개가 바닥에 있음`);
+  const to = distMap(ctx.city, s.runner.x, s.runner.y); ok(road(s).every((d) => to.at(d.x, d.y) > 0), '길가 자원은 모두 걸어서 닿음');
+  const d = road(s)[0]; s.runner.x = d.x; s.runner.y = d.y; s = structuredClone(advance(s, still(5), ctx));
+  ok(road(s).length === C['fld.road_n'], '위에 서 있어도 자동으로 줍지 않음');
+  s = step(s, { t: 'pick', id: d.id }, ctx); ok(road(s).length === C['fld.road_n'] - 1 && s.materials[d.attr] === C['fld.road_mat'], `눌러 주우면 ${d.attr} 재료 +${C['fld.road_mat']}`);
+  s = advance(s, still(200), ctx); ok(road(s).length === C['fld.road_n'] - 1, '시간이 지나도 다시 차지 않음(DG-09)');
+  s = finish(enterRift(s)); ok(s.run.phase === 'done' && road(s).length === C['fld.road_n'], '균열을 정리하면 길가 자원이 다시 참');
+  ok(s.rifts.length === C['rft.per_zone'] && s.zones.z0.purify === C['cty.purify_per_rift'], '정리한 입구 대신 새 입구가 생기고 정화도가 오름');
+}
+// 엘리트를 봉인하고 보스 자리로 가면 보스가 깨어난다 → 보스를 봉인하면 판 끝(RFT-05)
+function finish(s) {
+  const p = planRift(ctx, s.run.x, s.run.y); s = structuredClone(s);
+  for (const m of s.run.groups.find((g) => g.elite).mobs) { m.weak = m.sealed = true; }
+  s = structuredClone(advance(s, still(1), ctx)); s.runner.x = p.front[0]; s.runner.y = p.front[1];
+  s = structuredClone(advance(s, still(2), ctx)); for (const m of s.cb.mobs) { m.weak = m.sealed = true; }
+  return advance(s, still(2), ctx);
+}
+{
+  const s0 = enterRift(begin('qa-rift')), C = ctx.C, p = planRift(ctx, s0.run.x, s0.run.y);
+  ok(s0.run.groups.filter((g) => !g.elite).length === C['rft.groups'] && s0.run.groups.some((g) => g.elite), `무리 ${C['rft.groups']}개와 엘리트가 미리 서 있음`);
+  ok(mobsOf(s0).every((m) => !p.land.solid(m.x, m.y)), '벽 속에 선 몹이 없음');
+  ok(p.homes.every((h) => p.from.at(...h) > 0) && p.land.open(...p.boss, C['rft.boss_open']), `모든 무리에 걸어서 닿고 보스 둘레 ${C['rft.boss_open']} m 가 트임(길 ${Math.round(p.length)} m)`);
+  let s = structuredClone(s0); s.runner.x = p.front[0]; s.runner.y = p.front[1]; s.runner.hp = 1e9; s = advance(s, still(3), ctx);
+  ok(s.run.phase === 'go' && !s.cb.mobs.some((m) => m.boss), '엘리트를 봉인하기 전에는 보스가 깨어나지 않음');
+  const done = finish(s0); ok(done.run.phase === 'done' && done.run.groups.filter((g) => !g.cleared).length === C['rft.groups'], '무리를 다 잡지 않아도 보스까지 갈 수 있음');
+  // 알아채기·포기: 벽이 없고 가까우면 쫓아오고, 자리에서 멀리 끌려 나오면 돌아가 체력을 되찾는다
+  s = structuredClone(s0); s.runner.hp = 1e9; const x = s.run.x, y = s.run.y; s.runner.x = x + 8; s = structuredClone(advance(s, still(1), ctx));
+  ok(s.run.groups[0].chasing && s.fx.some((f) => f.k === 'aggro'), '가까이 가면 무리가 알아챔');
+  const g = s.run.groups[0]; g.home = [x + 500, y]; g.mobs.forEach((m) => { m.hp = 1; m.st.inf = 0; }); s.equipped = []; s.runner.cds = { '기본 공격': 9999 }; s = advance(s, still(1), ctx);
+  ok(s.run.groups[0].returning && s.run.groups[0].mobs.every((m) => m.hp === m.max) && s.acts['따돌림'] === 1, '자리에서 멀어지면 포기하고 체력을 되찾음, 따돌림에 셈');
+  // 쓰러지면 입구에서, 정리한 무리는 그대로(RFT-08)
+  s = structuredClone(s0); s.run.groups[1].cleared = true; s.run.groups[1].mobs.forEach((m) => { m.sealed = m.weak = true; }); s.run.groups[2].mobs[0].hp = 1; s.runner.x += 5; s.run.dead = true; s.runner.hp = 0;
+  s = step(s, { t: 'restart' }, ctx);
+  ok(!s.run.dead && s.runner.x === s.run.x && s.runner.hp === maxHp(s, ctx) && s.run.groups[1].cleared && !s.run.groups[0].cleared && s.run.groups[2].mobs[0].hp === s.run.groups[2].mobs[0].max, '입구에서 다시: 체력 가득, 정리한 무리는 다시 안 나오고 남은 무리는 회복');
+  // 입구에서 나가기(RFT-05)
+  s = structuredClone(s0); s.runner.x += 15; ok(step(s, { t: 'leave' }, ctx).mode === 'rift', '입구에서 멀면 나갈 수 없음');
+  s.runner.x -= 15; s.ground.push({ id: 'gL', kind: 'credit', v: 7, x: s.runner.x, y: s.runner.y, where: 'rift' }, { id: 'gM', kind: 'credit', v: 9, x: s.runner.x + 1, y: s.runner.y, where: 'rift' });
+  s = step(step(s, { t: 'pick', id: 'gL' }, ctx), { t: 'leave' }, ctx);
+  ok(s.mode === 'field' && s.credit === 7 && !s.ground.some((d) => d.where === 'rift') && s.rifts.some((r) => r.x === s0.run.x) && s.zones.z0.purify === 0, '입구로 돌아오면 나갈 수 있고 주운 것만 남음(정화도·상자 없음, 입구 그대로)');
+}
+// 예전 저장(v1): 도시 몹과 하던 균열만 지우고 나머지는 그대로
+{
+  const s = begin('qa-old'); s.v = 1; s.fieldMobs = [{ id: 'g0', mobs: [] }]; s.zones.z0.purify = 32; s.zones.z0.fieldPurify = 2; s.credit = 55; s.skills['파동'] = { level: 2, xp: 1, xpBy: {}, embodied: false, branch: null }; delete s.roadSeq;
+  s.rifts = [{ id: 'r0', zone: 'z0', x: 10.5, y: 10.5, type: '생활망', attr: '물', trait: null, tiers: [1, 2], cleared: false }]; s.mode = 'rift'; s.run = { rift: 'r0', wave: 1, phase: 'wave' }; s.runner.fieldX = 3.5; s.runner.fieldY = 4.5; s.ground = [{ id: 'g1', kind: 'mat', attr: '물', v: 1, x: 1, y: 1 }];
+  const u = upgradeSave(s, ctx);
+  ok(u.v === 2 && !u.fieldMobs && u.mode === 'field' && !u.run && u.runner.x === 3.5 && u.credit === 55 && u.skills['파동'].level === 2 && u.zones.z0.purify === 32, '예전 저장: 몹·하던 균열만 지우고 재화·스킬·정화도는 그대로');
+  ok(u.rifts.length === ctx.C['rft.per_zone'] && u.ground.some((d) => d.id === 'g1') && u.ground.filter((d) => d.road).length === ctx.C['fld.road_n'] && upgradeSave(u, ctx) === u, '예전 저장: 외곽 입구·길가 자원을 새로 놓고, 한 번만 바꿈');
+  ok(advance(u, still(5), ctx).mode === 'field', '바꾼 저장으로 바로 이어서 할 수 있음');
+}
+// 줍기: 무리를 정리하면 재화가 바닥에 떨어지고, 자동으로 먹지 않고 눌러야('pick') 더해진다
+const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
+{
+  let s = enterRift(begin('qa-pick'));
+  for (const m of s.run.groups[0].mobs) { m.sealed = true; m.weak = true; }
   const c0 = s.credit;
-  s = advance(s, [{ x: 0, y: 0 }], ctx);
-  ok(s.ground.length === 2 && s.credit === c0, `무리 정리 → 바닥 보상 ${s.ground.length}개, 줍기 전 크롬 그대로`);
-  const far = structuredClone(s.ground[0]);
-  s = structuredClone(s); s.runner.x = far.x + 20; s = step(s, { t: 'pick', id: far.id }, ctx);
-  ok(s.ground.length === 2 && s.fx.some((f) => f.k === 'deny'), '멀리서는 주울 수 없음');
-  for (const d of structuredClone(s.ground)) {   // 위에 서 있어도 자동으로 받지 않는다
-    s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y;
-    s = advance(s, Array.from({ length: 20 }, () => ({ x: 0, y: 0 })), ctx);
-  }
-  ok(s.ground.length === 2 && s.credit === c0, '위에 서 있어도 자동으로 먹지 않음');
-  for (const d of structuredClone(s.ground)) { s = structuredClone(s); s.runner.x = d.x; s.runner.y = d.y; s = step(s, { t: 'pick', id: d.id }, ctx); }
-  ok(s.ground.length === 0 && s.credit > c0, `눌러서 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
+  s = structuredClone(advance(s, still(1), ctx));
+  ok(lootOf(s).length === 1 && lootOf(s)[0].kind === 'credit' && s.credit === c0 && s.run.groups[0].cleared, '무리 정리 → 재화가 바닥에, 줍기 전 크롬 그대로');
+  const d = structuredClone(lootOf(s)[0]);
+  s.runner.x = d.x + 12; s = structuredClone(step(s, { t: 'pick', id: d.id }, ctx));
+  ok(lootOf(s).length === 1 && s.fx.some((f) => f.k === 'deny'), '멀리서는 주울 수 없음');
+  s.runner.x = d.x; s.runner.y = d.y; s = structuredClone(advance(s, still(20), ctx));
+  ok(lootOf(s).length === 1 && s.credit === c0, '위에 서 있어도 자동으로 먹지 않음');
+  s = step(s, { t: 'pick', id: d.id }, ctx);
+  ok(lootOf(s).length === 0 && s.credit > c0, `눌러서 받음(크롬 ${c0} → ${Math.round(s.credit)})`);
 }
-// 균열 안에서는 필드 바닥 보상을 줍지 않는다(좌표가 다름) — 나온 뒤에 그대로 남아 있다
+// 균열 안에서는 도시 바닥의 것을 줍지 못한다 — 나온 뒤에 그대로 남아 있다
 {
-  let s = step(newGame('qa-pick2', ctx), { t: 'pickArm', family: '사출' }, ctx);
-  s = structuredClone(s);
-  const r = s.rifts[0]; s.runner.x = r.x; s.runner.y = r.y;
-  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
+  let s = enterRift(begin('qa-pick2'));
   s.ground = [{ id: 'g9', kind: 'credit', v: 5, x: s.runner.x, y: s.runner.y }];   // 러너 바로 밑
-  s = advance(s, Array.from({ length: 30 }, () => ({ x: 0, y: 0 })), ctx);
-  ok(s.mode === 'rift' && s.ground.length === 1 && s.credit === 0, '균열 안에서는 필드 바닥 보상을 줍지 않음');
+  s = step(s, { t: 'pick', id: 'g9' }, ctx);
+  ok(s.mode === 'rift' && s.ground.length === 1 && s.credit === 0, '균열 안에서는 도시 바닥의 것을 줍지 않음');
 }
-// 몹이 장비를 떨군다: 엘리트를 여럿 봉인하면 바닥에 장비가 생기고, 주워야 가방에 들어간다. 균열에서 나오면 남은 것을 챙기고, 쓰러진 판은 못 챙긴다
+// 몹이 장비를 떨군다: 엘리트를 여럿 봉인하면 바닥에 장비가 생기고, 주워야 가방에 들어간다. 보스를 봉인한 판은 남은 것을 챙기고, 쓰러진 판은 못 챙긴다
 {
-  let s = step(newGame('qa-drop', ctx), { t: 'pickArm', family: '사출' }, ctx);
-  s = structuredClone(s);
-  const g = s.fieldMobs.find((x) => !x.cleared && x.mobs.length);
-  for (const m of g.mobs) { m.elite = true; m.hp = 0; m.weak = true; m.x = g.home[0]; m.y = g.home[1]; }   // 약해진 엘리트를 무리 자리에
+  let s = enterRift(begin('qa-drop'));
+  const g = s.run.groups[0], n = g.mobs.length;
+  for (const m of g.mobs) { m.elite = true; m.hp = 0; m.weak = true; }   // 약해진 엘리트를 러너 자리에
   const bag0 = s.gear.bag.length + s.chips.length;
-  // 봉인은 곁에 서야 되므로 러너를 몹 자리로 옮겨 봉인 시간만큼 돌린다
-  s.runner.x = g.home[0]; s.runner.y = g.home[1];   // 먼 무리는 계산을 쉬므로 무리 자리로
-  s = advance(s, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 5 }, () => ({ x: 0, y: 0 })), ctx);
-  const items = s.ground.filter((d) => d.kind === 'item');
-  const bagNow = s.gear.bag.length + s.chips.length;
-  ok(g.mobs.length > 0 && items.length + (bagNow - bag0) > 0, `엘리트 ${g.mobs.length}마리 봉인 → 장비 ${items.length + bagNow - bag0}개 떨굼(엘리트 확률 ${ctx.C['rft.mob_drop']['엘리트']})`);
-  // 떨어진 장비는 눌러 주울 때만 가방에 든다: 먼 것·밟기만 한 것은 그대로, 누르면 가방 +1
-  s = structuredClone(s);
+  s = structuredClone(advance(s, still(Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 5), ctx));
+  const items = s.ground.filter((d) => d.kind === 'item').length;
+  ok(items > 0 && s.gear.bag.length + s.chips.length === bag0, `엘리트 ${n}마리 봉인 → 장비 ${items}개가 바닥에(엘리트 확률 ${ctx.C['rft.mob_drop']['엘리트']})`);
+  // 떨어진 장비는 눌러 주울 때만 가방에 든다
   const far = { kind: 'part', id: 'pX', slot: 'skin', family: null, grade: 1, up: 0, chips: [] };
-  s.ground = [{ id: 'gF', kind: 'item', item: far, x: s.runner.x + 10, y: s.runner.y }];
+  s.ground = [{ id: 'gF', kind: 'item', item: far, x: s.runner.x, y: s.runner.y, where: 'rift' }];
   const b1 = s.gear.bag.length;
-  s = advance(s, [{ x: 0, y: 0 }], ctx);
-  ok(s.gear.bag.length === b1 && s.ground.length === 1, '멀리 떨어진 장비는 가방에 들지 않음');
-  s = structuredClone(s); s.runner.x += 10;
-  s = advance(s, [{ x: 0, y: 0 }], ctx);
+  s = structuredClone(advance(s, still(5), ctx));
   ok(s.gear.bag.length === b1 && s.ground.length === 1, '위에 서 있어도 장비를 자동으로 줍지 않음');
-  s = step(s, { t: 'pick', id: 'gF' }, ctx);
+  s = structuredClone(step(s, { t: 'pick', id: 'gF' }, ctx));
   ok(s.gear.bag.length === b1 + 1 && s.ground.length === 0 && s.gear.bag.some((p) => p.id === 'pX'), '눌러서 줍으면 장비가 가방에 들어감');
-  // 균열: 바닥 장비를 둔 채 나가기 → 챙김 / 쓰러진 채 나가기 → 못 챙김
-  const r = s.rifts[0]; s = structuredClone(s); s.runner.x = r.x; s.runner.y = r.y; s.ground = [];
-  s = step(s, { t: 'enter', rift: r.id, tier: 1 }, ctx);
   const it = { kind: 'chip', id: 'cX', attr: '전기', grade: 0, up: 0 };
   s.ground = [{ id: 'gR', kind: 'item', item: it, x: s.runner.x + 30, y: s.runner.y, where: 'rift' }];
-  const c0 = s.chips.length;
-  s.run.phase = 'done';   // 나가기는 판이 끝났거나 쓰러졌을 때만
-  const left = step(s, { t: 'leave' }, ctx);
-  ok(left.mode === 'field' && left.chips.length === c0 + 1 && left.ground.length === 0, '균열에서 나가면 줍지 않은 장비를 챙겨 나옴');
-  const dead = structuredClone(s); dead.run.phase = 'wave'; dead.run.dead = true;
+  const c0 = s.chips.length, done = structuredClone(s); done.run.phase = 'done';
+  const left = step(done, { t: 'leave' }, ctx);
+  ok(left.mode === 'field' && left.chips.length === c0 + 1 && left.ground.length === 0, '보스를 봉인하고 나가면 줍지 않은 장비를 챙겨 나옴');
+  const dead = structuredClone(s); dead.run.dead = true;
   const left2 = step(dead, { t: 'leave' }, ctx);
   ok(left2.chips.length === c0 && left2.ground.length === 0, '쓰러진 판은 바닥 장비를 못 챙김');
 }
@@ -171,11 +240,12 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   let u2 = structuredClone(u); u2.jobs['레인메이커'] = 3; u2.jobs['아카이버'] = 3; u2 = tick1(u2);
   ok(jobGrade(u2, '클라우드 시더') === 2, '둘이 Ⅲ → 상위 Ⅱ');
   ok(Math.abs(jobStat(u2, ctx, '피해') - 0.05 * (1 + C.tables.ranks[u2.rank]['지속 능력 늘림'] + C['skl.job_combo_mult'])) < 1e-9, '상위 Ⅱ → 부모 지속 능력 +50%');
+  s = enterRift(s);   // 여기부터는 싸움이 있어야 하므로 균열 안에서
   // 궁극: Ⅳ 기본 직업의 스킬은 skl.job_ult_every 번에 한 번 크게(범위·피해 ×)
   const M = C['skl.job_ult_every'], cast = (ult4, count) => {
     let z = structuredClone(s); z.jobs['레인메이커'] = ult4 ? 4 : 3; z.jobUlt = { '디지털 비': count };
     z.equipped = ['디지털 비']; z.skills['디지털 비'].level = 0;
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length);
     z.runner.x = g.home[0]; z.runner.y = g.home[1];
     g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; });
     g.chasing = true;
@@ -188,11 +258,11 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   ok(fx(big)?.ult === true && Math.abs(fx(big).r / fx(plain).r - C['skl.job_ult_mult']['범위']) < 1e-9, `${M}번째는 궁극 — 범위 ×${C['skl.job_ult_mult']['범위']}`);
   ok(fx(g3) && !fx(g3).ult, 'Ⅲ등급은 궁극 없음(Ⅳ부터)');
   ok(big.jobUlt['디지털 비'] === M, '쓸 때마다 궁극 세는 수가 늚');
-  const hitMobs = (z) => z.fieldMobs.flatMap((g) => g.mobs).filter((m) => m.hp < m.max && !m.weak);   // 약해진 몹은 상태가 지워짐
+  const hitMobs = (z) => z.run.groups.flatMap((g) => g.mobs).filter((m) => m.hp < m.max && !m.weak);   // 약해진 몹은 상태가 지워짐
   ok(hitMobs(plain).length > 0 && hitMobs(plain).every((m) => m.st.wet > 0), '디지털 비 부가 효과: 맞은 몹이 젖음');
   {
     let z = structuredClone(s); z.jobs['스캐너'] = 1; z.skills['스캔'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['스캔'];
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
     g.mobs.forEach((m, i) => { m.x = g.home[0] + 3 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; }); g.chasing = true; z.runner.cds = {}; z.runner.hp = 1e9;
     const kinds = g.mobs.map((m) => m.kind); z.traitSeen = [];
     z = advance(z, [{ x: 0, y: 0 }], ctx);
@@ -209,7 +279,7 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   {
     const run = (pile) => {
       let z = structuredClone(s); z.jobs['아카이버'] = 1; z.skills['데이터'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['데이터']; z.jobData = pile; z.runner.cds = { '기본 공격': 9999 };
-      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+      const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
       g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; m.hp = m.max = 1e6; }); g.chasing = true; z.runner.hp = 1e9;
       return advance(z, [{ x: 0, y: 0 }], ctx);
     };
@@ -217,10 +287,10 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     const v = (z) => z.fx.find((f) => f.k === 'hit')?.v;
     ok(v(a0) > 0 && Math.abs(v(a10) / v(a0) - (1 + D['최대'] * D['쌓임당'])) < 0.05, `데이터: 조각 ${D['최대']}개 → 피해 ×${1 + D['최대'] * D['쌓임당']}`);
     ok(a10.jobData === 0, '데이터를 쓰면 조각이 비워짐');
-    let sl = structuredClone(s); sl.jobs['아카이버'] = 1; const g2 = sl.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    let sl = structuredClone(s); sl.jobs['아카이버'] = 1; const g2 = sl.run.groups.find((x) => !x.cleared && x.mobs.length);
     for (const m of g2.mobs) { m.sealed = true; m.weak = true; } sl.runner.x = g2.home[0]; sl.runner.y = g2.home[1];
     sl = advance(sl, [{ x: 0, y: 0 }], ctx);
-    const g3 = sl.fieldMobs.find((x) => x.id === g2.id), n = g3.mobs.length; g3.cleared = false;
+    const g3 = sl.run.groups.find((x) => x.id === g2.id), n = g3.mobs.length; g3.cleared = false;
     for (const m of g3.mobs) { m.sealed = false; m.weak = true; m.seal = 0; m.hp = 0; m.x = g3.home[0] + 0.3; m.y = g3.home[1]; }
     sl.jobData = 0;
     sl = advance(sl, Array.from({ length: Math.ceil(ctx.C['cbt.seal_s'] / ctx.dt) + 3 }, () => ({ x: 0, y: 0 })), ctx);
@@ -229,15 +299,15 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   // 표시(스캐너): 스캔에 맞은 몹은 잠시 무엇에 맞든 더 아프고, 시간이 지나면 사라짐
   {
     let z = structuredClone(s); z.jobs['스캐너'] = 1; z.skills['스캔'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['스캔']; z.runner.cds = { '기본 공격': 9999 }; z.runner.iframe = 9999;
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
-    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    for (const o of z.run.groups) if (o !== g) o.cleared = true;
     g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 2; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
     z = advance(z, [{ x: 0, y: 0 }], ctx);
-    const m0 = () => z.fieldMobs.find((x) => x.id === g.id).mobs[0];
+    const m0 = () => z.run.groups.find((x) => x.id === g.id).mobs[0];
     ok(m0().mark > 0, '표시: 스캔에 맞은 몹에 약점이 드러남');
     z.runner.cds = { '기본 공격': 0, '스캔': 9999 };   // 이제 기본 공격만 나가게
     const withMark = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
-    z.fieldMobs.find((x) => x.id === g.id).mobs[0].mark = 0;
+    z.run.groups.find((x) => x.id === g.id).mobs[0].mark = 0;
     const plain = advance(structuredClone(z), [{ x: 0, y: 0 }], ctx);
     const hit = (st) => st.fx.find((f) => f.k === 'hit' && f.id === g.mobs[0].id)?.v;
     ok(hit(withMark) > 0 && hit(plain) > 0 && Math.abs(hit(withMark) / hit(plain) - (1 + ctx.C['skl.job_mark']['피해'])) < 0.15, `표시: 표시된 몹은 같은 공격에 피해 ×${1 + ctx.C['skl.job_mark']['피해']}(${hit(plain)} → ${hit(withMark)})`);
@@ -252,8 +322,8 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   // 쓰러지면 마지막에 맞은 것을 알려 줌
   {
     let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 0.5;
-    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 0.5;
+    for (const o of z.run.groups) if (o !== g) o.cleared = true;
     g.mobs.forEach((m, i) => { m.mode = 'chase'; m.x = g.home[0] + 0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true;
     z = advance(z, Array.from({ length: 40 }, () => ({ x: 0, y: 0 })), ctx);
     const d = z.fx.find((f) => f.k === 'dead');
@@ -262,8 +332,8 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   // 단비(레인메이커): 맞은 몹마다 러너 체력이 참
   {
     let z = structuredClone(s); z.jobs['레인메이커'] = 1; z.skills['디지털 비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['디지털 비']; z.runner.cds = { '기본 공격': 9999 };
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
-    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1];
+    for (const o of z.run.groups) if (o !== g) o.cleared = true;
     g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; if (i >= 3) m.weak = true; }); g.chasing = true;
     z.runner.hp = 5; z.runner.iframe = 99;   // 몹에게 맞지 않게
     const mx = maxHp(z, ctx);
@@ -275,14 +345,14 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   {
     const lose = (infected) => {
       let z = structuredClone(s); z.jobs['덤프 러너'] = 1; z.equipped = [];
-      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
-      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+      const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+      for (const o of z.run.groups) if (o !== g) o.cleared = true;
       g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0]; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
       const m0 = g.mobs[0]; if (infected) { m0.st.inf = 99999; m0.st.infDps = 0; }
       z.cb.areas.push({ kind: 'trap', id: '쏟아짐', x: g.home[0], y: g.home[1], r: 3, t: 5, dps: 100, attr: null });
       z.cb.areas[0].t = 2;
       z = advance(z, [{ x: 0, y: 0 }], ctx);
-      const mm = z.fieldMobs.find((x) => x.id === g.id).mobs[0]; return m0.max - mm.hp;
+      const mm = z.run.groups.find((x) => x.id === g.id).mobs[0]; return m0.max - mm.hp;
     };
     const a = lose(false), b = lose(true);
     const want = 100 * ctx.C['skl.job_fester'] * ctx.dt;   // 감염 자체의 틱 피해는 둘 다 같으므로 차이만 본다
@@ -291,22 +361,22 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   // 씨앗(클라우드 시더): 맞은 몹이 잠시 뒤 한 번 더 터짐
   {
     let z = structuredClone(s); z.jobs['클라우드 시더'] = 1; z.skills['씨앗비'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['씨앗비']; z.runner.cds = { '기본 공격': 9999 };
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
-    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.run.groups) if (o !== g) o.cleared = true;
     g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1.5; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
     z = advance(z, [{ x: 0, y: 0 }], ctx);
-    const first = z.fx.filter((f) => f.k === 'hit').length, seeded = !!z.fieldMobs.find((x) => x.id === g.id).mobs[0].seed;
+    const first = z.fx.filter((f) => f.k === 'hit').length, seeded = !!z.run.groups.find((x) => x.id === g.id).mobs[0].seed;
     z.runner.cds = { '기본 공격': 9999, '씨앗비': 9999 };
-    const hp0 = z.fieldMobs.find((x) => x.id === g.id).mobs[0].hp;
+    const hp0 = z.run.groups.find((x) => x.id === g.id).mobs[0].hp;
     z = advance(z, Array.from({ length: Math.ceil(ctx.C['skl.job_seed']['뒤'] / ctx.dt) + 2 }, () => ({ x: 0, y: 0 })), ctx);
     ok(seeded && first === 1, '씨앗: 맞은 몹에 씨앗이 심김');
-    ok(!z.fieldMobs.find((x) => x.id === g.id).mobs[0].seed && z.fieldMobs.find((x) => x.id === g.id).mobs[0].hp < hp0, '씨앗: 시간이 지나면 한 번 더 터지고(체력 줄어듦) 사라짐');
+    ok(!z.run.groups.find((x) => x.id === g.id).mobs[0].seed && z.run.groups.find((x) => x.id === g.id).mobs[0].hp < hp0, '씨앗: 시간이 지나면 한 번 더 터지고(체력 줄어듦) 사라짐');
   }
   // 따라붙음(하드와이어): 깔린 장판이 러너를 따라다님
   {
     let z = structuredClone(s); z.jobs['하드와이어'] = 1; z.skills['회로'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['회로']; z.runner.cds = { '기본 공격': 9999 };
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
-    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.run.groups) if (o !== g) o.cleared = true;
     g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 1.5; m.y = g.home[1]; if (i > 0) m.weak = true; }); g.chasing = true;
     z = advance(z, [{ x: 0, y: 0 }], ctx);
     const ry0 = z.runner.y;
@@ -317,8 +387,8 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   // 먼 곳(브로드캐스터): 같은 줄에서 먼 몹이 더 아픔
   {
     let z = structuredClone(s); z.jobs['브로드캐스터'] = 1; z.skills['신호'] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = ['신호']; z.runner.cds = { '기본 공격': 9999 };
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
-    for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9;
+    for (const o of z.run.groups) if (o !== g) o.cleared = true;
     g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + (i === 0 ? 3 : 13); m.y = g.home[1]; if (i > 1) m.weak = true; }); g.chasing = true;
     z = advance(z, [{ x: 0, y: 0 }], ctx);
     const hs = z.fx.filter((f) => f.k === 'hit').sort((a, b) => a.x - b.x);
@@ -328,8 +398,8 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
   {
     const setup = (jobId, skill, nMobs) => {
       let z = structuredClone(s); z.jobs[jobId] = 1; z.skills[skill] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null }; z.equipped = [skill]; z.runner.cds = { '기본 공격': 9999 };
-      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9; z.runner.fx = 1; z.runner.fy = 0;
-      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;   // 다른 무리가 줄에 걸리지 않게
+      const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1e9; z.runner.fx = 1; z.runner.fy = 0;
+      for (const o of z.run.groups) if (o !== g) o.cleared = true;   // 다른 무리가 줄에 걸리지 않게
       g.mobs.forEach((m, i) => { m.hp = m.max = 1e6; m.mode = 'chase'; m.x = g.home[0] + 2 + i * 0.4; m.y = g.home[1]; if (i >= nMobs) m.weak = true; }); g.chasing = true;
       return advance(z, [{ x: 0, y: 0 }], ctx);
     };
@@ -337,8 +407,8 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     ok(gz.runner.guard > 0, `막: 인터페이스를 쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 줄어듦`);
     const hit = (guard) => {
       let z = structuredClone(s); z.equipped = []; z.runner.cds = { '기본 공격': 9999 };
-      const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1000; z.runner.guard = guard;
-      for (const o of z.fieldMobs) if (o !== g) o.cleared = true;
+      const g = z.run.groups.find((x) => !x.cleared && x.mobs.length); z.runner.x = g.home[0]; z.runner.y = g.home[1]; z.runner.hp = 1000; z.runner.guard = guard;
+      for (const o of z.run.groups) if (o !== g) o.cleared = true;
       g.mobs.forEach((m, i) => { m.mode = 'chase'; m.x = g.home[0] + 0.8 + i * 0.01; m.y = g.home[1]; }); g.chasing = true;
       z = advance(z, Array.from({ length: 60 }, () => ({ x: 0, y: 0 })), ctx);
       return 1000 - z.runner.hp;
@@ -355,7 +425,7 @@ ok(a.mode === 'rift' && a.run.wave >= 1, `균열 판이 진행됨(무리 ${a.run
     let z = structuredClone(s); z.jobs['오버라이터'] = 1;
     for (const id of ['덮어쓰기', '디지털 비']) z.skills[id] = z.skills[id] || { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
     z.equipped = ['덮어쓰기', '디지털 비'];
-    const g = z.fieldMobs.find((x) => !x.cleared && x.mobs.length);
+    const g = z.run.groups.find((x) => !x.cleared && x.mobs.length);
     z.runner.x = g.home[0]; z.runner.y = g.home[1];
     g.mobs.forEach((m, i) => { m.x = g.home[0] + 1 + i * 0.1; m.y = g.home[1]; m.mode = 'chase'; }); g.chasing = true;
     z.runner.cds = { '디지털 비': 9999 }; z.runner.hp = 1e9;

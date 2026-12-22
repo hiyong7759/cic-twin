@@ -26,9 +26,8 @@
 - 어느 구역이든 걸어 들어갈 수 있다. 높은 등급 균열의 입구가 잠겨 있을 뿐이다(CTY-06).
 
 ### CTY-04 정화도는 눈에 보이는 변화로 〔결정: 보이는 변화 / 제안: 값〕
-- 균열을 정리하면 +`cty.purify_per_rift`, 필드 몹 무리는 +`cty.purify_per_field`. 0~100%.
+- 균열을 정리하면 +`cty.purify_per_rift`. 0~100%. 균열과 보스로만 오른다.
 - % 숫자보다 구역이 밝아지는 것으로 보여 준다: `cty.light_steps` 단계마다 구역 색·밝기가 바뀌고 짧은 완료 연출.
-- 필드 몹만으로는 `cty.field_cap` 까지만 오른다. 그 위는 균열·보스로.
 근거: R6(빛뿌리·쓰시마 안개 걷힘 = 보이는 변화가 보상, 원신 % 가 너무 쉽게 찬다는 비판).
 
 ### CTY-05 구역 보스 〔결정〕
@@ -50,8 +49,6 @@
 | cty.tiers | 5 | 근거 없음 |
 | cty.tier_weight | [1, 2, 3, 5, 8] | 근거 없음 (등급별 몹 강도·보상 배수) |
 | cty.purify_per_rift | 15 % | 근거 없음 |
-| cty.purify_per_field | 2 % | 근거 없음 |
-| cty.field_cap | 30 % | 근거 없음 |
 | cty.purify_per_boss | 30 % | 근거 없음 |
 | cty.boss_at | 60 % | 근거 없음 |
 | cty.light_steps | 4 | 근거 없음 |

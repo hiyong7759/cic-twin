@@ -84,6 +84,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .slot .ic { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; font-size: 19px; font-weight: 800; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c, #6a56b8) 42%, #0a0620), #0a0620 78%); }
 .slot .ic svg { width: 84%; height: 84%; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c, #fff) 70%, transparent)); }
 .slot:hover { border-color: #fff; }
+.skillbar.safe .slot .ic { opacity: .4; filter: saturate(.3); }   /* 도시(안전지대)에서는 쓸 수 없음 */
 .slot.empty { border-color: #4a3a8a; } .slot.empty .ic { background: radial-gradient(circle, #1a1240, #0a0620 75%); color: #5f5090; font-weight: 400; font-size: 26px; }
 .slot.locked { cursor: default; opacity: .75; } .slot.locked .ic svg { width: 42%; height: 42%; filter: none; }
 .slot .key.mouse { padding: 0 3px; } .slot .key.mouse svg { width: 11px; height: 13px; }

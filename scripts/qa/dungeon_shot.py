@@ -1,5 +1,5 @@
 """던전 게임(/dungeon) 화면 확인 — PC 가로 화면(1600×900)으로 열어 장면마다 스크린샷을 찍는다.
-존재 이유: 게임 화면을 사람이 매번 손으로 열지 않고 같은 장면(시작·필드·몹·균열 입구·균열 안·보스·쓰러짐·창)을 찍어 직접 본다.
+존재 이유: 게임 화면을 사람이 매번 손으로 열지 않고 같은 장면(시작·도시·균열 입구·변형된 거리 싸움·지도·보스·쓰러짐·창)을 찍어 직접 본다.
   키보드(WASD·Q·Space·1)와 마우스(조준·왼쪽 단추)로 실제로 조작해 본다.
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/dungeon_shot.py [출력 폴더=/tmp/cic-qa/dungeon]
 """
@@ -35,27 +35,24 @@ with sync_playwright() as p:
     page.mouse.move(W / 2 + 200, H / 2 - 120)
     page.keyboard.down("KeyW"); time.sleep(1.5); page.keyboard.up("KeyW")
     shot(page, "2_field")
-    # 필드 몹 무리 근처: 마우스로 겨누고 왼쪽 단추를 누르고 있기
-    page.evaluate("() => window.__dungeon.patch(st => { const g = st.fieldMobs[0]; st.runner.x = g.home[0] + 9; st.runner.y = g.home[1]; return st; })")
-    time.sleep(1)
-    aim_at(page, "(() => { const s = window.__dungeon.state, g = s.fieldMobs[0], m = g.mobs.find(m => !m.weak) || g.mobs[0]; return [m.x, m.y]; })()")
-    page.mouse.down(); time.sleep(10)
-    aim_at(page, "(() => { const s = window.__dungeon.state, g = s.fieldMobs[0], m = g.mobs.find(m => !m.weak) || g.mobs[0]; return [m.x, m.y]; })()")
-    shot(page, "3_fight", 0.3)
-    page.mouse.up()
-    page.keyboard.press("Space"); page.keyboard.press("Digit1")
-    shot(page, "4_roll_flask", 0.3)
     # 균열 입구 — 등급 고르기
-    page.evaluate("() => window.__dungeon.patch(st => { st.fieldMobs.forEach(g => { g.chasing = false; g.returning = true; g.mobs.forEach(m => m.mode = 'return'); }); const r = st.rifts[0]; st.runner.x = r.x + 2; st.runner.y = r.y - 2; return st; })")
+    page.evaluate("() => window.__dungeon.patch(st => { const r = st.rifts[0]; st.runner.x = r.x + 2; st.runner.y = r.y - 2; return st; })")
     time.sleep(1.5)
     aim_at(page, "(() => { const r = window.__dungeon.state.rifts[0]; return [r.x, r.y]; })()")
     time.sleep(0.5); page.mouse.down(); page.mouse.up()
     shot(page, "5_rift_gate", 1)
     page.get_by_role("button", name="1등급 들어가기").click()
-    page.mouse.move(W / 2, H / 2 - 200)
-    page.mouse.down(); shot(page, "6_rift_wave", 14); page.mouse.up()
-    # 보스: 무리를 건너뛰고 보스로(장면 확인용)
-    page.evaluate("() => window.__dungeon.patch(st => { st.cb.mobs = []; st.run.wave = 4; st.run.phase = 'gap'; st.run.timer = 1; return st; })")
+    shot(page, "6_rift_gate", 2)
+    # 첫 무리 옆으로 옮겨, 마우스로 겨누고 왼쪽 단추를 누르고 있기
+    page.evaluate("() => window.__dungeon.patch(st => { const g = st.run.groups[0]; st.runner.x = g.home[0]; st.runner.y = g.home[1]; return st; })")
+    near = "(() => { const s = window.__dungeon.state, g = s.run.groups[0], m = g.mobs.find(m => !m.weak) || g.mobs[0]; return [m.x, m.y]; })()"
+    time.sleep(0.5); aim_at(page, near); page.mouse.down(); time.sleep(6); aim_at(page, near)
+    shot(page, "3_fight", 0.3); page.mouse.up()
+    page.keyboard.press("Space"); page.keyboard.press("Digit1"); shot(page, "4_roll_flask", 0.3)
+    page.keyboard.press("Tab"); shot(page, "6_rift_map", 0.5); page.keyboard.press("Tab")
+    # 보스: 엘리트를 봉인한 셈 치고 보스 자리로(장면 확인용)
+    page.evaluate("""async () => { const { planRift } = await import('/dungeon/engine/game.js'); window.__dungeon.patch(st => { const f = planRift(window.__dungeon.ctx, st.run.x, st.run.y).front;
+      st.run.groups.forEach(g => { g.cleared = true; g.chasing = false; g.mobs.forEach(m => { m.weak = m.sealed = true; }); }); st.runner.hp = 1e6; st.runner.x = f[0]; st.runner.y = f[1]; return st; }); }""")
     shot(page, "7_boss", 5)
     page.evaluate("() => window.__dungeon.patch(st => { const m = st.cb.mobs.find(m => m.boss); if (m) m.hp = m.max * 0.45; return st; })")
     shot(page, "8_boss_phase2", 4)
@@ -64,7 +61,7 @@ with sync_playwright() as p:
     shot(page, "9_dead", 2)
     page.get_by_role("button", name="나가기").click()
     time.sleep(1)
-    page.evaluate("""() => window.__dungeon.patch(st => { st.fieldMobs.forEach(g => { g.chasing = false; }); st.skills['휩쓸기'] = {level: 2, xp: 40, xpBy: {}, embodied: false}; st.equipped = ['휩쓸기'];
+    page.evaluate("""() => window.__dungeon.patch(st => { st.skills['휩쓸기'] = {level: 2, xp: 40, xpBy: {}, embodied: false}; st.equipped = ['휩쓸기'];
       st.chips.push({id: 'c90', attr: '전기', grade: 0, up: 0}); st.gear.bag.push({id: 'p90', slot: 'arm', family: '충격', grade: 1, up: 0, chips: []}); st.gear.bag.push({id: 'p91', slot: 'skin', family: null, grade: 2, up: 1, chips: []}); st.credit = 120; st.materials = {물: 5}; return st; })""")
     page.keyboard.press("KeyI"); page.keyboard.press("KeyK")
     time.sleep(0.5)

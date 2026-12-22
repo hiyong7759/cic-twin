@@ -4,7 +4,7 @@
 
 ### DGE-01 같은 입력이면 같은 결과 〔제안〕
 - 상태 바꾸기는 순수 함수: `next = step(state, action, coef)`.
-- 무작위는 `rng(seed, stream, keys)` 하나만 쓴다. stream 이름: `spawn`(균열·필드 몹 위치·균열 등급), `mob`(무리 구성·보스 패턴 조합), `drop`(장비 드랍), `survey`(조사 등급과 어느 조각인지). 운 보정 횟수(FLD-03, GER-05)는 상태에 둔다.
+- 무작위는 `rng(seed, stream, keys)` 하나만 쓴다. stream 이름: `spawn`(균열 위치·등급), `road`(길가 자원), `mob`(무리 구성·보스 패턴 조합), `drop`(장비 드랍), `survey`(조사 등급과 어느 조각인지). 운 보정 횟수(FLD-03, GER-05)는 상태에 둔다.
 - 필드와 균열 모두 `cbt.tick_ms` 틱마다 `tick(world, stick)`. 입력은 틱마다 스틱 값 하나(방향·세기). seed + 입력 목록이면 전부 다시 재생된다.
 
 ### DGE-02 상태는 JSON 하나 〔제안〕
@@ -14,9 +14,9 @@
   runner: { pos, hp },
   openTier,                          // 열린 가장 높은 등급(CTY-06)
   zones: { [구역]: { tier, purify, bossOpen, bossDone } },
-  rifts: [ { id, zone, pos, type, tier, shape, cleared } ],
-  run: { rift, wave, atBoss } | null,   // 판 진행(RFT-05, 보스 앞 다시 RFT-08)
-  fieldMobs: [ { id, zone, home, pos, tier, hp, chasing } ],
+  rifts: [ { id, zone, pos, type, tier, found, cleared } ],   // found: 찾은 입구(FLD-05)
+  run: { rift, phase, atBoss, dead, groups: [ { id, home, chasing, cleared, mobs } ] } | null,   // 판 진행(RFT-05, 08)
+  ground: [ { id, kind, attr, v, pos, where, road } ],   // 바닥 보상(RFT-09)·길가 자원(FLD-04)
   acts: { [행동 수치]: 값 },          // SKL-02
   skills: { [id]: { level, xp, xpBy: { [속성]: 경험 }, embodied, branch } },   // xpBy: SKL-03 속성별
   equipped: [ skillId, ... ],        // skl.slots + 러너 격이 주는 칸 까지
@@ -43,9 +43,10 @@
 ### DGE-04 행동 목록 〔제안〕
 | 행동 | 규칙 |
 |---|---|
-| `stick(dir, power)` | 틱마다 이동(FLD-02). 필드 몹 어그로·도망·전투도 이 안에서(FLD-04) |
+| `stick(dir, power)` | 틱마다 이동(FLD-02). 균열 무리 어그로·도망·전투도 이 안에서(RFT-05) |
 | `open(box)` | 건물 안 상자 열기(FLD-03, FLD-06) |
 | `enter(rift, tier)` / `leave()` / `retryBoss()` | 균열 들어가기·나가기(RFT-05), 보스 앞에서 다시(RFT-08) |
+| `travel(rift)` | 찾은 입구로 바로 이동(FLD-05) |
 | `pickArm(part)` | 시작 팔 부품 고르기(SKL-14) |
 | `branch(skill, pick)` | 스킬 트리 갈림·다시 고르기(SKL-07) |
 | `variant(job, pick)` | 직업 스킬 변형 고르기(SKL-14 Ⅲ등급) |
@@ -60,8 +61,8 @@
 ### DGE-05 싸움 함수 〔제안〕
 | 함수 | 하는 일 |
 |---|---|
-| `startRun(state, rift)` | 공간 하나에 졸개 무리·엘리트·보스(패턴 조합) 만들기(RFT-05, CBT-02, 05) |
-| `tick(world, stick)` | 이동·어그로·자동 발동·피해·속성 상호작용·죽음 판정, 행동 수치 쌓기(CBT-01, 04, 08, FLD-04, SKL-02) |
+| `startRun(state, rift)` | 입구 둘레 도시를 잘라 변형하고 무리·엘리트를 길을 따라 놓기(RFT-05, CBT-02, 05) |
+| `tick(world, stick)` | 이동·어그로·자동 발동·피해·속성 상호작용·죽음 판정, 행동 수치 쌓기(CBT-01, 04, 08, RFT-05, SKL-02) |
 | `clearGroup(state, group)` | 보상·숙련·연구·통찰·새 스킬 확인(RFT-09, SKL-02, 03, KNW-06, SKL-10) |
 
 ### DGE-06 헤드리스 실행기 〔제안〕

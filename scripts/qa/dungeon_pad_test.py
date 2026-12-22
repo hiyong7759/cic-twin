@@ -61,20 +61,26 @@ with sync_playwright() as p:
     t_bag = page.evaluate("window.__dungeon.state.t")
     check("가방을 열어도 게임은 흐름(멈추지 않음)", until(f"window.__dungeon.state.t > {t_bag}", 20))
     def goto(t):
-        for _ in range(400):
+        t0 = time.time()
+        while time.time() - t0 < 60:   # 느린 컴퓨터에서는 한 걸음이 커서 지나치므로, 정말 멈춰 선 자리를 보고 끝낸다
             cx, cy = page.evaluate("[parseFloat(document.querySelector('#padcur').style.left), parseFloat(document.querySelector('#padcur').style.top)]")
             dx, dy = t[0]-cx, t[1]-cy
-            if abs(dx) < 8 and abs(dy) < 8: break
-            page.evaluate(f"window.__pad.axes=[{max(-1,min(1,dx/60))},{max(-1,min(1,dy/60))},0,0]"); time.sleep(0.15)
-        page.evaluate("window.__pad.axes=[0,0,0,0]"); time.sleep(0.2)
+            if abs(dx) < 8 and abs(dy) < 8:
+                page.evaluate("window.__pad.axes=[0,0,0,0]"); frames(2)
+                cx, cy = page.evaluate("[parseFloat(document.querySelector('#padcur').style.left), parseFloat(document.querySelector('#padcur').style.top)]")
+                if abs(t[0]-cx) < 14 and abs(t[1]-cy) < 14: return True
+                continue
+            page.evaluate(f"window.__pad.axes=[{max(-1,min(1,dx/60))},{max(-1,min(1,dy/60))},0,0]"); frames(1)
+            page.evaluate("window.__pad.axes=[0,0,0,0]"); frames(1)
+        return False
     until("document.querySelectorAll('#panelR .item').length > 0", 20)
     item = page.evaluate("(()=>{const es=[...document.querySelectorAll('#panelR .grid .item')].map(e=>e.getBoundingClientRect()); if(!es.length) return null; const b=es[0]; return [b.x+b.width/2,b.y+b.height/2];})()")
     check("가방에 부품이 보임", item is not None)
     if item:
-        goto(item); check("커서를 올리면 설명이 뜸", page.evaluate("!document.querySelector('#tip').hidden"))
-        page.evaluate("window.__pad.buttons[0].pressed=true"); time.sleep(1.0)
+        goto(item); check("커서를 올리면 설명이 뜸", until("!document.querySelector('#tip').hidden", 20))
+        page.evaluate("window.__pad.buttons[0].pressed=true"); frames(3)
         goto(page.evaluate("(()=>{const b=document.querySelector('.eq[data-slot=skin]').getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2];})()"))
-        check("끌면 맞는 칸이 하이라이트", page.evaluate("!!document.querySelector('.eq.drop')"))
+        check("끌면 맞는 칸이 하이라이트", until("!!document.querySelector('.eq.drop')", 20))
         page.evaluate("window.__pad.buttons[0].pressed=false")
         check("A 를 놓으면 부품이 끼워짐", until("!!window.__dungeon.state.gear.skin", 20))
     press(1, done="document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden")
@@ -92,12 +98,19 @@ with sync_playwright() as p:
     check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
     page.keyboard.press("KeyH")
     check("H 로 도움말 열림(설명서 표)", until("document.querySelector('#panelL').textContent.includes('구르기')", 20))
+    # 찾은 입구로 바로 이동: 큰 지도(Select) → 방향키 → 로 고르고 A(FLD-05)
+    page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)
+    page.evaluate("window.__dungeon.patch(st => { st.rifts[2].found = true; return st; })")
+    press(8, done="window.__dungeon.view.bigMap"); press(15, done="!!window.__dungeon.view.hoverRift"); press(0, done="!window.__dungeon.view.bigMap")
+    check("큰 지도에서 찾은 입구를 골라 바로 이동", page.evaluate("(()=>{const s=window.__dungeon.state,r=s.rifts[2];return Math.hypot(r.x-s.runner.x,r.y-s.runner.y)<8})()"))
+    press(0, done="document.querySelector('#center').dataset.kind === 'rift'"); press(0, done="window.__dungeon.state.mode === 'rift'")
+    check("A 로 입구 창을 열고 균열에 들어감", page.evaluate("window.__dungeon.state.mode") == 'rift')
     page.evaluate("""window.__dungeon.patch(st => {
-      const g = st.fieldMobs.filter(x => !x.cleared && x.mobs.length)[0];
+      const g = st.run.groups[0];
       st.runner.x = g.home[0]; st.runner.y = g.home[1]; st.runner.hp = 60;
       g.mobs.forEach(m => { m.mode='chase'; m.x = g.home[0]+0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true; return st; })""")
     check("맞으면 패드가 진동함", until("window.__rumbles.length > 0", 20))
-    page.evaluate("window.__dungeon.patch(st => { st.runner.hp = 1e6; st.runner.iframe = 99999; st.fieldMobs.forEach(g => { g.chasing = false; g.cleared = true; }); return st; })")
+    page.evaluate("window.__dungeon.patch(st => { st.runner.hp = 1e6; st.runner.iframe = 99999; st.run.groups.forEach(g => { g.chasing = false; g.cleared = true; }); return st; })")
     page.evaluate("document.querySelector('#center').hidden = true")
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)   # 열린 창부터 닫고
     page.evaluate("document.querySelector('[data-panel=esc]').click()"); time.sleep(0.6)   # 메뉴 단추(≡)
