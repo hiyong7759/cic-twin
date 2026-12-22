@@ -1,4 +1,4 @@
-"""가까이서 보는 거리 물건(노점 3종·오토바이·자판기·안내기·쓰레기통)의 정교한 모형과 전용 그림. build_near.py --props 가 쓴다.
+"""가까이서 보는 거리 물건(노점 3종·오토바이·자판기·안내기·쓰레기통·봉투 더미·공사 턱·고깔·소화전·벤치·배전함·말뚝)의 정교한 모형과 전용 그림. build_near.py --props 가 쓴다.
 
 왜: 멀리서 쓰는 원형(nv_props.py)은 색 한 가지짜리 상자라 13 m 안쪽에서는 민무늬로 보인다. 가까운 몇 개만 이 모형으로 바꿔 그린다.
 글자는 모두 지어낸 이름이고, 색은 네온시티 색 규칙(빨강·주황·노랑을 쓰지 않음, city_theme.py)을 따른다. 놓이는 자리·크기는 원형과 같다.
@@ -119,8 +119,21 @@ def paint():
     for _ in range(26): x = r.randrange(256); y = r.choice((r.randrange(10), 100 + r.randrange(20))); d.line([(x, y), (x + r.randrange(-2, 3), y + r.randrange(8, 34))], fill=(66, 48, 62), width=r.choice((1, 2, 3)))
     d.line([(28, 78), (52, 34), (70, 84), (96, 30), (116, 80)], fill=(176, 84, 166), width=6, joint="curve"); d.line([(140, 40), (168, 84), (196, 36)], fill=(90, 130, 220), width=6, joint="curve"); d.rectangle([206, 30, 246, 62], fill=(160, 156, 172)); _t(d, (226, 46), "수거 화·금", 12, (28, 24, 40), maxw=38); A.put("bin", 256, 128, im, rough=.6, metal=.2)
     for i, (w, c) in enumerate((("구함", PINK), ("빈방", BLUE), ("공연", LILAC))): im = _tone(64, 80, tuple(int(v * .45) for v in c), 160 + i, .12, .35); d = ImageDraw.Draw(im); _t(d, (32, 24), w, 22, ICE, maxw=56); [d.line([(8, 46 + k * 8), (r.randrange(34, 58), 46 + k * 8)], fill=(190, 186, 204), width=2) for k in range(4)]; A.put(f"bill{i}", 64, 80, im, rough=.9)
-    for n, c in (("glow", (255, 214, 240)), ("glow_c", (150, 200, 255)), ("glow_p", (255, 90, 180)), ("tail", (255, 44, 130))): A.put(n, 16, 16, Image.new("RGB", (16, 16), c), Image.new("RGB", (16, 16), c), .5)
+    for n, c in (("glow", (255, 214, 240)), ("glow_c", (150, 200, 255)), ("glow_p", (255, 90, 180)), ("glow_v", (176, 120, 255)), ("tail", (255, 44, 130))): A.put(n, 16, 16, Image.new("RGB", (16, 16), c), Image.new("RGB", (16, 16), c), .5)
     for n, c in (("fruit0", (150, 62, 122)), ("fruit1", (86, 76, 160)), ("fruit2", (150, 140, 168)), ("skin", (120, 96, 96)), ("bag", (24, 23, 32))): A.put(n, 32, 32, _tone(32, 32, c, 170 + len(n) + c[0], .2), rough=.35)
+    # 길가 물건: 콘크리트·반사 띠·비닐·배전함 문·쇠붙이 칠
+    im = _tone(192, 96, (104, 100, 118), 200, .22, .5); d = ImageDraw.Draw(im); [d.ellipse([x, y, x + q, y + q], fill=(46, 44, 56)) for x, y, q in ((r.randrange(190), r.randrange(94), r.choice((1, 1, 2, 3))) for _ in range(90))]
+    for _ in range(4): x, y = r.randrange(20, 170), r.randrange(10, 80); d.line([(x, y), (x + r.randrange(-14, 14), y + 10), (x + r.randrange(-20, 20), y + 24)], fill=(34, 32, 42), width=1)
+    for _ in range(10): x = r.randrange(192); d.line([(x, 0), (x + r.randrange(-3, 4), r.randrange(20, 80))], fill=(58, 54, 70), width=r.choice((1, 2)))
+    A.put("conc", 192, 96, im, rough=.92)
+    im = _tone(192, 32, (188, 184, 206), 205, .10, .35); d = ImageDraw.Draw(im); [d.polygon([(x, 0), (x + 24, 0), (x + 8, 32), (x - 16, 32)], fill=(92, 34, 118)) for x in range(0, 224, 48)]; [d.line([(x, y), (x + r.randrange(4, 20), y + r.randrange(-3, 4))], fill=(60, 50, 70)) for x, y in ((r.randrange(190), r.randrange(32)) for _ in range(14))]; A.put("plate", 192, 32, im, Image.eval(im, lambda v: int(v * .10)), .35)
+    for n, c in (("cone", (104, 36, 124)), ("band", (196, 192, 214))): im = _tone(96, 32, c, 208 + c[0], .16, .45); d = ImageDraw.Draw(im); [d.line([(x, y), (x + r.randrange(-6, 6), y + r.randrange(2, 9))], fill=(40, 24, 40)) for x, y in ((r.randrange(96), r.randrange(30)) for _ in range(9))]; A.put(n, 96, 32, im, Image.eval(im, lambda v: int(v * .10)) if n == "band" else None, .5)
+    for n, c in (("bag_b", (30, 52, 118)), ("bag_g", (92, 90, 108)), ("bag_k", (26, 25, 34))):
+        q = _noise(96, 96, 220 + c[0], 6); w = np.abs(np.gradient(q)[1]) * 14 + np.abs(np.gradient(q)[0]) * 8; im = Image.fromarray(np.clip(np.array(c, float) * (.62 + .5 * q)[..., None] + (np.clip(w, 0, 1) ** 2)[..., None] * 70, 0, 255).astype(np.uint8)); A.put(n, 96, 96, im, rough=.26)
+    im = _tone(96, 96, (36, 44, 92), 230, .14, .45); d = ImageDraw.Draw(im); d.rectangle([3, 3, 92, 92], outline=(16, 18, 40), width=2); d.polygon([(26, 14), (44, 44), (8, 44)], fill=(190, 184, 214)); d.line([(27, 20), (22, 32), (30, 32), (25, 41)], fill=(90, 30, 90), width=3); _t(d, (68, 20), "고압", 17, ICE, maxw=40); _t(d, (68, 38), "만지지 마시오", 10, (170, 168, 200), maxw=42)
+    [d.rectangle([12, 58 + k * 6, 84, 60 + k * 6], fill=(12, 12, 22)) for k in range(5)]; [d.line([(x, 60), (x + r.randrange(-2, 3), 60 + r.randrange(12, 32))], fill=(66, 46, 64)) for x in (14, 40, 71, 88)]; A.put("pbox", 96, 96, im, rough=.45, metal=.3)
+    im = _tone(192, 32, (104, 88, 108), 250, .22, .3); d = ImageDraw.Draw(im); [d.line([(x, y), (x + r.randrange(20, 80), y + r.randrange(-1, 2))], fill=r.choice(((52, 42, 56), (74, 62, 78), (134, 118, 136)))) for x, y in ((r.randrange(-20, 190), r.randrange(32)) for _ in range(46))]; A.put("slat", 192, 32, im, rough=.7); A.put("slat_v", 32, 96, im.resize((96, 32)).rotate(90, expand=True), rough=.7)      # 벤치 널: 결이 길이를 따라간다
+    A.put("castiron", 64, 64, metal((92, 30, 72), 240, 64, 64), rough=.45, metal=.3)
     return A
 
 
@@ -342,4 +355,75 @@ def dumpster(A):
     s.quad("bill0", (.6005, -.70, .82), (0, .10, .01), (0, 0, .125)); s.quad("bill2", (.6005, -.23, .76), (0, .10, -.008), (0, 0, .125)); return s
 
 
-def props(A): return {"stall_food": stall(A, "food"), "stall_parts": stall(A, "parts"), "stall_wear": stall(A, "wear"), "moto": moto(A), "vending": vending(A), "kiosk": kiosk(A), "dumpster": dumpster(A)}
+def bags(A, seed):
+    """쓰레기 봉투 더미와 상자. 자리와 크기는 원형(nv_props.bags)과 같은 난수 순서로 뽑는다."""
+    r = random.Random(seed); s = G(A); n, m = 30, 15
+    for i in range(4):
+        x, y, q = r.uniform(-.6, .6), r.uniform(-.35, .35), r.uniform(.26, .40); cell = {"trash": "bag_k", "cl_grey": "bag_g", "bin_b": "bag_b"}[r.choice(("trash", "trash", "cl_grey", "bin_b"))]; R = []
+        for j in range(m):
+            v = j / (m - 1); h = v * q * 1.62; w = (.70 + .36 * math.sin(min(1, v / .42) * math.pi / 2)) if v < .42 else 1.06 * max(0, math.cos((v - .42) / .58 * math.pi / 2)) ** .72 + .07; up = max(0, (v - .45) / .55); ring = []
+            for k in range(n):
+                a = 2 * math.pi * k / n; f = .075 * math.sin(3 * a + j * .35 + seed + i) + .05 * math.sin(5 * a - j * .5 + i * 2) + .035 * math.sin(9 * a + j * 1.3 + seed) * (1 - up) + .16 * up * abs(math.sin(5.5 * a + i)) * (1 if v < .98 else 0); w2 = q * w * (1 + f - .08 * up); ring.append((x + w2 * math.cos(a), y + w2 * math.sin(a), max(.002, h + .035 * q * math.sin(4 * a + j + i) * (0 < j < m - 1))))
+            R.append(ring)
+        s.rings(cell, R, cap=(True, False)); z = q * 1.62
+        s.lathe(cell, (x, y, z - .015), [(.030, 0), (.040, .012), (.032, .026)], 12, (False, False))      # 묶은 매듭과 귀
+        for sg in (-1, 1): a0 = seed + i * 2 + (sg > 0) * 2.6; s.rings(cell, [[(x + math.cos(a0) * (.01 + l) - math.sin(a0) * u * wd, y + math.sin(a0) * (.01 + l) + math.cos(a0) * u * wd, z + .0205 + l * (1.25 - .9 * l / .14) + .014 * math.cos(u * 3)) for u in (-1, -.5, 0, .5, 1)] for l, wd in ((0, .018), (.05, .040), (.10, .055), (.14, .034))], closed=False, flip=True); s.rings(cell, [[(x + math.cos(a0) * (.01 + l) - math.sin(a0) * u * wd, y + math.sin(a0) * (.01 + l) + math.cos(a0) * u * wd, z + .019 + l * (1.25 - .9 * l / .14) + .014 * math.cos(u * 3)) for u in (-1, -.5, 0, .5, 1)] for l, wd in ((0, .018), (.05, .040), (.10, .055), (.14, .034))], closed=False)
+    for i in range(2):
+        h = r.uniform(.25, .5); x, y = r.uniform(-.8, .8), r.uniform(-.4, .4); w, d = r.uniform(.3, .6), r.uniform(.3, .5); ro = r.uniform(0, 3); c, e = math.cos(ro), math.sin(ro); s.box(f"carton{i}", (x, y, h / 2), (w, d, h), .006, rot=ro)
+        for sg in (-1, 1): s.box("carton1", (x + c * sg * (w / 2 + .05), y + e * sg * (w / 2 + .05), h - .012), (.11, d * .96, .006), .001, rot=ro, tilt=sg * .5)      # 벌어진 뚜껑
+    return s
+
+
+def barrier(A):
+    s = G(A); pf = ((-.30, 0), (-.295, .10), (-.27, .17), (-.13, .33), (-.105, .45), (-.09, .79), (-.075, .82), (.075, .82), (.09, .79), (.105, .45), (.13, .33), (.27, .17), (.295, .10), (.30, 0)); xs = [-1.2, -1.185] + [-1.185 + 2.37 * k / 10 for k in range(1, 10)] + [1.185, 1.2]
+    rows = [[(x, y * (.985 if abs(x) > 1.19 else 1) + .004 * math.sin(x * 9 + z * 20), z * (.99 if abs(x) > 1.19 else 1)) for y, z in pf] for x in xs]; s.rings("conc", rows, closed=False, uvs=(1, 1), flip=True)
+    for x, fl in ((-1.2, False), (1.2, True)): q = [(x, y * .985, z * .99) for y, z in pf]; s.add(q, [(list(range(len(q)))[::-1 if fl else 1], [(.5 + y, z) for y, z in pf][::-1 if fl else 1])], "conc")
+    for sg in (-1, 1):
+        s.box("plate", (0, sg * .108, .62), (2.28, .012, .20), .003); [s.lathe("steel", (x, sg * .116, z), [(.012, -.004), (.012, .004), (.006, .007)][::sg] if sg > 0 else [(.006, -.007), (.012, -.004), (.012, .004)], 8, ax="y") for x in (-1.08, -.36, .36, 1.08) for z in (.55, .69)]
+        for x in (-.7, .7): s.box("black", (x, sg * .28, .06), (.26, .10, .07), .01)      # 물 빠지는 홈
+    for x in (-.55, .55): s.tube("dark", [(x, -.05, .82), (x, -.05, .90), (x, .05, .90), (x, .05, .82)], .012, 8)      # 매달아 옮기는 고리
+    s.lathe("dark", (.9, 0, .82), [(.05, 0), (.05, .02), (.022, .03), (.022, .14)], 12); s.lathe("dark", (.9, 0, .96), [(.045, 0), (.07, .02), (.07, .035)], 16); s.lathe("glow_v", (.9, 0, .995), [(.055, 0), (.060, .02), (.058, .08), (.040, .115), (.012, .125)], 16); [s.tube("dark", [(.9 + .066 * math.cos(a), .066 * math.sin(a), .995), (.9 + .066 * math.cos(a), .066 * math.sin(a), 1.08), (.9, 0, 1.135)], .005, 5) for a in (0, 1.57, 3.14, 4.71)]; return s
+
+
+def cone(A):
+    s = G(A); s.box("rubber", (0, 0, .018), (.38, .38, .034), .010); [s.box("rubber", (sx * .15, sy * .15, .038), (.05, .05, .012), .004) for sx in (-1, 1) for sy in (-1, 1)]; R = lambda z: .152 - (z - .034) / .686 * .122
+    for c, a, b in (("cone", .034, .26), ("band", .26, .42), ("cone", .42, .50), ("band", .50, .59), ("cone", .59, .72)): e = .0025 if c == "band" else 0; s.lathe(c, (0, 0, 0), [(R(a) + e, a), (R((a + b) / 2) + e, (a + b) / 2), (R(b) + e, b)], 24, (False, False))
+    s.lathe("rubber", (0, 0, .034), [(.166, 0), (.160, .010), (R(.05), .018)], 24, (False, False)); s.lathe("cone", (0, 0, .72), [(R(.72), 0), (.028, .006), (.018, .006), (.016, -.05)], 18, (False, False)); return s
+
+
+def hydrant(A):
+    s = G(A); s.lathe("steel", (0, 0, 0), [(.185, 0), (.185, .035), (.165, .045), (.12, .05)], 20); [s.lathe("chrome", (.155 * math.cos(a), .155 * math.sin(a), .042), [(.016, 0), (.016, .014), (.008, .02)], 6) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
+    s.lathe("castiron", (0, 0, .05), [(.118, 0), (.105, .03), (.105, .30), (.125, .33), (.125, .50), (.108, .54), (.108, .56), (.138, .565), (.138, .59), (.125, .60), (.115, .64), (.085, .68), (.040, .705)], 22, (False, True)); s.lathe("steel", (0, 0, .755), [(.030, 0), (.030, .035), (.020, .040)], 5)
+    for sg in (-1, 1): s.lathe("castiron", (0, 0, .46), [(q, h * sg) for q, h in ((.055, .10), (.055, .155), (.070, .16), (.070, .20), (.050, .205), (.050, .215))][::sg], 14, ax="y"); s.lathe("steel", (0, 0, .46), [(.022, sg * .215), (.022, sg * .235)][::sg], 5, ax="y"); s.tube("steel", [(.06, sg * .19, .44), (.10, sg * .17, .38), (.112, sg * .11, .33)], .005, 5)
+    s.lathe("castiron", (0, 0, .42), [(.070, .10), (.070, .145), (.088, .15), (.088, .19), (.060, .20)], 16, ax="x"); s.lathe("steel", (0, 0, .42), [(.024, .20), (.024, .222)], 5, ax="x"); s.quad("bill1", (.1085, 0, .24), (0, .04, 0), (0, 0, .05)); return s
+
+
+def bench(A):
+    s = G(A)
+    for k, x in enumerate((-.155, -.052, .052, .155)): s.box("slat", (x, 0, .452 + .004 * (k % 2)), (.092, 1.9, .034), .008, sides={"+z": "slat_v", "-z": "slat_v"})
+    for z, x in ((.60, -.232), (.70, -.246), (.80, -.260)): s.box("slat", (x, 0, z), (.028, 1.9, .080), .008, tilt=-.14)
+    for y in (-.78, 0, .78):
+        s.tube("dark", [(.20, y, .02), (.19, y, .30), (.17, y, .425), (-.17, y, .425), (-.205, y, .47), (-.285, y, .86)], .017, 8); s.tube("dark", [(-.10, y, .425), (-.21, y, .02)], .017, 8); [s.lathe("steel", (x, y, 0), [(.040, 0), (.040, .014), (.02, .022)], 12) for x in (.20, -.21)]
+        [s.lathe("chrome", (x, y, .473), [(.009, 0), (.009, .003), (.004, .005)], 8) for x in (-.155, -.052, .052, .155)]
+    for y in (-.93, .93): s.tube("dark", [(.17, y * .84, .425), (.20, y * .84, .60), (.17, y * .84, .655), (-.18, y * .84, .665), (-.235, y * .84, .66)], .015, 8)
+    s.quad("bill0", (.02, .5, .4755), (.05, .02, 0), (-.02, .06, 0)); return s
+
+
+def powerbox(A):
+    s = G(A); s.box("conc", (0, 0, .04), (.68, 1.40, .09), .012); s.box("navy", (0, 0, .79), (.6, 1.3, 1.42), .014); s.box("dark", (.01, 0, 1.53), (.70, 1.40, .055), .012, tilt=.02)
+    for y in (-.325, .325): s.box("navy", (.304, y, .79), (.018, .62, 1.32), .006, sides={"+x": "pbox"}); [s.box("steel", (.305, y + (.30 if y > 0 else -.30), z), (.03, .025, .09), .005) for z in (.32, .79, 1.26)]
+    s.box("steel", (.325, .06, .86), (.022, .045, .17), .006); s.tube("chrome", [(.335, .06, .82), (.360, .06, .82), (.360, .06, .92)], .008, 8); s.lathe("dark", (0, .06, .74), [(.016, .335), (.016, .345)], 8, ax="x")
+    s.box("black", (.314, -.35, 1.31), (.012, .20, .10), .004); s.box("glow_p", (.322, -.40, 1.31), (.004, .025, .025), .001); s.box("glow_c", (.322, -.35, 1.31), (.004, .025, .025), .001); s.box("glow", (.322, -.30, 1.31), (.004, .025, .025), .001)
+    for sg in (-1, 1): [s.box("black", (x, sg * .652, z), (.36, .008, .016), .002) for x in (0,) for z in (.32, .36, .40, .44, 1.20, 1.24, 1.28)]
+    s.quad("bill2", (.3145, .36, .92), (0, .085, .010), (0, 0, .108)); s.quad("bill0", (.3145, -.12, .62), (0, .085, -.012), (0, 0, .108))
+    for y, q in ((-.72, .05), (-.82, .03)): s.lathe("dark", (0, y, 0), [(q, 0), (q, 3.2)], 12); [s.lathe("steel", (0, y, z), [(q + .006, 0), (q + .010, .01), (q + .010, .05), (q + .006, .06)], 12, (False, False)) for z in (.5, 1.3, 2.1, 2.9)]
+    s.tube("rubber", [(.03, -.72, 1.9), (.09, -.66, 1.75), (.05, -.60, 1.60), (0, -.55, 1.55)], .014, 8); return s
+
+
+def bollard(A):
+    s = G(A); s.lathe("steel", (0, 0, 0), [(.115, 0), (.115, .012), (.095, .022)], 20); [s.lathe("chrome", (.103 * math.cos(a), .103 * math.sin(a), .012), [(.010, 0), (.010, .010), (.005, .014)], 6) for a in (.8, 2.37, 3.94, 5.5)]
+    s.lathe("dark", (0, 0, .02), [(.085, 0), (.085, .58), (.078, .585), (.078, .60)], 20, (False, False)); s.lathe("band", (0, 0, .62), [(.079, 0), (.0815, .004), (.0815, .096), (.079, .10)], 20, (False, False)); s.lathe("dark", (0, 0, .72), [(.078, 0), (.085, .008), (.085, .07), (.080, .105), (.062, .135), (.034, .152), (.004, .158)], 20, (False, True)); s.lathe("steel", (0, 0, .50), [(.084, 0), (.0885, .003), (.0885, .015), (.084, .018)], 20, (False, False));      # 빛나는 띠는 두지 않는다(네온은 건물에만)
+    return s
+
+
+def props(A): return {"bags1": bags(A, 1), "bags2": bags(A, 2), "bags3": bags(A, 5), "barrier": barrier(A), "cone": cone(A), "hydrant": hydrant(A), "bench": bench(A), "powerbox": powerbox(A), "bollard": bollard(A), "stall_food": stall(A, "food"), "stall_parts": stall(A, "parts"), "stall_wear": stall(A, "wear"), "moto": moto(A), "vending": vending(A), "kiosk": kiosk(A), "dumpster": dumpster(A)}

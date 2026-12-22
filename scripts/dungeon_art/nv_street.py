@@ -650,6 +650,11 @@ def decal_atlas(seed=91):
         c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c)
         for _ in range(9):
             x, y, a, w, h = rng.uniform(40, 216), rng.uniform(40, 216), rng.uniform(0, 3), rng.uniform(10, 26), rng.uniform(8, 18); q = [(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a)) for u, v in ((-w, -h), (w, -h), (w, h), (-w, h))]; g = rng.randint(90, 180); d.polygon(q, fill=(g, g, int(g * .93), 255))
+            if NEON:      # 가까이서 흰 조각으로 보이지 않게: 접힌 자국·제목·글줄·그림 칸(뽑는 난수는 위와 섞이지 않게 자리로 정한다)
+                f = lambda u, v: (x + u * w * math.cos(a) - v * h * math.sin(a), y + u * w * math.sin(a) + v * h * math.cos(a)); ink = (int(g * .28), int(g * .26), int(g * .36), 255); k = int(x * 7 + y * 3) % 3; d.line([f(-1, .02), f(1, .02)], fill=(int(g * .78),) * 3 + (255,), width=1)
+                d.polygon([f(-.8, -.82), f((-.05, .8, .3)[k], -.82), f((-.05, .8, .3)[k], -.52), f(-.8, -.52)], fill=((ink, (int(g * .62), int(g * .22), int(g * .55), 255), (int(g * .28), int(g * .36), int(g * .72), 255))[k]))
+                for m in range(5): d.line([f(-.8, -.32 + m * .24), f((.78, .62, .74, .35, .70)[(m + k) % 5], -.32 + m * .24)], fill=ink, width=1)
+                if k == 0: d.polygon([f(.15, -.82), f(.8, -.82), f(.8, -.42), f(.15, -.42)], fill=(int(g * .5), int(g * .5), int(g * .62), 255))
         put(i, c)
     return im
 
