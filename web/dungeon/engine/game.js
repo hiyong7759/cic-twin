@@ -43,6 +43,7 @@ export function boxesOf(ctx, seed, bid) {
     const y = y0 + Math.floor(rng(seed, 'survey', bid, 'by', tries) * (y1 - y0 + 1)) + 0.5 - ctx.city.half;
     if (ctx.city.at(x, y) !== 2 + bid || ctx.city.prop(x, y)) continue;
     if (out.some((o) => len(o[0] - x, o[1] - y) < 2)) continue;
+    if (tries < 160 && b.doors.some((d) => len(d[0] - x, d[1] - y) < 2.5)) continue;   // 문턱에 놓이면 입구를 가린다. 아주 좁은 방은 어쩔 수 없이 둔다
     out.push([x, y]); k++;
   }
   ctx.cache[key] = out;
