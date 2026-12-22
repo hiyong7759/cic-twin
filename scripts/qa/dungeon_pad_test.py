@@ -45,7 +45,8 @@ with sync_playwright() as p:
     check("A 로 시작 창의 첫 팔 부품 고르기", page.evaluate("!!window.__dungeon.state"))
     # 단추 표시: 패드를 쥐면 패드 그림, 키보드를 누르면 키보드 글자, 다른 회사 패드면 그 회사 그림(사용자 2026-12-23)
     slot = lambda: page.evaluate("document.querySelector('#skillBar .slot .kc[data-key=Q]').innerText + '|' + document.querySelector('#skillBar .slot .kc[data-key=RMB]').textContent")
-    a = slot(); page.keyboard.press("KeyX"); b1 = slot(); page.evaluate("window.__pad.id = 'DualSense (Vendor: 054c Product: 0ce6)'"); press(2); c = slot(); page.evaluate("window.__pad.id = ''"); press(2); d = slot()
+    RMB = "document.querySelector('#skillBar .slot .kc[data-key=RMB]').textContent"
+    press(2, done=f"{RMB} === 'RB'"); a = slot(); page.keyboard.press("KeyX"); b1 = slot(); page.evaluate("window.__pad.id = 'DualSense (Vendor: 054c Product: 0ce6)'"); press(2, done=f"{RMB} === 'R1'"); c = slot(); page.evaluate("window.__pad.id = ''"); press(2, done=f"{RMB} === 'RB'"); d = slot()
     check("화면의 단추 그림이 쥔 기기를 따라 바뀜(Xbox → 키보드 → PlayStation → Xbox)", "RB" in a and b1.startswith("Q") and "R1" in c and d == a)
     if d != a: print("   (본 것)", a, b1, c, d)
     # 바로 입장(Y) 상자: 방향키로 등급을 옮기고 B 로 닫기
@@ -123,6 +124,7 @@ with sync_playwright() as p:
     page.evaluate("window.__dungeon.patch(st => { st.run.time = Math.round(30 / window.__dungeon.ctx.dt) - 3; return st; })")
     until("document.querySelector('#center').dataset.kind === 'grow'", 20)
     press(15, done="document.querySelectorAll('#center .fam')[2].classList.contains('on')")
+    time.sleep(0.8)   # 카드가 들어오는 동안은 게임이 단추를 받지 않는다(싸우다 잘못 누르지 않게)
     want = page.evaluate("window.__dungeon.state.run.cards[2]"); press(0, done="window.__dungeon.state.run.phase === 'fight'")
     check("카드를 방향키로 고르고 A 로 키움", page.evaluate("([id, how]) => window.__dungeon.state.run.grown[id]?.[how] === 1", [want['id'], want['how']]))
     # 보상: 버틴 뒤 A 로 상자를 열고, 연출을 A 로 건너뛰면 단추가 나온다(RSH-05)
