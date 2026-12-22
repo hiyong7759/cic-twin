@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
@@ -34,7 +34,7 @@ const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
 const boundLabel = (k) => ({ Q: KEY_NAME.Q, E: KEY_NAME.E, R: KEY_NAME.R, T: KEY_NAME.T, Space: codeLabel(bind.dodge), 1: codeLabel(bind.flask0), 2: codeLabel(bind.flask1) }[k] ?? k);
 function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
 syncKeyNames();
-const KB_FIXED = { inv: 'I', skills: 'K', know: 'L', grow: 'C', job: 'J', help: 'H', esc: 'Esc', map: 'Tab', quick: 'G', view: 'V', tabL: 'Q', tabR: 'E', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
+const KB_FIXED = { inv: 'I', skills: 'K', know: 'L', grow: 'C', job: 'J', help: 'H', esc: 'Esc', map: 'Tab', quick: 'G', view: 'V', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', up: 'Shift+클릭', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
 setKeyboardNames((a) => KEY_NAME[a] ?? (bind[a] ? codeLabel(bind[a]) : KB_FIXED[a]));   // 화면의 단추 표시(keys.js)에 지금 키보드 이름을 준다
 let rebindPad = null;   // 바꾸는 중인 패드 동작
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
@@ -122,7 +122,7 @@ function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막
   const k = (n) => MANUAL.find((m) => m.name === n);
   toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
-function enterPlay() { firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -338,6 +338,7 @@ const TABS = ['inv', 'skills', 'grow', 'job', 'know'];
 function padPanel(i) {
   if (i === 0) { padCursorStep(0); padClick(true); }
   else if (i === 1 || i === 9) { if (!$('#picker').hidden) hidePicker(); else closePanels(); }
+  else if (i === 2 || i === 3) { padCursorStep(0); const e = document.elementFromPoint(pcur.x, pcur.y)?.closest('.item'); if (e?.item) itemKey(e.item, i === 2 ? 'lock' : 'upgrade'); }
   else if (i === 4 || i === 5) { const at = TABS.indexOf(openL || 'inv'); if (at < 0) return; const t = TABS[(at + (i === 4 ? -1 : 1) + TABS.length) % TABS.length]; openL = t === 'inv' ? null : t; openR = t === 'inv' ? 'inv' : null; pcur.fresh = false; hideTip(); renderPanels(); SFX.ui(); }
   else if (i >= 12 && i <= 15) padSnap(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0);
 }
@@ -624,6 +625,7 @@ function renderHud(force) {
     const n = R.flasks?.[k] ?? C['cbt.flask_max']; f.classList.toggle('empty', n < 1);
     f.querySelector('em').textContent = fmt(n);   // 남은 모금 수(몹을 봉인하면 찬다)
   }
+  const nf = freshCount(), nb = $('.menus [data-panel=inv]'); if (nb && nb.dataset.n !== String(nf)) { nb.dataset.n = nf; nb.classList.toggle('new', nf > 0); }   // 가방 단추에 새 물건 수
   const z = state.zones.z0; $('#xpBar').querySelector('i').style.width = z.purify + '%';
   const lowEl = $('#lowlife'), lowAt = 0.3, ratio = R.hp / mh;   // 체력 30% 아래부터, 적을수록 진하게
   lowEl.classList.toggle('on', ratio > 0 && ratio < lowAt); if (ratio < lowAt) lowEl.style.setProperty('--low', (0.25 + 0.65 * (1 - ratio / lowAt)).toFixed(2));
@@ -674,7 +676,7 @@ function renderHud(force) {
     let an = $('#gtipAt'); if (!an) { an = el('div', { id: 'gtipAt', style: 'position:fixed;width:1px;height:1px;pointer-events:none' }); document.body.append(an); }
     const [gx, gy, gok] = view.toScreen(gd.x, gd.y, 0.2);   // 이름표 자리 위에 — 패드 조준으로 가리켜도 같은 자리
     an.style.left = (gok ? gx : mouse.x) + 'px'; an.style.top = (gok ? gy : mouse.y) - 24 + 'px';
-    if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /누르거나 끌어서|강화 비용/.test(r[1]))).concat([['d', dev.pad ? '{pick} 로 줍는다' : '이름표를 누르거나 {pick} 로 줍는다']]); showTip(tip, an); }
+    if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /끼우기$|강화 비용|\{lock\}|끌어서/.test(r[1]))).concat([['d', dev.pad ? '{pick} 로 줍는다' : '이름표를 누르거나 {pick} 로 줍는다']]); showTip(tip, an); }
   } else if (groundTip) { groundTip = null; hideTip(); }
   // 위 가운데: 보스 > 겨눈 몹
   const boss = mobsOf(state).find((m) => m.boss && !m.sealed);
@@ -875,11 +877,12 @@ let openL = null, openR = null;
 function togglePanel(name) {
   if (!state) return;
   if (name === 'esc') { SFX.panel(!menu.on); if (menu.on) return menu.close(); closePanels(); savedMark(); writeSave(state); return menu.show('pause'); }
-  if (name === 'inv') openR = openR ? null : 'inv';
+  if (name === 'inv') { sawBag(); openR = openR ? null : 'inv'; }
   else openL = openL === name ? null : name;
   SFX.panel(!!(openL || openR)); renderPanels();
 }
-function closePanels() { if (openL || openR) SFX.panel(false); openL = openR = null; rebindPad = null; armedUpgrade = false; renderPanels(); hideTip(); }
+const sawBag = () => { if (openR && state) for (const x of allItems()) seenItem.add(x.id); };   // 가방을 닫으면 새 물건 표시를 거둔다
+function closePanels() { sawBag(); if (openL || openR) SFX.panel(false); openL = openR = null; rebindPad = null; armedUpgrade = false; renderPanels(); hideTip(); }
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR;
@@ -892,7 +895,7 @@ let panelKey = '';
 const liveKey = () => JSON.stringify([state?.jobs, state?.rank, state?.jobVar, state?.grow && GROW.map((k) => Math.floor((state.grow[k] || 0) / ctx.C['skl.grow_unit'][k] * 20)), state?.equipped, state?.gear, state?.chips, Math.floor(state?.credit || 0), state?.materials && Object.values(state.materials).map(Math.floor), state?.skills && Object.values(state.skills).map((s) => [s.level, Math.floor(s.xp)]), state && Object.keys(state.acts).length, state?.knowledge?.length, state && Object.keys(state.research || {}).length, state?.mode]);
 function renderPanelsLive() { const k = liveKey(); if (k !== panelKey && !drag) renderPanels(); }
 const HEAD_ART = { 스킬: 'skills', 가방: 'inv', '지식 · 도감': 'know', '행동 기록': 'grow', '직업 지도': 'job', 도움말: 'help', 메뉴: 'esc' };
-const head = (title, close) => el('div', { class: 'ph' }, el('h2', {}, pic(art(HEAD_ART[title]), ''), title), el('button', { class: 'x', on: close }, '×'));
+const head = (title, close) => el('div', { class: 'ph' }, el('h2', {}, pic(art(HEAD_ART[title]), ''), title), el('button', { class: 'x', on: () => { sawBag(); close(); } }, '×'));
 const bar = (v) => el('div', { class: 'bar' }, (() => { const i = el('i'); i.style.width = Math.max(0, Math.min(1, v)) * 100 + '%'; return i; })());
 const busyNote = () => (state.mode === 'rift' ? '건물 안 — 장비·스킬 칸을 바꿀 수 없다' : null);
 
@@ -962,22 +965,27 @@ function invPanel() {
     paper.append(box);
   }
   out.push(paper);
-  // 가방 칸(12 × 5): 들어온 순서대로 빈자리에
-  const COLS = 12, ROWS = 5, grid = el('div', { class: 'grid', style: `width:${COLS * CELL}px;height:${ROWS * CELL}px;background-size:${CELL}px ${CELL}px` });
-  const used = new Set(), place = (w, h) => { for (let y = 0; y + h <= ROWS; y++) for (let x = 0; x + w <= COLS; x++) { let ok = true; for (let i = 0; i < w && ok; i++) for (let j = 0; j < h && ok; j++) if (used.has((y + j) * COLS + x + i)) ok = false; if (ok) { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) used.add((y + j) * COLS + x + i); return [x, y]; } } return null; };
+  // 가방 칸: 가로 12칸, 처음 5줄. 물건이 많으면 줄이 늘어난다 — 칸 밖에 숨는 물건이 없게
+  const COLS = 12, ROWS = 99, grid = el('div', { class: 'grid' }); let rows = 5;
+  const used = new Set(), place = (w, h) => { for (let y = 0; y + h <= ROWS; y++) for (let x = 0; x + w <= COLS; x++) { let ok = true; for (let i = 0; i < w && ok; i++) for (let j = 0; j < h && ok; j++) if (used.has((y + j) * COLS + x + i)) ok = false; if (ok) { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) used.add((y + j) * COLS + x + i); rows = Math.max(rows, y + h); return [x, y]; } } return null; };
   const plugged = new Set(['arm', 'skin', 'nerve'].flatMap((k) => state.gear[k]?.chips || []));
-  let hidden = 0;
-  for (const p of state.gear.bag) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); else hidden++; }
-  for (const c of state.chips) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); else hidden++; }
-  out.push(grid);
-  if (hidden) out.push(el('p', { class: 'bagfull' }, `가방이 가득 — ${hidden}개가 칸 밖에 있다. 아래 합성으로 정리하세요.`));
+  // 줄 세우기: 들어온 차례 · 등급 높은 것부터 · 종류끼리. 고른 것은 이 브라우저가 기억한다
+  const KIND = { arm: 0, skin: 1, nerve: 2 }, by = { grade: (a, b) => (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0), kind: (a, b) => (KIND[a.slot] ?? ATTRS.indexOf(a.attr)) - (KIND[b.slot] ?? ATTRS.indexOf(b.attr)) || (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0) }[opt.bagSort];
+  const bagL = by ? [...state.gear.bag].sort(by) : state.gear.bag, chipL = by ? [...state.chips].sort(by) : state.chips;
+  const SORT = [['new', '들어온 차례'], ['grade', '등급 높은 것부터'], ['kind', '종류끼리']], si = SORT.findIndex((q) => q[0] === opt.bagSort), better = betterSet();
+  out.push(el('div', { class: 'bagbar' }, el('button', { on: () => { setOpt('bagSort', SORT[(si + 1) % SORT.length][0]); SFX.ui(); renderPanels(); } }, '줄 세우기: ' + (SORT[si] || SORT[0])[1]),
+    el('button', { class: 'wear' + (better.length ? ' hot' : ''), disabled: !better.length || !!bn, on: () => { for (const p of better) act({ t: 'fit', item: p.id }); toast(`더 좋은 부품 ${better.length}개를 끼웠다`); renderPanels(); } }, better.length ? `더 좋은 부품 끼우기 (${better.length})` : '가장 좋은 것을 끼고 있다')));
+  for (const p of bagL) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); }
+  for (const c of chipL) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); }
+  grid.style.cssText = `width:${COLS * CELL}px;height:${rows * CELL}px;background-size:${CELL}px ${CELL}px`; out.push(grid);
   // 합성(GER-09): 같은 칸·같은 등급 ger.merge_n 개가 모이면 단추가 생긴다. 강화가 높은 것부터 골라 강화를 이어받게
   const N = ctx.C['ger.merge_n'], top = ctx.C['ger.grades'].length - 1, groups = new Map();
-  for (const p of state.gear.bag) if (p.grade < top) { const k = 'p|' + p.slot + '|' + p.grade; (groups.get(k) || groups.set(k, []).get(k)).push(p); }
-  for (const c of state.chips) if (!plugged.has(c.id) && c.grade < top) { const k = 'c|' + c.attr + '|' + c.grade; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
+  for (const p of state.gear.bag) if (p.grade < top && !p.lock) { const k = 'p|' + p.slot + '|' + p.grade; (groups.get(k) || groups.set(k, []).get(k)).push(p); }
+  for (const c of state.chips) if (!plugged.has(c.id) && c.grade < top && !c.lock) { const k = 'c|' + c.attr + '|' + c.grade; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
   const merges = [...groups.values()].filter((g) => g.length >= N);
   if (merges.length) {
-    const box = el('div', { class: 'merge' }, el('b', {}, '합성'));
+    const box = el('div', { class: 'merge' }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
+    if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); } renderPanels(); } }, `한 번에 모두 (${sets}번)`));
     for (const g of merges) {
       const f = g[0], name = f.slot ? `${PART_NAME[f.slot]} 부품` : `${f.attr} 칩`, pick = [...g].sort((a, b) => b.up - a.up).slice(0, N);
       const b = el('button', { class: 'r-' + (f.grade + 1) }, `${name} ${GRADE[f.grade]} ${N}개 → ${GRADE[f.grade + 1]} (${g.length}개 있음)`);
@@ -995,20 +1003,33 @@ function invPanel() {
   chrome.addEventListener('mouseleave', hideTip);
   cur.append(chrome, ...ATTRS.map((a) => el('div', { class: 'cur' }, pic(matArt(a), ''), el('b', {}, String(Math.floor(state.materials[a] || 0))), a + ' 재료')));
   out.push(cur);
-  out.push(el('p', { style: 'margin-top:14px' }, '부품은 끌어서 장비 칸에 놓으면 끼운다(눌러도 됨). 칩은 끌어서 끼운 부품 위에 놓으면 꽂힌다 — 팔은 공격 속성, 피부·골격은 막기, 신경은 키우기.'));
+  out.push(el('p', { style: 'margin-top:14px' }, '부품은 누르거나 끌어서 끼운다. 칩은 끌어서 끼운 부품 위에 놓으면 꽂힌다 — 팔은 공격 속성, 피부·골격은 막기, 신경은 키우기. 잠근 것은 합성에 쓰이지 않는다.'));
   return out;
 }
+// 새로 얻은 것 표시: 한 번 가리키거나 가방을 닫으면 본 것으로 친다. 저장하지 않는다(다시 켜면 모두 본 것)
+const seenItem = new Set();
+const allItems = () => [...state.gear.bag, ...state.chips];
+const freshCount = () => allItems().reduce((n, x) => n + !seenItem.has(x.id), 0);
+// 지금 낀 것보다 나은 부품(칸마다 하나). 팔은 손에 익은 계열이 바뀌지 않게 같은 계열 안에서만 고른다
+const betterSet = () => ['arm', 'skin'].map((k) => state.gear.bag.filter((p) => p.slot === k && (k !== 'arm' || p.family === state.gear.arm?.family) && (gearDelta(state, ctx, p) ?? (state.gear[k] ? 0 : 1)) > 0.05).sort((a, b) => (gearDelta(state, ctx, b) || 0) - (gearDelta(state, ctx, a) || 0))[0]).filter(Boolean);
+// 가리킨 물건에 바로 하기: 잠그기(오른쪽 클릭·패드 X), 강화(Shift+클릭·패드 Y)
+function itemKey(it, what) { act({ t: what, item: it.id }); if (what === 'lock') { SFX.ui(); } renderPanels(); }
 function itemEl(it, kind, fitted, box) {
   const g = it.grade || 0;
   const e = el('div', { class: `item g${g}${kind === 'chip' ? ' chip' : ''}`, style: `left:${box.left}px;top:${box.top}px;width:${box.w}px;height:${box.h}px` });
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
   if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`));
+  e.item = it; if (it.lock) e.append(pic(art('잠김'), 'lk')); if (!fitted && !seenItem.has(it.id)) e.classList.add('fresh');
+  if (!fitted && kind === 'part') { const d = gearDelta(state, ctx, it); if (d > 0.05) e.append(el('span', { class: 'bt' }, '▲')); }
+  e.addEventListener('mouseenter', () => { if (!fitted && !seenItem.has(it.id)) { seenItem.add(it.id); e.classList.remove('fresh'); } });
   if (kind === 'part') { const so = el('span', { class: 'sockets' }); for (let i = 0; i < ctx.C['ger.chip_slots']; i++) { const cid = it.chips?.[i], c = cid && state.chips.find((x) => x.id === cid); so.append(el('s', { style: c ? `background:${attrHex(c.attr)}` : '' })); } e.append(so); }
   e.addEventListener('mouseenter', () => showTip(itemTip(it, kind, fitted), e));
   e.addEventListener('mouseleave', hideTip);
   e.addEventListener('pointerdown', (ev) => {
+    if (ev.button === 2) { ev.stopPropagation(); return itemKey(it, 'lock'); }
     if (ev.button !== 0) return;
     ev.stopPropagation();
+    if (ev.shiftKey) return itemKey(it, 'upgrade');
     if (armedUpgrade) { armedUpgrade = false; act({ t: 'upgrade', item: it.id }); renderPanels(); return; }
     if (fitted && kind === 'part') return;
     drag = { it, kind, el: e.cloneNode(true), sx: ev.clientX, sy: ev.clientY, moved: false };
@@ -1032,11 +1053,17 @@ function endDrag(e) {
   else if (target && d.kind === 'chip') act({ t: 'plug', chip: d.it.id, part: target.dataset.slot });
   renderPanels();
 }
+// 강화 줄: 얼마가 들고 가진 것으로 되는지, 어떻게 하는지. 잠그기도 같은 줄에 알린다
+function upRows(it) {
+  if (it.up >= ctx.C['ger.max_upgrade']) return [['d', '강화 끝까지 함'], ['d', it.lock ? '잠김 · {lock} 풀기' : '{lock} 잠그기']];
+  const c = upgradeCost(state, ctx, it), mat = Object.values(state.materials).reduce((a, b) => a + Math.floor(b), 0), can = state.credit >= c.credit && mat >= c.mat;
+  return [[can ? 'd' : 'w', `강화 비용: 크롬 ${c.credit} · 재료 ${c.mat}${can ? '' : ` (가진 것 ${Math.floor(state.credit)} · ${mat})`}`], ['d', `{up} 강화 · {lock} ${it.lock ? '잠금 풀기' : '잠그기'}`]];
+}
 function itemTip(it, kind, fitted) {
   const C = ctx.C, g = it.grade || 0;
   if (kind === 'chip') {
     const where = ['arm', 'skin', 'nerve'].find((k) => state.gear[k]?.chips.includes(it.id));
-    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ['d', '피부·골격: 이 속성을 막음'], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null] };
+    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ['d', '피부·골격: 이 속성을 막음'], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', where ? '' : '끌어서 끼운 부품에 놓으면 꽂힌다']].filter((r) => r && r[1] !== '') };
   }
   const power = (q) => q ? C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up) : 0;
   const pw = power(it);
@@ -1052,10 +1079,10 @@ function itemTip(it, kind, fitted) {
     rows.push('sep', [d > 0.05 ? 'up' : d < -0.05 ? 'w' : 'd', d > 0.05 ? `▲ 지금 낀 것보다 ${it.slot === 'skin' ? '체력' : '강도'} +${fmt(d)}` : d < -0.05 ? `▼ 지금 낀 것보다 ${it.slot === 'skin' ? '체력' : '강도'} ${fmt(d)}` : '지금 낀 것과 같음']);
     if (it.slot === 'arm' && cur.family !== it.family) rows.push(['d', `계열이 바뀜: ${cur.family} → ${it.family}`]);
   }
-  if (!fitted) { const cost = upgradeCost(state, ctx, it); rows.push(['d', `강화 비용: 크롬 ${cost.credit} · 재료 ${cost.mat}`]); rows.push(['d', '누르거나 끌어서 끼우기']); }
+  rows.push('sep', ...upRows(it)); if (!fitted) rows.push(['d', dev.pad ? '{ok} 끼우기' : '누르거나 끌어서 끼우기']);
   return { head: [`${it.family ? it.family + ' ' : ''}${PART_NAME[it.slot]} 부품`, `${GRADE[g] || '등급 ' + (g + 1)} · 개조 부품`], cls: 'r-' + g, rows };
 }
-function itemTipEl(item, isDrop, brief) { const tip = item.kind === 'chip' ? itemTip(item, 'chip', false) : itemTip(item, 'part', false); if (brief) tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /끌어서|강화 비용|칩을 꽂으면|강화 \+0/.test(r[1]))); const e = tipEl(tip); e.style.cssText = 'position:static;display:inline-block;margin:8px auto'; return e; }
+function itemTipEl(item, isDrop, brief) { const tip = item.kind === 'chip' ? itemTip(item, 'chip', false) : itemTip(item, 'part', false); if (brief) tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /끼우기$|끌어서|강화 비용|\{lock\}|칩을 꽂으면|강화 \+0/.test(r[1]))); const e = tipEl(tip); e.style.cssText = 'position:static;display:inline-block;margin:8px auto'; return e; }
 
 // 지식·도감(L): 속성별 지식·조각(KNW-03, 05, 08), 몹 연구(KNW-06, 07)
 // 행동 기록(SKL-15): 행동 8가지의 단계·다음 단계까지·지금 붙은 보상, 팔각형 그래프, 「고른 러너」

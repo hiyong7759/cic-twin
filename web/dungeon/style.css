@@ -172,7 +172,6 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .cur b { position: absolute; left: 4px; top: 1px; font-size: 14px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .cur:hover { border-color: #b9a8ff; }
 .cur.armed { border-color: var(--ylw); box-shadow: 0 0 12px rgba(255,210,31,.6); }
-.bagfull { color: #ff8a8a; font-size: 13px; margin: 10px 0 0; }
 .merge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 14px; font-size: 13px; }
 .merge b { color: #c9c4ee; margin-right: 4px; }
 .merge button { border-color: currentColor; padding: 5px 9px; }
@@ -408,3 +407,12 @@ body.pad .centerbox .pf, .centerbox.kbnav .pf { outline: 3px solid #fff; outline
 #gains b { color: var(--c); font-size: 18px; font-variant-numeric: tabular-nums; } #gains .it { padding-block: 9px; font-size: 17px; color: var(--c); box-shadow: 0 0 24px color-mix(in srgb, var(--c) 40%, transparent); } #gains .it svg { width: 46px; height: 46px; } #gains small { display: block; font-size: 12px; opacity: .85; } #gains .bump { animation: gn-bump .22s; }
 @keyframes gn-in { from { opacity: 0; transform: translateX(70px); } } @keyframes gn-bump { 40% { transform: scale(1.12); filter: brightness(1.7); } }
 @media (prefers-reduced-motion: reduce) { .centerbox.clear *, #gains div { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+
+/* 가방 편의: 새 물건 점, 더 나은 것 ▲, 잠금, 줄 세우기·한 번에 끼우기 */
+.item.fresh::after { content: ""; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #ffe66b; box-shadow: 0 0 6px #ffe66b; }
+.item .bt { position: absolute; right: 3px; bottom: 1px; font-size: 13px; font-weight: 900; color: #7dffb2; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.item .lk { position: absolute; left: 2px; bottom: 2px; width: 15px; height: 15px; } .item .lk svg { width: 15px; height: 15px; } .item.chip .lk, .item.chip .lk svg { width: 11px; height: 11px; }
+.item.chip.fresh::after { width: 6px; height: 6px; right: 2px; top: 2px; }
+.bagbar { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 8px; } .bagbar button { padding: 5px 10px; font-size: 13px; } .bagbar .hot { border-color: #7dffb2; color: #7dffb2; } .bagbar button:disabled { opacity: .5; }
+.merge .all { color: #7dffb2; }
+.menus button.new::after { content: attr(data-n); position: absolute; right: -5px; top: -6px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #ffe66b; color: #1a1030; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }

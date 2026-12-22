@@ -258,6 +258,8 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   const topc = structuredClone(mc); topc.chips.push({ ...topc.chips[0], id: 'y2' }, { ...topc.chips[0], id: 'y3' });
   const nt = step(topc, { t: 'merge', ids: topc.chips.map((c) => c.id) }, ctx);
   ok(nt.chips.length === 3, '가장 높은 등급은 합성 안 됨');
+  const lk = step(s, { t: 'lock', item: 'b' }, ctx), lm = step(lk, { t: 'merge', ids: ['a', 'b', 'c'] }, ctx);   // 잠그기(GER-14)
+  ok(lk.gear.bag.find((p) => p.id === 'b').lock && lm.gear.bag.length === 4 && step(step(lk, { t: 'lock', item: 'b' }, ctx), { t: 'merge', ids: ['a', 'b', 'c'] }, ctx).gear.bag.length === 2, '잠근 것은 합성에 쓰이지 않고, 풀면 된다');
 }
 // 행동으로 크는 러너(SKL-15): 한 만큼 센다(제한 없음), 단계 = 양 ÷ 단위, 보상이 붙음, 고르게 하면 ×배
 {

@@ -462,6 +462,7 @@ export function step(state, action, ctx) {
       const parts = ids.map((id) => s.gear.bag.find((p) => p.id === id)), chips = ids.map((id) => s.chips.find((c) => c.id === id && !plugged.has(id)));
       const list = parts.every(Boolean) ? parts : chips.every(Boolean) ? chips : null;
       if (!ok(list && list.length === n, `같은 것 ${n}개가 필요함`)) break;
+      if (!ok(!list.some((x) => x.lock), '잠근 것은 합성에 쓸 수 없음')) break;
       const f = list[0], chip = list === chips;
       if (!ok(list.every((x) => x.grade === f.grade && (chip ? x.attr === f.attr : x.slot === f.slot)), '같은 칸·같은 등급만')) break;
       if (!ok(f.grade < C['ger.grades'].length - 1, '가장 높은 등급')) break;
@@ -472,6 +473,10 @@ export function step(state, action, ctx) {
       else { s.gear.bag = s.gear.bag.filter((p) => !ids.includes(p.id)); s.gear.bag.push(made); }   // 합성한 부품에 꽂혀 있던 칩은 빠져 가방으로
       note(s, 'merge', { item: made, chip });
       break;
+    }
+    case 'lock': {                                                      // 잠그기·풀기(GER-14): 잠근 것은 합성에 쓰이지 않는다. 건물 안에서도 된다
+      const it = findItem(s, a.item); if (!ok(it, '없는 물건')) break;
+      it.lock = !it.lock; break;
     }
     case 'talk': {                                                      // 동네 사람에게 말 걸기. 쉼터는 체력·마나·물약을 채운다
       const n = npcSpots(ctx).find((x) => x.id === a.npc);

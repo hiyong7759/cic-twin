@@ -5,6 +5,7 @@
 export const DEF = {
   text: 100, nums: true, calm: false, shake: false,              // 글자 크기 %, 피해 숫자, 번쩍임 줄이기, 화면 흔들림(처음은 끔: 사용자 2026-12-22 "왜 이렇게 흔들려 화면이")
   quality: 'auto', bright: 100, glow: 100, fps: false,           // 그림 품질, 밝기 %, 빛 번짐 %, 초당 장면 수 보기
+  bagSort: 'new',                                                // 가방 줄 세우기: new 들어온 차례, grade 등급 높은 것부터, kind 종류끼리
   sensM: 100, sensP: 100, invY: false, dead: 22, rumble: 100,    // 마우스·패드 시점 감도 %, 상하 반전, 스틱이 반응하기 시작하는 기울기 %, 진동 세기 %
 };
 const KEY = 'dungeon.opt';
