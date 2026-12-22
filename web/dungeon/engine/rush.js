@@ -126,11 +126,11 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
     const w = m.turn || side, k = Math.max(-1, Math.min(1, (d - r) / 2)), x = m.x, y = m.y, vx = ux * k - uy * w * (1 - Math.abs(k) * 0.6), vy = uy * k + ux * w * (1 - Math.abs(k) * 0.6), l = len(vx, vy) || 1;
     moveBody(s, ctx, m, vx / l * spd * q, vy / l * spd * q, m.r); if (len(m.x - x, m.y - y) < spd * q * 0.4) m.turn = -w;
   };
-  const bite = () => { if (d > m.range + m.r + C['cbt.runner_r'] || m.cd > 0) return false; m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); return true; };
+  const bite = () => { if (d > m.range + m.r + C['cbt.runner_r'] || m.cd > 0) return false; m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); return true; };
   if (m.mode === 'tired') { if (--m.timer <= 0) m.mode = 'chase'; return; }
   if (m.mode === 'dash') {
     const st = C['cbt.dash_speed'] * dt, x = m.x, y = m.y; moveBody(s, ctx, m, m.dx * st, m.dy * st, m.r); m.timer -= st;
-    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
+    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
     if (m.timer <= 0 || len(m.x - x, m.y - y) < st * 0.3) { m.mode = 'tired'; m.timer = sec(ctx, C['rsh.charger']['지침 초']); m.cd = m.cdMax; } return;
   }
   if (m.mode === 'windup') { if (--m.timer <= 0) { if (m.elite) { m.mode = 'tired'; m.timer = sec(ctx, C['rsh.slam']['지침 초']); m.cd = m.cdMax; } else { m.mode = 'dash'; m.timer = m.range * 1.3; m.hitOnce = false; } } return; }

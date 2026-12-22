@@ -877,7 +877,7 @@ function mobTick(s, ctx, m) {
         const step = C['cbt.dash_speed'] * dt;
         const bx = m.x, by = m.y; moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r);
         m.timer -= step;
-        if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
+        if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
         if (m.timer <= 0 || len(m.x - bx, m.y - by) < step * 0.3) { m.mode = 'chase'; m.cd = m.cdMax; }
         return;
       }
@@ -904,7 +904,7 @@ function mobTick(s, ctx, m) {
     default: {                              // 추격·무리: 곧장 다가와 닿으면 때림
       if (hidden) return;
       if (d > m.range + m.r) toward();
-      if (d <= m.range + m.r + C['cbt.runner_r'] && m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
+      if (d <= m.range + m.r + C['cbt.runner_r'] && m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
     }
   }
 }
@@ -917,7 +917,7 @@ function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   if (m.mode === 'dash') {
     const step = C['cbt.dash_speed'] * ctx.dt;
     const bx = m.x, by = m.y; moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r); m.timer -= step;
-    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg * P['돌진']['피해 배'], m.attr, srcOf(m)); }
+    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg * P['돌진']['피해 배'], m.attr, srcOf(m), m); }
     if (m.timer <= 0 || len(m.x - bx, m.y - by) < step * 0.3) m.mode = 'chase';   // 벽에 부딪히면 멈춘다
     return;
   }
@@ -926,7 +926,7 @@ function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   const ready = m.pats.find((p) => m.pcd[p] <= 0);
   if (ready && !hidden) { startPattern(s, ctx, m, ready, ux, uy); m.pcd[ready] = sec(ctx, P[ready]['간격 초']); return; }
   if (d > m.range + m.r) { const v = toRunner(s, ctx, m); moveBody(s, ctx, m, v[0] * spd, v[1] * spd, m.r); }
-  else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
+  else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
 }
 // 큰 공격은 바닥에 범위를 cbt.telegraph_s 먼저 보인다(CBT-05)
 function startPattern(s, ctx, m, p, ux, uy) {
@@ -1290,7 +1290,7 @@ export function sealMob(s, ctx, m) {
 // ───────── 러너가 맞음(CBT-08 러너 쪽, GER-13 막기, CBT-06 보조) ─────────
 // 마지막으로 맞은 것(쓰러졌을 때 무엇에 당했는지 보여 주려고, 성질은 숨김 — 몹 유형만)
 export const srcOf = (m) => (m.boss ? '보스' : (m.elite ? '엘리트 ' : '') + m.type);
-export function hurtRunner(s, ctx, dmg, attr, src) {
+export function hurtRunner(s, ctx, dmg, attr, src, from) {   // from: 때린 것의 자리 {x, y} — 화면이 맞은 쪽을 알려 준다
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
   if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', isRush(s) ? C['rsh.count'] : 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다
   if (R.guard > 0) dmg *= ctx.C['skl.job_guard']['받는 피해'];   // 직업 스킬 막(SKL-14)
@@ -1306,7 +1306,7 @@ export function hurtRunner(s, ctx, dmg, attr, src) {
   // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
   const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
   R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
-  note(s, 'hurt', { v: dmg, attr });
+  note(s, 'hurt', from ? { v: dmg, attr, x: from.x, y: from.y } : { v: dmg, attr });
 }
 function statusTick(s, ctx, b, isRunner) {
   const st = b.st;
@@ -1331,7 +1331,7 @@ function shotsTick(s, ctx, mobs) {
     const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
     if (!b.homing && solidAt(s, ctx, nx, ny)) continue;       // 벽·기둥이 막는다(FLD-06)
     b.x = nx; b.y = ny;
-    if (len(R.x - b.x, R.y - b.y) < b.r + C['cbt.runner_r']) { hurtRunner(s, ctx, b.dmg, b.attr, '날아온 탄'); continue; }
+    if (len(R.x - b.x, R.y - b.y) < b.r + C['cbt.runner_r']) { hurtRunner(s, ctx, b.dmg, b.attr, '날아온 탄', { x: R.x - b.vx, y: R.y - b.vy }); continue; }
     if (--b.t > 0) keep.push(b);
   }
   s.cb.shots = keep;

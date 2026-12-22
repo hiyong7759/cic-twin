@@ -122,7 +122,7 @@ function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막
   const k = (n) => MANUAL.find((m) => m.name === n);
   toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
-function enterPlay() { seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -154,7 +154,7 @@ function draw(now) {
   lookStep();
   pollPad(); legend();
   const paused = !!state && pausedNow(); beat(); $('#toasts').classList.toggle('side', !!state && isRush(state));   // 폭주에서는 알림을 왼쪽 옆으로 — 싸움과 카드를 가리지 않게
-  if (paused) { pendDodge = false; pendFlask = null; }   // 멈춘 동안 누른 구르기·물약은 버린다(닫자마자 저절로 나가지 않게)
+  if (paused) { pendDodge = false; pendFlask = null; tap.k = null; }   // 멈춘 동안 누른 구르기·물약은 버린다(닫자마자 저절로 나가지 않게)
   if (state && state.mode !== 'start' && !paused) {
     const g = view.screenToGround(mouse.x, mouse.y); if (g) { mouse.gx = g[0]; mouse.gy = g[1]; }
     if (pad.aiming) { const a = padAimPoint(); mouse.gx = a[0]; mouse.gy = a[1]; }   // 패드를 쓰는 동안은 마우스 대신 오른쪽 스틱·자동 조준
@@ -189,6 +189,9 @@ function snapshot(s) {
 }
 const WALK = 0.28;   // 걷기 = 달리기의 몇 배(6 m/s → 1.7 m/s, 걷는 동작의 발이 미끄러지지 않는 빠르기). 패드는 스틱을 살짝 기울이면 걷는다
 const typing = () => !$('#center').hidden && $('#center').dataset.kind === 'start';
+// 조금 일찍 누른 것도 받아 준다: 구르는 중에 누른 구르기, 톡 누르고 뗀 스킬은 0.25초 안에 할 수 있게 되면 나간다(누름이 씹힌 느낌이 없게)
+const EARLY = 250; const tap = { k: null, t: 0 };
+const cannot = (R) => R.roll > 0 || R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
 function curInput(first) {
   let x = 0, y = 0;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
@@ -196,9 +199,9 @@ function curInput(first) {
   const l = Math.hypot(x, y), pace = keys.has('ShiftLeft') || keys.has('ShiftRight') ? WALK : 1; if (l) { x *= pace / l; y *= pace / l; }   // Shift 를 누르는 동안 걷기(FLD-02). 기본은 달리기
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
-  const k = held[held.length - 1];
+  const now = performance.now(), k = held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null, auto: isRush(state), stick: pad.aiming && pad.stick };   // 폭주에서는 기본 공격이 저절로 나가고 스킬은 몰린 쪽을 스스로 겨눈다(CBT-01). 오른쪽 스틱을 기울이면 그쪽
-  if (first) { if (pendDodge) { inp.dodge = true; SFX.roll(); }  if (pendFlask !== null) inp.flask = pendFlask; pendDodge = false; pendFlask = null; }
+  if (first) { if (pendDodge && !cannot(state.runner)) { inp.dodge = true; pendDodge = false; SFX.roll(); } else if (now - pendDodge > EARLY) pendDodge = false;  if (pendFlask !== null) inp.flask = pendFlask; pendFlask = null; }
   return inp;
 }
 // 칸 번호 → 스킬. 0 = 기본 공격, 1.. = 장착 순서(SKL-09). 장착 칸 수(skl.slots)를 넘는 칸은 잠김
@@ -320,7 +323,7 @@ function pollPad() {
     if (boxOpen()) { padBox(i); continue; }
     if (!state || state.mode === 'start') continue;
     if (i === padOf('quick') && state.mode === 'field') { quickBox(); continue; }   // 도시에서는 스킬을 못 쓰므로 그 단추로 바로 입장(테스트 기간)
-    if (a === 'dodge') pendDodge = true;
+    if (a === 'dodge') pendDodge = performance.now();
     else if (a) { pushHeld(a); if (a !== 'LMB') noFight(); }
     else if (i === 11) view.altShow = true;
     else if ((i === 14 || i === 15) && view.bigMap && state.mode === 'field') mapPick(i === 14 ? -1 : 1);
@@ -488,7 +491,7 @@ function bindInput() {
     if ($('#center').dataset.kind === 'quick' && !openL && /^Digit[1-9]$/.test(c)) { const t = $('#center').querySelector(`[data-tier="${c[5]}"]`); if (t) t.click(); return; }   // 바로 입장: 숫자로 등급 고르기
     const b = bindOf(c);
     if (b && 'QERT'.includes(b) && b.length === 1) { pushHeld(b); noFight(); }
-    else if (b === 'dodge') { pendDodge = true; e.preventDefault(); }
+    else if (b === 'dodge') { pendDodge = performance.now(); e.preventDefault(); }
     else if (b === 'flask0') pendFlask = 0;
     else if (b === 'flask1') pendFlask = 1;
     else if (b === 'pick') pickKey();
@@ -541,7 +544,14 @@ async function fullscreen() {
 }
 document.addEventListener('fullscreenchange', () => { if (menu.on) menu.paint(); });
 function noFight() { if (state?.mode === 'field') toast('도시는 안전지대 — 싸움은 불 켜진 문 안에서만'); }   // 스킬 키가 고장 난 줄 알지 않게(FLD-01)
-function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); }
+function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); tap.k = k; tap.t = performance.now(); refuse(k); }
+// 아직 못 쓰는 스킬을 눌렀을 때: 칸이 움찔하고, 마나가 모자라면 마나 구슬이 번쩍인다 — 왜 안 나가는지 눈으로 알게
+function refuse(k) {
+  const i = SLOT_KEYS.indexOf(k), id = slotSkill(i); if (!id || id === '기본 공격' || state.mode !== 'rift') return;
+  const R = state.runner, poor = (R.mp ?? 99) < (ctx.skills[id]['마나'] || 0); if (!(R.cds[id] > 0.25 / ctx.dt) && !poor) return;
+  replay($(`#skillBar .slot[data-i="${i}"]`), 'no'); if (poor) replay($('#manaOrb'), 'no');
+}
+const replay = (e, c) => { if (!e) return; e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
 function dropHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); }
 
 // ───────── 틱 결과(fx) → 알림·상호작용 글 ─────────
@@ -550,7 +560,7 @@ function handleFx(fx) {
   view.pushFx(fx, ctx, state);
   for (const f of fx) {
     switch (f.k) {
-      case 'skill': (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
+      case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(); break;
       case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;
@@ -587,10 +597,10 @@ function handleFx(fx) {
       case 'dodge': num(state.runner.x, state.runner.y, '피함'); break;
       case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e');   // 내가 맞은 피해 숫자(붉은색)
  if (isRush(state) && f.v < maxHp(state, ctx) * 0.06 && performance.now() - (vigAt || 0) < 1500) break; vigAt = performance.now();   // 폭주에서는 잔매가 이어져 화면이 내내 붉어지므로, 약한 것은 1.5초에 한 번만
- const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
-      case 'noMana': toast('마나가 모자라다'); break;
-      case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
-      case 'deny': toast(f.why); break;
+ const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); if (f.x !== undefined) hitFrom(f); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
+      case 'noMana': SFX.no(); replay($('#manaOrb'), 'no'); toast('마나가 모자라다'); break;
+      case 'flaskEmpty': { const n = f.k === 0 ? '체력' : '마나', on = state.runner.heal?.some((h) => h.k === f.k); if (!on) SFX.no(); replay($('#flask' + f.k), 'no'); toast(on ? `${n} 물약이 아직 듣는 중이다` : `${n} 물약이 비었다 — 몹을 봉인하면 찬다`); break; }
+      case 'deny': SFX.no(); toast(f.why); break;
 case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
       case 'clear': SFX.boom(); clearBox(f); break;
       case 'upgrade': toast('강화 +' + f.up); break;
@@ -605,7 +615,26 @@ function num(x, y, text, color, small) {
   const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.style.fontSize = '12px';
   box.append(e); setTimeout(() => e.remove(), 800);
 }
-function toast(text, cls = '') { const b = $('#toasts'); while (b.childElementCount > 3) b.firstChild.remove(); const e = el('div', { class: cls }, ...rich(text)); b.append(e); setTimeout(() => e.remove(), 2600); }
+// 같은 알림이 이미 떠 있으면 새로 쌓지 않고 몇 번인지만 센다. 지나간 알림은 멈춤 메뉴의 「지난 알림」에서 다시 본다
+const LOG = [];
+function toast(text, cls = '') {
+  const b = $('#toasts'), same = [...b.children].find((e) => e.txt === text && e.at + 2200 > performance.now());
+  const last = LOG[LOG.length - 1]; if (last?.text === text) last.n++; else { LOG.push({ text, cls, n: 1, t: state?.t || 0 }); if (LOG.length > 80) LOG.shift(); }
+  if (same) { same.n++; let q = same.querySelector('.n'); if (!q) { q = el('span', { class: 'n' }); same.append(q); } q.textContent = ' ×' + same.n; return; }
+  while (b.childElementCount > 3) b.firstChild.remove(); const e = el('div', { class: cls }, ...rich(text)); e.txt = text; e.n = 1; e.at = performance.now(); b.append(e); setTimeout(() => e.remove(), 2600);
+}
+// 맞은 쪽: 화면 가운데 둘레에 붉은 활이 때린 쪽을 가리킨다. 보는 방향을 돌려도 맞게 화면에 비친 자리로 잰다
+function hitFrom(f) {
+  const R = state.runner, a = view.toScreen(R.x, R.y, 0.5), d = Math.hypot(f.x - R.x, f.y - R.y) || 1, b = view.toScreen(R.x + (f.x - R.x) / d * 1.5, R.y + (f.y - R.y) / d * 1.5, 0.5); if (d < 0.3) return;
+  const e = el('i', { style: `--a:${Math.atan2(b[1] - a[1], b[0] - a[0]) * 57.2958}deg;left:${a[0]}px;top:${a[1]}px` }), box = $('#hits'); while (box.childElementCount > 3) box.firstChild.remove(); box.append(e); setTimeout(() => e.remove(), 700);
+}
+// 화면 밖 엘리트·보스: 가장자리에 그쪽을 가리키는 화살표(셋까지)
+function edgeMarks() {
+  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak) : [], x0 = 70, x1 = innerWidth - 70, y0 = 110, y1 = innerHeight - 190, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
+  for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1) continue; if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy, k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
+  while (box.childElementCount > out.length) box.lastChild.remove(); while (box.childElementCount < out.length) box.append(el('i'));
+  out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.boss ? 'boss' : ''; });
+}
 
 // ───────── 화면 위 띠 ─────────
 let hudKey = '';
@@ -621,7 +650,8 @@ function renderHud(force) {
   for (const k of [0, 1]) {
     const f = $('#flask' + k), v = (R.flasks?.[k] ?? C['cbt.flask_max']) / C['cbt.flask_max'];
     f.querySelector('i').style.height = v * 50 + 'px';
-    f.classList.toggle('on', !!R.heal?.some((h) => h.k === k));
+    const drinking = !!R.heal?.some((h) => h.k === k); f.classList.toggle('on', drinking);
+    f.classList.toggle('need', state.mode === 'rift' && !drinking && (R.flasks?.[k] ?? 0) >= 1 && (k === 0 ? R.hp > 0 && R.hp / mh < 0.35 : (R.mp ?? mm) / mm < 0.15));   // 지금 마시면 좋을 때 칸이 부른다
     const n = R.flasks?.[k] ?? C['cbt.flask_max']; f.classList.toggle('empty', n < 1);
     f.querySelector('em').textContent = fmt(n);   // 남은 모금 수(몹을 봉인하면 찬다)
   }
@@ -728,6 +758,7 @@ function renderHud(force) {
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
   $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'pointer' : 'crosshair';
+  edgeMarks();
   if (openL || openR) renderPanelsLive();
 }
 
@@ -1255,10 +1286,12 @@ const PAGES = {
   pause: { make: () => ({ title: '일시 정지', after: el('p', { class: 'played' }, playedLine(state)),
     rows: [{ name: '이어하기', cls: 'big', note: '멈춘 자리에서 이어진다.', run: () => menu.close() }, { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') },
       { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
+      { name: '지난 알림', cls: 'big', note: '놓친 알림을 다시 본다. 새것이 위에 있다.', run: () => menu.push('log') },
       canQuick() && { name: '바로 입장', cls: 'big', note: '걸어가지 않고 등급을 골라 90초 폭주로 들어간다(테스트 기간). 도시에서는 {quick}', run: () => { menu.close(); quickBox(); } },
       isRush(state) && { name: '도시로 나가기', cls: 'big', note: '주운 것과 숙련은 가지고 나간다. 보상 상자는 받지 못한다.', run: () => { const go = () => { menu.close(); leaveRun(); }; if (state.run.phase === 'fight' || state.run.phase === 'pick') menu.push('ask', { title: '그만두고 나갈까요?', text: '보상 상자를 받지 못한다. 주운 것과 숙련은 그대로다.', yes: '도시로 나가기', run: go }); else go(); } },
       { name: '첫 화면으로', cls: 'big quiet', note: '저장하고 첫 화면으로 간다.', run: toTitle }, { name: '현실 지도로 가기', cls: 'big quiet', note: '저장하고 지금 혁신도시를 보는 지도로 간다. 돌아오면 이어진다.', run: goMap }] }) },
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },
+  log: { make: () => ({ title: '지난 알림', rows: [], lead: el('div', { class: 'loglist' }, LOG.length ? [...LOG].reverse().map((q) => el('div', { class: q.cls }, el('small', {}, `${Math.max(0, Math.round((state.t - q.t) * ctx.dt / 60))}분 전`), el('span', {}, ...rich(q.text), q.n > 1 ? ` ×${q.n}` : ''))) : el('p', { class: 'dim' }, '아직 지나간 알림이 없다.')) }) },
   keys: { make: () => ({ title: '조작표', rows: [], lead: el('div', { class: 'keysheet' }, ...helpPanel().slice(1)) }) },
   ask: { make: (q) => ({ title: q.title, lead: el('p', { class: 'asktext' }, q.text), rows: [{ name: '아니요', cls: 'big', note: '돌아간다.', run: () => menu.back() }, { name: q.yes, cls: 'big warn', note: q.text, run: q.run }] }) },
 };

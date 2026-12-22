@@ -416,3 +416,15 @@ body.pad .centerbox .pf, .centerbox.kbnav .pf { outline: 3px solid #fff; outline
 .bagbar { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 8px; } .bagbar button { padding: 5px 10px; font-size: 13px; } .bagbar .hot { border-color: #7dffb2; color: #7dffb2; } .bagbar button:disabled { opacity: .5; }
 .merge .all { color: #7dffb2; }
 .menus button.new::after { content: attr(data-n); position: absolute; right: -5px; top: -6px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #ffe66b; color: #1a1030; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
+
+/* 싸움 중 알림: 못 쓰는 칸 움찔, 마실 때가 된 물약, 맞은 쪽, 화면 밖 엘리트, 지난 알림 */
+.slot.no, .flask.no { animation: nope .28s; } .orb.no .glass { animation: noglow .4s; }
+@keyframes nope { 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } } @keyframes noglow { 30% { box-shadow: 0 0 0 3px #ff5a6e, 0 0 22px #ff5a6e; } }
+.flask.need { border-color: #fff; animation: callme .9s ease-in-out infinite; } @keyframes callme { 50% { box-shadow: 0 0 16px 2px #ffe66b; border-color: #ffe66b; } } body.calm .flask.need { animation: none; border-color: #ffe66b; }
+#hits, #edges { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#hits i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)); animation: hitfade .7s ease-out forwards; }
+#hits i::before { content: ""; position: absolute; left: 74px; top: -46px; width: 26px; height: 92px; border-right: 7px solid #ff3355; border-radius: 0 60px 60px 0 / 0 46px 46px 0; filter: drop-shadow(0 0 5px #ff3355); }
+@keyframes hitfade { 0% { opacity: 0; } 12% { opacity: .95; } 100% { opacity: 0; } }
+#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)); } #edges i::before { content: ""; position: absolute; left: -13px; top: -13px; border: 13px solid transparent; border-left: 22px solid #ff5a6e; border-right: 0; filter: drop-shadow(0 0 5px #ff5a6e); } #edges i.boss::before { border-left-color: #ff2a4a; transform: scale(1.4); }
+#toasts .n { color: #ffe66b; }
+.loglist { display: grid; gap: 2px; } .loglist > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 7px 10px; border-bottom: 1px solid #2c2058; font-size: 15px; } .loglist small { color: var(--dim); }

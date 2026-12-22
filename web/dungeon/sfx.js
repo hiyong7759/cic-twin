@@ -66,6 +66,7 @@ export const SFX = {
   dropLow: () => { if (free('dropLow', 0.15)) { osc(0, { f0: 340, f1: 210, d: 0.06, v: 0.14 }); air(0, { d: 0.02, v: 0.1, type: 'highpass', f0: 3500 }); } },
   rare: () => { if (free('rare', 0.4)) for (const [i, f] of [880, 1175, 1568, 2093].entries()) chime(i * 0.08, f, { d: 0.9, v: 0.13, send: 0.8 }); },
   ui: () => { if (free('ui', 0.04)) { osc(0, { f0: 1250, f1: 1000, d: 0.035, v: 0.07 }); air(0, { d: 0.012, v: 0.07, type: 'highpass', f0: 5000 }); } },
+  no: () => { if (free('no', 0.25)) { osc(0, { f0: 190, f1: 150, d: 0.07, type: 'square', v: 0.09, cut: 900, cut1: 400 }); osc(0.09, { f0: 160, f1: 120, d: 0.09, type: 'square', v: 0.09, cut: 800, cut1: 300 }); } },   // 안 된다: 짧고 낮게 두 번
   deal: (i) => { if (free('deal' + i, 0.2)) { air(i * 0.09, { d: 0.16, v: 0.22, f0: 900, mid: 4200, f1: 1200, a: 0.02, q: 1.2, pan: (i - 1) * 0.5 }); chime(i * 0.09 + 0.13, note(5 + i * 2), { d: 0.5, v: 0.1, pan: (i - 1) * 0.5 }); } },   // 카드가 뒤집히며 들어온다
   pick: () => { if (free('pick', 0.3)) { air(0, { d: 0.42, v: 0.26, f0: 400, f1: 7000, a: 0.34, q: 1.4, send: 0.3 }); for (const [i, n] of [5, 7, 10, 12].entries()) chime(i * 0.05, note(n), { d: 0.7, v: 0.12, send: 0.6 }); } },   // 고른 순간 → 420 ms 뒤 grow 가 이어받는다
   grow: () => { if (free('grow', 0.3)) { osc(0, { f0: 130, f1: 30, d: 0.7, v: 0.8 }); air(0, { d: 0.45, v: 0.35, type: 'lowpass', f0: 6000, f1: 200, send: 0.5 }); for (const f of [220, 277, 330]) osc(0, { f0: f, d: 0.7, type: 'sawtooth', v: 0.07, cut: 5000, cut1: 400, det: 10, send: 0.5 }); } },

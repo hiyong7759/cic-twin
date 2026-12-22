@@ -54,6 +54,28 @@ with sync_playwright() as p:
     check("한 번에 모두 합성하되 잠근 것은 남김", js("window.__dungeon.state.gear.bag.filter(p => ['n1','n2','n3'].includes(p.id)).length") == 0 and js("window.__dungeon.state.gear.bag.some(p => p.id === 's5')"))
     key("i"); check("가방을 닫으면 새 물건 표시가 사라짐", until("document.querySelector('.menus [data-panel=inv]').dataset.n === '0'", 10))
 
+    # ── 싸움 중 알림 ──
+    key("q"); key("q"); check("같은 알림은 쌓지 않고 몇 번인지 셈", js("[...document.querySelectorAll('#toasts div')].filter(e => e.textContent.includes('안전지대')).length") == 1 and "×2" in js("document.querySelector('#toasts').textContent"), js("document.querySelector('#toasts').textContent"))
+    key("Escape"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('지난 알림')).click()"); frames()
+    check("멈춤 메뉴에서 지난 알림을 다시 봄", "안전지대" in js("document.querySelector('.loglist').textContent")); key("Escape"); key("Escape"); frames()
+    js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.mode === 'rift'"); time.sleep(0.5)
+    HOLD = "window.__dungeon.patch(st => { const R = st.runner; R.hp = 1e6; R.x = 0; R.y = 0; st.cb.shots = []; %s; return st; })"
+    until("window.__dungeon.state.cb.mobs.length > 0")
+    js(HOLD % "R.roll = 4; R.rdx = R.rdy = 0"); page.keyboard.press("Space")
+    check("구르는 중에 조금 일찍 누른 구르기도 나감", until("window.__dungeon.state.runner.roll > 4", 5))
+    until("window.__dungeon.state.runner.roll === 0", 10)
+    js(HOLD % "const id = Object.keys(window.__dungeon.ctx.skills).find(k => k !== '기본 공격' && window.__dungeon.ctx.skills[k]['마나'] > 0 && window.__dungeon.ctx.skills[k]['모양'] === '둘레'); st.skills[id] = { level: 1, xp: 0 }; st.equipped = [id, ...st.equipped.filter(x => x !== id)]; window.__sk = id; R.mp = 60; R.cds[id] = 3"); frames()
+    js("window.__no = 0; new MutationObserver(() => { if (document.querySelector('#skillBar .slot.no')) window.__no = 1; }).observe(document.querySelector('#skillBar'), { subtree: true, attributes: true })")
+    page.mouse.move(700, 300); page.mouse.click(700, 300, button="right")
+    check("조금 일찍 톡 누른 스킬도 나감", until("window.__dungeon.state.runner.cds[window.__sk] > 3", 3))
+    page.mouse.click(700, 300, button="right"); check("아직 못 쓰는 스킬을 누르면 칸이 움찔함", until("window.__no === 1", 3))
+    js(HOLD % "const m = st.cb.mobs[0]; m.x = 0.8; m.y = 0; m.cd = 0; R.iframe = 0; const e = st.cb.mobs.find(q => q !== m); if (e) { e.elite = true; e.x = 15; e.y = 0; }")
+    check("맞으면 때린 쪽을 가리킴", until("document.querySelector('#hits i')", 15))
+    js(HOLD % "const e = structuredClone(st.cb.mobs[0]); e.id = 'qe'; e.elite = true; e.hp = e.max = 1e6; e.sealed = e.weak = false; e.x = 0; e.y = -13; st.cb.mobs.push(e)")
+    check("화면 밖 엘리트를 가장자리 화살표가 가리킴", until("document.querySelector('#edges i')", 5), js("[...document.querySelectorAll('#edges i')].length"))
+    js(HOLD % "R.hp = 5; R.heal = []; R.flasks = [3, 3]"); check("체력이 낮고 물약이 있으면 물약 칸이 부름", until("document.querySelector('#flask0').classList.contains('need')", 3))
+    if os.environ.get("SHOT2"): js(HOLD % "R.hp = 30; const m = st.cb.mobs[0]; m.x = 0.8; m.y = 0.5; m.cd = 0"); until("document.querySelector('#hits i')", 10); page.screenshot(path=os.environ["SHOT2"])
+
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
 sys.exit(1 if fails else 0)
