@@ -31,7 +31,7 @@ export async function loadLook(base, renderer) {
 // 가게 안 아홉 곳의 그림과 깊이(build_rooms.py). 첫 화면 뒤에 받는다. 없으면 도시 파일에 든 흐린 그림을 그대로 쓴다
 export async function loadRooms(look, base = './') {
   const [c, z] = await Promise.all(['rooms.webp', 'rooms_z.webp'].map((f) => new THREE.TextureLoader().loadAsync(base + f)));
-  for (const t of [c, z]) { t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; } c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = 4; z.colorSpace = THREE.NoColorSpace; z.generateMipmaps = false; z.minFilter = THREE.LinearFilter;
+  for (const t of [c, z]) { t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; } c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = 4; z.colorSpace = THREE.NoColorSpace; z.generateMipmaps = false; z.minFilter = z.magFilter = THREE.NearestFilter;
   look.u.uRo.value = c; look.u.uRz.value = z; look.u.uRn.value = 1;
 }
 
@@ -72,8 +72,11 @@ const WALL = (kind) => `
       }
     } }`;
 
+const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
 // 가게 유리 너머를 실제 방처럼: 눈길을 방 안으로 조금씩 밀어 넣어 깊이 그림과 만나는 곳의 색을 읽는다. 방 크기·보는 자리는 build_rooms.py 의 RW·RH·RD_·EYE·EH 와 같아야 한다
 const ROOM = `
+#define RM_N ${LITE ? '30.0' : '64.0'}
+#define RM_PX ${LITE ? '9.0' : '4.0'}
 uniform sampler2D uRo, uRz; uniform float uRn;
 vec2 rmP(vec3 p){ float k = 4.5 / (4.5 + p.y); return clamp(vec2(((p.x - 2.79) * k + 2.79) / 5.58, 1.0 - ((p.z - 1.6) * k + 1.6) / 3.3), vec2(0.004), vec2(0.996)); }
 bool rmIn(vec2 uv, out vec3 col){
@@ -82,13 +85,15 @@ bool rmIn(vec2 uv, out vec3 col){
   vec3 px = dFdx(vLw), py = dFdy(vLw), N = normalize(cross(px, py)), V = vLw - cameraPosition; if (dot(N, V) > 0.0) N = -N; vec3 T = normalize(vec3(N.z, 0.0, -N.x)); T *= sign(sx.x * dot(px, T) + sy.x * dot(py, T));
   vec3 d = vec3(dot(V, T), max(-dot(V, N), 1e-3), V.y); d /= d.y; vec3 p = vec3(w.x * 5.58, 0.0, (1.0 - w.y) * 3.3); vec2 o = vec2(mod(r, 3.0), floor(r / 3.0)), a = w; float far = smoothstep(16.0, 26.0, length(V)), z = 0.0, e = 0.0;
   if (far < 1.0) {
-    e = -textureLod(uRz, (a + o) / 3.0, 0.0).r * 6.2; float hit = 0.0;
-    for (int i = 1; i <= 26; i++) {      // 앞에 있다가 막 뒤로 넘어간 자리만 부딪힌 것으로 친다. 사람·의자처럼 얇은 것 뒤를 지나가는 눈길은 계속 보낸다(안 그러면 여러 겹으로 번진다)
-      float zn = 6.2 * float(i) / 26.0, en = zn - textureLod(uRz, (rmP(p + d * zn) + o) / 3.0, 0.0).r * 6.2;
-      if (e < 0.0 && en >= 0.0 && en < 0.42) { float lo = z, hi = zn; for (int j = 0; j < 4; j++) { float m = 0.5 * (lo + hi); if (m - textureLod(uRz, (rmP(p + d * m) + o) / 3.0, 0.0).r * 6.2 >= 0.0) hi = m; else lo = m; } z = hi; hit = 1.0; break; }
+    float zb = min(6.0, min(d.x > 0.0 ? (5.56 - p.x) / d.x : d.x < 0.0 ? (0.02 - p.x) / d.x : 9.0, d.z > 0.0 ? (3.28 - p.z) / d.z : d.z < 0.0 ? (0.02 - p.z) / d.z : 9.0)), hit = 0.0, n = clamp(ceil(length((rmP(p + d * zb) - a) * vec2(680.0, 402.0)) / RM_PX), 8.0, RM_N), st = zb / n;      // zb = 방의 벽·천장·바닥까지. 걸음 수는 그림 위를 지나는 길이로: 정면은 몇 걸음, 비스듬하면 촘촘히(의자 다리가 끊기지 않게)
+    e = -textureLod(uRz, (a + o) / 3.0, 0.0).r * 6.2;
+    for (int i = 1; i <= int(RM_N); i++) { if (float(i) > n) break;      // 앞에 있다가 뒤로 넘어간 자리에서, 물건 두께(둘째 칸)보다 덜 뒤면 부딪힌 것이고 더 뒤면 그 뒤로 지나간 것이다
+      float zn = st * float(i), en = zn - textureLod(uRz, (rmP(p + d * zn) + o) / 3.0, 0.0).r * 6.2;
+      if (e < 0.0 && en >= 0.0) { float lo = z, hi = zn, rh = en; for (int j = 0; j < 5; j++) { float m = 0.5 * (lo + hi), rm = m - textureLod(uRz, (rmP(p + d * m) + o) / 3.0, 0.0).r * 6.2; if (rm >= 0.0) { hi = m; rh = rm; } else lo = m; }
+        float th = textureLod(uRz, (rmP(p + d * hi) + o) / 3.0, 0.0).g; if (rh < th * th * 1.5 + 0.028) { z = hi; hit = 1.0; break; } }
       z = zn; e = en;
     }
-    if (hit < 0.5) z = min(6.0, min(d.x > 0.0 ? (5.56 - p.x) / d.x : d.x < 0.0 ? (0.02 - p.x) / d.x : 9.0, d.z > 0.0 ? (3.28 - p.z) / d.z : d.z < 0.0 ? (0.02 - p.z) / d.z : 9.0));      // 못 만나면 방의 벽·천장·바닥
+    vec3 P = p + d * z; if (hit < 0.5 || min(min(P.x, 5.58 - P.x), min(P.z, 3.3 - P.z)) < 0.065) z = zb;      // 벽·천장에 붙은 것(등·벽보)은 깊이 눈금이 거칠어 가장자리가 계단진다 → 면에 바로 찍는다
     a = mix(rmP(p + d * z), w, far);
   }
   vec2 u = sx / s * vec2(680.0, 402.0) * 1.08, v = sy / s * vec2(680.0, 402.0) * 1.2; col = textureLod(uRo, (a + o) / 3.0, max(0.0, 0.5 * log2(max(dot(u, u), dot(v, v)) + 1e-9))).rgb;
@@ -270,7 +275,6 @@ const EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THR
 // 왜: 구역 칸마다 따로 그리면 호출이 900번이 넘고, 점만 하게 보이는 먼 물건까지 모두 그려 삼각형 절반이 낭비였다. 반사에는 가까운 것만 넣는다.
 // 멀어서 뺀 차는 앞등·꼬리등 점으로 남아 먼 길의 차 흐름이 보인다. 거리(m)는 화면에서 몇 화소로 보이는지 눈으로 맞춘 값(근거 없음)
 const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|acunit|escape)/, 260], [/^(moto|man_|kiosk|vending|dumpster)/, 150], [/./, 110]], NEAR = 70;
-const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
 export class CityProps {
   constructor(root, traffic = null, walk = null, look = null) {
     const far = new Map(); root.traverse((o) => { if (o.isMesh && (/^lod_/.test(o.name) || /^lod_/.test(o.parent?.name || ''))) far.set(o.geometry.attributes.position, o); }); for (const o of far.values()) o.removeFromParent();      // 먼 것용 판(pack_web.mjs): 점은 함께 쓰고 삼각형 목록만 짧다

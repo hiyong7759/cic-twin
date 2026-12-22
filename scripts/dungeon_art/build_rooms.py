@@ -3,7 +3,7 @@
 왜: 가게 안이 흐린 그림 한 장이라 코앞에서 가장 티가 났다. 화면(preview/city_look.js)이 깊이를 읽어 보는 각도에 따라 안쪽을 따로 움직이므로 실제 공간처럼 보인다.
 칸 순서는 nv_street._shop 의 가게 종류와 짝이 맞는다: 술집·편의점·의원·오락실·자판기 방·수리점·찻집·로비·옷가게. 셔터와 창고는 그대로 둔다.
 방 크기 = 유리 5.58 × 3.30 m, 깊이 6.2 m. 보는 자리(유리 앞 4.5 m, 높이 1.6 m)를 바꾸면 city_look.js 의 ROOM 값도 같이 바꾼다.
-실행: NV_THEME=neon python build_rooms.py [--only 0,3] [--spp 160]
+실행: NV_THEME=neon python build_rooms.py [--only 0,3] [--spp 160] [--depth]
 """
 import argparse, math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,9 +18,10 @@ from build_crowd import KINDS
 from build_walk import rig, pose_at
 from nv_folk import Folk
 
-ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--spp", type=int, default=128); ap.add_argument("--pack", action="store_true", help="다시 그리지 않고 모으기만"); args = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--spp", type=int, default=128); ap.add_argument("--pack", action="store_true", help="다시 그리지 않고 모으기만"); ap.add_argument("--depth", action="store_true", help="색은 두고 깊이·두께만 다시 잰다"); args = ap.parse_args()
 RW, RH, RD_, EYE, EH = 5.58, 3.30, 6.2, 4.5, 1.6      # 방 폭·높이·깊이, 보는 자리까지 거리·높이
 CW, CH = 680, 402
+THICK = 1.5      # 두께 칸의 가장 큰 값(m). city_look.js 의 ROOM 과 같아야 한다
 TMP = os.path.join(HERE, "out", "rooms"); os.makedirs(TMP, exist_ok=True)
 sc = reset_scene(); A = PN.paint(); IM = [os.path.join(TMP, f"a_{k}.png") for k in "bem"]; [im.save(f) for im, f in zip(A.pack(), IM)]
 MATS = {}
@@ -114,19 +115,26 @@ class Room:
         k, c = FRONT[i]; s.light(c, k, (RW / 2, .06, 2.7), (5.2, .5), (math.radians(62), 0, 0)); sc.view_settings.exposure = EXPO[i]      # 유리 쪽에서 드는 약한 빛: 앞면이 검게 묻히지 않게
         me = bpy.data.meshes.new("g"); me.from_pydata(s.g.v, [], [f for f, _ in s.g.f]); l = me.uv_layers.new(name="u"); l.data.foreach_set("uv", [c for _, u in s.g.f for q in u for c in (q[0], 1 - q[1])]); me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(40)); s.obj(me, PROP)
         cam = bpy.data.cameras.new("c"); cam.sensor_width = 36; cam.lens = 36 * EYE / RW; cam.shift_y = (RH / 2 - EH) / RW; cam.clip_start = EYE - .02; co = bpy.data.objects.new("c", cam); co.location = (RW / 2, -EYE, EH); co.rotation_euler = (math.pi / 2, 0, 0); sc.collection.objects.link(co); sc.camera = co; s.ob.append(co)
-        f = os.path.join(TMP, f"r{i}"); sc.render.filepath = f + ".png"; bpy.ops.render.render(write_still=True)
-        # 깊이: 같은 시점에서 유리면 뒤로 몇 m 인지 광선으로 잰다
-        dg = bpy.context.evaluated_depsgraph_get(); w, h = CW, CH; Z = np.zeros((h, w), np.float32); e = Vector((RW / 2, -EYE, EH))
+        f = os.path.join(TMP, f"r{i}"); sc.render.filepath = f + ".png"; args.depth or bpy.ops.render.render(write_still=True)
+        # 깊이: 같은 시점에서 유리면 뒤로 몇 m 인지 광선으로 잰다. 두께: 그 물건을 뚫고 나가는 데까지 몇 m 인지(화면이 물건 뒤로 지나가는 눈길을 가른다)
+        [setattr(o, "hide_viewport", True) for o in HID]; dg = bpy.context.evaluated_depsgraph_get(); dg.update(); w, h = CW, CH; Z = np.zeros((h, w, 3), np.float32); e = Vector((RW / 2, -EYE, EH))
         for y in range(h):
             for x in range(w):
-                q = Vector(((x + .5) / w * RW, 0, RH - (y + .5) / h * RH)); d = (q - e).normalized(); ok, p, *_ = sc.ray_cast(dg, q + d * .001, d); Z[y, x] = min(1, max(0, p.y / RD_)) if ok else 1
-        Image.fromarray((Z * 255).astype(np.uint8)).save(f + "_z.png"); print("방", i, "삼각형", len(s.g.f), flush=True)
+                q = Vector(((x + .5) / w * RW, 0, RH - (y + .5) / h * RH)); d = (q - e).normalized(); ok, p, n, *_ = sc.ray_cast(dg, q + d * .001, d)
+                if not ok: Z[y, x] = 1; continue
+                z0 = end = p.y; inside = n.dot(d) < 0
+                for _k in range(24):
+                    ok, p, n, *_ = sc.ray_cast(dg, p + d * .0015, d)
+                    if not ok or p.y - end > (THICK if inside and n.dot(d) > 0 else .10): break      # 들어간 뒤 나오는 면까지는 속, 그 밖에 10 cm 넘게 비면 다른 물건
+                    end = p.y; inside = n.dot(d) < 0
+                Z[y, x, 0] = min(1, max(0, z0 / RD_)); Z[y, x, 1] = min(1, math.ceil(math.sqrt(min(1, (end - z0) / THICK)) * 21) / 21)      # 제곱근으로 21단계: 의자 다리는 mm, 큰 가구는 10 cm 단위(용량이 반으로 준다)
+        [setattr(o, "hide_viewport", False) for o in HID]; Image.fromarray((Z * 255 + .5).astype(np.uint8)).save(f + "_z.png"); print("방", i, "삼각형", len(s.g.f), "두께 가운데값", round(float(np.median(Z[..., 1])) * THICK, 3), flush=True)
         for o in s.ob: bpy.data.objects.remove(o)
 
 
 FRONT = [(150, (255, 150, 220)), (70, (220, 226, 255)), (60, (200, 224, 255)), (90, (190, 150, 255)), (80, (255, 210, 240)), (110, (210, 196, 255)), (120, (255, 200, 226)), (60, (236, 230, 255)), (80, (226, 220, 255))]
 EXPO = [1.5, .35, .35, 1.0, .7, .9, 1.1, .3, .4]
-_rig = rig(); [setattr(o, "hide_render", True) or setattr(o, "hide_viewport", False) for o in bpy.data.objects]; _fk = {}
+_rig = rig(); [setattr(o, "hide_render", True) or setattr(o, "hide_viewport", False) for o in bpy.data.objects]; _fk = {}; HID = list(bpy.data.objects)      # 사람을 지을 때 쓰는 기본 몸: 깊이를 잴 때 원점에 서 있는 채로 찍히지 않게 감춘다
 def FOLKS(nm):
     if nm not in _fk:
         k = next(q for q in KINDS if q[0] == nm); arm, body, names, W, head = _rig; org = pose_at(sc, arm, body, names, head, *(("idle",) + k[2:4] if k[1] == "walk" else k[1:4]))[4]; me = bpy.data.meshes.new_from_object(body.evaluated_get(bpy.context.evaluated_depsgraph_get())); me.transform(body.matrix_world); _fk[nm] = Folk(arm, body, me, W, names, org).dress(nm, "idle", *k[3:])
@@ -251,8 +259,9 @@ GAIN = [.060, .088, .074, .058, .066, .062, .062, .080, .072]
 ROOMS = [bar, store, clinic, arcade, vend, repair, cafe, lobby, clothes]
 if __name__ == "__main__":
     for i in [] if args.pack else [int(v) for v in args.only.split(",")] if args.only else range(9): ROOMS[i]().done(i)
-    C, Z = Image.new("RGB", (CW * 3, CH * 3)), Image.new("L", (CW * 3, CH * 3))
+    C, Z = Image.new("RGB", (CW * 3, CH * 3)), Image.new("RGB", (CW * 3, CH * 3))
     for i in range(9):
         f = os.path.join(TMP, f"r{i}")
-        if os.path.exists(f + ".png"): C.paste(level(Image.open(f + ".png").convert("RGB"), GAIN[i]), (i % 3 * CW, i // 3 * CH)); Z.paste(Image.open(f + "_z.png"), (i % 3 * CW, i // 3 * CH))
-    C.save(os.path.join(HERE, "preview", "rooms.webp"), quality=84, method=6); Z.convert("RGB").save(os.path.join(HERE, "preview", "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")
+        if os.path.exists(f + ".png"): C.paste(level(Image.open(f + ".png").convert("RGB"), GAIN[i]), (i % 3 * CW, i // 3 * CH))
+        if os.path.exists(f + "_z.png"): Z.paste(Image.open(f + "_z.png").convert("RGB"), (i % 3 * CW, i // 3 * CH))
+    args.depth or C.save(os.path.join(HERE, "preview", "rooms.webp"), quality=84, method=6); Z.save(os.path.join(HERE, "preview", "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")
