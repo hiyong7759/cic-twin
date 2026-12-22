@@ -20,7 +20,8 @@
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
 | `build_runner_sheet.py` | **지금 게임에 쓰는 러너.** 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 픽셀 치수로 몸·머리카락·옷·기계 팔다리를 처음부터 깎아 `runner.glb`(53뼈, 동작 12개)를 만든다. 추가 설치 없이 Blender 만 있으면 된다 |
-| `runner_kit.py` · `runner_motion.py` | 위 스크립트가 쓰는 도구(단면 쌓기·판 붙이기·만화식 색표·외곽선) / 동작 12개 |
+| `runner_kit.py` | 위 스크립트가 쓰는 도구(단면 쌓기·판 붙이기·만화식 색표·외곽선) |
+| `build_runner_motion.py` · `runner_mocap.py` · `motion_src.py` · `unpack_meshopt.mjs` | 사람을 기록한 동작을 러너 뼈대에 옮겨 `runner_clips.npz`(러너 16개)와 `cast_idle.npz`(동네 사람 셋의 서 있기)를 만든다 |
 | `build_runner_stock.py` (보류) | 전에 쓰던 임시 러너. 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). |
 | `../../web/dungeon/runner_anim.js` | 러너 동작 재생기(게임·미리 보기 공용). 걷기·달리기를 아랫몸/윗몸으로 쪼개 따로 돌려, 걷는 중에도 쏘기·맞기 같은 윗몸 동작을 겹쳐 한 번 재생한다 |
 | `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
@@ -75,16 +76,19 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 `slot_<칸>_<변형>` — glb 노드 이름이자 extras(`nv_slot`, `nv_variant`).
 | 칸 | 변형 |
 |---|---|
-| base | body (몸 + 눈코입 없는 얼굴 + 허벅지) — 항상 보임 |
+| base | body (**머리부터 발끝까지 이어진 기본 몸**, 눈코입 없음, 가슴·골반에 민무늬 속옷이 칠해져 있음) — 항상 보임. 나머지 칸은 모두 이 위에 얹는다 |
 | hair | bob (끝이 마젠타인 단발) |
 | jacket | open (앞이 열린 크롭 재킷 + 부푼 소매) |
-| top | crop (목 높은 민소매 크롭탑) |
+| top | crop (목 높은 민소매 크롭탑 + 허리 양옆으로 내려가는 검은 끈) |
 | bottom | shorts (반바지 + 벨트 + 오른쪽 허벅지 끈) |
 | boots | platform (굽 두꺼운 부츠, 시안 밑창) |
 | arm_l / arm_r | cyber (시트 기본 = 양팔 사이버. stock·blade 는 지금 모델에 없음) |
 | sleeve_l | puff (왼쪽 윗팔에 따로 걸린 부푼 소매. 오른쪽 소매는 jacket 에 붙어 있다) |
-| skin_legs | frame (왼쪽 아랫다리 사이버 — 시트 앞모습의 오른쪽 다리) |
+| skin_legs | frame (왼쪽 아랫다리를 감싸는 사이버 — 시트 앞모습의 오른쪽 다리) |
 | chip | neonv (귀 장치) |
+부품을 떼려면 그 칸 노드의 `visible` 을 끄면 된다(기본 몸이 드러남). **부츠를 떼면 러너를 0.031 m 내린다**(굽 높이만큼 뜨지 않게). 새 부품을 만들 때는 기본 몸보다 1픽셀(2.7 mm) 넘게 바깥에 두고, 같은 자리의 뼈 가중치 식(`TORSO`·`WARM`·`w_hip`·`WLEG`)을 써야 움직일 때 살이 비치지 않는다. 몸만 찍어 보기: `--hide all`, 일부만 떼기: `--hide jacket,top`.
+게임의 `applyGear` 는 아직 `arm_R`·`arm_L`(대문자)과 `stock` 변형을 찾으므로 지금 모델에서는 아무 부품도 떼지 않는다 — 장비에 따라 떼려면 칸 이름을 소문자로 맞추고 `visible=false` 로 꺼야 한다.
+
 속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다. 남자 버전은 아직 없다.
 
 ## 한계
@@ -94,25 +98,42 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 
 ## 러너 동작 (runner.glb 의 동작 이름 ↔ 게임 사건)
 
-러너는 서 있기·걷기·달리기 말고 싸움 동작 9개를 갖는다. 게임 화면은 `web/dungeon/runner_anim.js` 의 `RunnerAnim` 으로 `locomote('run')`(매 프레임) 과 `fire('shot')`(사건이 났을 때) 만 부르면 된다. 윗몸 동작은 발을 건드리지 않아 걸으면서 쏠 수 있다.
+동작은 손으로 그린 것이 아니라 **사람을 기록한 자료를 러너 몸에 맞춰 옮긴 것**이다. 동작 사이는 `web/dungeon/runner_anim.js` 의 `RunnerAnim` 이 그때그때 계산해서 잇는다. 게임은 전과 똑같이 `locomote('run')`(매 프레임)·`fire('shot')`(사건이 났을 때)·`update(dt)` 만 부르면 된다.
 
 | 동작 | 종류 | 길이 | 규칙부 사건(`note`) |
 |---|---|---|---|
-| `shot` | 윗몸 | 0.54초 | `skill` 중 id = 기본 공격 |
-| `wave` | 윗몸 | 0.79초 | `skill` 중 id = 파동 |
-| `trap` | 윗몸 | 0.79초 | `skill` 중 id = 잔상 |
-| `guard` | 윗몸 | 0.79초 | `skill` 중 id = 반격막 |
-| `hurt` | 윗몸 | 0.42초 | `hurt` |
-| `drink` | 윗몸 | 1.29초 | `flask`(물약 마시기) |
-| `sweep` | 온몸 | 0.71초 | `skill` 중 id = 휩쓸기(제자리 한 바퀴) |
-| `roll` | 온몸 | 0.62초 | `roll`(구르는 시간 `cbt.roll_s` 에 맞춰 `speed` 로 늘이고 줄임) |
-| `down` | 온몸 | 1.04초 | `dead`(균열에서 쓰러졌을 때만. 마지막 자세 유지, 다시 시작할 때 `reset()`) |
+| `idle` · `ready` | 반복 | 8.53 · 1.65초 | 서 있기(무게 옮기기·둘러보기) · 싸운 직후 자세 |
+| `walk` `jog` `run` | 반복 | 0.68~1.02초 | 실제로 움직인 빠르기에 맞춰 재생기가 섞는다(초속 2 m 쯤까지 걷고 3 m 부터 달린다) |
+| `shot` · `shot_l` | 윗몸 | 0.57초 | `skill` 중 id = 기본 공격(재생기가 오른팔·왼팔을 번갈아 쓴다) |
+| `wave` | 윗몸 | 0.57초 | `skill` 중 id = 파동 |
+| `trap` | 윗몸 | 0.67초 | `skill` 중 id = 잔상 |
+| `guard` | 윗몸 | 0.73초 | `skill` 중 id = 반격막 |
+| `hurt` | 윗몸 | 0.37초 | `hurt` |
+| `drink` | 윗몸 | 1.20초 | 물약 마시기 |
+| `sweep` | 온몸 | 0.77초 | `skill` 중 id = 휩쓸기(돌려차기) |
+| `roll` | 온몸 | 0.83초 | 구르기(`cbt.roll_s` 에 맞춰 `speed` 로 늘이고 줄임) |
+| `down` | 온몸 | 1.40초 | `dead`(마지막 자세 유지, 다시 시작할 때 `reset()`) |
 
 게임 연결은 `web/dungeon/view.js` 의 `ANIM_OF_SKILL`·`ANIM_OF_SHAPE`(2026-12-17). 직업 스킬(SKL-14)은 모양으로 짝을 짓는다: 관통 → wave, 장판 → trap, 밀침 → guard, 둘레 → sweep, 한 명 → shot.
 
-- 동작을 고치려면 `build_runner_stock.py` 의 `a_<이름>` 함수를 고치고 `blender -b --python build_runner_stock.py -- --views ""` 로 다시 내보낸다. 한 동작씩 보려면 `NV_ACT=shot NV_FRAME=1,3,5 blender -b --python build_runner_stock.py -- --quick --no-glb --views side,front`.
-- 미리 보기(`preview/index.html`)는 `../../../web/dungeon/runner_anim.js` 를 불러오므로 **저장소 맨 위 폴더에서** 서버를 띄워 `/scripts/dungeon_art/preview/index.html` 로 연다(`python3 -m http.server`).
-- 한계: 임시 모델이라 손에 든 물건·총구 빛은 없다. 쏘기는 오른팔 뻗기, 물약은 손을 입으로 가져가는 정도.
+재생기가 하는 일: 디딘 발을 바닥에 붙이기, 출발·방향 바꾸기·멈춤에서 몸 기울이기, 조준하는 쪽으로 윗몸 틀기, 등 뒤를 쏠 때 뒷걸음, 동작이 바뀔 때 움직이던 힘 이어받기, 머리카락(`hair_*`)과 재킷 자락(`jkt_*`) 흔들기.
+- 몸은 게임이 준 위치를 가속하며 따라간다. 출발·멈춤·방향 전환 때 보이는 몸이 규칙의 위치와 0.2~0.3 m 잠깐 어긋나고, 고르게 달릴 때는 같다. 맞았는지 판정은 규칙의 위치로 하므로 달라지지 않는다. 따라가는 빠르기는 `runner_anim.js` 의 `BODY`·`JOINT`·`FOOT` 한 곳.
+- **있으면 더 좋은 한 줄**: 게임이 `this.ra.update(dt)` 앞에서 `this.ra.face = face;`(바라볼 방향, 라디안)를 넣어 주면 재생기가 방향을 짐작하지 않아도 된다. 없어도 돌아간다.
+- 제자리에서 보여 줄 때는 `new RunnerAnim(mixer, clips, { inPlace: true })`.
+- 미리 보기(`preview/index.html`)는 저장소 맨 위에서 서버를 띄워 연다. `.env` 가 있는 폴더이므로 이 컴퓨터에서만 보이게 `python3 -m http.server --bind 127.0.0.1` 로 띄운다.
+- 한계: 땅이 평평하다고 보고 발을 붙인다(계단·비탈 없음). 손에 든 물건·총구 빛은 없다. 사람이 아닌 적 여섯은 아래 「적의 동작」처럼 따로 만든다.
+
+### 동작 원본과 출처
+옮긴 결과(`*.npz`, `*.glb`)만 저장소에 있다. 다시 옮길 때만 원본을 받아 `out/motion_src/`(git 제외)에 둔다.
+
+| 자료 | 쓴 곳 | 사용 조건 |
+|---|---|---|
+| [100STYLE](https://www.ianxmason.com/100style/) — Ian Mason, Sebastian Starke, Taku Komura. `Neutral_ID.bvh` → `out/motion_src/100style/` | 서 있기, 동네 사람 | CC BY 4.0(출처 표시. 러너 몸에 맞게 고쳐 썼다) |
+| [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app/tree/main/static/assets/human/animations) → `out/motion_src/m2m/` | 달리기와 싸움 동작 | CC0 |
+
+1. Mesh2Motion 파일은 압축돼 있어 한 번 푼다: `node scripts/dungeon_art/unpack_meshopt.mjs scripts/dungeon_art/out/motion_src/m2m`
+2. `.venv/bin/python scripts/dungeon_art/build_runner_motion.py` → 두 npz 를 만들고 `preview/runner.glb` 의 동작을 갈아 끼운다. 구간·길이는 `build()`, 무게 옮기기와 둘러보는 때는 `ALIVE` 표에서 고친다.
+3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito`. 러너 모델을 새로 만들면(`build_runner_sheet.py`) 저장된 동작이 저절로 들어간다.
 
 ## 적과 동네 사람 (2026-12-22)
 글리치 = **간판에서 뜯겨 나온 홀로그램.** NEON-V 작품에 되풀이되는 용·연꽃과 거리의 등·비행차·네온 글자가 부서진 간판 틀과 전선을 매단 채 떠돈다. **적은 실제 동물을 닮게 만들지 않는다**(CBT-02. 쓰러뜨리는 적이 동물로 보이면 동물 애호가가 불편해할 수 있다 — 사용자 2026-12-22). 눈·입·이빨·지느러미를 붙이지 않는다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다. 간판 글자는 획을 조합한 가짜 글자다(실제 상호 없음).
@@ -139,6 +160,11 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 - 노랑은 위험 예고에만 쓴다. 러너·적·동네 사람 모델에는 노랑을 넣지 않는다.
 - 적의 성질 색(`h.tint`)은 몸이 아니라 한가운데 심에만 칠한다. 어두운 색을 주면(약화) 몸 빛과 윤곽도 함께 어두워진다.
 - 윤곽선은 `web/dungeon/rim.js`. 적과 동네 사람은 `holoize` 가 스스로 두르므로 게임 쪽에서 따로 부를 것은 없다.
+
+### 적의 동작
+`build_cast.py` 의 `m.anim(이름, 초, 식)` 은 목표 자세만 정하고, `cast_kit.simulate` 가 조각마다 스프링으로 따라가게 해서 1초에 30장으로 적는다. 무거운 조각은 늦게 따라오고, 지나쳤다가 돌아오고, 떨어지면 부딪혀 튄다. 때리는 순간은 밀리지 않게 늦는 만큼 앞당겨 읽는다.
+- 무게는 적마다 `m.phys` 한 줄로 고친다: `hz`(작을수록 무겁고 느리다), `z`(작을수록 오래 출렁인다), `soft`(더 늘어지는 조각), `sway`(몸이 움직일 때 끌리는 정도), `drift`(제자리에서 흘러 다니는 정도).
+- 반복 동작은 두세 바퀴를 크기를 조금씩 달리해 하나로 묶었다. 그래서 `Idle` 은 5~12초다. 공격 예고·공격의 길이는 전과 같고, 쓰러짐만 부딪혀 멎는 시간(0.45~0.8초)이 늘었다.
 
 게임에 붙일 때:
 - 크기는 이미 게임 미터 단위다. `MOB_H` 로 키를 맞추지 말고 배율 1 로 쓴다. 앞은 +Z 라 지금 로봇의 회전 식을 그대로 쓴다.

@@ -79,6 +79,86 @@ def rot(p, axis, ang):
     q = quat(axis, ang); u, w = q[:3], q[3]; p = np.asarray(p, float); return p + 2 * np.cross(u, np.cross(u, p) + w * p)
 
 
+LOOPS = {"Idle": 3, "Walking": 2, "Running": 2}                          # 반복 동작 → 몇 바퀴를 한 동작으로 묶나(바퀴마다 크기가 조금씩 달라 되풀이가 덜 보인다)
+
+
+def rvec(q): q = q if q[3] >= 0 else -q; s = float(np.linalg.norm(q[:3])); return q[:3] / s * 2 * math.atan2(s, float(q[3])) if s > 1e-9 else q[:3] * 0
+
+
+def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settle=.45):
+    """정해 준 자세를 목표로만 삼고, 조각마다 스프링으로 따라가게 한다 → 늦게 따라오고, 지나쳤다 돌아오고, 몸이 움직이면 끝이 끌린다.
+    스프링 때문에 늦는 만큼(2z/w) 목표를 앞당겨 읽어 때리는 순간은 어긋나지 않는다. (시각, 프레임마다 fn 과 같은 모양) 을 돌려준다"""
+    cyc = LOOPS.get(name, 0); dur = sec * (cyc or 1) + (settle if name == "Death" else 0); H = 1 / 240; B = len(m.bn); N = round(dur / H); wrap = {}; seed = sum(map(ord, m.name + name)); rnd = np.random.default_rng(seed).uniform(0, 2 * math.pi, (3, 3))
+    if cyc:
+        a, b = fn(0), fn(1)                                             # 한 바퀴에 끝까지 돌아오지 않는 뼈(빙글 도는 고리)는 돈 만큼 쌓아 간다
+        for k in b:
+            if "r" in b[k]:
+                q0, q1 = qlist(a.get(k, {}).get("r")), qlist(b[k]["r"]); d = rvec(qmul(q1, A(-q0[0], -q0[1], -q0[2], q0[3]))); full = sum(abs(x[1]) for x in b[k]["r"]) > 1.9 * math.pi
+                if np.linalg.norm(d) > 1e-3 or full: wrap[k] = d
+
+    else:
+        for u in np.linspace(0, 1, 25):
+            for k, v in fn(u).items():
+                if sum(abs(x[1]) for x in v.get("r", [])) > 1.9 * math.pi: wrap[k] = np.zeros(3)      # 한 바퀴 가까이 도는 뼈
+
+    def goal(tm):                                                       # 목표: 회전 벡터·이동·크기
+        if cyc: u = tm / sec; f = u - math.floor(u); f = f + (.38 if name != "Idle" else .15) * math.sin(2 * math.pi * f) / (2 * math.pi); amp = 1 + .22 * math.sin(2 * math.pi * u / cyc + seed)      # 빠르게 치고 천천히 되돌린다
+        else: f, amp = min(1.0, max(0.0, tm / sec)), 1
+        return fn(f), amp
+
+    raw = []
+    for k in range(N + (0 if cyc else 1)):
+        d, amp = goal(k * H); R = np.zeros((B, 3)); M = np.zeros((B, 3)); Z = np.ones(B)
+        for i, b in enumerate(m.bn):
+            v = d.get(b)
+            if not v: continue
+            if "r" in v and b not in wrap:
+                R[i] = rvec(qlist(v["r"])) * amp; a = np.linalg.norm(R[i])
+                if raw and a > 1.5: o = R[i] * (1 - 2 * math.pi / a); R[i] = o if np.linalg.norm(o - raw[-1][0][i]) < np.linalg.norm(R[i] - raw[-1][0][i]) else R[i]      # 반 바퀴를 넘겨도 이어지게
+            if "m" in v: M[i] = A(*v["m"]) * amp
+            if "s" in v: Z[i] = v["s"]
+        if cyc:                                                         # 떠 있는 몸이 제멋대로 흘러 다닌다(한 동작 길이에 맞아떨어져 이음매가 없다)
+            T = 2 * math.pi * k / N; size = float(np.ptp(m.bp[:, 1])) or 1; M[0] += drift * size * np.sin(A(1, 2, 1) * T + rnd[0]) * (.6, .5, .6); R[0] += drift * 1.2 * np.sin(A(1, 1, 2) * T + rnd[1])
+        raw.append((R, M, Z))
+    def at(k): return raw[k % N if cyc else min(k, N)]
+    f0 = np.array([next((h for p, h in soft.items() if b.startswith(p)), hz) for b in m.bn]); f0[0] = max(9.0, hz * 2); w = 2 * math.pi * f0; ze = np.full(B, z); ze[0] = .8; lead = 2 * ze / w; spin = np.array([b in wrap for b in m.bn]); L = np.round(lead / H).astype(int)
+    kid = [next((j for j, p in enumerate(m.par) if p == i), None) for i in range(B)]; tip = np.array([nrm(m.bp[kid[i]] - m.bp[i]) if kid[i] is not None and np.linalg.norm(m.bp[kid[i]] - m.bp[i]) > 1e-6 else (nrm(m.bp[i] - m.bp[m.par[i]]) if m.par[i] >= 0 and np.linalg.norm(m.bp[i] - m.bp[m.par[i]]) > 1e-6 else A(0, 0, 0)) for i in range(B)])
+    par = np.array(m.par); x, mv, sc = (v.copy() for v in at(0)); vx, vm, vs = np.zeros((B, 3)), np.zeros((B, 3)), np.zeros(B); ax = np.zeros((B, 3)); T, K = [], []; step = 8; runs = 3 if cyc else 1; I = np.arange(B)
+    for k in range(N * runs + 1):
+        keep = k >= N * (runs - 1)
+        if keep and (k - N * (runs - 1)) % step == 0 or k == N * runs:
+            kk = k - N * (runs - 1); fr = {}
+            for i, b in enumerate(m.bn):
+                a = float(np.linalg.norm(x[i])); fr[b] = dict(r=[(tuple(x[i] / a) if a > 1e-9 else "x", a)], m=tuple(mv[i]), s=float(sc[i]))
+                if spin[i]:                                             # 도는 고리는 스프링 없이 고르게 돈다
+                    u = kk * H / sec if cyc else min(1.0, kk * H / sec); c = math.floor(u + 1e-9) if cyc else 0; a = float(np.linalg.norm(wrap[b])); q = qlist(([(tuple(wrap[b] / a), a * c)] if a > 1e-3 else []) + list(fn(max(0.0, u - c)).get(b, {}).get("r", []))); n = float(np.linalg.norm(q[:3])); fr[b]["r"] = [(tuple(q[:3] / n) if n > 1e-9 else "x", 2 * math.atan2(n, float(q[3])))]
+            T.append(kk * H); K.append(fr)
+        G = [at(k + l) for l in sorted(set(L))]; ix = {l: n for n, l in enumerate(sorted(set(L)))}; gr = np.array([G[ix[l]][0][i] for i, l in enumerate(L)]); gm = np.array([G[ix[l]][1][i] for i, l in enumerate(L)]); gs = np.array([G[ix[l]][2][i] for i, l in enumerate(L)])
+        W = w[:, None]; Z_ = ze[:, None]; am = W * W * (gm - mv) - 2 * Z_ * W * vm; pull = np.zeros((B, 3)); q = par >= 0; pull[q] = -sway * ax[par[q]]; pull[1:] -= sway * np.cross(tip[1:], am[0]) * .6      # 몸이 갑자기 움직이면 끝은 뒤에 남으려 한다
+        ax = np.clip(W * W * (gr - x) - 2 * Z_ * W * vx + np.clip(pull, -120, 120), -4000, 4000); vx += ax * H; x = x + vx * H; vm += am * H; mv = mv + vm * H; vs += (w * w * (gs - sc) - 2 * ze * w * vs) * H; sc = sc + vs * H
+    if cyc: K[-1] = {b: {**K[0][b], "r": K[-1][b]["r"] if b in wrap else K[0][b]["r"]} for b in K[0]}
+    for b in m.bn:                                                      # 한 번도 안 움직인 값은 뺀다(파일 크기)
+        if all(abs(k[b]["r"][0][1]) < 1e-4 for k in K): [k[b].pop("r") for k in K]
+        if all(max(map(abs, k[b]["m"])) < 1e-5 for k in K): [k[b].pop("m") for k in K]
+        if all(abs(k[b]["s"] - 1) < 1e-4 for k in K): [k[b].pop("s") for k in K]
+    return np.array(T), K
+
+
+def qlist(r):
+    q = A(0, 0, 0, 1)
+    for a, g in r or []: q = qmul(quat(a, g), q)
+    return q
+
+
+def bounce(t, hit=.55, b=.10):
+    """떨어져 부딪고 두 번 튄다: 0 → 1. 떨어질 때는 점점 빨라진다"""
+    if t < hit: return (t / hit) ** 2
+    for w, h in ((.26, b), (.16, b * .25)):
+        if t < hit + w: u = (t - hit) / w; return 1 - 4 * h * u * (1 - u)
+        hit += w
+    return 1.0
+
+
 def curve(pts, n):
     """점들을 지나는 매끈한 곡선(Catmull-Rom)을 같은 간격 n 점으로"""
     P = np.asarray(pts, float); P = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]]); out = []
@@ -258,8 +338,11 @@ class Model:
             for P, M in zip(d["P"], d["M"]): q = M[:, ids].sum(1) > .99 * M.sum(1); P[q] = c + (P[q] - c) * k
 
     # 동작 ------------------------------------------------------------------------------------
+    phys = None                                                          # 적만 쓴다: dict(hz=되돌아오는 빠르기, z=멎는 정도, soft={뼈 이름 앞부분: hz}, sway=흔들림 세기)
+
     def anim(self, name, sec, fn, fps=15):
         """fn(t 0~1) → {뼈: dict(r=[(축, 각)…], m=(이동), s=크기)}"""
+        if self.phys: return self.anims.append((name, *simulate(self, name, sec, fn, **self.phys)))
         n = max(2, round(sec * fps) + 1); self.anims.append((name, np.linspace(0, sec, n), [fn(i / (n - 1)) for i in range(n)]))
 
     # glb 쓰기 ---------------------------------------------------------------------------------
