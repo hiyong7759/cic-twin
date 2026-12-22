@@ -34,6 +34,15 @@ def brand(im, cells, keep=.12, order=(0, 1, 2, 0, 1, 3)):
     return _img(a)
 
 
+def cool(im):
+    """네온시티에서 노랑·주황·빨강을 비운다(위험 예고·동네 사람·적의 색): 그 색상만 분홍·보라 쪽으로 돌리고 진하기를 조금 낮춘다. 기본 도시에서는 그대로."""
+    if not NEON: return im
+    rgb = im.convert("RGB"); h = np.asarray(rgb.convert("HSV"), np.float32); H, S_, V = h[..., 0] * 360 / 255, h[..., 1] / 255, h[..., 2]; w = np.clip((S_ - .22) / .18, 0, 1) * np.clip(1 - np.abs((H + 180) % 360 - 180 - 32) / 62, 0, 1) ** .5      # 색상 -30~94도(빨강~연두)
+    t = np.where((H > 300) | (H < 18), 322.0, 292.0); o = np.stack([t * 255 / 360, S_ * 255 * .72, V], -1).astype(np.uint8); q = np.asarray(Image.fromarray(o, "HSV").convert("RGB"), np.float32); a = np.asarray(rgb, np.float32); out = _img(a * (1 - w[..., None]) + q * w[..., None])
+    if im.mode == "RGBA": out = out.convert("RGBA"); out.putalpha(im.getchannel("A"))
+    return out
+
+
 def _noise(px, cell, amp, seed, wrap=True):
     """부드러운 얼룩(가로·세로로 이어 붙는다). amp = 밝기 폭."""
     n = max(2, px // cell); r = np.random.RandomState(seed).normal(0, 1, (n, n)).astype(np.float32)

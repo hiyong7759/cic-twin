@@ -196,7 +196,7 @@ export class CityProps {
       mesh.name = 'p_' + name; mesh.castShadow = src[0].castShadow; mesh.receiveShadow = src[0].receiveShadow; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       let shade = null; if (kit && /^(car|off|man|moto|stall|kiosk|vending|dumpster|bench)/.test(name)) { shade = new THREE.InstancedMesh(footShade(g, /^man/.test(name) ? 0.12 : 0.05), SHADE, 0); shade.instanceMatrix = mesh.instanceMatrix; shade.frustumCulled = false; shade.renderOrder = 1; shade.name = 's_' + name; this.group.add(shade); }
       let ph = null; const kd = walk?.kinds[/^man_(.)/.exec(name)?.[1]]; if (kd && kit && look) { ph = new Float32Array(n0); this.walker(mesh, kd, walk, look); }
-      this.group.add(mesh); this.sets.push({ mesh, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
+      this.group.add(mesh); this.sets.push({ mesh, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
     }
     gone.forEach((o) => { o.removeFromParent(); o.dispose(); }); root.add(this.group);
     this.lights = carLights(cars); this.sky = traffic ? skyLanes() : null; if (this.sky) root.add(this.sky); root.add(this.lights); this.last = new THREE.Matrix4(); this.f = new THREE.Frustum(); this.s = new THREE.Sphere(); this.dirty = true;
@@ -226,7 +226,7 @@ export class CityProps {
       if (still && !s.move.length) continue;
       const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0;
       for (let i = 0; i < s.n; i++) {
-        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 64 : 30))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다
+        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 64 : 30) || s.man && d < 2)) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
         if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);
       }

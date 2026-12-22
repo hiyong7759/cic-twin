@@ -64,7 +64,7 @@ for i, th in enumerate(NT.THEMES):
     b, e, m, nm_ = NS.facade_tile(th, seed=11 + i); nm_.save(f"{TEX}/fac_{th}_n.png")
     b.save(f"{TEX}/fac_{th}_b.png"); e.save(f"{TEX}/fac_{th}_e.png"); m.save(f"{TEX}/fac_{th}_m.png")
     mats["fac_" + th] = make_mat("fac_" + th, base_tex=f"{TEX}/fac_{th}_b.png", emit_tex=f"{TEX}/fac_{th}_e.png", mr_tex=f"{TEX}/fac_{th}_m.png", nm_tex=f"{TEX}/fac_{th}_n.png")
-NS.shop_signs().save(f"{TEX}/signs.png")
+NS.cool(NS.shop_signs()).save(f"{TEX}/signs.png")
 for _t in NT.THEMES:
     mats["fac_" + _t]["nv_rb"] = 0.6     # 렌더 때 창 빛은 네온보다 약하게(그림처럼 어두운 벽 + 도드라지는 네온)
 NS.brand(NS.led_atlas(), NS.LED_CELLS).save(f"{TEX}/led.png")
@@ -79,12 +79,12 @@ def tex2(name, pair, **kw):
 
 tex2("ground", NS.asphalt())                # 차도 아스팔트(16 m 마다 되풀이). 예전 4096 그림 한 장(보라 거울 바닥)을 대신한다
 tex2("walk", NS.paving())                   # 인도·광장 포장
-sb_, se_ = NS.shop_atlas(); sb_.save(f"{TEX}/shop_b.png"); se_.save(f"{TEX}/shop_e.png")
+sb_, se_ = (NS.cool(q) for q in NS.shop_atlas()); sb_.save(f"{TEX}/shop_b.png"); se_.save(f"{TEX}/shop_e.png")
 mats["shop"] = make_mat("shop", base_tex=f"{TEX}/shop_b.png", emit_tex=f"{TEX}/shop_e.png", rough=0.25); mats["shop"]["nv_rb"] = 0.6
-NS.blade_atlas().save(f"{TEX}/blade.png")
+NS.cool(NS.blade_atlas()).save(f"{TEX}/blade.png")
 mats["blade"] = make_mat("blade", base=(0.02, 0.02, 0.025), emit_tex=f"{TEX}/blade.png", rough=0.4); mats["blade"]["nv_rb"] = 0.8
 cb_, cn_ = NS.concrete(); cb_.save(f"{TEX}/conc_b.png"); cn_.save(f"{TEX}/conc_n.png")
-NS.decal_atlas().save(f"{TEX}/decal.png")
+NS.cool(NS.decal_atlas()).save(f"{TEX}/decal.png")
 mats["decal"] = make_mat("decal", base_tex=f"{TEX}/decal.png", rough=0.6, cut=True)
 kb_, km_, ke_ = NP.palette(TEX)
 mats["kit"] = make_mat("kit", base_tex=kb_, mr_tex=km_, emit_tex=ke_); mats["kit"]["nv_rb"] = 3.0

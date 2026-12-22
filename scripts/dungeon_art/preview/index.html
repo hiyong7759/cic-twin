@@ -121,7 +121,8 @@ const CITY = { "#neon": "neon", "#real": "real" }[location.hash] || "", BASE = C
 document.querySelectorAll("[data-city]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.city === CITY); b.addEventListener("click", () => { if (b.dataset.city !== CITY) { location.hash = b.dataset.city || "new"; location.reload(); } }); });
 const canvas = $("#view"), msg = $("#msg");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const MAX_PR = Math.min(devicePixelRatio, matchMedia("(pointer: coarse)").matches ? 1.6 : 2);      // 휴대폰은 화면이 작아 1.6 배면 또렷하다. 느리면 AutoRes 가 더 낮춘다
+renderer.setPixelRatio(MAX_PR);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.05;
 
@@ -178,7 +179,7 @@ function resize() {
   camRun.updateProjectionMatrix();
 }
 addEventListener("resize", resize); resize();
-const autoRes = new AutoRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); if (props) for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = pr; }, Math.min(devicePixelRatio, 2));
+const autoRes = new AutoRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); if (props) for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = pr; }, MAX_PR);
 
 // 재질 이름별 빛 세기: glb 는 emissive 1.0 기준이라 화면에서 키운다
 function tune(root, boost) {
