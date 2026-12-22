@@ -71,6 +71,8 @@ function dressHud() {
 }
 
 // 처음 시작(흐름 1~3): 팔 부품 하나를 고른다(SKL-14)
+// 현실 지도(/)로 나가기 — 메뉴(Esc)와 첫 화면의 단추. 하던 판을 저장한 뒤 링크로만 넘어간다. 지도의 상태·함수는 부르지 않는다(DG-04)
+async function goMap() { if (state) await writeSave(state); location.href = '../'; }
 function startScreen() {
   state = null;
   $('#hud').hidden = true; closePanels();
@@ -78,7 +80,7 @@ function startScreen() {
     el('p', {}, '디지털 이세계의 혁신도시. 도시는 안전하다 — 외곽의 균열을 찾아 들어가 졸개 → 엘리트 → 보스를 약화시키고 봉인한다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'),
     el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
-    keyHelp());
+    keyHelp(), el('button', { style: 'margin-top:12px', on: goMap }, '현실 지도로 돌아가기'));
 }
 const kb = (k) => el('kbd', {}, k);
 function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual.js 한 곳에서 온다
@@ -930,6 +932,8 @@ function recordCard() {
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('p', { class: 'pausedline' }, '일시 정지 — 메뉴를 닫으면 이어진다'),
+    el('div', { class: 'card' }, el('div', { class: 't' }, '현실 지도'), el('p', {}, '지금 혁신도시를 보는 지도로 간다. 하던 판은 저장되어 돌아오면 이어진다.'),
+      el('button', { on: goMap }, '현실 지도로 가기')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),
     keysCard(),
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),

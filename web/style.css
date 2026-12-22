@@ -172,6 +172,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 #ctl{bottom:14px;left:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 #ctl label{display:flex;gap:5px;align-items:center;cursor:pointer}
 #season{background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:3px 4px;font-size:12px}
+#toNeon{background:#5b2a86;color:#fff;border-radius:6px;padding:8px 10px;font-size:13px;font-weight:600;text-align:center;text-decoration:none}
+#toNeon small{font-weight:400;opacity:.85;margin-left:4px}
+#toNeon:hover{background:#6f35a3}
 #exp{background:#238636;color:#fff;border:0;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
 #exp:disabled{opacity:.6;cursor:wait}
 .meta{font-size:11px;color:#8b949e}
