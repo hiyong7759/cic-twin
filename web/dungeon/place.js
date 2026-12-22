@@ -80,10 +80,11 @@ export class Doors {
     const key = places.map((p) => p.id).join();
     if (key !== this.key) { this.key = key; this.G.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); } }); this.G.clear(); for (const p of places) this.G.add(this.make(p)); }
     let near = null, bd = 60;
-    for (const g of this.G.children) { const p = g.userData.p, d = Math.hypot(p.x - rx, p.y - ry); g.visible = show && d < 130 && !(ry > p.y + 0.5 && ry < p.y + 16 && Math.abs(p.x - rx) < 9); if (g.visible && d < bd) { bd = d; near = p; } }   // 러너가 그 건물 뒤에 있으면 문이 러너를 가리지 않게 숨긴다
+    for (const g of this.G.children) { const p = g.userData.p, d = Math.hypot(p.x - rx, p.y - ry); g.visible = show && d < 130 && !this.behind(p, rx, ry); if (g.visible && d < bd) { bd = d; near = p; } }   // 러너가 그 건물 뒤에 있으면 문이 러너를 가리지 않게 숨긴다
     this.light.intensity = near ? 60 : 0;
     if (near) { this.light.color.setHex(PLACE_COLOR[near.kind]); this.light.position.set(near.x + near.nx * 2.6, 2.6, -(near.y + near.ny * 2.6)); }
   }
+  behind(p, rx, ry) { return ry > p.y + 0.5 && ry < p.y + 16 && Math.abs(p.x - rx) < 9; }
   make(p) {
     const g = new THREE.Group(), T = kit(this.view, g), c = PLACE_COLOR[p.kind], out = this.proud(p); g.userData.p = p;
     g.position.set(p.x + p.nx * out, Math.max(...[1, 2, 3, 4, 5].map((d) => this.city.height(p.x + p.nx * d, p.y + p.ny * d))) + 0.03, -(p.y + p.ny * out));   // 앞 보도 위에: 바닥 빛이 보도에 묻히지 않게

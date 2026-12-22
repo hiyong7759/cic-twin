@@ -1,0 +1,66 @@
+"""던전 화면 검사: 가리는 건물이 비치고 제자리로 돌아오는지, 입구·출구 표시가 뜨는지(FLD-09).
+
+왜: 원래 도시 그림에서 건물 조각을 뺐다 넣는 방식이라, 되돌리지 못하면 건물이 사라진 채 남는다. 눈으로는 놓치기 쉽다.
+쓰는 법: ./serve.sh 를 띄운 채 `python scripts/qa/dungeon_view_test.py [캡처 폴더]`
+"""
+import os, sys, time
+from playwright.sync_api import sync_playwright
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else None
+bad = []
+
+
+def ck(name, ok, info=''):
+    print(('✓ ' if ok else '✗ ') + name, info)
+    if not ok:
+        bad.append(name)
+
+
+SUM = "()=>__dungeon.view.occ.parts.map(({o})=>{let h=0;for(const v of o.geometry.index.array)h=(h*31+v)|0;return h}).join()"
+STATE = "()=>{const v=__dungeon.view,o=v.occ;return {on:[...o.on],glass:[...o.on.keys()].map(b=>o.made.get(b).mats[0].opacity),tags:(v.doorTags||[]).map(t=>t.text),inB:__dungeon.state.runner.inB}}"
+# 북쪽 벽에 문이 난 건물(카메라 반대쪽이라 안 보이던 입구)과 남쪽 문 건물을 데이터에서 고른다
+PICK = """()=>{const c=__dungeon.ctx.city,P=__dungeon.state.places,o=[[],[]];for(const b of c.buildings)for(const d of b.doors){if(b.area<100||P.some(p=>Math.hypot(p.x-d[0],p.y-d[1])<12))continue;const r=Math.hypot(d[0],d[1]);
+  if(c.open(d[0]+d[2]*3,d[1]+d[3]*3,1)&&c.at(d[0]-d[2]*4,d[1]-d[3]*4)===b.id+2)o[d[3]>0?0:d[3]<0?1:0]?.push&&d[3]&&o[d[3]>0?0:1].push([r,...d,b.id]);}return o.map(l=>l.sort((a,b)=>a[0]-b[0])[0])}"""
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] if sys.platform == 'darwin' else [])
+    pg = b.new_page(viewport={'width': 1280, 'height': 720})
+    err = []
+    pg.on('pageerror', lambda e: err.append(str(e)))
+    pg.on('console', lambda m: err.append(m.text[:200]) if m.type == 'error' else None)
+    pg.goto('http://localhost:8000/dungeon/')
+    pg.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
+    pg.locator('.fam').first.click()
+    pg.wait_for_function('__dungeon.view.occ', timeout=60000)
+
+    def go(x, y, name=None):
+        pg.evaluate(f'__dungeon.patch(s=>{{s.runner.x={x};s.runner.y={y};return s}})')
+        time.sleep(1.8)
+        if OUT and name:
+            os.makedirs(OUT, exist_ok=True)
+            pg.screenshot(path=os.path.join(OUT, name + '.png'))
+        return pg.evaluate(STATE)
+
+    def settle():   # 비친 건물을 모두 되돌린 뒤의 세모꼴 순서
+        return pg.evaluate("()=>{const o=__dungeon.view.occ;for(const b of [...o.on.keys()]){o.swap(o.made.get(b),false);o.on.delete(b)}return (" + SUM + ")()}")
+
+    base = settle()
+    north, south = pg.evaluate(PICK)
+    r = go(north[1], north[2] + 3, 'north_out')
+    me = [k for k, _ in r['on']]
+    ck('뒤쪽 벽 입구 앞에 서면 그 건물이 비친다', north[5] + 1 in me, me)
+    ck('비친 건물이 충분히 투명하다', r['glass'] and max(r['glass']) < 0.5, r['glass'])
+    ck('뒤쪽 벽 입구에 이름표가 뜬다', '입구' in r['tags'], r['tags'])
+    r = go(north[1], north[2] - 4, 'north_in')
+    ck('건물 안에서는 나가기 표시만 뜬다', r['inB'] == north[5] and set(r['tags']) == {'나가기'}, r)
+    r = go(south[1], south[2] - 3, 'south_out')
+    ck('앞쪽 벽 입구에도 이름표가 뜬다', '입구' in r['tags'], r['tags'])
+    r = go(south[1], south[2] + 4, 'south_in')
+    ck('남쪽 문 건물 안에서도 나가기 표시가 뜬다', r['inB'] == south[5] and '나가기' in r['tags'], r)
+    q = pg.evaluate('__dungeon.state.places[0]')
+    go(q['x'], q['y'] + 9, 'place_back')
+    ck('되돌린 도시 그림이 처음과 같다', settle() == base)
+    ck('화면 오류 없음', not err, err[:3])
+    b.close()
+print('실패 ' + ', '.join(bad) if bad else '던전 화면 검사 통과')
+sys.exit(1 if bad else 0)
