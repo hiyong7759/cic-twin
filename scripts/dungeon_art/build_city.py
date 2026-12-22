@@ -12,6 +12,7 @@ import nv_textures as NT
 import nv_street as NS
 import city_kit as K
 import nv_props as NP
+import shapely
 from shapely.geometry import Polygon, MultiPolygon, Point, LineString, box as sbox
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
@@ -430,6 +431,17 @@ if args.real:            # 시안: 필지를 나누지 않고 실제 건물 자�
         p = biggest(Polygon(q["ring"]).buffer(0))
         if p is None or p.area < 30: continue
         p = biggest(p.simplify(.6).buffer(1.6, join_style=2)); REALH[len(lots)] = q["h"]; lots.append((p, "auto", 14, False))
+    # 빈 땅: 실제 건물·길을 뺀 자리. 중심탑·메가빌딩은 여기에만 세워 실제 건물과 길을 가리지 않는다
+    VAC = unary_union([b.buffer(0) for b in BLOCKS]).difference(unary_union([l[0].buffer(4) for l in lots])).difference(ROADS.buffer(5)).difference(unary_union([q.buffer(0) for q in PARKS]) if PARKS else Polygon())
+    def roomy(poly, near, far, avoid=None):
+        """빈 땅에서 가장 넓은 원 (x, y, 반지름). near 에서 far m 안."""
+        g = poly.intersection(Point(near).buffer(far)); best = None
+        for q in geoms(g if avoid is None else g.difference(avoid)):
+            if q.geom_type == "Polygon" and q.area > 900:
+                m = shapely.maximum_inscribed_circle(q); c0, c1 = m.coords[0], m.coords[1]; R_ = math.dist(c0, c1)
+                if best is None or R_ > best[2]: best = (*c0, R_)
+        return best
+    VC = roomy(VAC, CORE, 330)
 # 대형 탑 세 동: 중심 가까운 큰 필지에서, 서로 150 m 이상 떨어지게
 cand = sorted([(l[0].area, i) for i, l in enumerate(lots) if l[1] == "auto" and not l[3] and
                math.hypot(l[0].centroid.x - CORE[0], l[0].centroid.y - CORE[1]) < 230 and l[0].area > 900], reverse=True)
@@ -441,6 +453,8 @@ for _, i in cand:
     if len(mega) == 3:
         break
 
+if args.real:            # 중심탑 자리를 빈 땅으로 갈아 끼운다(실제 건물은 하나도 빼지 않는다)
+    lots.append((Point(VC[:2]).buffer(VC[2]), "auto", 14, False)); mega = {len(lots) - 1: 400}; REALH[len(lots) - 1] = 0; print("중심탑 빈 땅", [round(v) for v in VC])
 C0PRE_ = lots[next(iter(mega))][0].centroid.coords[0]
 # 두 번째 고가(높이 27 m)는 북북동 길을 따라 첫 고가 위를 넘어간다. 지적도 도로 그림에서 눈으로 따라 찍은 점
 AK = -0.6213                         # 큰길 가운데 줄 기울기. 지적도 도로 양쪽 경계까지 거리를 20 m 마다 재서 가운데를 맞춤(폭 36 m, 2026-12-22)
@@ -460,6 +474,15 @@ HB1, HB2 = LineString([q[:2] for q in HW1]).buffer(VW / 2 + 1.5), LineString([q[
 # 메가빌딩(도시 속 도시): 가장 큰 덩어리 안쪽에 가운데가 빈 네모 고리 모양으로 한 동
 big = sorted([b for b in BLOCKS if b.area > 24000 and b is not rift_blk], key=lambda b: -b.area)
 MEGA = None
+if args.real:
+    for _k in (1.0, .85, .7, .55):
+        for g in sorted(geoms(VAC.difference(Point(C0PRE_).buffer(150)).buffer(-30 * _k)), key=lambda g: -g.area):
+            if MEGA is None and g.geom_type == "Polygon" and not g.is_empty:
+                c = g.representative_point(); m_ = shapely.maximum_inscribed_circle(g).coords[0]
+                for cx_, cy_ in (m_, (c.x, c.y)):
+                    r = affinity.rotate(sbox(cx_ - 48 * _k, cy_ - 36 * _k, cx_ + 48 * _k, cy_ + 36 * _k), math.degrees(AVE), origin=(cx_, cy_))
+                    if MEGA is None and VAC.buffer(3).contains(r.buffer(5)): MEGA = (r, _k)
+    big = []
 for b in big:
     core = biggest(b.buffer(-24, join_style=2))
     if core is None:
@@ -627,6 +650,7 @@ def disc(mb, mat, c, r, z, n=28):
 
 cc = CORE_FOOT.centroid if CORE_FOOT is not None else Point(CORE)
 CR = min(30.0, math.sqrt(CORE_FOOT.area / math.pi) * 0.85) if CORE_FOOT is not None else 26.0
+if args.real: CR = min(26.0, VC[2] / 1.55)
 C0 = (cc.x, cc.y)
 HT = 380.0
 # 받침: 넓은 원판 + 마젠타 큰 고리(그림 속 탑 밑동의 분홍 고리)
@@ -692,7 +716,10 @@ for k, th in enumerate((0.6, 2.2, 3.8, 5.3)):
     A = (C0[0] + rr * math.cos(a0), C0[1] + rr * math.sin(a0)); B = (C0[0] + rr * math.cos(a1), C0[1] + rr * math.sin(a1))
     sign(MBN, A, B, 0, 1, 160 + 12 * k, 62, (math.cos(th), math.sin(th)), [16, 17, 24, 21][k] if True else 0, 0.6, vertical=False, led=True)
 # 쌍둥이 작은 원통탑(그림에서 큰 탑 옆에 붙은 짙은 원통)
-T2 = (C0[0] + CR * 1.9 * math.cos(.9), C0[1] + CR * 1.9 * math.sin(.9)); R2 = CR * .62
+TA = .9
+if args.real:           # 빈 땅 안에 들어가는 쪽으로 돌려 붙인다
+    TA = max((k * math.pi / 12 for k in range(24)), key=lambda q: VAC.intersection(Point(C0[0] + CR * 1.9 * math.cos(q), C0[1] + CR * 1.9 * math.sin(q)).buffer(CR * .62)).area)
+T2 = (C0[0] + CR * 1.9 * math.cos(TA), C0[1] + CR * 1.9 * math.sin(TA)); R2 = CR * .62
 cyl(MBN, "fac_vio", T2, R2, 0, 300, 24, 9)
 MBN.ring("neon_cya", T2, 180, R2 + .2, .14, 24); MBN.ring("neon_mag", T2, 296, R2 + .2, .14, 24)
 disc(MBN, "roof", T2, R2, 300, 24)
@@ -1104,6 +1131,32 @@ for ls, w, *_ in [q for q in LANES if q[1] == 34]:
     for s, sg in ((ls.length - 16, -1), (16, 1)):
         if ls.length > 50:
             p, t = along(ls, s); n = (-t[1] * sg, t[0] * sg); K.gantry(MBN, (p.x + n[0] * 3.0, p.y + n[1] * 3.0), n, 15.6, (t[0] * -sg, t[1] * -sg), drng)
+
+# 실제 자리 시안의 빈 땅: 쌓은 화물 상자 집·노점·세워 둔 차로 채운다(2077 의 공터처럼)
+if args.real:
+    left = VAC.difference(Point(C0).buffer(CR * 1.6)).difference(MEGA[0].buffer(9) if MEGA else Polygon()).buffer(-7); nbox = 0
+    for g in geoms(left):
+        if g.geom_type != "Polygon" or g.area < 120: continue
+        x0, y0, x1, y1 = g.bounds; x = x0
+        while x < x1:
+            y = y0
+            while y < y1:
+                q = Point(x + drng.uniform(-3, 3), y + drng.uniform(-3, 3)); k = drng.random()
+                if g.contains(q) and math.dist(q.coords[0], START) > 9:
+                    yw = AVE + drng.choice((0, math.pi / 2)); cx_, cy_ = q.x, q.y
+                    if k < .42:
+                        for lv in range(drng.choice((1, 2, 2, 3))):
+                            m = drng.choice(("awn_r", "awn_t", "awn_y", "trim_c", "trim_d", "metal")); z = CURB + 1.3 + lv * 2.65; ox = drng.uniform(-.5, .5); MBN.box(m, (cx_ + ox, cy_, z), (6.1, 2.45, 2.6), yw)
+                            for e in range(9): f = -2.7 + e * .675; MBN.box("trim_d", (cx_ + ox + math.cos(yw) * f, cy_ + math.sin(yw) * f, z), (.08, 2.52, 2.4), yw)
+                            if drng.random() < .55: MBN.box("lamp_w", (cx_ + ox - math.sin(yw) * 1.26, cy_ + math.cos(yw) * 1.26, z + .9), (2.2, .06, .10), yw)
+                        K.glow(cx_, cy_, 2, (1.0, .70, .42), .7, 4.5); nbox += 1
+                    elif k < .58: K.stall(MBN, cx_, cy_, yw, drng)
+                    elif k < .80: put_car(cx_, cy_, CURB, yw, lights=False)
+                    elif k < .9: K.put("dumpster", cx_, cy_, CURB, yw); K.put("bags2", cx_ + 1.8, cy_, CURB, yw)
+                    else: K.put("kiosk", cx_, cy_, CURB, yw)
+                y += 13
+            x += 13
+    print("빈 땅 상자 집", nbox)
 
 # 골목 전선: 좁은 길 양쪽 벽을 잇는다(벽이 14 m 안에 있을 때만)
 ncab = 0

@@ -57,6 +57,10 @@ body.fold .panel { display: none !important; }
 <div class="bar bottom">
   <button id="bPanel" aria-pressed="false">조작판</button>
   <div class="panel" id="cityUI">
+    <div class="grp" id="gCity"><span class="lab">도시</span>
+      <button data-city="" aria-pressed="true">새로 지은 도시</button>
+      <button data-city="real" aria-pressed="false">실제 건물 자리</button>
+    </div>
     <div class="grp"><span class="lab">시점</span>
       <button data-cam="hero" aria-pressed="false">옥상에서 중심탑</button>
       <button data-cam="street" aria-pressed="false">거리 눈높이</button>
@@ -107,6 +111,9 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv } from "./city_look.js";
 
 const $ = (s) => document.querySelector(s);
+// 도시 두 벌: 기본(새로 지은 도시)과 #real(실제 건물 자리, real/ 폴더). 메모리에 하나만 두려고 바꿀 때 다시 연다
+const REAL = location.hash === "#real", BASE = REAL ? "real/" : "";
+document.querySelectorAll("[data-city]").forEach((b) => { b.setAttribute("aria-pressed", (b.dataset.city === "real") === REAL); b.addEventListener("click", () => { if ((b.dataset.city === "real") !== REAL) { location.hash = b.dataset.city || "new"; location.reload(); } }); });
 const canvas = $("#view"), msg = $("#msg");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -246,10 +253,10 @@ function setView(name) {
 }
 
 try {
-  try { views = await (await fetch("views.json")).json(); } catch (e) { views = null; }
-  const gc = await load("city_zone.glb");
+  try { views = await (await fetch(BASE + "views.json")).json(); } catch (e) { views = null; }
+  const gc = await load(BASE + "city_zone.glb");
   cityScene.add(gc.scene);
-  look = await loadLook("", renderer);
+  look = await loadLook(BASE, renderer);
   gc.scene.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => patchLook(m, look, { reflect: true })); if (o.isMesh && !o.name.startsWith("far_")) { o.castShadow = !/^(ground|walk|mark|decal|glass)/.test(o.material?.name || ""); o.receiveShadow = true; } });
   gc.scene.traverse((o) => { if (o.isMesh && /^fac_/.test(o.material?.name || "") && !facs.includes(o.material)) facs.push(o.material); });
   cones = lampCones(look); cityScene.add(cones);
