@@ -79,7 +79,7 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         boost_emission(0.0); _em("led", 1.8)
         sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = (1.0, .82, .58)
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
-        haze(.0004 if high else .0007, (1.0, .93, .80), 420, .6, 9000 if high else 4000)
+        haze(.0004 if high else .0007, (1.0, .93, .80), 420, .6, 40000 if high else 12000)
     else:
         sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.55)
         boost_emission(4.0)
@@ -87,8 +87,11 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         for t in bpy.data.materials:
             if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 3.2)
             if t.name.startswith("neon_"): _em(t.name, 5.5)
-        haze(.0016 if high else 0.0066, (.70, .95, .93), 260 if high else 120, .45)
+        haze(.0016 if high else 0.0046, (.70, .95, .93), 260 if high else 120, .45)
         n1 = lamp_spots(cam, 330 if not high else 700, 1500 if not high else 2600, fwd=fwd); n2 = headlights(cam, 140, 260)
+        if high and cam.z > 150 and cam.z < 220:             # 옥상 시점: 발밑이 새까맣지 않게 중심탑 쪽 빛을 조금
+            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.62, .82, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
+        for n in ("neon_mag", "neon_vio"): _em(n, 2.6)
         print("등", n1, n2)
     sc.view_settings.exposure = .55 if day else .60
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
