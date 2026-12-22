@@ -75,12 +75,13 @@ def glyph():
     m.sweep([(0, y + .085, -.005), (0, y, -.005), (0, y - .085, -.005)], [(.030, .035), (.058, .062), (.030, .035)], "Main", "root", 14, caps=True, grad=.1, scale=(-5, 8)); m.ball((0, y, .030), (.026, .040, .026), "root", "core", 10); m.ring((0, y, -.005), .066, .009, "root", N=18, grad=1)
     cable(m, [(0, y - .20, -.03), (.03, y - .32, -.07), (-.02, y - .40, -.18), (.04, y - .45, -.28)], "tail", .010)
     fl = lambda t, k, f=1, o=0: {"wl": dict(r=[("y", o + k * sin(2 * pi * f * t)), ("z", .18 * k * cos(2 * pi * f * t))]), "wr": dict(r=[("y", -o - k * sin(2 * pi * f * t)), ("z", -.18 * k * cos(2 * pi * f * t))]), "tail": dict(r=[("x", .3 * k * sin(2 * pi * f * t - 1))])}
+    m.phys = dict(hz=7.0, z=.50, soft={'tail': 3.6}, sway=.40, drift=.06)
     m.anim("Idle", 1.8, lambda t: mix(fl(t, .22), {"root": dict(m=(0, .04 * sin(2 * pi * t), 0), r=[("z", .06 * sin(2 * pi * t))])}))
     m.anim("Walking", .7, lambda t: mix(fl(t, .55), {"root": dict(m=(0, -.05 * cos(2 * pi * t), 0), r=[("x", .15), ("z", .10 * sin(2 * pi * t))])}))
     m.anim("Running", .4, lambda t: mix(fl(t, .70), {"root": dict(m=(0, -.05 * cos(2 * pi * t), 0), r=[("x", .35)])}))
     m.anim("Punch", .45, lambda t: mix(fl(t, .1, 1, -.95 * sin(pi * t) ** 2), {"root": dict(r=[("x", .5 * sin(pi * t) ** 2)], m=(0, 0, .30 * sin(pi * t) ** 2))}))
     m.anim("Jump", .5, lambda t: mix(fl(t, .05, 4, .75 * ss(t * 2)), {"root": dict(m=(.008 * sin(20 * pi * t), .06 * ss(t * 2), -.10 * ss(t * 2)))}))
-    m.anim("Death", .7, lambda t: {"wl": dict(r=[("z", -.9 * ss(t)), ("y", .3 * ss(t))]), "wr": dict(r=[("z", .7 * ss(t)), ("y", -.4 * ss(t))]), "root": dict(r=[("x", -1.25 * ss(t * 1.2))], m=(0, -.33 * ss(t) ** 2, 0)), "tail": dict(r=[("x", 1.0 * ss(t))])})
+    m.anim("Death", .7, lambda t: {"wl": dict(r=[("z", -.9 * ss(t)), ("y", .3 * ss(t))]), "wr": dict(r=[("z", .7 * ss(t)), ("y", -.4 * ss(t))]), "root": dict(r=[("x", -1.25 * ss(t * 1.2))], m=(0, -.33 * bounce(t), 0)), "tail": dict(r=[("x", 1.0 * ss(t))])})
     return m
 
 
@@ -117,12 +118,13 @@ def lantern():
     for i in (0, 2, 3): a, b = c[i], c[(i + 1) % 4]; d = nrm(b - a) * .035; b = b if i != 2 else a + (b - a) * .62; m.bar(a - d, b + d, .11, .05, "frame", "frame", up=np.cross(n, nrm(b - a)), line=.009); m.tube([a + (b - a) * .1 + n * .062, a + (b - a) * .9 + n * .062], .011, "frame", "hot", n=4); m.bar(a - n * .068, a + n * .068, .07, .07, "steel", "frame", up=(1, 1, 0), line=.006)
     cable(m, [c[1], c[1] + A(.05, -.14, -.12), c[1] + A(-.02, -.30, -.34), c[1] + A(.04, -.44, -.60)], "frame", .014); e = c[2] + (c[3] - c[2]) * .62; cable(m, [e, e + A(.02, .10, -.06), e + A(-.03, .04, -.22), e + A(.02, -.12, -.30)], "frame", .012)
     sw = lambda t, k, f=1: mix(swim(["b0", "b1", "b2", "b3", "b4"], .34 * k, .75, t, f, grow=.9), swim(["b0", "b1", "b2", "b3", "b4"], .14 * k, .75, t, f, axis="x", grow=.9, ph=1.5), {"finl": dict(r=[("z", .26 * k * sin(2 * pi * f * t))]), "finr": dict(r=[("z", -.26 * k * sin(2 * pi * f * t))]), "frame": dict(r=[("z", .10 * k * sin(2 * pi * f * t + 2))])}, {f"tas{i}": dict(r=[("x", .30 * k * sin(2 * pi * f * t - i)), ("z", .18 * k * cos(2 * pi * f * t - i))]) for i in range(3)})
+    m.phys = dict(hz=3.6, z=.42, soft={'tas': 2.0, 'fin': 3.0, 'frame': 2.4}, sway=.40, drift=.035)
     m.anim("Idle", 2.6, lambda t: mix(sw(t, .6), {"root": dict(m=(0, .05 * sin(2 * pi * t), 0), r=[("z", .06 * sin(2 * pi * t))])}))
     m.anim("Walking", 1.1, lambda t: mix(sw(t, .95), {"root": dict(r=[("y", .10 * sin(2 * pi * t)), ("z", .08 * cos(2 * pi * t))], m=(0, .04 * sin(4 * pi * t), 0))}))
     m.anim("Running", .65, lambda t: mix(sw(t, 1.3), {"root": dict(r=[("y", .14 * sin(2 * pi * t)), ("x", .10)])}))
     m.anim("Punch", .55, lambda t: mix(sw(t, .8), {"root": dict(r=[("x", -.40 * sin(pi * min(1, t * 2.2)) + .40 * sin(pi * t)), ("z", .7 * sin(2 * pi * t))], m=(0, .10 * sin(pi * t), .45 * sin(pi * t) ** 2))}))
     m.anim("Jump", .7, lambda t: mix(sw(t, .4, 3), {"root": dict(r=[("x", -.35 * sin(pi * t))], m=(0, .10 * sin(pi * t), -.22 * sin(pi * t)), s=1 + .10 * sin(pi * t))}))
-    m.anim("Death", 1.1, lambda t: mix({f"b{i}": dict(r=[("y", .24 * ss(t)), ("x", .05 * ss(t))]) for i in range(5)}, {"root": dict(r=[("z", .9 * ss(t * 1.2)), ("x", .15 * ss(t))], m=(0, -.60 * ss(t) ** 1.6, 0)), "finl": dict(r=[("z", -.6 * ss(t))]), "finr": dict(r=[("z", .5 * ss(t))]), "tas0": dict(r=[("x", 1.2 * ss(t)), ("z", -.8 * ss(t))])}))
+    m.anim("Death", 1.1, lambda t: mix({f"b{i}": dict(r=[("y", .24 * ss(t)), ("x", .05 * ss(t))]) for i in range(5)}, {"root": dict(r=[("z", .9 * ss(t * 1.2)), ("x", .15 * ss(t))], m=(0, -.60 * bounce(t), 0)), "finl": dict(r=[("z", -.6 * ss(t))]), "finr": dict(r=[("z", .5 * ss(t))]), "tas0": dict(r=[("x", 1.2 * ss(t)), ("z", -.8 * ss(t))])}))
     return m
 
 
@@ -154,12 +156,13 @@ def rush():
     cable(m, [(.1, y - .13, -.1), (.14, y - .30, -.22), (.10, y - .42, -.46), (.16, y - .52, -.65)], "root", .012)
     aft = lambda t, k, f=1, s=0: mix(swim(["b0", "b1", "b2", "b3"], .13 * k, .6, t, f, grow=1), {f"b{i}": dict(m=(.05 * k * sin(2 * pi * f * t * (i + 1) + i), .02 * k * cos(2 * pi * f * t + i), -.10 * s)) for i in range(4)})
     pods = lambda x: {f"pod{n}{k}": dict(r=[("x", x)]) for n in "lr" for k in (0, 1)}; tr = lambda s: {"trail": dict(s=s)}
+    m.phys = dict(hz=5.0, z=.45, soft={'b': 3.4}, sway=.35, drift=.02)
     m.anim("Idle", 2.0, lambda t: mix(aft(t, .6), tr(.35), pods(.10 * sin(2 * pi * t)), {"root": dict(m=(0, .035 * sin(2 * pi * t), 0), r=[("z", .025 * sin(2 * pi * t))])}))
     m.anim("Walking", .9, lambda t: mix(aft(t, .9, 1, .3), tr(.6), pods(.15), {"root": dict(r=[("y", .07 * sin(2 * pi * t)), ("z", .08 * sin(2 * pi * t))])}))
     m.anim("Running", .36, lambda t: mix(aft(t, .8, 1, 1.5), tr(1.25 + .1 * sin(4 * pi * t)), pods(.35), {"root": dict(r=[("x", .05)], m=(0, -.10, 0))}))
     m.anim("Punch", .5, lambda t: mix(aft(t, 1, 1, sin(pi * t)), tr(.9), {"root": dict(r=[("x", -.16 * sin(2 * pi * t)), ("y", .5 * sin(2 * pi * t) * sin(pi * t))], m=(0, 0, .35 * sin(pi * t) ** 2))}))
     m.anim("Jump", .8, lambda t: mix(aft(t, .5, 3, -1.0 * sin(pi * t)), tr(.4 + .9 * t), pods(-.3 * sin(pi * t)), {"root": dict(r=[("x", -.13 * sin(pi * t))], m=(.012 * sin(24 * pi * t), .03, -.30 * sin(pi * t)))}))
-    m.anim("Death", .9, lambda t: mix(aft(t, .4 * (1 - t), 1, -1.4 * ss(t)), tr(.02 + .5 * (1 - ss(t * 2))), {"podl0": dict(r=[("z", .5 * ss(t))]), "podr1": dict(r=[("z", -.7 * ss(t))]), "root": dict(r=[("z", .28 * ss(t)), ("x", .14 * ss(t))], m=(0, -.42 * ss(t) ** 2, 0))}))
+    m.anim("Death", .9, lambda t: mix(aft(t, .4 * (1 - t), 1, -1.4 * ss(t)), tr(.02 + .5 * (1 - ss(t * 2))), {"podl0": dict(r=[("z", .5 * ss(t))]), "podr1": dict(r=[("z", -.7 * ss(t))]), "root": dict(r=[("z", .28 * ss(t)), ("x", .14 * ss(t))], m=(0, -.42 * bounce(t), 0))}))
     return m
 
 
@@ -201,12 +204,13 @@ def lotus():
             for i in range(n): a = (i + (.5 if k == "n" else 0)) / n * 2 * pi; d[f"{k}{i}"] = dict(r=[((cos(a), 0, -sin(a)), -v - rip * sin(2 * pi * (t + i / n)))])
         return d
     fl = lambda t, k=1: {"root": dict(m=(0, .045 * k * sin(2 * pi * t), 0)), "orbit": dict(r=[("y", 2 * pi / 3 * t)])}
+    m.phys = dict(hz=3.6, z=.40, soft={'o': 2.6, 'n': 3.4, 'orbit': 3.0}, sway=.55, drift=.035)
     m.anim("Idle", 3.0, lambda t: mix(op(0, 0, 0, .06, t), fl(t), {"bloom": dict(r=[("y", 2 * pi / 8 * t)]), "core": dict(s=1 + .08 * sin(4 * pi * t))}))
     m.anim("Walking", 1.4, lambda t: mix(op(.10, .06, 0, .09, t), fl(t), {"root": dict(r=[("x", .16)]), "bloom": dict(r=[("y", 2 * pi / 8 * t)])}))
     m.anim("Running", .9, lambda t: mix(op(.35, .25, .1, .08, t), fl(t), {"root": dict(r=[("x", .32)])}))
     m.anim("Jump", .8, lambda t: mix(op(.95 * ss(t * 1.6), .55 * ss(t * 1.6), .25 * ss(t * 1.6)), fl(t, 0), {"root": dict(m=(.008 * sin(20 * pi * t), -.05 * ss(t), 0)), "core": dict(s=1 + .6 * ss(t))}))
     m.anim("Punch", .6, lambda t: (lambda k: mix(op(-.42 * k, -.50 * k, -.55 * k), fl(t, 0), {"bloom": dict(r=[("x", .45 * k)]), "core": dict(s=1 + .7 * k), "root": dict(m=(0, 0, -.14 * k))}))(sin(pi * min(1, t * 1.15)) ** .6 if t < .87 else 0))
-    m.anim("Death", 1.0, lambda t: mix(op(-.75 * ss(t), -1.0 * ss(t), -1.2 * ss(t)), {"root": dict(r=[("z", .35 * ss(t))], m=(0, -.14 * ss(t) ** 2, 0)), "core": dict(s=1 - .8 * ss(t)), "orbit": dict(m=(0, -.32 * ss(t * 1.2) ** 2, 0))}))
+    m.anim("Death", 1.0, lambda t: mix(op(-.75 * ss(t), -1.0 * ss(t), -1.2 * ss(t)), {"root": dict(r=[("z", .35 * ss(t))], m=(0, -.14 * bounce(t), 0)), "core": dict(s=1 - .8 * ss(t)), "orbit": dict(m=(0, -.32 * bounce(min(1, t * 1.1)), 0))}))
     return m
 
 
@@ -249,12 +253,13 @@ def giant():
     rg = lambda t, k=1: {"ring1": dict(r=[("y", 2 * pi * t * k)]), "ring2": dict(r=[("x", .10 * sin(2 * pi * t)), ("y", -2 * pi * t * k)]), "ring3": dict(r=[("z", .08 * sin(2 * pi * t + 1)), ("y", 2 * pi * t * k)])}
     br = lambda t, k=1: {"waist": dict(m=(0, .035 * k * sin(2 * pi * t), 0)), "chest": dict(r=[("x", .03 * k * sin(2 * pi * t))]), "shard": dict(m=(0, .04 * sin(2 * pi * t + 1), 0)), "head": dict(r=[("y", .10 * k * sin(2 * pi * t))])}
     arm = lambda n, x=0, z=0, e=0, y=0, h=0: {f"arm{n}": dict(r=[("z", z * (1 if n == "l" else -1)), ("y", y * (1 if n == "l" else -1)), ("x", x)]), f"fore{n}": dict(r=[("x", e)]), f"hand{n}": dict(r=[("x", h)])}
+    m.phys = dict(hz=2.4, z=.52, soft={'hand': 2.0, 'shard': 1.6, 'head': 3.0}, sway=.30, drift=.012, settle=.7)
     m.anim("Idle", 4.0, lambda t: mix(br(t), rg(t), arm("l", .05 * sin(2 * pi * t), .06, -.1), arm("r", -.05 * sin(2 * pi * t), .06, -.1)))
     m.anim("Walking", 1.5, lambda t: mix(br(t, 1.5), rg(t), {"waist": dict(r=[("x", .16), ("z", .05 * sin(2 * pi * t))]), "head": dict(r=[("x", -.12)])}, arm("l", -.35 * sin(2 * pi * t), .10, -.45), arm("r", .35 * sin(2 * pi * t), .10, -.45)))
     m.anim("Running", .9, lambda t: mix(br(t, 2), rg(t), {"waist": dict(r=[("x", .38), ("z", .08 * sin(2 * pi * t))]), "head": dict(r=[("x", -.30)])}, arm("l", -.7 * sin(2 * pi * t), .15, -.8), arm("r", .7 * sin(2 * pi * t), .15, -.8)))
     m.anim("Jump", .9, lambda t: (lambda k: mix(rg(t), {"waist": dict(r=[("x", -.22 * k)], m=(.006 * sin(22 * pi * t), .10 * k, 0)), "head": dict(r=[("x", .12 * k)]), "shard": dict(m=(0, .12 * k, -.10 * k))}, arm("l", -2.5 * k, .35 * k, -.5 * k), arm("r", -2.5 * k, .35 * k, -.5 * k)))(ss(t * 1.5)))
     m.anim("Punch", .7, lambda t: (lambda k, d: mix(rg(t), {"waist": dict(r=[("x", -.22 * k + .55 * d)], m=(0, .10 * k - .18 * d, .12 * d)), "head": dict(r=[("x", -.3 * d)])}, arm("l", -2.5 * k - .75 * d, .35 * k, -.5 * k - .1 * d), arm("r", -2.5 * k - .75 * d, .35 * k, -.5 * k - .1 * d)))((1 - ss(t * 3)), ss(t * 3) * (1 - ss(t * 2 - 1))))
-    m.anim("Death", 1.2, lambda t: (lambda k: mix({"waist": dict(r=[("x", .55 * k), ("z", .12 * k)], m=(0, -.50 * k, 0)), "head": dict(r=[("x", .55 * k)]), "ring1": dict(m=(0, -.35 * k, 0)), "ring2": dict(r=[("x", .14 * k)], m=(0, -1.05 * k * k, 0)), "ring3": dict(r=[("z", .3 * k)], m=(0, -.9 * k * k, 0)), "shard": dict(r=[("x", -.25 * k)], m=(0, -.3 * k, 0))}, arm("l", -.45 * k, .10 * k, .2 * k), arm("r", -.45 * k, .10 * k, .2 * k)))(ss(t)))
+    m.anim("Death", 1.2, lambda t: (lambda k: mix({"waist": dict(r=[("x", .55 * k), ("z", .12 * k)], m=(0, -.50 * bounce(t, .5, .06), 0)), "head": dict(r=[("x", .55 * k)]), "ring1": dict(m=(0, -.35 * k, 0)), "ring2": dict(r=[("x", .14 * k)], m=(0, -1.05 * bounce(min(1, t * 1.15), .5, .08), 0)), "ring3": dict(r=[("z", .3 * k)], m=(0, -.9 * bounce(t, .6, .08), 0)), "shard": dict(r=[("x", -.25 * k)], m=(0, -.3 * k, 0))}, arm("l", -.45 * k, .10 * k, .2 * k), arm("r", -.45 * k, .10 * k, .2 * k)))(ss(t)))
     return m
 
 
@@ -335,12 +340,13 @@ def dragon():
         for g, n in ((1, "l"), (-1, "r")): d["wh" + n] = dict(r=[("z", g * .16 * sin(2 * pi * f * t)), ("y", g * .12 * cos(2 * pi * f * t))]); d["wt" + n] = dict(r=[("z", g * .30 * sin(2 * pi * f * t - 1)), ("y", g * .2 * cos(2 * pi * f * t - 1))]); d["arm" + n] = dict(r=[("x", .07 * k * sin(2 * pi * f * t + g))])
         d["orb"] = dict(m=(0, .03 * sin(2 * pi * t), 0)); d["orbr"] = dict(r=[("y", 2 * pi * t)]); return d
     jaw = lambda a: {"jaw": dict(r=[("x", a)])}; bend = lambda v, n0=5: {b: dict(r=[("x", v / (len(UP) - n0))]) for b in UP[n0:]}
+    m.phys = dict(hz=2.6, z=.50, soft={'wt': 1.4, 'wh': 1.6, 'jaw': 4.0, 'arm': 2.2, 'hand': 1.8, 'orb': 1.8}, sway=.22, drift=.008, settle=.8)
     m.anim("Idle", 4.0, lambda t: mix(wave(t), jaw(.16 + .08 * sin(2 * pi * t))))
     m.anim("Walking", 2.0, lambda t: mix(wave(t, 1.5), jaw(.2), {"root": dict(r=[("y", .10 * sin(2 * pi * t))], m=(0, .05 * sin(4 * pi * t), 0))}))
     m.anim("Running", 1.2, lambda t: mix(wave(t, 2.0), bend(.35), jaw(.35), {"head": dict(r=[("x", -.30)]), "root": dict(r=[("y", .14 * sin(2 * pi * t))])}))
     m.anim("Jump", 1.2, lambda t: (lambda k: mix(wave(t, .5), bend(-.62 * k), jaw(.62 * k), {"head": dict(r=[("x", .42 * k)], m=(.012 * sin(26 * pi * t) * k, 0, 0)), "arml": dict(r=[("x", -.75 * k)]), "armr": dict(r=[("x", -.45 * k), ("z", -.3 * k)]), "orb": dict(s=1 + .8 * k)}))(ss(t * 1.5)))
     m.anim("Punch", .9, lambda t: (lambda a, d: mix(wave(t, .4), bend(-.62 * a + 1.05 * d), jaw(.62 * a + .72 * d), {"head": dict(r=[("x", .42 * a - .55 * d)]), "arml": dict(r=[("x", -.75 * a + .25 * d)]), "armr": dict(r=[("x", -.45 * a + .5 * d)]), "orb": dict(s=1 + .8 * a)}))(1 - ss(t * 3.2), ss(t * 3.2) * (1 - ss(t * 2.2 - 1.2))))
-    m.anim("Death", 1.8, lambda t: (lambda k: mix(wave(t, .5 * (1 - k)), {b: dict(r=[("x", .30 * k), ("z", -.05 * k)]) for b in UP[4:]}, jaw(.45 * k), {"head": dict(r=[("x", -1.2 * k), ("z", .35 * k)]), "root": dict(m=(0, -.10 * k, 0)), "orb": dict(m=(.2 * k, -.4 * k * k, .3 * k), s=1 - .6 * k)}))(ss(t)))
+    m.anim("Death", 1.8, lambda t: (lambda k: mix(wave(t, .5 * (1 - k)), {b: dict(r=[("x", .30 * k), ("z", -.05 * k)]) for b in UP[4:]}, jaw(.45 * k), {"head": dict(r=[("x", -1.2 * k), ("z", .35 * k)]), "root": dict(m=(0, -.10 * k, 0)), "orb": dict(m=(.2 * k, -.4 * bounce(t, .6, .12), .3 * k), s=1 - .6 * k)}))(ss(t)))
     return m
 
 

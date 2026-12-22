@@ -100,7 +100,7 @@ export class RunnerAnim {
     if (name.startsWith('shot')) this.lastShot = { n: name, t: this.t };
     if (name !== 'drink') this.fightT = this.t;
     if (AIMED.has(name)) this.aim = { t: this.t, yaw: null };
-    this.act = { n: name, c: this.C[name], t: 0, rate: name === 'roll' ? speed * 0.86 : speed }; this._cut(name === 'roll' ? 0.028 : name === 'down' ? 0.06 : 0.035);
+    this.act = { n: name, c: this.C[name], t: 0, rate: name === 'roll' ? speed * 0.86 : speed }; this._cut(name === 'roll' ? 0.042 : name === 'down' ? 0.06 : name === 'sweep' ? 0.05 : 0.037);
     if (name === 'roll') for (const f of this.side) { f.on = false; f.step = null; }
     return true;
   }
@@ -182,10 +182,10 @@ export class RunnerAnim {
         if (f.on) {
           const err = Math.hypot(w[0] - f.x, w[2] - f.z), ey = Math.abs(wrap(by - f.yaw));
           if (!low || (!stand && (err > 0.2 || ey > 0.9))) { f.on = false; f.off = [f.x - w[0], 0, f.z - w[2]]; const l = Math.hypot(f.off[0], f.off[2]); if (l > 0.45) f.off = mul(f.off, 0.45 / l); f.oyaw = clamp(wrap(f.yaw - by), -0.8, 0.8); out = [w[0] + f.off[0], w[1], w[2] + f.off[2]]; fy = f.oyaw; }
-          else if (stand && !other.step && (err > 0.07 || ey > 0.45) && err >= (other.on ? other.err || 0 : 0) * 0.98) { const big = clamp(err / 0.4 + ey / 1.6, 0, 1); f.step = { t: 0, d: 0.26 - 0.08 * big, x: f.x, z: f.z, yaw: f.yaw, up: 0.035 + 0.05 * big, cx: f.x, cz: f.z, cyaw: f.yaw }; out = [f.x, w[1], f.z]; fy = wrap(f.yaw - by); }
+          else if (stand && !other.step && (err > 0.07 || ey > 0.45) && err >= (other.on ? other.err || 0 : 0) * 0.98) { const big = clamp(err / 0.4 + ey / 1.6, 0, 1); f.step = { t: 0, d: 0.26 - 0.08 * big, x: f.x, z: f.z, yaw: f.yaw, up: 0.05 + 0.06 * big, cx: f.x, cz: f.z, cyaw: f.yaw }; out = [f.x, w[1], f.z]; fy = wrap(f.yaw - by); }
           else { out = [f.x, w[1], f.z]; fy = wrap(f.yaw - by); }
-          f.err = err;
-        } else { out = cur; fy = f.oyaw; if (low) { f.on = true; f.x = cur[0]; f.z = cur[2]; f.yaw = by + f.oyaw; f.err = 0; } }
+          f.err = err; f.lift = 0;
+        } else { out = cur; fy = f.oyaw; dy = f.lift = (f.lift || 0) + (Math.min(0.06, 0.35 * Math.hypot(f.off[0], f.off[2])) - (f.lift || 0)) * ease(h, 0.03); if (low) { f.on = true; f.x = cur[0]; f.z = cur[2]; f.yaw = by + f.oyaw; f.err = 0; } }      // 자리를 옮기는 발은 끌지 않고 든다
       }
       out = [out[0], out[1] + dy, out[2]]; const t = toM(out), rot = qm(qy(clamp(fy, -1.2, 1.2)), F0.M[f.a]), toe = qm(qi(F.M[f.a]), F.M[f.b]); t[1] += Math.max(0, -this._sole(i, t, rot)); this._ik(F, f, this.L[i], t); F.M[f.a] = rot; F.M[f.b] = qm(rot, toe);
     });
