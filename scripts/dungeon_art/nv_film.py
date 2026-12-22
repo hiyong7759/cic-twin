@@ -83,18 +83,57 @@ def weather():
         nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
 
 
+def wear():
+    """네온시티 렌더: 길에는 갈라진 금·땜질·기름 얼룩, 차와 쇠붙이에는 모서리 벗겨짐과 아래쪽 흙때. 매끈한 장난감처럼 보이지 않게 한다."""
+    def link(nt, n, i, v):
+        if hasattr(v, "links"): nt.links.new(v, n.inputs[i])
+        else: n.inputs[i].default_value = v
+    def math_(nt, op, a, b=0.0, c=None):
+        n = nt.nodes.new("ShaderNodeMath"); n.operation = op; link(nt, n, 0, a); link(nt, n, 1, b)
+        if c is not None: link(nt, n, 2, c)
+        return n.outputs[0]
+    def ramp(nt, v, a, b, c, d):
+        n = nt.nodes.new("ShaderNodeMapRange"); link(nt, n, 0, v)
+        for i, q in zip((1, 2, 3, 4), (a, b, c, d)): n.inputs[i].default_value = q
+        return n.outputs["Result"]
+    def noise(nt, p, s, d=5, r=.6): n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = s; n.inputs["Detail"].default_value = d; n.inputs["Roughness"].default_value = r; nt.links.new(p, n.inputs["Vector"]); return n.outputs["Fac"]
+    def mixc(nt, f, a, col): n = nt.nodes.new("ShaderNodeMix"); n.data_type = "RGBA"; link(nt, n, 0, f); nt.links.new(a, n.inputs[6]); n.inputs[7].default_value = (*col, 1); return n.outputs[2]
+    for m in bpy.data.materials:
+        if not m.use_nodes: continue
+        nt = m.node_tree; b = nt.nodes.get("Principled BSDF"); road = m.name in ("ground", "walk", "mark_w", "mark_y")
+        if not b or not (road or m.name.startswith(("kit", "metal", "trim", "curb", "hull"))): continue
+        g = nt.nodes.new("ShaderNodeNewGeometry"); P = g.outputs["Position"]; bc, r = b.inputs["Base Color"], b.inputs["Roughness"]
+        if bc.is_linked: col = bc.links[0].from_socket
+        else: q = nt.nodes.new("ShaderNodeRGB"); q.outputs[0].default_value = bc.default_value; col = q.outputs[0]
+        rough = r.links[0].from_socket if r.is_linked else r.default_value
+        if road:
+            wp = nt.nodes.new("ShaderNodeVectorMath"); wp.operation = "ADD"; sc_ = nt.nodes.new("ShaderNodeTexNoise"); sc_.inputs["Scale"].default_value = .8; sc_.inputs["Detail"].default_value = 6; nt.links.new(P, sc_.inputs["Vector"]); nt.links.new(P, wp.inputs[0]); nt.links.new(sc_.outputs["Color"], wp.inputs[1])
+            v = nt.nodes.new("ShaderNodeTexVoronoi"); v.feature = "DISTANCE_TO_EDGE"; v.inputs["Scale"].default_value = .30; nt.links.new(wp.outputs[0], v.inputs["Vector"])
+            crack = math_(nt, "MULTIPLY", ramp(nt, v.outputs["Distance"], .004, .016, 1, 0), ramp(nt, noise(nt, P, .11, 2), .47, .56, 0, 1))
+            stain = ramp(nt, noise(nt, P, .22, 8, .7), .50, .72, 0, .62); grit = ramp(nt, noise(nt, P, 6, 8, .75), .35, .70, .25, 0)
+            col = mixc(nt, math_(nt, "MAXIMUM", stain, grit), col, (.012, .012, .015)); col = mixc(nt, math_(nt, "MULTIPLY", crack, .9), col, (.003, .003, .004))
+            rough = math_(nt, "ADD", rough, math_(nt, "MULTIPLY", crack, .5)); rough = math_(nt, "ADD", rough, ramp(nt, noise(nt, P, 1.9, 7, .7), .35, .65, .14, -.10)); n = rough.node; n.use_clamp = True
+        else:
+            bv = nt.nodes.new("ShaderNodeBevel"); bv.samples = 4; bv.inputs["Radius"].default_value = .02; dt = nt.nodes.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"; nt.links.new(bv.outputs[0], dt.inputs[0]); nt.links.new(g.outputs["Normal"], dt.inputs[1])
+            edge = math_(nt, "MULTIPLY", ramp(nt, dt.outputs["Value"], .90, .995, 1, 0), ramp(nt, noise(nt, P, 7, 5, .7), .44, .58, 0, .75)); xyz = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(P, xyz.inputs[0])
+            mud = math_(nt, "MULTIPLY", ramp(nt, xyz.outputs[2], .15, .85, 1, 0), ramp(nt, noise(nt, P, 3.2, 8, .72), .34, .60, .15, .85))
+            col = mixc(nt, edge, col, (.24, .24, .26)); col = mixc(nt, mud, col, (.030, .027, .028)); rough = math_(nt, "ADD", rough, math_(nt, "MULTIPLY", mud, .55)); rough.node.use_clamp = True
+        nt.links.new(col, bc); nt.links.new(rough, r)
+
+
 def grade(path, day=False, seed=5):
     """색 보정: 그림자는 청록·밝은 곳은 따뜻하게, 대비, 가장자리 어둡게, 빛 번짐, 렌즈 색 어긋남, 필름 알갱이."""
     im = Image.open(path).convert("RGB"); W, H = im.size; a = np.asarray(im, np.float32) / 255
+    if NEON and not day: a = np.clip((a - .035) / .965, 0, 1)      # 바닥 빛을 걷어 어두운 곳을 까맣게(기준 사진의 그림자 깊이)
     lum = a.max(-1, keepdims=True); hot = a * np.clip((lum - .70) / .3, 0, 1)
     def bl(r): return np.asarray(Image.fromarray((np.clip(hot, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r * W / 1600)), np.float32) / 255
     k = .16 if day else .34; a = 1 - (1 - a) * (1 - k * bl(10)) * (1 - k * .9 * bl(42)) * (1 - k * .6 * bl(120))
     L = a.mean(-1, keepdims=True)
     if day: sh, hi, c, sat = np.array(two([.975, 1.0, 1.02], [.97, .96, 1.08])), np.array(two([1.035, 1.005, .94], [1.03, .99, .99])), 1.10, 1.04
-    else: sh, hi, c, sat = np.array(two([.82, 1.02, 1.03], [.95, .89, 1.12])), np.array(two([1.08, 1.0, .89], [1.03, .985, 1.02])), two(1.42, 1.46), two(1.26, 1.10)
+    else: sh, hi, c, sat = np.array(two([.82, 1.02, 1.03], [.94, .95, 1.10])), np.array(two([1.08, 1.0, .89], [1.03, .985, 1.02])), two(1.42, 1.50), two(1.26, 1.16)
     t = np.clip(L * 1.5, 0, 1); a = a * (sh * (1 - t) + hi * t)
     L = a.mean(-1, keepdims=True); a = L + (a - L) * sat; p = .36 if not day else .45; a = np.clip(a, 0, 1.2); a = np.where(a < p, p * (a / p) ** c, 1 - (1 - p) * np.clip((1 - a) / (1 - p), 0, 1) ** c)
-    if not day: a = a + np.array(two([.004, .012, .013], [.005, .005, .016])) * (1 - np.clip(L * 3, 0, 1))
+    if not day: a = a + np.array(two([.004, .012, .013], [.002, .003, .009])) * (1 - np.clip(L * 3, 0, 1))
     yy, xx = np.mgrid[0:H, 0:W]; rr = ((xx / W - .5) ** 2 + ((yy / H - .5) * .8) ** 2)[..., None]; a = a * (1 - (.55 if not day else .30) * rr * 1.6)
     out = a.copy(); sx = max(1, round(W / 1600))
     e = np.clip(rr * 5, 0, 1); out[..., 0:1] = a[..., 0:1] * (1 - e) + np.roll(a, sx, 1)[..., 0:1] * e; out[..., 2:3] = a[..., 2:3] * (1 - e) + np.roll(a, -sx, 1)[..., 2:3] * e
@@ -109,6 +148,7 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
     cy.use_adaptive_sampling = False      # 켜 두면 어두운 점이 일찍 멈춰 길에 검은 점이 남는다
     cy.volume_bounces = 0; cy.max_bounces = 6; cy.glossy_bounces = 3; cy.diffuse_bounces = 2; cy.transparent_max_bounces = 12; cy.use_light_tree = True; cy.sample_clamp_indirect = 3.0
     weather()
+    if NEON: wear()
     if day:
         sky_world(sc, zenith=two((.30, .52, .72), (.34, .42, .76)), horizon=two((.90, .84, .72), (.90, .76, .82)) if not high else two((.64, .60, .53), (.62, .52, .62)), strength=1.35 if not high else .85)
         boost_emission(0.0); _em("led", 1.8)
@@ -116,22 +156,22 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
         haze(.00026 if high else .0007, two((1.0, .93, .80), (1.0, .86, .93)), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
     else:
-        sky_world(sc, zenith=two((.020, .050, .062), (.022, .022, .085)), horizon=two((.10, .17, .17), (.13, .10, .24)), strength=.30 if not high else .75)
+        sky_world(sc, zenith=two((.020, .050, .062), (.010, .016, .055)), horizon=two((.10, .17, .17), (.055, .075, .19)), strength=.30 if not high else .75)
         boost_emission(4.0)
         for n, k in (("lamp", 40), ("lamp_w", 18), ("led", two(3.0, 2.2)), ("shop", 3.6), ("signs", 5), ("blade", 7), ("kit", 9)): _em(n, k)
         for t in bpy.data.materials:
             if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 8.0)
             if t.name.startswith("neon_"): _em(t.name, 5.5)
-        haze(two(.0021, .0013) if high else two(.0060, .0052), two((.70, .95, .93), (.78, .76, 1.0)), 260 if high else 120, .45)
+        haze(two(.0021, .0012) if high else two(.0060, .0034), two((.70, .95, .93), (.66, .78, 1.0)), 260 if high else 120, .45)
         n1 = lamp_spots(cam, 330 if not high else 700, 2900 if not high else 3200, fwd=fwd); n2 = headlights(cam, 140, 260)
         if high:                                              # 구름에 비친 도시 빛: 높은 시점에서 건물 윤곽이 새까맣게 묻히지 않게
-            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = two(.55, .30); sg.angle = 2.4; sg.color = two((.45, .85, .88), (.52, .42, 1.0)); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
+            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = two(.55, .22); sg.angle = 2.4; sg.color = two((.45, .85, .88), (.36, .50, 1.0)); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
         if high and cam.z > 150 and cam.z < 220:             # 옥상 시점: 발밑이 새까맣지 않게 중심탑 쪽 빛을 조금
-            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = two((.62, .82, 1.0), (.66, .60, 1.0)); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
+            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = two((.62, .82, 1.0), (.50, .62, 1.0)); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
         for n in two(("neon_mag", "neon_vio"), ("neon_mag", "neon_vio", "neon_cya", "neon_blu")): _em(n, two(2.6, 7.5 if high else 6.0))
         if NEON:      # 도시를 물들이는 두 빛: 한쪽은 분홍, 한쪽은 파랑. 벽 옆면이 서로 다른 색으로 물들어 덩어리가 살아난다
             for nm, col, az in (("sunmag", (1.0, .16, .74), 118), ("suncya", (.16, .52, 1.0), -62)):
-                q = bpy.data.lights.new(nm, "SUN"); q.energy = .20; q.angle = 1.1; q.color = col; qo = bpy.data.objects.new(nm, q); qo.rotation_euler = (math.radians(66), 0, math.radians(az)); bpy.context.scene.collection.objects.link(qo)
+                q = bpy.data.lights.new(nm, "SUN"); q.energy = .14 if not high else .22; q.angle = 1.1; q.color = col; qo = bpy.data.objects.new(nm, q); qo.rotation_euler = (math.radians(66), 0, math.radians(az)); bpy.context.scene.collection.objects.link(qo)
         print("등", n1, n2, stall_lights(cam, 90, 75))
     sc.view_settings.exposure = (.55 if not high else .75) if day else (.60 if not high else 1.0)
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None

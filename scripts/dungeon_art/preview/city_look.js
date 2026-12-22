@@ -7,8 +7,8 @@ import * as THREE from 'three';
 export const THEMES = {
   base: { env: [[0.10, 0.17, 0.17], [0.012, 0.03, 0.04], [0.05, 0.045, 0.04]], panels: [0xffb070, 0x70ffe0, 0xff5080, 0xfff0d0, 0x60a0ff], bar: 0xe6fff4, cone: [0.80, 1.0, 0.92], sh: [0.82, 1.04, 1.02], hi: [1.06, 1.0, 0.90], lift: [0.004, 0.012, 0.013], sat: 1.26,
     fog: 0x1b2c2f, sky: 0x030612, hemi: [0x9cc8c4, 0x2a2622], dir: 0xbfe6e0, wet: 2.2 },
-  neon: { env: [[0.12, 0.10, 0.21], [0.016, 0.016, 0.055], [0.035, 0.035, 0.05]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.95, 0.89, 1.12], hi: [1.03, 0.985, 1.02], lift: [0.005, 0.005, 0.016], sat: 1.12,
-    fog: 0x211c3c, sky: 0x05051a, hemi: [0xa4a4d8, 0x24222e], dir: 0xc4c8ff, wet: 1.6 },
+  neon: { env: [[0.07, 0.08, 0.17], [0.008, 0.012, 0.040], [0.022, 0.024, 0.036]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.94, 0.95, 1.10], hi: [1.03, 0.985, 1.02], lift: [-0.022, -0.022, -0.012], sat: 1.16,
+    fog: 0x12162e, sky: 0x03040f, hemi: [0x8890c8, 0x1a1a24], dir: 0xc4c8ff, wet: 1.6 },
 };
 const rgb = (a) => `vec3(${a.map((v) => v.toFixed(3)).join(', ')})`;
 
