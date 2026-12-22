@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from scipy.ndimage import uniform_filter, median_filter, zoom
 from PIL import Image, ImageFilter
+from city_theme import NEON, two
 from nv_common import setup_cycles, sky_world, boost_emission, camera, srgb2lin
 
 
@@ -34,7 +35,7 @@ def lamp_spots(cam, reach, watt, names=("lamp",), fwd=None):
     me = bpy.data.objects["lamp"].data; seen = {}
     for p in me.polygons:
         if p.normal.z < -.9 and p.area > .5: seen[tuple(round(c) for c in p.center)] = p.center.copy()
-    n = 0; k = bpy.data.lights.new("lampspot", "SPOT"); k.energy = watt; k.color = (.86, 1.0, .93); k.spot_size = math.radians(118); k.spot_blend = .55; k.shadow_soft_size = .35
+    n = 0; k = bpy.data.lights.new("lampspot", "SPOT"); k.energy = watt; k.color = two((.86, 1.0, .93), (.84, .86, 1.0)); k.spot_size = math.radians(118); k.spot_blend = .55; k.shadow_soft_size = .35
     for c in seen.values():
         d = c - cam
         if d.length < reach and (fwd is None or d.normalized().dot(fwd) > -.2):
@@ -44,7 +45,7 @@ def lamp_spots(cam, reach, watt, names=("lamp",), fwd=None):
 
 def stall_lights(cam, reach, watt):
     """노점 천막 밑의 따뜻한 전구 빛. 손님 얼굴과 물건이 드러난다."""
-    k = bpy.data.lights.new("lampspot_stall", "POINT"); k.energy = watt; k.color = (1, .62, .30); k.shadow_soft_size = .25; n = 0
+    k = bpy.data.lights.new("lampspot_stall", "POINT"); k.energy = watt; k.color = two((1, .62, .30), (1, .52, .78)); k.shadow_soft_size = .25; n = 0
     for o in list(bpy.data.objects):
         if o.name.startswith("i_stall") and (o.location - cam).length < reach:
             y = o.rotation_euler.z
@@ -54,7 +55,7 @@ def stall_lights(cam, reach, watt):
 
 def headlights(cam, reach, watt):
     """켜진 차의 앞등 빛."""
-    k = bpy.data.lights.new("headspot", "SPOT"); k.energy = watt; k.color = (1, .93, .80); k.spot_size = math.radians(56); k.spot_blend = .7; k.shadow_soft_size = .08; n = 0
+    k = bpy.data.lights.new("headspot", "SPOT"); k.energy = watt; k.color = two((1, .93, .80), (.88, .90, 1)); k.spot_size = math.radians(56); k.spot_blend = .7; k.shadow_soft_size = .08; n = 0
     for o in list(bpy.data.objects):
         if o.name.startswith("i_car_") and (o.location - cam).length < reach:
             y = o.rotation_euler.z; s = bpy.data.objects.new("headspot", k); s.location = (o.location.x + 2.9 * math.cos(y), o.location.y + 2.9 * math.sin(y), o.location.z + .75)
@@ -89,11 +90,11 @@ def grade(path, day=False, seed=5):
     def bl(r): return np.asarray(Image.fromarray((np.clip(hot, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r * W / 1600)), np.float32) / 255
     k = .16 if day else .34; a = 1 - (1 - a) * (1 - k * bl(10)) * (1 - k * .9 * bl(42)) * (1 - k * .6 * bl(120))
     L = a.mean(-1, keepdims=True)
-    if day: sh, hi, c, sat = np.array([.975, 1.0, 1.02]), np.array([1.035, 1.005, .94]), 1.10, 1.04
-    else: sh, hi, c, sat = np.array([.82, 1.02, 1.03]), np.array([1.08, 1.0, .89]), 1.42, 1.26
+    if day: sh, hi, c, sat = np.array(two([.975, 1.0, 1.02], [.97, .96, 1.08])), np.array(two([1.035, 1.005, .94], [1.03, .99, .99])), 1.10, 1.04
+    else: sh, hi, c, sat = np.array(two([.82, 1.02, 1.03], [.95, .89, 1.12])), np.array(two([1.08, 1.0, .89], [1.03, .985, 1.02])), two(1.42, 1.46), two(1.26, 1.10)
     t = np.clip(L * 1.5, 0, 1); a = a * (sh * (1 - t) + hi * t)
     L = a.mean(-1, keepdims=True); a = L + (a - L) * sat; p = .36 if not day else .45; a = np.clip(a, 0, 1.2); a = np.where(a < p, p * (a / p) ** c, 1 - (1 - p) * np.clip((1 - a) / (1 - p), 0, 1) ** c)
-    if not day: a = a + np.array([.004, .012, .013]) * (1 - np.clip(L * 3, 0, 1))
+    if not day: a = a + np.array(two([.004, .012, .013], [.005, .005, .016])) * (1 - np.clip(L * 3, 0, 1))
     yy, xx = np.mgrid[0:H, 0:W]; rr = ((xx / W - .5) ** 2 + ((yy / H - .5) * .8) ** 2)[..., None]; a = a * (1 - (.55 if not day else .30) * rr * 1.6)
     out = a.copy(); sx = max(1, round(W / 1600))
     e = np.clip(rr * 5, 0, 1); out[..., 0:1] = a[..., 0:1] * (1 - e) + np.roll(a, sx, 1)[..., 0:1] * e; out[..., 2:3] = a[..., 2:3] * (1 - e) + np.roll(a, -sx, 1)[..., 2:3] * e
@@ -109,25 +110,28 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
     cy.volume_bounces = 0; cy.max_bounces = 6; cy.glossy_bounces = 3; cy.diffuse_bounces = 2; cy.transparent_max_bounces = 12; cy.use_light_tree = True; cy.sample_clamp_indirect = 3.0
     weather()
     if day:
-        sky_world(sc, zenith=(.30, .52, .72), horizon=(.90, .84, .72) if not high else (.64, .60, .53), strength=1.35 if not high else .85)
+        sky_world(sc, zenith=two((.30, .52, .72), (.34, .42, .76)), horizon=two((.90, .84, .72), (.90, .76, .82)) if not high else two((.64, .60, .53), (.62, .52, .62)), strength=1.35 if not high else .85)
         boost_emission(0.0); _em("led", 1.8)
-        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = (1.0, .82, .58)
+        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = two((1.0, .82, .58), (1.0, .78, .68))
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
-        haze(.00026 if high else .0007, (1.0, .93, .80), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
+        haze(.00026 if high else .0007, two((1.0, .93, .80), (1.0, .86, .93)), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
     else:
-        sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.30 if not high else .75)
+        sky_world(sc, zenith=two((.020, .050, .062), (.022, .022, .085)), horizon=two((.10, .17, .17), (.13, .10, .24)), strength=.30 if not high else .75)
         boost_emission(4.0)
-        for n, k in (("lamp", 40), ("lamp_w", 18), ("led", 3.0), ("shop", 3.6), ("signs", 5), ("blade", 7), ("kit", 9)): _em(n, k)
+        for n, k in (("lamp", 40), ("lamp_w", 18), ("led", two(3.0, 2.2)), ("shop", 3.6), ("signs", 5), ("blade", 7), ("kit", 9)): _em(n, k)
         for t in bpy.data.materials:
             if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 8.0)
             if t.name.startswith("neon_"): _em(t.name, 5.5)
-        haze(.0021 if high else 0.0060, (.70, .95, .93), 260 if high else 120, .45)
+        haze(two(.0021, .0013) if high else two(.0060, .0052), two((.70, .95, .93), (.78, .76, 1.0)), 260 if high else 120, .45)
         n1 = lamp_spots(cam, 330 if not high else 700, 2900 if not high else 3200, fwd=fwd); n2 = headlights(cam, 140, 260)
         if high:                                              # 구름에 비친 도시 빛: 높은 시점에서 건물 윤곽이 새까맣게 묻히지 않게
-            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = .55; sg.angle = 2.4; sg.color = (.45, .85, .88); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
+            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = two(.55, .30); sg.angle = 2.4; sg.color = two((.45, .85, .88), (.52, .42, 1.0)); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
         if high and cam.z > 150 and cam.z < 220:             # 옥상 시점: 발밑이 새까맣지 않게 중심탑 쪽 빛을 조금
-            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.62, .82, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
-        for n in ("neon_mag", "neon_vio"): _em(n, 2.6)
+            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = two((.62, .82, 1.0), (.66, .60, 1.0)); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
+        for n in two(("neon_mag", "neon_vio"), ("neon_mag", "neon_vio", "neon_cya", "neon_blu")): _em(n, two(2.6, 7.5 if high else 6.0))
+        if NEON:      # 도시를 물들이는 두 빛: 한쪽은 분홍, 한쪽은 파랑. 벽 옆면이 서로 다른 색으로 물들어 덩어리가 살아난다
+            for nm, col, az in (("sunmag", (1.0, .16, .74), 118), ("suncya", (.16, .52, 1.0), -62)):
+                q = bpy.data.lights.new(nm, "SUN"); q.energy = .20; q.angle = 1.1; q.color = col; qo = bpy.data.objects.new(nm, q); qo.rotation_euler = (math.radians(66), 0, math.radians(az)); bpy.context.scene.collection.objects.link(qo)
         print("등", n1, n2, stall_lights(cam, 90, 75))
     sc.view_settings.exposure = (.55 if not high else .75) if day else (.60 if not high else 1.0)
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None

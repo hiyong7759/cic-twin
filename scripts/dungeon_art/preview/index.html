@@ -59,6 +59,7 @@ body.fold .panel { display: none !important; }
   <div class="panel" id="cityUI">
     <div class="grp" id="gCity"><span class="lab">도시</span>
       <button data-city="" aria-pressed="true">새로 지은 도시</button>
+      <button data-city="neon" aria-pressed="false">네온시티 색</button>
       <button data-city="real" aria-pressed="false">실제 건물 자리</button>
     </div>
     <div class="grp"><span class="lab">시점</span>
@@ -67,6 +68,7 @@ body.fold .panel { display: none !important; }
       <button data-cam="walk" aria-pressed="false">가게 앞</button>
       <button data-cam="market" aria-pressed="false">야시장</button>
       <button data-cam="aerial" aria-pressed="false">위에서 구역</button>
+      <button data-cam="cast" aria-pressed="false" hidden>색 구분 보기</button>
     </div>
     <div class="grp"><span class="lab">효과</span>
       <button id="bBloom" aria-pressed="true">빛 번짐</button>
@@ -109,12 +111,13 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv } from "./city_look.js";
+import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES } from "./city_look.js";
+import { castStage } from "./cast_colors.js";
 
 const $ = (s) => document.querySelector(s);
-// 도시 두 벌: 기본(새로 지은 도시)과 #real(실제 건물 자리, real/ 폴더). 메모리에 하나만 두려고 바꿀 때 다시 연다
-const REAL = location.hash === "#real", BASE = REAL ? "real/" : "";
-document.querySelectorAll("[data-city]").forEach((b) => { b.setAttribute("aria-pressed", (b.dataset.city === "real") === REAL); b.addEventListener("click", () => { if ((b.dataset.city === "real") !== REAL) { location.hash = b.dataset.city || "new"; location.reload(); } }); });
+// 도시 세 벌: 기본(4차) · #neon(네온시티 색, neon/ 폴더) · #real(실제 건물 자리, real/ 폴더). 메모리에 하나만 두려고 바꿀 때 다시 연다
+const CITY = { "#neon": "neon", "#real": "real" }[location.hash] || "", BASE = CITY ? CITY + "/" : "";
+document.querySelectorAll("[data-city]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.city === CITY); b.addEventListener("click", () => { if (b.dataset.city !== CITY) { location.hash = b.dataset.city || "new"; location.reload(); } }); });
 const canvas = $("#view"), msg = $("#msg");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -128,7 +131,7 @@ const cityScene = new THREE.Scene();
 const runScene = new THREE.Scene();
 // 거리 안개: Blender 렌더(build_city.py 의 NIGHT_MIST·DAY_MIST)처럼 가까운 곳부터 고르게(선형) 짙어진다.
 // 안개색 = 하늘 아래쪽(지평선) 색이라 먼 건물이 하늘에 이음 없이 녹는다. 시작·끝(m)은 렌더 값과 같다.
-const FOGC = new THREE.Color(0x1b2c2f), FOG_D = [0.0034, 0.0010], DAY_FOG_D = [0.0008, 0.00034];
+const TH = THEMES[CITY] || THEMES.base, FOGC = new THREE.Color(TH.fog), FOG_D = [0.0034, 0.0010], DAY_FOG_D = [0.0008, 0.00034];
 cityScene.background = new THREE.Color(0x03060f);
 cityScene.fog = new THREE.FogExp2(FOGC, FOG_D[0]);   // 거리에서는 짙게, 높이 올라가면 옅게(아래 그리기 고리에서 카메라 높이로 바꾼다)
 runScene.background = new THREE.Color(0x0b0a24);
@@ -145,7 +148,7 @@ function makeEnv(top, mid, bot) {
   })));
   return pmrem.fromScene(s).texture;
 }
-const ENV_NIGHT = nightEnv(renderer), ENV_DAY = makeEnv(0x5c9edb, 0xe6dbc7, 0x6e6a62), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
+const ENV_NIGHT = nightEnv(renderer, TH), ENV_DAY = makeEnv(0x5c9edb, 0xe6dbc7, 0x6e6a62), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
 cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.4;
 runScene.environment = ENV_RUN; runScene.environmentIntensity = 0.55;
 
@@ -162,6 +165,8 @@ const rp = new RenderPass(cityScene, camCity);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.45, 0.6);
 composer.addPass(rp); composer.addPass(bloom); composer.addPass(new OutputPass());
 const gradeP = new ShaderPass(GradeShader); composer.addPass(gradeP);
+for (const k of ["sh", "hi", "lift"]) gradeP.uniforms[k].value.set(...TH[k]);
+gradeP.uniforms.sat.value = TH.sat;
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -194,11 +199,11 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
  sunHemi.visible = sunDir.visible = false;
 cityScene.add(sunHemi, sunDir);
 // 밤: 구름에 비친 도시 빛과 가로등 아래 밝기를 고른 빛으로 대신한다(실시간 화면에서는 가로등 수백 개가 길을 비출 수 없다)
-const nightHemi = new THREE.HemisphereLight(0x9cc8c4, 0x2a2622, 0.55), nightDir = new THREE.DirectionalLight(0xbfe6e0, 0.12);
+const nightHemi = new THREE.HemisphereLight(...TH.hemi, 0.55), nightDir = new THREE.DirectionalLight(TH.dir, 0.12);
 nightDir.position.set(-40, 80, 30); cityScene.add(nightHemi, nightDir);
 const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(0xd9d6cc), DAY_FOG = new THREE.Color(0xe6dbc7);
 // 하늘: 위는 짙은 남색, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
-const skyU = { top: { value: new THREE.Color(0x030612) }, hor: { value: FOGC.clone() } };
+const skyU = { top: { value: new THREE.Color(TH.sky) }, hor: { value: FOGC.clone() } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
   vertexShader: "varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -212,7 +217,7 @@ function setDay(on) {
   if (on) renderer.shadowMap.needsUpdate = true;
   sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
-  skyU.top.value.set(on ? 0x5c9edb : 0x030612); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on;
+  skyU.top.value.set(on ? 0x5c9edb : TH.sky); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on;
   cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.0 : 0.4;
   if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); }
   renderer.toneMappingExposure = on ? 1.2 : 1.45;
@@ -231,7 +236,7 @@ async function load(url) {
   }
   throw new Error(url + " 를 읽지 못했습니다");
 }
-let views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
+let cast = null, views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
 let slots = {};   // slot → variant → [Object3D]
 const runners = {};
 let curAnim = "walk";
@@ -245,7 +250,8 @@ const FALLBACK = {
   aerial: { loc: [-470, -560, 230], tgt: [30, 20, 110], lens: 27 },
 };
 function setView(name) {
-  const v = (views && views[name]) || FALLBACK[name];
+  if (cast) cast.group.visible = name === "cast"; if (name === "cast" && !cast) return;
+  const v = name === "cast" ? cast.view : (views && views[name]) || FALLBACK[name];
   const p = b2g(v.loc), t = b2g(v.tgt);
   camCity.position.copy(p); ctlCity.target.copy(t);
   camCity.fov = 2 * Math.atan(10.1 / v.lens) * 180 / Math.PI; camCity.updateProjectionMatrix();
@@ -284,6 +290,7 @@ try {
   buildRunnerStage();
   useRunner("f");
   msg.hidden = true;
+  if (views) castStage(cityScene, load, views.walk).then((c) => { cast = c; document.querySelector('[data-cam="cast"]').hidden = !c; }).catch((e) => console.error(e));
 } catch (e) {
   msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
   console.error(e);
@@ -386,6 +393,7 @@ setMode("city");
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
+  if (cast && cast.group.visible) cast.update(dt);
   (mode === "city" ? ctlCity : ctlRun).update();
   if (mode === "city") {
     if (cityScene.fog) { const d = dayOn ? DAY_FOG_D : FOG_D, k = THREE.MathUtils.smoothstep(camCity.position.y, 20, 150); cityScene.fog.density = d[0] + (d[1] - d[0]) * k; if (!dayOn) facs.forEach((m) => { m.emissiveIntensity = 1.1 + 2.6 * k; }); }   // 높은 곳에서는 창 빛을 키워 야경이 살게

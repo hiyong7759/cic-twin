@@ -13,6 +13,7 @@ from shapely.geometry import Polygon, Point, LineString
 from shapely.geometry.polygon import orient
 from mathutils import Vector
 import nv_street as NS
+from city_theme import NEON, two
 import nv_textures as NT
 
 FL = NT.WIN_H            # 한 층 높이(m)
@@ -211,7 +212,7 @@ def highway(mb, path, w, pier_ok, rng, pier_gap=32.0, lamp_gap=20.0, ads=0):
         if int(s / 10) % 2: c = at(f, 0, -2.62); mb.box("metal_d", c, (.12, hw * .62, .10), math.atan2(f[1][1], f[1][0]), bottom=True)
         yaw = math.atan2(f[1][1], f[1][0])
         if s >= nl:                                              # 밑면 막대 등
-            nl += lamp_gap; c = at(f, 0, -3.15); glow(c[0], c[1], c[2], (.86, 1.0, .93), 1.5, 7.0); mb.box("lamp", (c[0], c[1], c[2]), (.3, 3.4, .1), yaw, bottom=True)
+            nl += lamp_gap; c = at(f, 0, -3.15); glow(c[0], c[1], c[2], two((.86, 1.0, .93), (.84, .86, 1.0)), 1.5, 7.0); mb.box("lamp", (c[0], c[1], c[2]), (.3, 3.4, .1), yaw, bottom=True)
         if s >= npier:
             if pier_ok(f[0]):
                 npier = s + pier_gap; pier(mb, f, w, rng); k_ += 1
@@ -400,7 +401,7 @@ def shopfront(mb, a, b, L, n, rng):
         for i in range(m_ + 1):
             q = .35 + (L - .7) * i / m_; c = (a[0] + t[0] * q + n[0] * 2.7, a[1] + t[1] * q + n[1] * 2.7); mb.box("trim_c", (*c, 2.18), (.55, .5, 4.36), yaw_); mb.box("trim_d", (*c, .3), (.66, .6, .6), yaw_)
         for i in range(m_):
-            q = .35 + (L - .7) * (i + .5) / m_; c = (a[0] + t[0] * q + n[0] * 1.5, a[1] + t[1] * q + n[1] * 1.5); mb.box("lamp_w", (*c, 4.31), (2.4, .16, .05), yaw_, bottom=True); glow(*c, 3.0, (1.0, .74, .46), .9, 2.8)
+            q = .35 + (L - .7) * (i + .5) / m_; c = (a[0] + t[0] * q + n[0] * 1.5, a[1] + t[1] * q + n[1] * 1.5); mb.box("lamp_w", (*c, 4.31), (2.4, .16, .05), yaw_, bottom=True); glow(*c, 3.0, two((1.0, .74, .46), (.92, .74, .92)), .9, 2.8)
     k = max(1, int((L - .5) / 6.0)); w = min(6.0, (L - .5) / k); s = (L - k * w) / 2
     for i in range(k):
         u0, v0, u1, v1 = NS.shop_uv(rng.randrange(NS.SHOP_N)); f = min(1.0, w / 6.0); du = (u1 - u0) * f
@@ -499,7 +500,7 @@ def lamp(mb, p, n, rng):
     H = rng.choice((8.5, 9.0, 9.5)); yaw = math.atan2(n[1], n[0]); P = lambda o, z: (p[0] + n[0] * o, p[1] + n[1] * o, z)
     mb.box("metal_d", P(0, H / 2), (.24, .24, H), yaw); 
     mb.beam("metal_d", P(0, H - 1.4), P(1.3, H), .14); mb.box("metal_d", P(2.1, H), (4.4, .3, .16), yaw)
-    glow(*P(2.9, 0)[:2], H, (.86, 1.0, .93), 1.5, 5.6)
+    glow(*P(2.9, 0)[:2], H, two((.86, 1.0, .93), (.84, .86, 1.0)), 1.5, 5.6)
     mb.box("lamp", P(2.5, H - .14), (3.4, .4, .12), yaw, bottom=True)
 
 
@@ -513,7 +514,7 @@ def signal(mb, p, n, rng):
 
 def stall(mb, x, y, yaw, rng):
     """노점 하나(원형은 nv_props.stall)."""
-    put(rng.choice(("stall_food", "stall_parts", "stall_wear")), x, y, .08, yaw); c, d = math.cos(yaw), math.sin(yaw); glow(x + c * .9, y + d * .9, 2.0, (1.0, .66, .36), 1.4, 2.8)
+    put(rng.choice(("stall_food", "stall_parts", "stall_wear")), x, y, .08, yaw); c, d = math.cos(yaw), math.sin(yaw); glow(x + c * .9, y + d * .9, 2.0, two((1.0, .66, .36), (.94, .70, .86)), 1.4, 2.8)
 
 
 def cable(mb, a, b, sag, w=.05, bulbs=False):
@@ -526,7 +527,7 @@ def cable(mb, a, b, sag, w=.05, bulbs=False):
             for e in (-.33, 0, .33):
                 u = t + e / 6; c = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u - sag * 4 * u * (1 - u) - .14); mb.box("lamp_w", c, (.12, .12, .16), 0, bottom=True)
         p = q
-    if bulbs: glow((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5, (1.0, .70, .40), .8, 3.6)
+    if bulbs: glow((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5, two((1.0, .70, .40), (.86, .72, 1.0)), .8, 3.6)
 
 
 def footbridge(mb, p, q, z, rng):
@@ -558,6 +559,6 @@ def gantry(mb, p, n, w, t, rng):
     for i in range(k): mb.beam("metal_d", P(w * i / k, H + .9 * (i % 2)), P(w * (i + 1) / k, H + .9 * ((i + 1) % 2)), .07)
     for i in range(max(1, int(w / 4))):
         c = w * (i + .5) / max(1, int(w / 4)); mb.box("trim_d", P(c, H + .45, -.2), (3.0, .16, 1.5), yaw); a = P(c, 0, -.29)[:2]; tn = (-n[0], -n[1])
-        g = rng.choice(("neon_grn", "neon_grn", "neon_red", "neon_ylw"))
+        g = rng.choice(two(("neon_grn", "neon_grn", "neon_red", "neon_ylw"), ("neon_cya", "neon_cya", "neon_mag", "neon_vio")))
         for q in range(3): mb.beam(g, P(c - .9, H + .15 + q * .28, -.30), P(c - .5 - .1 * abs(q - 1), H + .15 + q * .28, -.30), .05)
         for q in range(2): mb.beam("lamp_w", P(c - .1, H + .28 + q * .34, -.30), P(c + 1.2 - q * .4, H + .28 + q * .34, -.30), .07)

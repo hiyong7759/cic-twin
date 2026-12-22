@@ -3,25 +3,34 @@
 //     모든 재질이 자기 자리의 빛을 그 그림에서 읽는다. 가로등 아래 빛줄기는 반투명 원뿔, 젖은 길 반사는 거울 카메라 한 번 더 그리기로 낸다.
 import * as THREE from 'three';
 
+// 도시 색 두 벌(scripts/dungeon_art/city_theme.py 와 같은 뜻): 기본 = 청록 밤거리, neon = 네온시티(남보라 밤, 분홍·파랑). lights.json 의 theme 로 고른다
+export const THEMES = {
+  base: { env: [[0.10, 0.17, 0.17], [0.012, 0.03, 0.04], [0.05, 0.045, 0.04]], panels: [0xffb070, 0x70ffe0, 0xff5080, 0xfff0d0, 0x60a0ff], bar: 0xe6fff4, cone: [0.80, 1.0, 0.92], sh: [0.82, 1.04, 1.02], hi: [1.06, 1.0, 0.90], lift: [0.004, 0.012, 0.013], sat: 1.26,
+    fog: 0x1b2c2f, sky: 0x030612, hemi: [0x9cc8c4, 0x2a2622], dir: 0xbfe6e0, wet: 2.2 },
+  neon: { env: [[0.12, 0.10, 0.21], [0.016, 0.016, 0.055], [0.035, 0.035, 0.05]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.95, 0.89, 1.12], hi: [1.03, 0.985, 1.02], lift: [0.005, 0.005, 0.016], sat: 1.12,
+    fog: 0x211c3c, sky: 0x05051a, hemi: [0xa4a4d8, 0x24222e], dir: 0xc4c8ff, wet: 1.6 },
+};
+const rgb = (a) => `vec3(${a.map((v) => v.toFixed(3)).join(', ')})`;
+
 const FLOOR = /^(far_)?(ground|walk|curb|mark_w|mark_y|decal|void)/;
 
 export async function loadLook(base, renderer) {
   const [tex, info] = await Promise.all([new THREE.TextureLoader().loadAsync(base + 'light.jpg'), fetch(base + 'lights.json').then((r) => r.json())]);
   tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1;
   return {
-    lamps: info.lamps,
+    lamps: info.lamps, theme: THEMES[info.theme] || THEMES.base,
     u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 } },
   };
 }
 
 // 밤 도시를 비추는 둘레 그림(차체·유리·젖은 길이 새까맣지 않게): 아래는 거리 불빛, 위는 어두운 하늘, 사이사이 광고판 같은 밝은 판
-export function nightEnv(renderer) {
+export function nightEnv(renderer, th = THEMES.base) {
   const s = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
   s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec3 v; void main(){ float h = v.y; vec3 c = mix(vec3(0.10, 0.17, 0.17), vec3(0.012, 0.03, 0.04), smoothstep(-0.05, 0.6, h)); c = mix(c, vec3(0.05, 0.045, 0.04), smoothstep(0.0, -0.4, h)); gl_FragColor = vec4(c, 1.0); }' })));
-  [[0xffb070, 0.4, 4], [0x70ffe0, 1.7, 3], [0xff5080, 2.9, 2.5], [0xfff0d0, 3.8, 4], [0x60a0ff, 5.1, 3]].forEach(([c, a, k], i) => {
+    fragmentShader: 'varying vec3 v; void main(){ float h = v.y; vec3 c = mix(' + rgb(th.env[0]) + ', ' + rgb(th.env[1]) + ', smoothstep(-0.05, 0.6, h)); c = mix(c, ' + rgb(th.env[2]) + ', smoothstep(0.0, -0.4, h)); gl_FragColor = vec4(c, 1.0); }' })));
+  [[0.4, 4], [1.7, 3], [2.9, 2.5], [3.8, 4], [5.1, 3]].forEach(([a, k], i) => { const c = th.panels[i];
     const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 9 + i * 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(Math.cos(a) * 30, 7 + i * 1.5, Math.sin(a) * 30); m.lookAt(0, 4, 0); s.add(m); });
-  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe6fff4).multiplyScalar(9), side: THREE.DoubleSide })); m.position.set(-25 + i * 10, 17, i % 2 ? 9 : -9); m.lookAt(0, 0, 0); s.add(m); }
+  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.bar).multiplyScalar(9), side: THREE.DoubleSide })); m.position.set(-25 + i * 10, 17, i % 2 ? 9 : -9); m.lookAt(0, 0, 0); s.add(m); }
   return pm.fromScene(s, 0.02).texture;
 }
 
@@ -63,7 +72,9 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'unifor
     float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(up, vv), 0.0, 1.0), 4.0), gl = pow(1.0 - ro, 1.4);
     outgoingLight += acc / 7.0 * fr * gl * uRk;
   }
-` : '') + '#include <opaque_fragment>');
+` : '') + `
+  if (any(isnan(outgoingLight)) || !(outgoingLight.r + outgoingLight.g + outgoingLight.b < 1.0e5)) outgoingLight = vec3(0.0);   // 아주 가는 면은 법선 계산이 깨질 수 있다. 한 점이라도 새면 빛 번짐이 화면 절반을 검게 만든다
+#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '');
   m.needsUpdate = true;
@@ -73,7 +84,7 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'unifor
 export function lampCones(look, { strength = 0.10, radius = 4.6 } = {}) {
   const H = 1, g = new THREE.CylinderGeometry(0.16, 1, H, 20, 1, true).translate(0, -H / 2, 0);
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: strength }, c: { value: new THREE.Color(0.80, 1.0, 0.92) } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: strength }, c: { value: new THREE.Color(...look.theme.cone) } },
     vertexShader: `varying float h; varying vec3 n, v; void main(){ h = -position.y; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); n = normalize(mat3(modelMatrix * instanceMatrix) * vec3(normal.x, 0.0, normal.z)); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `varying float h; varying vec3 n, v; uniform float k; uniform vec3 c; void main(){ vec3 d = normalize(vec3(v.x, v.y * 0.25, v.z)); float e = pow(abs(dot(normalize(n), d)), 2.2); float dist = length(v); float a = k * e * pow(1.0 - h, 1.7) * smoothstep(1.0, 6.0, dist) * exp(-dist / 220.0); gl_FragColor = vec4(c * a, 1.0); }`,
   });
@@ -100,22 +111,22 @@ export class WetMirror {
     const off = [...this.floor, ...extra], was = off.map((o) => o.visible), tone = renderer.toneMapping, tgt = renderer.getRenderTarget();
     off.forEach((o) => { o.visible = false; }); renderer.toneMapping = THREE.NoToneMapping; this.look.u.uRt.value = null;
     renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(tgt); renderer.toneMapping = tone;
-    off.forEach((o, i) => { o.visible = was[i]; }); this.look.u.uRt.value = this.rt.texture; this.look.u.uRk.value = 2.2;
+    off.forEach((o, i) => { o.visible = was[i]; }); this.look.u.uRt.value = this.rt.texture; this.look.u.uRk.value = this.look.theme.wet;
   }
 }
 
 // 색 보정(렌더의 nv_film.grade 와 같은 생각): 그림자는 청록, 밝은 곳은 따뜻하게, 대비, 가장자리 어둡게, 필름 알갱이.
 export const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, day: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, day: { value: 0 }, sh: { value: new THREE.Vector3(...THEMES.base.sh) }, hi: { value: new THREE.Vector3(...THEMES.base.hi) }, lift: { value: new THREE.Vector3(...THEMES.base.lift) }, sat: { value: THEMES.base.sat } },
   vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float t, day;
+  fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float t, day, sat; uniform vec3 sh, hi, lift;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){ vec2 d = u - 0.5; float rr = dot(d * vec2(1.0, 0.8), d * vec2(1.0, 0.8)); vec2 s = d * rr * 0.006;
   vec3 a = vec3(texture2D(tDiffuse, u + s).r, texture2D(tDiffuse, u).g, texture2D(tDiffuse, u - s).b);
   float L = dot(a, vec3(0.333)); float k = clamp(L * 1.5, 0.0, 1.0);
-  a *= mix(mix(vec3(0.82, 1.04, 1.02), vec3(1.06, 1.0, 0.90), k), mix(vec3(0.975, 1.0, 1.02), vec3(1.035, 1.005, 0.94), k), day);
-  L = dot(a, vec3(0.333)); a = L + (a - L) * mix(1.26, 1.12, day); float p = 0.38, c = mix(1.34, 1.14, day); a = clamp(a, 0.0, 1.0);
+  a *= mix(mix(sh, hi, k), mix(vec3(0.975, 1.0, 1.02), vec3(1.035, 1.005, 0.94), k), day);
+  L = dot(a, vec3(0.333)); a = L + (a - L) * mix(sat, 1.12, day); float p = 0.38, c = mix(1.34, 1.14, day); a = clamp(a, 0.0, 1.0);
   a = mix(p * pow(a / p, vec3(c)), 1.0 - (1.0 - p) * pow((1.0 - a) / (1.0 - p), vec3(c)), step(p, a));
-  a += (1.0 - day) * vec3(0.004, 0.012, 0.013) * (1.0 - clamp(L * 3.0, 0.0, 1.0)); a *= 1.0 - mix(0.85, 0.45, day) * rr; a += (h(u * 913.0 + t) - 0.5) * 0.028;
+  a += (1.0 - day) * lift * (1.0 - clamp(L * 3.0, 0.0, 1.0)); a *= 1.0 - mix(0.85, 0.45, day) * rr; a += (h(u * 913.0 + t) - 0.5) * 0.028;
   gl_FragColor = vec4(a, 1.0); }`,
 };

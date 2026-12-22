@@ -9,6 +9,7 @@ import bpy, bmesh
 import numpy as np
 from PIL import Image
 from mathutils import Vector
+from city_theme import NEON
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 이름: (색 sRGB 0~255, 거칠기, 금속, 빛 sRGB)
@@ -22,6 +23,11 @@ for n, c in dict(cl_black=(20, 20, 23), cl_grey=(74, 74, 78), cl_olive=(68, 70, 
 _p("skin0", (176, 126, 98), .6); _p("skin1", (122, 80, 56), .6); _p("skin2", (206, 160, 132), .6); _p("metal", (120, 122, 128), .35, .8); _p("visor", (8, 10, 14), .1, .2)
 _p("card", (138, 104, 66), .9); _p("trash", (22, 22, 25), .35); _p("bin_g", (34, 70, 56), .6); _p("bin_b", (30, 54, 88), .6); _p("rust", (112, 62, 34), .85, .2); _p("cream", (170, 158, 130), .8); _p("orange", (186, 76, 18), .7); _p("white", (190, 190, 186), .7); _p("conc", (104, 102, 98), .9); _p("wood", (92, 66, 42), .85)
 _p("glow_w", (240, 220, 190), .5, 0, (255, 196, 120)); _p("glow_c", (190, 230, 235), .5, 0, (150, 236, 255)); _p("glow_r", (160, 20, 20), .5, 0, (255, 40, 30)); _p("glow_g", (30, 150, 90), .5, 0, (60, 255, 160))
+if NEON:      # 차는 어두운 남보라 계열, 행인 옷은 무채색으로 어둡게(러너·동네 사람이 도드라지게). 빨강·노랑·주황은 비운다(city_theme.py)
+    for n, c in dict(paint_blk=(14, 13, 22), paint_gold=(66, 40, 92), paint_red=(96, 22, 66), paint_grey=(58, 60, 78), paint_wht=(134, 132, 150), paint_teal=(22, 48, 104), paint_yel=(104, 62, 104), paint_olive=(42, 40, 70),
+                     cl_black=(17, 17, 21), cl_grey=(52, 52, 60), cl_olive=(42, 41, 50), cl_red=(56, 38, 52), cl_yellow=(74, 70, 82), cl_teal=(36, 42, 58), cl_brown=(46, 41, 46), cl_white=(98, 96, 106), hair_p=(74, 44, 72), hair_b=(48, 58, 84),
+                     card=(92, 78, 82), bin_g=(38, 42, 74), rust=(74, 52, 66), cream=(136, 128, 146), orange=(110, 52, 88), dash=(20, 16, 60), wood=(56, 50, 62), seat=(38, 34, 44)).items(): P[n] = (c, *P[n][1:])
+    for n, e in dict(head=(226, 232, 255), tail=(255, 40, 120), amber=(190, 110, 255), dash=(60, 40, 150), glow_w=(255, 176, 226), glow_c=(120, 190, 255), glow_r=(255, 44, 150), glow_g=(150, 110, 255)).items(): P[n] = (*P[n][:3], e)
 NAMES = list(P); COLS = 16; SW = 16
 
 
