@@ -196,6 +196,7 @@ const EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THR
 // 왜: 구역 칸마다 따로 그리면 호출이 900번이 넘고, 점만 하게 보이는 먼 물건까지 모두 그려 삼각형 절반이 낭비였다. 반사에는 가까운 것만 넣는다.
 // 멀어서 뺀 차는 앞등·꼬리등 점으로 남아 먼 길의 차 흐름이 보인다. 거리(m)는 화면에서 몇 화소로 보이는지 눈으로 맞춘 값(근거 없음)
 const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|acunit|escape)/, 260], [/^(moto|man_|kiosk|vending|dumpster)/, 150], [/./, 110]], NEAR = 70;
+const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
 export class CityProps {
   constructor(root, traffic = null, walk = null, look = null) {
     root.updateMatrixWorld(true); const by = new Map(), gone = [], paths = (traffic?.paths || []).map(track), mid = {};
@@ -240,6 +241,7 @@ export class CityProps {
   }
   // 보이는 것만 채운다. all = 낮 그림자 한 장을 그릴 때(서 있는 것을 모두 넣는다. 움직이는 차와 사람은 빼야 그림자만 제자리에 남지 않는다)
   update(cam, all = false) {
+    if (this.nearMat) this.nearMat[0].emissiveIntensity = this.nearMat[1].emissiveIntensity;
     cam.updateMatrixWorld(); const PV = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const still = !all && !this.dirty && PV.equals(this.last); if (still && !this.moved) return; this.moved = false;
     this.last.copy(PV); this.dirty = all; this.f.setFromProjectionMatrix(PV); const e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], z = Math.min(2.2, Math.max(1, 0.9 / Math.tan(cam.fov * Math.PI / 360) / 1.6));      // 망원일수록 멀리까지
     const best = []; if (!all) for (const s of this.sets) if (s.fine && s.base.name === 'kit') for (let i = 0; i < s.n; i++) { const d = (s.pos[i * 3] - cx) ** 2 + (s.pos[i * 3 + 1] - cy) ** 2 + (s.pos[i * 3 + 2] - cz) ** 2; if (d < 484 && d > (s.car ? s.tall ? 36 : 30 : 0)) { this.s.center.set(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]); this.s.radius = 3; if (this.f.intersectsSphere(this.s)) best.push([d, s.fine + i]); } }
@@ -250,7 +252,7 @@ export class CityProps {
       for (let i = 0; i < s.n; i++) {
         const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (all && s.go?.has(i)) continue; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
-        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < 169 && hn < 8)) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
+        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < (s.hiD || 169) && hn < (s.hiN || 8))) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
         if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);
       }
       s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.hi) { s.hi.count = hn; s.hi.visible = hn > 0; s.hi.instanceMatrix.needsUpdate = true; if (s.hiPh) s.hiPh.needsUpdate = true; }
@@ -286,7 +288,7 @@ export class CityProps {
       const e = h.kinds[/^man_(.)/.exec(s.mesh.name.slice(2))?.[1]]; if (!e) continue; const g = new THREE.BufferGeometry();
       const q = at(Uint16Array, e.q), c = at(Uint8Array, e.c), p = new Float32Array(q.length), uv = new Float32Array(e.n * 2); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; for (let i = 0; i < e.n; i++) { const t = h.uv[e.cols[c[i]]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; }
       g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix), 1));
-      const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.hiN = LITE ? 2 : 6; s.hiD = LITE ? 64 : 169;
       if (e.o) this.vat(m, at(Uint8Array, e.o), h.frames, 1 / h.scale, look); this.group.add(m); s.hi = m; s.hiPh = g.getAttribute('aPh');
     }
     this.dirty = true;
@@ -300,6 +302,19 @@ export class CityProps {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', b.p); g.setAttribute('normal', b.nr); g.setIndex(b.ix);
       if (part === 'kit') { const uv = new Float32Array(d.n * 2), tab = e.cols.map((c) => h.uv[c === 'PAINT' ? 'paint_' + paint : st === 'off' && OFF[c] || c] || [0, 0]); for (let i = 0; i < d.n; i++) { const t = tab[b.c[i]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); } else g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(d.n * 2), 2));
       const m = new THREE.InstancedMesh(g, s.base, 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = part === 'kit'; m.name = 'n_' + s.mesh.name; m.renderOrder = s.mesh.renderOrder; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); s.hi = m; s.fine = m_[0];
+    }
+    this.dirty = true;
+  }
+  // 가까운 노점·오토바이·자판기·안내기·쓰레기통(preview/props_near.bin). 글씨와 재질이 든 전용 그림을 쓰고, 점마다 담긴 틈 그늘을 곱한다
+  async addProps(buf, look) {
+    const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, o, c) => new T(buf, 4 + n + o, c), base = this.sets.find((s) => s.base.name === 'kit')?.base; if (!base) return;
+    const tex = await Promise.all(h.img.map(async ([o, c], i) => { const t = new THREE.Texture(await createImageBitmap(new Blob([at(Uint8Array, o, c)], { type: 'image/webp' }), { colorSpaceConversion: 'none' })); t.flipY = false; t.anisotropy = 4; if (i < 2) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }));
+    const m = base.clone(); m.userData = {}; m.onBeforeCompile = () => {}; Object.assign(m, { map: tex[0], emissiveMap: tex[1], roughnessMap: tex[2], metalnessMap: tex[2], vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'props'; patchLook(m, look, { reflect: true }); this.nearMat = [m, base];
+    for (const s of this.sets) {
+      const e = h.kinds[s.mesh.name.slice(2).replace(/_-?\d+_-?\d+$/, '')]; if (!e || s.base.name !== 'kit') continue; const g = new THREE.BufferGeometry(), q = at(Uint16Array, e.q, e.n * 3), a = at(Uint8Array, e.ao, e.n), p = new Float32Array(q.length), c = new Uint8Array(q.length);
+      for (let i = 0; i < p.length; i++) { p[i] = (q[i] / 65535 - 0.1) / 0.8; c[i] = a[i / 3 | 0]; }
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr, e.n * 3), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, e.uv, e.n * 2), 2, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix, e.t), 1));
+      s.hiN = LITE ? 1 : 2; s.hiD = LITE ? 100 : 196; const k = new THREE.InstancedMesh(g, m, s.hiN); k.count = 0; k.visible = false; k.frustumCulled = false; k.castShadow = true; k.receiveShadow = true; k.name = 'n_' + s.mesh.name; k.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(k); s.hi = k;
     }
     this.dirty = true;
   }
