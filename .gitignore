@@ -15,6 +15,7 @@ dist/
 .DS_Store
 *.glb
 !scripts/dungeon_art/preview/*.glb
+!scripts/dungeon_art/preview/cast/*.glb
 scripts/dungeon_art/out/
 /tmp/
 

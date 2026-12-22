@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON-V 적과 동네 사람</title>
+<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 간판에서 뜯겨 나온 홀로그램 적 여섯(네온 물고기 떼, 잉어, 상어, 연꽃, 거인, 용)과 동네 사람 셋을 돌려 보고, 동작과 색을 바꿔 본다. 어두운 네온 사이버펑크 무대, three.js.">
+<style>
+/* 배치: 화면 가득 3D 무대 + 아래 얇은 조작 띠. 색은 index.html 과 같다 */
+:root { --bg: #07041a; --panel: rgba(14, 8, 38, .82); --line: #3a2a7a; --fg: #e6e4ff; --dim: #a19bd0; --mag: #ff2bd6; --cya: #19f0ff; color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 "Inter", system-ui, -apple-system, sans-serif; overflow: hidden; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.bar { position: fixed; left: 0; right: 0; padding: 12px 16px; display: grid; gap: 8px; }
+.top { top: 0; } .bottom { bottom: 0; background: linear-gradient(transparent, rgba(7, 4, 26, .92) 40%); padding-top: 36px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); padding: 8px 12px; border-radius: 4px; cursor: pointer; }
+button:hover { border-color: var(--cya); } button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
+button[aria-pressed="true"] { border-color: var(--cya); color: var(--cya); }
+h1 { font-size: 18px; margin: 0; color: var(--cya); font-weight: 600; } p { margin: 0; color: var(--dim); max-width: 46em; }
+@media (max-width: 700px) { .bottom .row { flex-wrap: nowrap; overflow-x: auto; } button { flex: none; min-height: 44px; } }
+</style>
+<canvas id="view"></canvas>
+<div class="bar top"><h1 id="name">불러오는 중…</h1><p id="desc"></p></div>
+<div class="bar bottom"><div class="row" id="who"></div><div class="row" id="act"></div><div class="row" id="tone"></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { holoize, holoTime } from "../../../web/dungeon/holo.js";      // 게임과 같은 재질(저장소의 web/dungeon)
+
+const CAST = [
+  ["mob_fry", "네온 치어", "적 · 무리", "부러진 물고기 네온사인. 유리관을 구부린 몸으로 떼 지어 몰려온다.", 0, 1.0],
+  ["mob_koi", "간판 잉어", "적 · 추격", "전광판에서 헤엄쳐 나오다 간판 틀에 걸렸다. 틀과 전선을 끌며 곧장 쫓아온다.", 1, 1.6],
+  ["mob_rush", "과속 상어", "적 · 돌진", "비행차 광고가 상어와 섞였다. 주황 불빛 줄을 남기며 똑바로 들이받는다.", 3, 1.7],
+  ["mob_lotus", "전광 연꽃", "적 · 원거리", "투영기에서 피어난 연꽃. 오므렸다 활짝 피며 빛을 쏜다.", 2, 1.5],
+  ["mob_giant", "투영 거인", "적 · 엘리트", "탑에 서 있던 거대 광고 인물. 투영 고리에 갇힌 채 조각난 팔을 휘두른다.", 0, 2.9],
+  ["mob_dragon", "간판 용", "적 · 보스", "거리의 세로 간판이 통째로 등지느러미가 된 용. 앞발에 홀로그램 구슬을 쥐고 있다.", 1, 5.2],
+  ["npc_miro", "정비공 미로", "동네 사람 · 공방", "용접면을 쓰고, 등에 진 기계 팔 두 개로 일한다.", 4, 1.8],
+  ["npc_harang", "쉼터지기 하랑", "동네 사람 · 쉼터", "연꽃이 피는 우산 아래에서 차를 내준다.", 4, 1.9],
+  ["npc_vito", "소식꾼 비토", "동네 사람 · 소식", "두건 속 화면에 소식이 흐른다. 작은 소식 물고기가 곁을 맴돈다.", 4, 1.8],
+];
+const TINT = [["분홍", 0xff2bd6, 0x19f0ff], ["하늘", 0x19d8ff, 0xff4be0], ["보라", 0x9a5bff, 0x19f0ff], ["주황", 0xff6a2a, 0xffd23c], ["초록", 0x5dff6a, 0x19f0ff], ["은빛", 0xa9b8e8, 0x19f0ff]];
+const DEF = { mob_fry: 1, mob_koi: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0, npc_miro: 0, npc_harang: 0, npc_vito: 0 };
+const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const R = new THREE.WebGLRenderer({ canvas: $("#view"), antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2));
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;                       // 게임(view.js)과 같은 값
+const S = new THREE.Scene(); S.background = new THREE.Color(0x0c0722); S.fog = new THREE.FogExp2(0x1a0d3c, .03);
+S.add(new THREE.HemisphereLight(0x9a8cff, 0x2a1858, 2.1)); const sun = new THREE.DirectionalLight(0xffd8f0, 1.2); sun.position.set(-4, 8, 3); S.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x140d30, roughness: .55, metalness: .2 })); S.add(floor);
+const grid = new THREE.GridHelper(40, 40, 0x3a2a7a, 0x20164a); grid.position.y = .003; S.add(grid);
+const cam = new THREE.PerspectiveCamera(32, 1, .05, 200), ctl = new OrbitControls(cam, R.domElement); ctl.enableDamping = true;
+const comp = new EffectComposer(R); comp.addPass(new RenderPass(S, cam)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), +(Q.get("bloom") ?? .38), .45, .55); comp.addPass(bloom); comp.addPass(new OutputPass());
+const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; const lift = document.querySelector('.bottom').offsetHeight - document.querySelector('.top').offsetHeight; cam.setViewOffset(w, h, 0, Math.max(0, lift) / 2, w, h); cam.updateProjectionMatrix(); }; addEventListener("resize", () => { size(); if (window.__ready) look(cur); }); size();
+const L = new GLTFLoader(), all = {}, group = new THREE.Group(); S.add(group);
+// 아티팩트는 .glb 를 올릴 수 없어 같은 파일을 .glb.wasm 으로 올린다 → 둘 중 있는 것을 읽는다
+async function load(url) { for (const u of [url, url + ".wasm"]) { const q = await fetch(u).catch(() => null); if (!q?.ok) continue; const b = await q.arrayBuffer(); if (new TextDecoder().decode(b.slice(0, 4)) === "glTF") return L.parseAsync(b, ""); } throw new Error("404 " + url); }
+await Promise.all(CAST.map(async ([id]) => {
+  try {
+    const g = await load(`cast/${id}.glb`), h = holoize(g.scene), mx = new THREE.AnimationMixer(g.scene), box = new THREE.Box3().setFromObject(g.scene);
+    h.tint(TINT[DEF[id]][1], TINT[DEF[id]][2]); all[id] = { root: g.scene, holo: h, mx, clips: g.animations, h: box.max.y, w: Math.max(box.max.x, -box.min.x) }; group.add(g.scene);
+  } catch (e) { if (!/ 404/.test(String(e))) console.error(id, e?.stack || String(e)); }
+}));
+let cur = null;
+function play(name) { const list = cur ? [all[cur]] : Object.values(all); for (const o of list) { const c = o.clips.find((x) => x.name === name) || o.clips[0]; if (!c) continue; o.mx.stopAllAction(); const a = o.mx.clipAction(c); if (name === "Death") { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } a.reset().play(); } document.querySelectorAll("#act button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === name)); }
+function look(id, az = 35, el = 14, k = 1, aim = null) {
+  const o = all[id], h = o ? o.h : 2.2, d = o ? Math.max(h * 1.15, o.w * 1.5, 1.1) / Math.tan(16 * Math.PI / 180) * .62 * k * Math.max(1, .95 / cam.aspect) : 17 * k * Math.max(1, 1.45 / cam.aspect), a = az * Math.PI / 180, e = el * Math.PI / 180, ty = o ? h * .5 : 1.7;
+  const [ox, oy, oz] = aim || [0, ty, 0]; ctl.target.set(ox, oy, oz); cam.position.set(ox + Math.sin(a) * Math.cos(e) * d, oy + Math.sin(e) * d, oz + Math.cos(a) * Math.cos(e) * d); ctl.update();
+}
+const btn = (box, txt, fn, k) => { const b = document.createElement("button"); b.textContent = txt; b.dataset.k = k ?? txt; b.onclick = fn; $(box).append(b); return b; };
+const ACT = { Idle: "가만히", Walking: "다가옴", Running: "빠르게", Jump: "공격 예고", Punch: "공격", Death: "약화", Talk: "말하기" };
+function show(id) {
+  cur = id; const ids = Object.keys(all);
+  if (id) { for (const k of ids) { all[k].root.visible = k === id; all[k].root.position.set(0, 0, 0); } }
+  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_koi: [-1.75, .6], mob_lotus: [1.8, .5], mob_fry: [0, 1.3], npc_miro: [-5.6, .4], npc_harang: [5.6, .5], npc_vito: [-4, 1.5] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
+  const c = CAST.find((x) => x[0] === id); $("#name").textContent = c ? `${c[1]} — ${c[2]}` : "NEON-V 적과 동네 사람"; $("#desc").textContent = c ? c[3] : "간판에서 뜯겨 나온 홀로그램들. 아래에서 하나를 골라 돌려 보세요.";
+  $("#act").innerHTML = ""; const names = id ? all[id].clips.map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", ACT[n] || n, () => play(n), n);
+  $("#tone").innerHTML = ""; if (id && id.startsWith("mob")) TINT.forEach(([t, a, b]) => btn("#tone", t, () => all[id].holo.tint(a, b)));
+  document.querySelectorAll("#who button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === (id || ""))); play("Idle"); size(); look(id);
+}
+btn("#who", "모두", () => show(null), ""); for (const c of CAST) if (all[c[0]]) btn("#who", c[1], () => show(c[0]), c[0]);
+show(all[Q.get("who")] ? Q.get("who") : null);
+const step = (dt) => { holoTime.value += dt; for (const o of Object.values(all)) if (o.root.visible) o.mx.update(dt); };
+// 확인용: 정해진 순간을 찍는다
+window.__cast = { THREE, S, L, cam, ctl, group, holoize, all, show, play, look, bare() { document.querySelectorAll(".bar").forEach((e) => (e.style.display = "none")); size(); }, shot(t) { window.__hold = true; step(t); comp.render(); }, size };
+if (!Q.has("hold")) { const ck = new THREE.Clock(); R.setAnimationLoop(() => { if (window.__hold) return; step(Math.min(ck.getDelta(), .05)); ctl.update(); comp.render(); }); }
+window.__ready = true;
+</script>
