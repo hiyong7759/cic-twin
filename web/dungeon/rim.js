@@ -1,27 +1,27 @@
-// 피아식별 윤곽선 — 캐릭터 바깥 테두리만 화면에서 늘 같은 굵기로 두른다. 러너 = 하늘색, 동네 사람 = 주황, 적 = 빨강.
+// 피아식별 윤곽선 — 캐릭터 바깥 테두리만 화면에서 늘 같은 굵기로 두른다. 동네 사람 = 주황, 적 = 빨강. 러너는 두르지 않는다(사용자 2026-12-22 「기존 대로 하자」).
 // 존재 이유: 도시·러너·동네 사람이 모두 분홍·하늘색이라 묻혔다. 색마다 뜻을 하나씩만 주기로 했다(사용자 2026-12-22 「피아식별 해결 방법」).
 //   노랑은 위험 예고에만 쓰므로 여기에 넣지 않는다. 지나가는 행인은 윤곽선이 없다.
 // 방식: 몸을 화면 위에서 몇 픽셀 부풀린 모양을 몸보다 먼저 그린다(깊이는 남기지 않음). 몸이 그 위를 덮어 바깥 선만 남는다.
 // 바뀌는 정보: color(색) · fade(흩어짐) · opacity(비침)
 import * as THREE from 'three';
 
-export const SIDE = { runner: 0x35e0ff, npc: 0xff7414, foe: 0xff1f35 };
+export const SIDE = { npc: 0xff7414, foe: 0xff1f35 };
 const cache = new WeakMap();
 
-/** root 안의 모든 몸에 테두리를 두른다. px = 가장 굵을 때(화면 픽셀), front = 반투명한 적보다 나중에 그려 가려지지 않게(러너) */
-export function addRim(root, { color = SIDE.runner, px = 2.5, size = 0.03, front = false, shared = {}, glitch = false } = {}) {
+/** root 안의 모든 몸에 테두리를 두른다. px = 가장 굵을 때(화면 픽셀) */
+export function addRim(root, { color = SIDE.foe, px = 2.5, size = 0.03, shared = {}, glitch = false } = {}) {
   const u = { uCol: { value: new THREE.Color(color) }, uPx: { value: px }, uSize: { value: size }, uRes: { value: new THREE.Vector2(1, 1) }, uK: { value: 1 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uSeed: { value: 0 }, uFade: { value: 0 }, uOpacity: { value: 1 }, ...shared };
-  const mat = new THREE.ShaderMaterial({ name: 'rim', uniforms: u, side: THREE.DoubleSide, depthWrite: false, transparent: front, vertexShader: VERT.replace('//GLITCH', glitch ? GLITCH : ''), fragmentShader: FRAG });
+  const mat = new THREE.ShaderMaterial({ name: 'rim', uniforms: u, side: THREE.DoubleSide, depthWrite: false, vertexShader: VERT.replace('//GLITCH', glitch ? GLITCH : ''), fragmentShader: FRAG });
   const groups = new Map();
   root.traverse((o) => { if (o.isSkinnedMesh && o.name !== 'rim' && o.material?.name !== 'outline') { const k = /^slot_/.test(o.name) ? o : o.parent; (groups.get(k) || groups.set(k, []).get(k)).push(o); } });
   for (const list of groups.values()) {
     const a = list[0], rim = new THREE.SkinnedMesh(rimGeometry(list), mat);
-    rim.name = 'rim'; rim.frustumCulled = false; rim.renderOrder = front ? 8 : 1; rim.bindMode = a.bindMode; rim.bind(a.skeleton, a.bindMatrix);
+    rim.name = 'rim'; rim.frustumCulled = false; rim.renderOrder = 1; rim.bindMode = a.bindMode; rim.bind(a.skeleton, a.bindMatrix);
     rim.onBeforeRender = (r) => { r.getDrawingBufferSize(u.uRes.value); u.uK.value = r.getPixelRatio(); };
     a.add(rim);
   }
   // 몸은 테두리보다 뒤에 그려야 안쪽 선이 덮인다
-  root.traverse((o) => { if (o.isMesh && o.name !== 'rim') { o.renderOrder = Math.max(o.renderOrder, front ? 9 : 2); if (front) for (const m of [o.material].flat()) m.transparent = true; } });
+  root.traverse((o) => { if (o.isMesh && o.name !== 'rim') o.renderOrder = Math.max(o.renderOrder, 2); });
   return { material: mat, color(hex) { u.uCol.value.set(hex); } };
 }
 

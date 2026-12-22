@@ -95,16 +95,16 @@ def w_shoulder(s):
 
 # ───────── 재질 ─────────
 PAL = make_palette(os.path.join(OUT, "runner_palette.png"))
-GLOW = make_palette(os.path.join(OUT, "runner_glow.png"), lambda k: {"skin": .05, "hair": .24, "inner": .2}.get(k, .34))   # 어두운 도시에서 옷이 스스로 빛나 가장 밝게 보이게(피아식별)
+GLOW = make_palette(os.path.join(OUT, "runner_glow.png"), lambda k: {"skin": .05, "white": .08, "plate": .12}.get(k, .24))   # 어두운 옷만 밤거리에서 살짝 떠 보이게
 TOON = make_mat("runner_toon", base_tex=PAL, emit_tex=GLOW, emit_strength=1.0, rough=.95)
 TOON.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = .1; TOON.use_backface_culling = True
 MATS = {"toon": TOON,
         "neon_c": make_mat("neon_c", base=(0.0, .55, .66), emit=(.02, .86, .97), emit_strength=.5, rough=.6),
-        "neon_m": make_mat("neon_m", base=(0.0, .42, .62), emit=(.02, .62, .92), emit_strength=.6, rough=.6),
+        "neon_m": make_mat("neon_m", base=(.5, .08, .5), emit=(.80, .15, .80), emit_strength=.6, rough=.6),
         "chip_gem": make_mat("chip_gem", base=(0.0, .55, .66), emit=(.02, .86, .97), emit_strength=.55, rough=.5),
-        "outline": make_mat("outline", base=(.02, .16, .24), rough=1.0)}
+        "outline": make_mat("outline", base=(.035, .03, .055), rough=1.0)}
 MATS["outline"].use_backface_culling = True; MATS["outline"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0
-for k, c in (("neon_c", (.01, .72, .93, 1)), ("chip_gem", (.01, .72, .93, 1)), ("neon_m", (.01, .52, .85, 1)), ("outline", (.02, .16, .24, 1)), ("toon", (1, 1, 1, 1))):
+for k, c in (("neon_c", (.01, .72, .93, 1)), ("chip_gem", (.01, .72, .93, 1)), ("neon_m", (.6, .02, .6, 1)), ("outline", (.004, .003, .008, 1)), ("toon", (1, 1, 1, 1))):
     MATS[k].diffuse_color = c
 PARTS = []
 
