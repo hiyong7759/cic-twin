@@ -93,6 +93,7 @@ class MB:
         self.prefix = prefix
         self.bm = {}
         self.mats = {}
+        self.tile = {}       # 재질 이름 → 그림 한 장이 덮는 크기(m). 적어 두면 quad 가 실제 길이로 그림을 되풀이한다
 
     def _b(self, mat):
         if mat not in self.bm:
@@ -106,6 +107,9 @@ class MB:
             f = b.faces.new(vs)
         except ValueError:
             return None
+        if uv is None and mat in self.tile:
+            t = self.tile[mat]; u, v = (vs[1].co - vs[0].co).length / t, (vs[3].co - vs[0].co).length / t
+            uv = [(0, 0), (u, 0), (u, v), (0, v)]
         uv = uv or [(0, 0), (1, 0), (1, 1), (0, 1)]
         for l, t in zip(f.loops, uv):
             l[uvl].uv = t
@@ -211,6 +215,9 @@ class MB:
             me = bpy.data.meshes.new(self.prefix + name)
             b.to_mesh(me); b.free()
             me.materials.append(mats[name])
+            if not any(n.type == "TEX_IMAGE" for n in mats[name].node_tree.nodes):      # 그림 없는 재질은 UV 를 버려 glb 를 줄인다
+                while me.uv_layers:
+                    me.uv_layers.remove(me.uv_layers[0])
             ob = bpy.data.objects.new(self.prefix + name, me)
             (collection or bpy.context.scene.collection).objects.link(ob)
             objs.append(ob)
@@ -265,7 +272,11 @@ def setup_cycles(sc, w, h, samples=64, gpu=False):
     sc.render.resolution_x, sc.render.resolution_y = w, h
     sc.render.resolution_percentage = 100
     sc.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in sc.view_settings.bl_rna.properties["view_transform"].enum_items] else "Standard"
-    sc.view_settings.look = "None"
+    looks = [i.identifier for i in sc.view_settings.bl_rna.properties["look"].enum_items]
+    try:
+        sc.view_settings.look = "AgX - Medium High Contrast"
+    except TypeError:
+        sc.view_settings.look = "None"
 
 
 def sky_world(sc, zenith=(0.02, 0.0, 0.06), horizon=(0.55, 0.08, 0.45), strength=1.0):

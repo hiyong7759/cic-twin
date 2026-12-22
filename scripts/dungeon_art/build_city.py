@@ -9,10 +9,13 @@ import sys, os, json, math, random, argparse, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nv_common import *
 import nv_textures as NT
+import nv_street as NS
+import city_kit as K
 from shapely.geometry import Polygon, MultiPolygon, Point, LineString, box as sbox
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from shapely import affinity
+from shapely.strtree import STRtree
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--views", default="street,aerial", help="렌더할 시점(쉼표). 비우면 렌더 안 함")
@@ -27,9 +30,10 @@ ap.add_argument("--gpu", action="store_true", help="GPU(Mac 은 Metal)로 렌더
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
 rng = random.Random(args.seed)
+drng = random.Random(args.seed + 100)      # 세부(입체·간판·거리 물건) 전용. 세부를 고쳐도 필지·높이 배치가 바뀌지 않게 따로 둔다
 plan = json.load(open(os.path.join(OUT, "zone_plan.json")))
 HALF = int(plan["half"])
-AVE = math.atan2(-0.58, 1.0)          # 큰 대각 길의 방향(지적도 도로 그림에서 눈으로 맞춤 2026-12-13)
+AVE = math.atan2(-0.6213, 1.0)          # 큰 대각 길의 방향(지적도 도로 그림에서 눈으로 맞춤 2026-12-13)
 CORE = (-40.0, 10.0)                  # 가장 높은 탑이 모이는 곳(두 큰 길이 만나는 곳 근처)
 
 
@@ -52,20 +56,35 @@ t0 = time.time()
 sc = reset_scene()
 mats = {}
 for i, th in enumerate(NT.THEMES):
-    b, e, m = NT.facade_tile(th, seed=11 + i)
+    b, e, m = NS.facade_tile(th, seed=11 + i)
     b.save(f"{TEX}/fac_{th}_b.png"); e.save(f"{TEX}/fac_{th}_e.png"); m.save(f"{TEX}/fac_{th}_m.png")
     mats["fac_" + th] = make_mat("fac_" + th, base_tex=f"{TEX}/fac_{th}_b.png", emit_tex=f"{TEX}/fac_{th}_e.png", mr_tex=f"{TEX}/fac_{th}_m.png")
-NT.sign_atlas().save(f"{TEX}/signs.png")
+NS.shop_signs().save(f"{TEX}/signs.png")
 for _t in NT.THEMES:
-    mats["fac_" + _t]["nv_rb"] = 0.65     # 렌더 때 창 빛은 네온보다 약하게(그림처럼 어두운 벽 + 도드라지는 네온)
-NT.led_atlas().save(f"{TEX}/led.png")
+    mats["fac_" + _t]["nv_rb"] = 0.6     # 렌더 때 창 빛은 네온보다 약하게(그림처럼 어두운 벽 + 도드라지는 네온)
+NS.led_atlas().save(f"{TEX}/led.png")
 mats["led"] = make_mat("led", base=(0.01, 0.01, 0.01), emit_tex=f"{TEX}/led.png", rough=0.3, metal=0.0)    # LED 화면(이미지가 점으로 보임)
 mats["led"]["nv_rb"] = 0.6
 mats["signs"] = make_mat("signs", base=(0.01, 0.01, 0.02), emit_tex=f"{TEX}/signs.png", rough=0.4, double=True)
-gb, ge = NT.ground_textures(plan, px=args.tex)
-gb.save(f"{TEX}/ground_b.png"); ge.save(f"{TEX}/ground_e.png")
-mats["ground"] = make_mat("ground", base_tex=f"{TEX}/ground_b.png", emit_tex=f"{TEX}/ground_e.png", rough=0.18, metal=0.0)
-mats["ground"]["nv_rb"] = 0.5
+def tex2(name, pair, **kw):
+    """(바탕, 금속·거칠기) 그림 두 장으로 재질 하나."""
+    pair[0].save(f"{TEX}/{name}_b.png"); pair[1].save(f"{TEX}/{name}_m.png")
+    mats[name] = make_mat(name, base_tex=f"{TEX}/{name}_b.png", mr_tex=f"{TEX}/{name}_m.png", **kw)
+
+
+tex2("ground", NS.asphalt())                # 차도 아스팔트(16 m 마다 되풀이). 예전 4096 그림 한 장(보라 거울 바닥)을 대신한다
+tex2("walk", NS.paving())                   # 인도·광장 포장
+sb_, se_ = NS.shop_atlas(); sb_.save(f"{TEX}/shop_b.png"); se_.save(f"{TEX}/shop_e.png")
+mats["shop"] = make_mat("shop", base_tex=f"{TEX}/shop_b.png", emit_tex=f"{TEX}/shop_e.png", rough=0.25); mats["shop"]["nv_rb"] = 0.6
+NS.blade_atlas().save(f"{TEX}/blade.png")
+mats["blade"] = make_mat("blade", base=(0.02, 0.02, 0.025), emit_tex=f"{TEX}/blade.png", rough=0.4); mats["blade"]["nv_rb"] = 0.8
+NS.concrete().save(f"{TEX}/conc_b.png")
+for nm, c, r, m in (("curb", (.36, .36, .35), .85, 0), ("mark_w", (.80, .80, .76), .6, 0), ("mark_y", (.90, .60, .08), .6, 0),
+                    ("trim_c", (.34, .33, .32), .8, 0), ("trim_d", (.075, .08, .09), .5, .3), ("trim_w", (.62, .60, .56), .6, 0), ("trim_g", (.42, .30, .15), .35, .7),
+                    ("awn_r", (.48, .09, .07), .8, 0), ("awn_t", (.06, .33, .34), .8, 0), ("awn_y", (.66, .42, .08), .8, 0),
+                    ("cloth_a", (.07, .07, .09), .9, 0), ("cloth_b", (.22, .20, .18), .9, 0), ("cloth_c", (.40, .30, .16), .9, 0), ("skin", (.50, .34, .26), .7, 0),
+                    ("car_k", (.05, .055, .065), .22, .5), ("car_g", (.30, .32, .34), .25, .6), ("car_y", (.72, .47, .05), .3, .2), ("car_r", (.42, .05, .05), .25, .3), ("car_w", (.62, .63, .62), .3, .2)):
+    mats[nm] = make_mat(nm, base=c, rough=r, metal=m, double=nm.startswith("awn"))
 mats["signs"]["nv_rb"] = 0.5
 mats["void"] = make_mat("void", base=(0.03, 0.02, 0.07), rough=0.35)
 rb, rm = NT.roof_tile()
@@ -74,15 +93,14 @@ mats["roof"] = make_mat("roof", base_tex=f"{TEX}/roof_b.png", mr_tex=f"{TEX}/roo
 mats["metal"] = make_mat("metal", base=(0.30, 0.31, 0.36), rough=0.35, metal=0.8)              # 옥상 설비(실외기·물탱크·배관·난간)
 mats["metal_d"] = make_mat("metal_d", base=(0.06, 0.06, 0.09), rough=0.5, metal=0.6)           # 팬 안쪽·기둥처럼 어두운 쇠
 mats["hull"] = make_mat("hull", base=(0.40, 0.42, 0.52), rough=0.22, metal=0.6)                # 공중 차량 선체: 매끈해 도시 빛이 비친다
-mats["conc"] = make_mat("conc", base=(0.07, 0.06, 0.12), rough=0.8)
-mats["deck"] = make_mat("deck", base=(0.05, 0.04, 0.12), rough=0.3)
-mats["car"] = make_mat("car", base=(0.07, 0.07, 0.15), rough=0.3, metal=0.7)
+mats["conc"] = make_mat("conc", base_tex=f"{TEX}/conc_b.png", rough=0.8)
 for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BLU), ("vio", VIO), ("red", RED), ("ylw", (1.0, 0.85, 0.3)), ("grn", (0.4, 1.0, 0.55))):
     mats["neon_" + nm] = make_mat("neon_" + nm, base=(0, 0, 0), emit=c, emit_strength=1.0, double=True)
 mats["rail"] = make_mat("rail", base=(0, 0, 0), emit=CYA, emit_strength=1.0, double=True)   # 옥상 난간 네온선: 가까이 있어 다른 네온보다 약하게
-mats["rail"]["nv_rb"] = 0.25
-mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.82, 0.95, 1.0), emit_strength=1.0, double=True)   # 가로등: 차갑고 흰 빛(네온 색이 아님)
-mats["lamp"]["nv_rb"] = 3.0
+mats["rail"]["nv_rb"] = 0.12
+mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.92, 0.98, 0.94), emit_strength=1.0, double=True)   # 가로등: 흰 빛(네온 색이 아님)
+mats["lamp"]["nv_rb"] = 14.0
+mats["lamp_w"] = make_mat("lamp_w", base=(0, 0, 0), emit=(1.0, .72, .42), emit_strength=1.0, double=True); mats["lamp_w"]["nv_rb"] = 10.0   # 노점·승강장의 따뜻한 막대 등
 mats["skel"] = make_mat("skel", base=(0.02, 0.03, 0.05), emit=(0.35, 0.6, 0.75), emit_strength=0.6)
 mats["skel"]["nv_rb"] = 0.3
 mats["tear"] = make_mat("tear", base=(0, 0, 0), emit=(1, 0.15, 0.9), emit_strength=1.0, double=True)
@@ -99,6 +117,8 @@ print("재질·질감", round(time.time() - t0, 1), "s")
 FRONTS = ["neon_wht", "neon_wht", "neon_ylw", "neon_ora"]          # 앞등: 분홍·파랑에 묶지 않음(사용자 "조명색은 꼭 핑크나 블루가 아니어도")
 REARS = ["neon_red", "neon_red", "neon_ora", "neon_red", "neon_grn", "neon_wht"]
 MBN, MBF = MB(""), MB("far_")        # 구역 안 / 먼 배경
+MBN.tile["conc"] = MBF.tile["conc"] = NS.CONC_M
+CURB = 0.08                          # 연석 높이(m). 게임의 발 높이가 0 이라 낮게 둔다
 
 
 # ───────── 건물 도구 ─────────
@@ -109,18 +129,17 @@ def ring_of(poly):
 
 
 def walls(mb, mat, ring, z0, z1, uoff=0.0, voff=0.0):
-    n = len(ring); cum = 0.0; info = []
+    """벽 띠. 변마다 창 칸 수를 정수로 맞춰 모서리에서 창이 잘리지 않게 하고, 층은 높이 0 부터 2.8 m 마다 맞춘다(층 턱·발코니와 어긋나지 않게)."""
+    n = len(ring); info = []
     for i in range(n):
         a, b = ring[i], ring[(i + 1) % n]
         L = math.hypot(b[0] - a[0], b[1] - a[1])
         if L < 0.05:
             continue
-        u0, u1 = (cum + uoff) / NT.TILE_W, (cum + L + uoff) / NT.TILE_W
+        u0 = uoff / NT.TILE_W + i * .25; u1 = u0 + max(1, round(L / NT.WIN_W)) * NT.WIN_W / NT.TILE_W
         v0, v1 = z0 / NT.TILE_H + voff, z1 / NT.TILE_H + voff
         mb.quad(mat, [(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
-        nx, ny = (b[1] - a[1]) / L, -(b[0] - a[0]) / L
-        info.append((a, b, L, (nx, ny)))
-        cum += L
+        info.append((a, b, L, ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)))
     return info
 
 
@@ -165,11 +184,12 @@ PAIRS = [("neon_blu", "neon_mag"), ("neon_vio", "neon_cya"), ("neon_cya", "neon_
 
 
 def pick_theme(d, tall):
+    """도심 탑은 유리 커튼월·핀(기업), 바깥은 콘크리트 격자·가로 띠(주거). 한 동네에 양식이 섞이게(2077 의 네 시대 양식이 섞인 거리)."""
     if d < 220 and tall:
-        return rng.choices(["glass", "blu", "vio", "slate", "mix", "cya", "mint"], [3, 3, 2, 2, 2, 1, 1])[0]
+        return rng.choices(["glass", "blu", "vio", "slate", "mix", "cya", "sand"], [3, 3, 1, 3, 2, 1, 2])[0]
     if d < 380:
-        return rng.choices(["blu", "vio", "slate", "sand", "rust", "mint", "mag", "dark", "ora", "cya"], [3, 2, 3, 3, 2, 2, 1, 2, 1, 1])[0]
-    return rng.choices(["dark", "sand", "rust", "slate", "blu", "vio"], [3, 2, 1, 2, 2, 1])[0]
+        return rng.choices(["blu", "vio", "slate", "sand", "rust", "mint", "mag", "dark", "ora", "cya"], [2, 1, 3, 3, 3, 2, 1, 2, 2, 1])[0]
+    return rng.choices(["dark", "sand", "rust", "slate", "ora", "mint"], [3, 2, 3, 2, 2, 1])[0]
 
 
 def biggest(g):
@@ -177,132 +197,135 @@ def biggest(g):
     return max(gs, key=lambda x: x.area) if gs else None
 
 
-def rooftop(mb, ring, z, acc, rng, tall):
-    """지붕 위 설비 · 안테나 · 경고등."""
+def rooftop(mb, ring, z, acc, tall, th):
+    """지붕 위: 난간 턱 · 설비 · 탑이면 꼭대기 틀과 경고등."""
     p = Polygon(ring)
-    if p.area < 60:
+    if p.area < 40:
         return
-    c = p.centroid
-    for _ in range(rng.randint(1, 3)):
-        q = p.buffer(-3).representative_point() if not p.buffer(-3).is_empty else c
-        s = rng.uniform(2, 5)
-        mb.box("conc", (q.x, q.y, z + s * .4), (s, s * rng.uniform(.7, 1.4), s * .8), rng.uniform(0, 3))
-    if tall:
-        h = rng.uniform(14, 48)
-        mb.box("conc", (c.x, c.y, z + h / 2), (.7, .7, h))
-        mb.box(acc[0] if rng.random() < .6 else "neon_mag", (c.x, c.y, z + h + .3), (.4, .4, .4))
+    for a, b, L, n in edges(ring):
+        if L > 1:
+            K.slab(mb, "trim_c", a, b, n, z - .1, .9, .18, base=-.22, caps=False)
+    K.clutter(mb, ring, z, drng, 1 + int(min(4, p.area / 220)))
+    if tall and p.area > 90:
+        K.crown(mb, ring, z, drng, th)
+        q = p.representative_point(); h = drng.uniform(22, 42)
+        mb.beam("metal_d", (q.x, q.y, z), (q.x, q.y, z + h), .4); mb.box("neon_red", (q.x, q.y, z + h + .2), (.5, .5, .5))
+
+
+def edges(ring):
+    out = []
+    for i in range(len(ring)):
+        a, b = ring[i], ring[(i + 1) % len(ring)]; L = math.hypot(b[0] - a[0], b[1] - a[1])
+        if L > .05:
+            out.append((a, b, L, ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)))
+    return out
+
+
+def street_level(mb, info, setback, top, d):
+    """길 쪽 1층: 가게 앞면 줄 + 벽에서 튀어나온 세로 네온 간판."""
+    hit = []
+    for a, b, L, n in info:
+        if L < 5 or not front_edge(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), setback):
+            continue
+        hit.append((a, b, L, n))
+        if top > 5:
+            K.shopfront(mb, a, b, L, n, drng)
+        for _ in range(1 + (L > 18)):
+            if top > 11 and drng.random() < .8:
+                w = min(drng.choice((.9, 1.1, 1.4, 1.8)), (top - 6.5) / 4)
+                if w > .5:
+                    q = drng.uniform(.8, L - .8) / L; z = 6.2 + drng.uniform(0, max(0, top - 6.4 - 4 * w))
+                    K.blade(mb, (a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q), n, z, w, drng)
+    return hit
 
 
 def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
-    """한 필지에 건물 한 동. kind = tower | mid | shop."""
+    """한 필지에 건물 한 동. kind = tower | mid | shop. 네온선은 몇 동에만 가늘게 두르고, 나머지 빛은 방·가게·간판·LED 가 낸다."""
     ring0 = ring_of(poly)
     acc = rng.choice(PAIRS)
     theme = pick_theme(d, kind == "tower")
     fm = "fac_" + theme
-    uo, vo = rng.uniform(0, NT.TILE_W), rng.uniform(0, 1)
+    uo, vo = rng.randrange(8) * NT.WIN_W, rng.randrange(8) / 8
+    street = lambda m: front_edge(m, setback)
+    near = d < 460
     if skeleton:
         return skeleton_building(mb, ring0, H)
     if kind == "shop":
         info = walls(mb, fm, ring0, 0, H, uo, vo)
         roof(mb, ring0, H)
-        band(mb, acc[0], ring0, H - 0.9, 0.5)
-        # 가게 차양 + 간판(길 쪽 변)
-        for a, b, L, n in info:
-            mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            if L > 6 and front_edge(mid, setback):
-                band(mb, acc[1], ring0[:0] + [a, b, a], 3.2, 0.35, 0.5)
-                w = min(L * .8, 9.0)
-                t0 = .5 - w / L / 2
-                sign(mb, a, b, t0, t0 + w / L, H * .55 + 1.0 if H > 9 else 3.6, w / 2, n, rng.randrange(16) if rng.random() < .3 else rng.randrange(32), 0.25, led=False)
-                if rng.random() < .3:
-                    sign(mb, a, b, t0, t0 + w / L, 0.5, w / 2.6, n, rng.randrange(16), 0.25, led=True)
-                if rng.random() < .4:    # 세로 돌출 간판
-                    sign(mb, a, b, .08, .08 + 1.8 / L, 3.5, 5.0, n, rng.randrange(32), 0.3, vertical=True)
-                break
-        rooftop(mb, ring0, H, acc, rng, False)
+        front = street_level(mb, info, setback, H, d)
+        if near:
+            K.relief(mb, theme, info, 4.6 if front else 1, H, drng, False, street)
+        if front and drng.random() < .16:
+            band(mb, acc[0], ring0, H - 0.9, 0.5)
+        if front and H > 8 and drng.random() < .24:
+            a, b, L, n = max(front, key=lambda e: e[2])
+            if L > 7:
+                K.roof_board(mb, a, b, L, n, H, drng)
+        rooftop(mb, ring0, H, acc, False, theme)
         return
     # 높은 건물: 받침 + 몸통 + 단 줄이기 + 꼭대기
     pod_h = rng.uniform(9, 18) if kind == "tower" else rng.uniform(5, 10)
-    pod_h = min(pod_h, H * .45)
-    pm = "fac_" + rng.choice(["dark", "ora", "vio", "mix", "blu"])
-    info = walls(mb, pm, ring0, 0, pod_h, uo, vo)
-    band(mb, acc[0], ring0, pod_h - .9, .6)
-    for a, b, L, n in info:      # 받침 간판: 길 쪽 변마다
-        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        if L > 8 and front_edge(mid, setback) and rng.random() < .8:
-            w = min(L * .7, 11.0); t0 = rng.uniform(.1, max(.11, 1 - w / L - .1))
-            if rng.random() < .4:      # LED 화면(이미지)
-                sign(mb, a, b, t0, t0 + w / L, 3.8, w / 2, n, rng.randrange(16), 0.3, led=True)
-            else:
-                sign(mb, a, b, t0, t0 + w / L, 3.8, w / 2, n, rng.randrange(32), 0.3)
-    if kind == "mid" and H > 28:
-        for a, b, L, n in info:
-            mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            if L > 9 and front_edge(mid, setback) and rng.random() < .4:
-                w = min(L * .6, 14.0); hgt = min(2 * w, H - pod_h - 4)
-                if hgt > 8:
-                    t0 = rng.uniform(.1, max(.11, 1 - w / L - .1))
-                    sign(mb, a, b, t0, t0 + w / L, pod_h + 1, hgt, n, 16 + rng.randrange(16), 0.3, led=True)
-                break
-    cur = poly.buffer(-rng.uniform(3, 7) if kind == "tower" else -rng.uniform(1.5, 3), join_style=2)
-    cur = biggest(cur)
+    pod_h = max(1, round(min(pod_h, H * .45) / K.FL)) * K.FL
+    pt = rng.choice(["dark", "slate", "sand", "mix", "rust"])
+    info = walls(mb, "fac_" + pt, ring0, 0, pod_h, uo, vo)
+    roof(mb, ring0, pod_h)
+    front = street_level(mb, info, setback, pod_h, d)
+    for a, b, L, n in info:
+        K.slab(mb, "trim_c", a, b, n, pod_h - .5, .9, .5, caps=False)
+    for a, b, L, n in front:      # 받침 위쪽 LED
+        if L > 12 and pod_h > 12 and drng.random() < .5:
+            h = min(pod_h - 7.5, 7.0); w = 2 * h
+            if w < L - 2:
+                sign(mb, a, b, .5 - w / L / 2, .5 + w / L / 2, 6.8, h, n, drng.randrange(16), 0.35, led=True)
+    cur = biggest(poly.buffer(-rng.uniform(3, 7) if kind == "tower" else -rng.uniform(1.5, 3), join_style=2))
     if cur is None or cur.area < 30:
-        cur = poly.buffer(-1.5, join_style=2); cur = biggest(cur)
+        cur = biggest(poly.buffer(-1.5, join_style=2))
         if cur is None:
-            roof(mb, ring0, pod_h); return
-    z = pod_h
-    ntier = rng.choice([1, 2, 2, 3]) if kind == "tower" else rng.choice([1, 1, 2])
-    if mega:
-        ntier = 4
-    last = z
+            return
+    ntier = 4 if mega else rng.choice([1, 2, 2, 3]) if kind == "tower" else rng.choice([1, 1, 2])
+    last = pod_h
     for t in range(ntier):
-        top = z + (H - pod_h) * ((t + 1) / ntier) ** (0.8 if ntier > 1 else 1)
-        if t == ntier - 1:
-            top = H
-        ring = ring_of(cur)
-        info = walls(mb, fm, ring, last, top, uo + t * 7.3, vo + last / NT.TILE_H)
-        band(mb, acc[1] if t % 2 else acc[0], ring, top - .8, .5)
-        # 모서리 세로 네온
-        if kind == "tower" and d < 420:
-            n = len(ring)
-            for i in range(n):
-                p0, p1, p2 = ring[i - 1], ring[i], ring[(i + 1) % n]
-                v1 = (p1[0] - p0[0], p1[1] - p0[1]); v2 = (p2[0] - p1[0], p2[1] - p1[1])
-                cr = v1[0] * v2[1] - v1[1] * v2[0]
-                dot = v1[0] * v2[0] + v1[1] * v2[1]
-                l1, l2 = math.hypot(*v1), math.hypot(*v2)
-                if l1 > 3 and l2 > 3 and cr > 0 and dot / (l1 * l2) < .6 and rng.random() < .55:
-                    mb.box(acc[(i + t) % 2], (p1[0], p1[1], (last + top) / 2), (.14, .14, top - last))
-        # 탑 몸통을 덮는 큰 LED 포스터(기준 사진 2: 벽면 가득 컬러 이미지). 너비 ≤ 벽의 75 %, 높이는 너비의 2배
-        if kind == "tower" and d < 400:
-            for a, b, L, nrm in info:
-                if L > 12 and rng.random() < .5 and top - last > 24:
-                    w = min(L * .75, 26.0); hgt = min(2 * w, top - last - 6, 74.0); w = min(w, hgt / 2)
-                    t0 = rng.uniform(.06, max(.07, 1 - w / L - .06))
-                    sign(mb, a, b, t0, t0 + w / L, last + rng.uniform(2, max(2.1, top - last - hgt - 2)), hgt, nrm, 16 + rng.randrange(16), 0.45, led=True)
-        # 큰 세로 간판(탑 몸통)
-        if kind == "tower" and d < 330:
-            for a, b, L, nrm in info:
-                if L > 14 and rng.random() < .35:
-                    h = min(top - last - 4, rng.uniform(22, 55)) if not mega else min(top - last - 4, 80)
-                    if h > 8:
-                        w = min(L * .5, h * .38)
-                        t0 = rng.uniform(.1, max(.11, 1 - w / L - .1))
-                        sign(mb, a, b, t0, t0 + w / L, last + rng.uniform(2, max(2.1, top - last - h - 2)), h, nrm, rng.randrange(32), 0.5, vertical=True)
+        top = H if t == ntier - 1 else round((pod_h + (H - pod_h) * ((t + 1) / ntier) ** (0.8 if ntier > 1 else 1)) / K.FL) * K.FL
+        ring = ring_of(cur); tm = fm if t % 2 == 0 or not mega else "fac_glass"
+        info = walls(mb, tm, ring, last, top, uo, vo)
+        used = set()
+        # 벽면 가득한 세로 LED(기준 사진 2). 너비 ≤ 벽의 75 %, 높이는 너비의 2배
+        for k, (a, b, L, nrm) in enumerate(info):
+            if L > 9 and top - last > 20 and d < 430 and drng.random() < (.42 if kind == "tower" else .5 if street(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) else .1):
+                w = min(L * .72, 26.0); hgt = min(2 * w, top - last - 6, 74.0); w = hgt / 2
+                t0 = drng.uniform(.08, max(.09, 1 - w / L - .08)); z = last + drng.uniform(2, max(2.1, top - last - hgt - 2)); used.add(k)
+                P = lambda q: (a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q)
+                tt = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+                K.panel(mb, "led", a, tt, nrm, t0 * L, t0 * L + w, z, z + hgt, .8, NT.led_uv(16 + drng.randrange(16)), back="trim_d")
+        if near:
+            K.relief(mb, theme, [e for k, e in enumerate(info) if k not in used], last, top, drng, kind == "tower", street)
+        for k, (a, b, L, nrm) in enumerate(info):      # 튀어나온 방 덩어리 · 큰 세로 간판
+            if k in used or L < 9 or not near:
+                continue
+            tt = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); r = drng.random()
+            if r < .22 and top - last > 16:
+                w = min(L * drng.uniform(.3, .6), 16); s = drng.uniform(w / 2 + .5, L - w / 2 - .5); h = K.FL * drng.randint(2, 6 if kind == "tower" else 3)
+                z = math.floor(drng.uniform(last + 3, max(last + 3.1, top - h - 2)) / K.FL) * K.FL
+                K.vol(mb, "fac_" + drng.choice(["dark", "rust", "slate", "mix"]), (a[0] + tt[0] * s, a[1] + tt[1] * s), tt, nrm, w, drng.uniform(1.8, 4.2), z, z + h)
+            elif r < .5 and d < 380 and top - last > 14:
+                w = min((top - last - 5) / 4, drng.uniform(1.8, 5.0 if kind == "tower" else 3.0)); q = drng.choice((.8, L - .8))
+                K.blade(mb, (a[0] + tt[0] * q, a[1] + tt[1] * q), nrm, last + drng.uniform(1, max(1.1, top - last - 4 * w - 2)), w, drng)
+        if kind == "tower" and d < 420 and drng.random() < .4:      # 네온은 몇 동만: 모서리 가는 선 또는 단 끝 두 줄
+            band(mb, acc[t % 2], ring, top - .8, .5)
         last = top
+        roof(mb, ring, top)
         if t < ntier - 1:
             nxt = biggest(cur.buffer(-rng.uniform(2.5, 6), join_style=2))
             if nxt is None or nxt.area < 60:
-                break
-            roof(mb, ring_of(cur), top)
+                H = top; break
             cur = nxt
-    roof(mb, ring_of(cur), H)
-    # 꼭대기 장식
     ring = ring_of(cur)
-    band(mb, acc[0], ring, H - .1, .8, .2)
-    if kind == "tower":
-        band(mb, acc[1], ring, H - 6, .5, .15)
-    rooftop(mb, ring, H, acc, rng, kind == "tower")
+    if kind == "tower" and drng.random() < .5:
+        band(mb, acc[0], ring, H - .5, .8, .2)
+    if kind == "mid" and near and drng.random() < .3:
+        a, b, L, n = max(edges(ring), key=lambda e: e[2]); K.roof_board(mb, a, b, L, n, H, drng)
+    rooftop(mb, ring, H, acc, kind == "tower", theme)
     return cur, H
 
 
@@ -393,10 +416,45 @@ for _, i in cand:
     if len(mega) == 3:
         break
 
+C0PRE_ = lots[next(iter(mega))][0].centroid.coords[0]
+# 두 번째 고가(높이 27 m)는 북북동 길을 따라 첫 고가 위를 넘어간다. 지적도 도로 그림에서 눈으로 따라 찍은 점
+AK = -0.6213                         # 큰길 가운데 줄 기울기. 지적도 도로 양쪽 경계까지 거리를 20 m 마다 재서 가운데를 맞춤(폭 36 m, 2026-12-22)
+
+
+def avenue_y(x):
+    return -143.7 + AK * x
+
+
+VW, VZ = 15.0, 15.0
+HW1 = K.smooth([(x, avenue_y(x), VZ) for x in range(-HALF, HALF + 1, 100)])
+HW2 = K.smooth([(155, 385, 27.0), (120, 325, 27.0), (10, 165, 27.0), (-50, 55, 27.0), (-125, -70, 27.0), (-210, -190, 27.0), (-275, -300, 27.0), (-320, -400, 27.0)])
+HW1 = [q for q in HW1 if max(abs(q[0]), abs(q[1])) <= HALF + 1]
+HW2 = [q for q in HW2 if max(abs(q[0]), abs(q[1])) <= HALF + 1]
+HB1, HB2 = LineString([q[:2] for q in HW1]).buffer(VW / 2 + 1.5), LineString([q[:2] for q in HW2]).buffer(6.5 + 1.5)
+
+# 메가빌딩(도시 속 도시): 가장 큰 덩어리 안쪽에 가운데가 빈 네모 고리 모양으로 한 동
+big = sorted([b for b in BLOCKS if b.area > 24000 and b is not rift_blk], key=lambda b: -b.area)
+MEGA = None
+for b in big:
+    core = biggest(b.buffer(-24, join_style=2))
+    if core is None:
+        continue
+    c = core.representative_point()
+    if math.hypot(c.x - C0PRE_[0], c.y - C0PRE_[1]) < 200:
+        continue
+    for k in (1.0, .85, .7):
+        r = affinity.rotate(sbox(c.x - 48 * k, c.y - 36 * k, c.x + 48 * k, c.y + 36 * k), math.degrees(AVE), origin=(c.x, c.y))
+        if core.buffer(6).contains(r) and not r.intersects(HB2) and not r.intersects(HB1):
+            MEGA = (r, k); break
+    if MEGA:
+        break
+print("메가빌딩", MEGA and [round(v) for v in MEGA[0].centroid.coords[0]])
+
 CORE_I = next(iter(mega))      # 가장 큰 대형탑 자리 = 원통 중심탑(홀로그램 원통이 있는 탑)
 CORE_FOOT = None
 C0PRE = lots[CORE_I][0].centroid
 BUILT = []
+FOOTS = []       # 건물 발자국(고가 기둥·전선·거리 물건 자리 찾기용)
 towers = []       # 공중 다리용 (중심, 높이)
 stats = {"tower": 0, "mid": 0, "shop": 0, "skel": 0}
 for i, (lot, kind, sb, skel) in enumerate(lots):
@@ -414,11 +472,28 @@ for i, (lot, kind, sb, skel) in enumerate(lots):
         H = h if kind != "shop" else rng.uniform(8, 20)
     else:
         H = rng.uniform(7, 22) if d > 100 else rng.uniform(9, 26)
+    if MEGA and foot.intersects(MEGA[0].buffer(7)):
+        foot = biggest(foot.difference(MEGA[0].buffer(7)))
+        if foot is None or foot.area < 60:
+            continue
+        H = min(H, 26)
     if i not in mega:
+        if foot.intersects(HB1):                 # 고가가 지나가는 자리는 비우거나 낮춘다
+            foot = biggest(foot.difference(HB1))
+            if foot is None or foot.area < 40:
+                continue
+        if foot.intersects(HB2):
+            foot = biggest(foot.difference(HB2))
+            if foot is None or foot.area < 40:
+                continue
         dcore = math.hypot(c.x - C0PRE.x, c.y - C0PRE.y)
         if dcore < 220:      # 중심탑 둘레는 낮게 비워 탑이 우뚝 보이게(기준 그림 구도)
             H = min(H, 20 + dcore * 0.38)
-    BUILT.append((c.x, c.y, H))
+    if kind == "tower" and (H < 60 or foot.area < 200):
+        kind = "mid" if H > 24 else "shop"
+    elif kind == "mid" and H < 18:
+        kind = "shop"
+    BUILT.append((c.x, c.y, H)); FOOTS.append(foot)
     if skel:
         H = rng.uniform(26, 60); stats["skel"] += 1
         building(MBN, foot, H, d, "mid", sb, skeleton=True)
@@ -436,6 +511,52 @@ for i, (lot, kind, sb, skel) in enumerate(lots):
         towers.append((res[0].centroid, H, res[0]))
 print("건물", stats, round(time.time() - t0, 1), "s")
 
+
+def megabuilding(mb, poly, k):
+    """메가빌딩: 콘크리트 격자 벽으로 된 네모 고리(가운데 뚫린 안마당) + 모서리 기둥탑 + 층층이 파인 하늘 거리 + 큰 LED."""
+    H = 73 * K.FL; hole = poly.buffer(-17 * k, join_style=2); base = poly.buffer(5, join_style=2); zb = 7 * K.FL
+    FOOTS.append(base)
+    info = walls(mb, "fac_dark", ring_of(base), 0, zb); street_level(mb, info, 400, zb, 0)
+    for a, b, L, n in info:
+        K.slab(mb, "trim_c", a, b, n, zb - .6, 1.2, .8)
+    K.region(mb, "roof", base.difference(hole), zb, NT.ROOF_M)
+    gaps = [int(73 * q) * K.FL for q in (.3, .53, .77)]; z0 = zb
+    for z1 in gaps + [H]:
+        info = walls(mb, "fac_rust", ring_of(poly), z0, z1)
+        walls(mb, "fac_ora", ring_of(hole)[::-1], 0 if z0 == zb else z0, z1)
+        for a, b, L, n in info:
+            t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); m = int(L / 11)
+            for i in range(1, m):                                        # 굵은 세로 버팀벽
+                K.fin(mb, "trim_c", (a[0] + t[0] * L * i / m, a[1] + t[1] * L * i / m), t, n, 1.6, 1.5, z0, z1)
+        K.relief(mb, "rust", info, z0, z1, drng, True, lambda m: True)
+        if z1 != H:                                                        # 하늘 거리: 한 층 들어간 띠 + 따뜻한 막대 등
+            inn = poly.buffer(-3, join_style=2)
+            walls(mb, "fac_mix", ring_of(inn), z1, z1 + 2 * K.FL); K.region(mb, "trim_c", poly.difference(inn), z1, 6); K.region(mb, "trim_c", poly.difference(hole), z1 + 2 * K.FL, 6)
+            walls(mb, "fac_ora", ring_of(hole)[::-1], z1, z1 + 2 * K.FL)
+            for a, b, L, n in edges(ring_of(poly)):
+                K.slab(mb, "trim_c", a, b, n, z1 - .3, 1.3, .7); K.slab(mb, "lamp_w", a, b, n, z1 + 2 * K.FL - .35, .14, -.3, base=-.5)
+            z1 += 2 * K.FL
+        z0 = z1
+    K.region(mb, "roof", poly.difference(hole), H, NT.ROOF_M)
+    ro = ring_of(poly); yaw = math.atan2(ro[1][1] - ro[0][1], ro[1][0] - ro[0][0])
+    for q in ro:
+        pil = affinity.rotate(sbox(q[0] - 7, q[1] - 7, q[0] + 7, q[1] + 7), math.degrees(yaw), origin=q); top = H + drng.uniform(9, 26)
+        walls(mb, "fac_slate", ring_of(pil), 0, top); roof(mb, ring_of(pil), top); rooftop(mb, ring_of(pil), top, None, False, "slate")
+        K.relief(mb, "slate", edges(ring_of(pil)), zb, top, drng, True)
+        mb.beam("metal_d", (*q, top), (*q, top + 18), .5); mb.box("neon_red", (*q, top + 18.2), (.7, .7, .7))
+    for a, b, L, n in edges(ro):
+        t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); w = min(26 * k, L * .36)
+        for i, zz in enumerate((zb + 8, gaps[0] + 14)):
+            c = L * (.33 if i == 0 else .64); K.panel(mb, "led", a, t, n, c - w / 2, c + w / 2, zz, zz + 2 * w, 2.4, NT.led_uv(16 + drng.randrange(16)), back="trim_d")
+    for a, b, L, n in edges(ring_of(poly.difference(hole).buffer(0).exterior and poly)):
+        for q in (.2, .5, .8):
+            K.clutter(mb, [(a[0] + (b[0] - a[0]) * q + dx - n[0] * 8, a[1] + (b[1] - a[1]) * q + dy - n[1] * 8) for dx, dy in ((-6, -6), (6, -6), (6, 6), (-6, 6))], H, drng, 2)
+    BUILT.append((poly.centroid.x, poly.centroid.y, H))
+
+
+if MEGA:
+    megabuilding(MBN, *MEGA)
+
 # 균열: 뼈대 건물 옆 세로 찢김(마젠타 빛 틈) + 어긋난 조각
 rc = rift_blk.centroid
 for _ in range(28):       # 어긋난 판 조각(빛 없이 뼈대색으로)
@@ -451,7 +572,7 @@ for i, (ci, hi, pi) in enumerate(towers[:14]):
         if j <= i or (i, j) in done:
             continue
         dd = math.hypot(ci.x - cj.x, ci.y - cj.y)
-        if 50 < dd < 170 and rng.random() < .2:
+        if 50 < dd < 150 and len(done) < 5 and rng.random() < .2:
             done.add((i, j))
             z = min(hi, hj) * rng.uniform(.35, .75)
             yaw = math.atan2(cj.y - ci.y, cj.x - ci.x)
@@ -562,23 +683,6 @@ disc(MBN, "roof", T2, R2, 300, 24)
 for s in range(0, 24, 3):
     a = 2 * math.pi * s / 24
     MBN.box("neon_blu", (T2[0] + R2 * math.cos(a), T2[1] + R2 * math.sin(a), 150), (.14, .14, 300), a)
-
-# 군중: 중심탑 둘레 길·광장 위에 작은 사람들
-crowd_area = ROADS.intersection(Point(C0).buffer(170))
-crowd_n = 0
-for g in geoms(crowd_area):
-    if g.geom_type != "Polygon" or g.area < 50:
-        continue
-    minx, miny, maxx, maxy = g.bounds
-    for _ in range(int(min(400, g.area / 30))):
-        p = Point(rng.uniform(minx, maxx), rng.uniform(miny, maxy))
-        if g.contains(p):
-            yaw = rng.uniform(0, 6.28)
-            MBN.box("car", (p.x, p.y, .85), (.5, .35, 1.7), yaw)
-            MBN.box("conc", (p.x, p.y, 1.82), (.2, .2, .2), yaw)
-            crowd_n += 1
-print("군중", crowd_n)
-
 
 # 하늘을 나는 자동차 차체 단면표: (앞뒤 위치 f, 반폭, 윗면 높이, 밑면 높이) m, 길이 약 5.2 m(보통 승용차).
 # 가운데(f -0.85~0.75)는 윗면을 낮춰 지붕 없이 위가 열린 자리(좌석)가 된다. 앞은 보닛, 뒤는 트렁크. 눈으로 맞춘 값(근거 없음)
@@ -756,74 +860,143 @@ for (dist, lat, dz, dyaw, k, g, t) in ((34, 10, -7, .15, 1.3, "neon_blu", "neon_
     HOVERS.append((px, py, pz))
     hover(MBN, px, py, pz, math.atan2(lx, -ly) * 0 + math.atan2(ly, lx) + dyaw if abs(dyaw) > 2 else math.atan2(ly, lx) + dyaw, k, g, t)
 
-# 고가 도로: 큰 길을 따라
-def avenue_y(x):
-    return -70 - 0.58 * (x + 120)
+# ───────── 바닥: 차도 · 인도 · 연석 · 차선 ─────────
+SQ = sbox(-HALF, -HALF, HALF, HALF)
+RD = ROADS.intersection(SQ).buffer(0)
+K.region(MBN, "ground", RD, 0.0, NS.ASPH_M)
+K.region(MBN, "walk", SQ.difference(RD), CURB, NS.PAVE_M)
+K.curb(MBN, RD, HALF, CURB + .015)
+def plinth(poly, h, mat):
+    """낮은 턱(중앙분리대): 윗면 + 옆면."""
+    K.region(MBN, mat, poly, h, NS.PAVE_M)
+    for a, b, L, n in edges(ring_of(poly)):
+        MBN.quad("curb", [(*a, 0), (*b, 0), (*b, h), (*a, h)])
 
-VW, VZ = 15.0, 15.0
-xs = list(range(-HALF, HALF + 1, 20))
-for a, b in zip(xs[:-1], xs[1:]):
-    ya, yb = avenue_y(a), avenue_y(b)
-    dx, dy = b - a, yb - ya; L = math.hypot(dx, dy); nx, ny = -dy / L, dx / L
-    w = VW / 2
-    P = lambda x, y, s, z: (x + nx * s * w, y + ny * s * w, z)
-    MBN.quad("deck", [P(a, ya, -1, VZ), P(b, yb, -1, VZ), P(b, yb, 1, VZ), P(a, ya, 1, VZ)])
-    MBN.quad("deck", [P(a, ya, 1, VZ - 1.6), P(b, yb, 1, VZ - 1.6), P(b, yb, -1, VZ - 1.6), P(a, ya, -1, VZ - 1.6)])
-    MBN.quad("deck", [P(a, ya, -1, VZ - 1.6), P(b, yb, -1, VZ - 1.6), P(b, yb, -1, VZ), P(a, ya, -1, VZ)])
-    MBN.quad("deck", [P(b, yb, 1, VZ - 1.6), P(a, ya, 1, VZ - 1.6), P(a, ya, 1, VZ), P(b, yb, 1, VZ)])
-    for s in (-1, 1):
-        MBN.quad("conc", [P(a, ya, s, VZ), P(b, yb, s, VZ), P(b, yb, s, VZ + 1.1), P(a, ya, s, VZ + 1.1)])
-    if (a // 20) % 2 == 0:  # 기둥
-        mx, my = (a + b) / 2, (ya + yb) / 2
-        MBN.box("conc", (mx, my, VZ / 2 - .8), (2.6, 2.6, VZ - 1.6), math.atan2(dy, dx))
 
-# 공원: 데이터 기둥(이세계 뼈대에서 솟은 빛기둥)
+AXIS = LineString([(x, avenue_y(x)) for x in (-HALF, HALF)]).intersection(SQ)      # 큰길 가운데 줄
+LINES = [(cs, w) for cs, w in K.road_lines(RD, HALF) if LineString(cs).interpolate(.5, normalized=True).distance(AXIS) > 19]
+# 큰길(폭 36 m): 옆길이 9 m 넘게 열린 곳만 교차로로 보고 그 사이를 한 줄로 잇는다
+t_ = (math.cos(AVE), math.sin(AVE)); n_ = (-t_[1], t_[0]); B = RD.boundary; run, opened = [], 0
+def open_at(p):
+    return any(not LineString([(p.x + n_[0] * 6 * g, p.y + n_[1] * 6 * g), (p.x + n_[0] * 25 * g, p.y + n_[1] * 25 * g)]).intersects(B) for g in (-1, 1))
+ss = [i * 1.5 for i in range(int(AXIS.length / 1.5))]; fl_ = [open_at(AXIS.interpolate(q)) for q in ss]
+i = 0
+while i < len(ss):                       # 짧게 열린 곳(골목)은 막힌 것으로
+    j = i
+    while j < len(ss) and fl_[j] == fl_[i]: j += 1
+    if fl_[i] and (j - i) * 1.5 < 9: fl_[i:j] = [False] * (j - i)
+    i = j
+i = 0
+while i < len(ss):
+    j = i
+    while j < len(ss) and fl_[j] == fl_[i]: j += 1
+    if not fl_[i] and (j - i) * 1.5 > 26:
+        a, b = AXIS.interpolate(ss[i] + 6), AXIS.interpolate(ss[j - 1] - 6); LINES.append(([(a.x, a.y), (b.x, b.y)], 34.0))
+    i = j
+print("길 가운데 줄", len(LINES), "큰길 토막", sum(w == 34 for _, w in LINES))
+LANES = []       # 차가 다니는 줄: (LineString, 길 폭, 가운데 띠 반폭, 한쪽 차로 수)
+def off(ls, o):
+    c = ls.offset_curve(o); return list(c.coords) if c.geom_type == "LineString" and c.length > 5 else None
+def paint(mat, ls, o, wd, **kw):
+    c = off(ls, o)
+    if c: K.ribbon(MBN, mat, c, wd, .016, rng=drng, **kw)
+for cs, w in LINES:
+    ls = LineString(cs); med = 2.6 if w == 34 else 2.1 if w > 17 and HB2.contains(ls.interpolate(.5, normalized=True)) else 0
+    nl = max(1, int((w / 2 - med - .7) / 3.3)); lw = min(3.7, (w / 2 - med - .7) / nl)
+    if w > 6.5:
+        LANES.append((ls, w, med, nl, lw))
+    if med:
+        plinth(biggest(ls.buffer(med - .5, cap_style="flat")), .16, "walk")
+        for sg in (-1, 1): paint("mark_y", ls, sg * (med - .2), .14)
+    elif w > 12:
+        for sg in (-1, 1): paint("mark_y", ls, sg * .16, .13, wear=.04)
+    elif w > 6.5:
+        paint("mark_y", ls, 0, .14, dash=(3, 3) if w < 9 else None, wear=.08)
+    if w > 6.5:
+        for sg in (-1, 1):
+            for i in range(1, nl): paint("mark_w", ls, sg * (med + i * lw), .15, dash=(3, 5), wear=.06)
+            paint("mark_w", ls, sg * (w / 2 - .5), .12, wear=.12)
+            for i in range(nl if w > 12 else 0):                     # 정지선 앞 직진 화살표
+                for st in (9, ls.length - 9):
+                    if (st < 20) == (sg > 0) and ls.length > 40:
+                        p, q = ls.interpolate(st), ls.interpolate(st + .5); m = math.dist(p.coords[0], q.coords[0]); t = ((q.x - p.x) / m, (q.y - p.y) / m); d_ = -sg; o = sg * (med + (i + .5) * lw)
+                        A = lambda f, l: (p.x - t[1] * (o + l) + t[0] * f * d_, p.y + t[0] * (o + l) + t[1] * f * d_, .017)
+                        for qd in ([A(-1.6, -.08), A(.6, -.08), A(.6, .08), A(-1.6, .08)], [A(.5, -.38), A(1.7, -.02), A(1.7, .02), A(.5, .38)]):
+                            MBN.quad("mark_w", qd if d_ > 0 else qd[::-1])
+        for a, b in ((cs[0], cs[1]), (cs[-1], cs[-2])):        # 교차로 쪽 끝: 횡단보도 + 정지선 + 신호등
+            L = math.dist(a, b); t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); m_ = (-t[1], t[0])
+            K.crosswalk(MBN, (a[0] - t[0] * 2.4, a[1] - t[1] * 2.4), t, w, drng)
+            q = (a[0] + t[0] * 1.2, a[1] + t[1] * 1.2); h = w / 2 - .6
+            K.ribbon(MBN, "mark_w", [(q[0] + m_[0] * (med + .3), q[1] + m_[1] * (med + .3)), (q[0] + m_[0] * h, q[1] + m_[1] * h)], .4, .017)
+            if w > 9:
+                K.signal(MBN, (q[0] + m_[0] * (w / 2 + .7), q[1] + m_[1] * (w / 2 + .7)), (-m_[0], -m_[1]), drng)
+
+# ───────── 고가 도로 두 줄 ─────────
+FT = STRtree(FOOTS)
+free = lambda p, r=2.0: all(not FOOTS[i].intersects(Point(p[:2]).buffer(r)) for i in FT.query(Point(p[:2]).buffer(r)))
+K.highway(MBN, HW1, VW, lambda p: free(p), drng, ads=2)
+K.highway(MBN, HW2, 13.0, lambda p: free(p) and not HB1.contains(Point(p[:2])), drng, ads=3)
+
+# 공원 자리: 나무 없는 포장 광장(이 도시에는 나무 자료가 없다). 낮은 화단 턱·벤치·막대 등·노점만 둔다
+def bench(p, yaw):
+    A = K._at(p[0], p[1], CURB, yaw)
+    MBN.box("trim_c", A(0, 0, .22), (.5, 2.2, .44), yaw); MBN.box("metal_d", A(-.24, 0, .7), (.08, 2.2, .5), yaw)
+
+
 for p in PARKS:
-    minx, miny, maxx, maxy = p.bounds
-    x = minx
+    q = p.buffer(-5)
+    if q.is_empty:
+        continue
+    minx, miny, maxx, maxy = q.bounds; x = minx
     while x < maxx:
         y = miny
         while y < maxy:
-            if p.buffer(-3).contains(Point(x, y)) and rng.random() < .5:
-                h = rng.uniform(4, 9)
-                MBN.box("conc", (x, y, h / 2), (.5, .5, h))
-            y += 24
-        x += 24
+            pt = Point(x + drng.uniform(-3, 3), y + drng.uniform(-3, 3)); r = drng.random()
+            if q.contains(pt) and free((pt.x, pt.y)):
+                if r < .35:
+                    MBN.box("trim_c", (pt.x, pt.y, .35), (5.5, 1.8, .7), AVE); MBN.box("lamp_w", (pt.x, pt.y, .72), (5.0, .12, .06), AVE)
+                elif r < .7:
+                    bench((pt.x, pt.y), AVE + drng.choice((0, math.pi / 2)))
+                elif r < .85:
+                    K.stall(MBN, pt.x, pt.y, drng.uniform(0, 6.28), drng)
+            y += 13
+        x += 13
 
 
-# 차량: 길 위 땅 차량 · 공중 차량
-def car(mb, x, y, z, yaw, glow=None):
-    """땅·공중 차량. 실내는 비워 두어(지붕 + 기둥 네 개) 바깥 빛이 안으로 비친다. 앞등·꼬리등만 단다(사용자 2026-12-13)."""
-    cs, sn = math.cos(yaw), math.sin(yaw)
-    def at(f, l, h):
-        return (x + f * cs - l * sn, y + f * sn + l * cs, z + h)
-    mb.box("car", at(0, 0, .42), (4.4, 1.9, .5), yaw)                         # 차대
-    mb.box("car", at(-.2, 0, 1.38), (2.4, 1.7, .08), yaw)                      # 지붕
-    for f in (-1.2, 1.0):
-        for l in (-.8, .8):
-            mb.box("car", at(f, l, .88), (.08, .08, .98), yaw)                  # 기둥(실내는 빔)
-    fr, rr = rng.choice(FRONTS), rng.choice(REARS)
-    for l in (-.65, .65):
-        mb.box(fr, at(2.2, l, .5), (.1, .5, .16), yaw)                         # 앞등 둘
-    mb.box(rr, at(-2.2, 0, .55), (.1, 1.5, .14), yaw)                          # 꼬리등 한 줄
+# 차량: 차로에 맞춰 달리는 차 · 길가에 세운 차 · 고가 위 차
+taken = []
 
 
-R_DRIVE = ROADS.buffer(-3)
-for _ in range(60):
-    for _try in range(20):
-        p = Point(rng.uniform(-HALF, HALF), rng.uniform(-HALF, HALF))
-        if R_DRIVE.contains(p):
-            break
-    else:
-        continue
-    bd = ROADS.boundary
-    s = bd.project(p); a, b = bd.interpolate(max(0, s - 2)), bd.interpolate(s + 2)
-    yaw = math.atan2(b.y - a.y, b.x - a.x) + (math.pi if rng.random() < .5 else 0)
-    car(MBN, p.x, p.y, 0.05, yaw, rng.choice(["neon_cya", "neon_mag"]))
-for _ in range(10):      # 고가 위 차량
-    x = rng.uniform(-HALF + 20, HALF - 20); s = rng.choice((-1, 1)) * 3.2
-    dy = -0.58; L = math.hypot(1, dy); nx, ny = -dy / L, 1 / L
-    car(MBN, x + nx * s, avenue_y(x) + ny * s, VZ + .05, math.atan2(dy, 1) + (0 if s > 0 else math.pi), rng.choice(["neon_cya", "neon_mag"]))
+def put_car(x, y, z, yaw, r=4.6, lights=True):
+    if any(abs(q[2] - z) < 2 and math.dist(q[:2], (x, y)) < r for q in taken):
+        return False
+    taken.append((x, y, z)); K.sedan(MBN, x, y, z, yaw, drng, FRONTS, ["neon_red"] * 4 + ["neon_ora"], lights); return True
+
+
+def along(ls, s):
+    p, q = ls.interpolate(s), ls.interpolate(min(ls.length, s + 1)); r = ls.interpolate(max(0, s - 1)); m = math.hypot(q.x - r.x, q.y - r.y) or 1
+    return p, ((q.x - r.x) / m, (q.y - r.y) / m)
+
+
+ncar = 0
+LANES.sort(key=lambda q: -q[1])      # 큰길부터 채운다
+for ls, w, med, nl, lw in LANES:
+    big = w > 12
+    for sg in (-1, 1):                                                           # 오른쪽 통행: 진행 방향의 오른편
+        for i in range(nl):
+            s = drng.uniform(3, 20 if w < 34 else 34)
+            while s < ls.length - 3:
+                p, t = along(ls, s); o = (med + (i + .5) * lw) * sg; park = i == nl - 1 and w > 9 and drng.random() < .45      # 바깥 차로는 절반쯤 세워 둔 차(등 끔)
+                if park: o = (w / 2 - 1.3) * sg
+                if ncar < 250:
+                    ncar += put_car(p.x - t[1] * o, p.y + t[0] * o, 0, math.atan2(t[1], t[0]) + (math.pi if sg > 0 else 0), lights=not park)
+                s += drng.uniform(8, 38) if w == 34 else drng.uniform(16, 70) if big else drng.uniform(30, 90)
+for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1)):
+    ls = LineString([q[:2] for q in hw]); s = 10
+    while s < ls.length - 5:
+        p, t = along(ls, s); sg = drng.choice((-1, 1)); o = wd * sg + drng.uniform(-.4, .4)
+        put_car(p.x - t[1] * o, p.y + t[0] * o, z, math.atan2(t[1], t[0]) + (math.pi if sg > 0 else 0)); s += drng.uniform(18, 46)
+print("땅 차량", ncar)
 for _ in range(46):      # 공중 차량 + 꼬리 빛
     ang = rng.choice([AVE, AVE + math.pi / 2]) + rng.choice([0, math.pi]) + rng.uniform(-.05, .05)
     x, y, z = rng.uniform(-HALF, HALF), rng.uniform(-HALF, HALF), rng.uniform(25, 170)
@@ -831,31 +1004,75 @@ for _ in range(46):      # 공중 차량 + 꼬리 빛
     fly_car(MBN, x, y, z, ang)
 
 
-# 가로등: 길 가장자리마다 기둥 + 길 쪽으로 뻗은 팔 + 선처럼 긴 막대 등(둥근 등이 아님, 기준 그림의 거리 사진처럼).
-# 간격 30 m · 막대 길이 3.4 m · 굵기 0.45 m 는 눈으로 맞춘 값(근거 없음).
-def lamps_along(ring_coords):
-    ls = LineString(ring_coords)
-    s = rng.uniform(0, 20)
+# 길 가장자리: 가로등(긴 막대 등, 28 m 간격) · 노점 · 자판기 · 벤치 · 볼라드 · 쓰레기통 · 배전함 · 사람
+def side_objects(ring_coords):
+    ls = LineString(ring_coords); s = drng.uniform(0, 14); k = 0
     while s < ls.length:
-        p = ls.interpolate(s); a, c = ls.interpolate(max(0, s - 1.5)), ls.interpolate(min(ls.length, s + 1.5))
-        tx, ty = c.x - a.x, c.y - a.y; tl = math.hypot(tx, ty) or 1
-        nx, ny = -ty / tl, tx / tl
-        if not ROADS.contains(Point(p.x + nx * 2.5, p.y + ny * 2.5)):
-            nx, ny = -nx, -ny
-            if not ROADS.contains(Point(p.x + nx * 2.5, p.y + ny * 2.5)):
-                s += 30; continue
-        px, py = p.x + nx * 0.7, p.y + ny * 0.7
-        H = rng.choice([8.5, 9.0, 9.5]); yaw = math.atan2(ny, nx)
-        MBN.box("conc", (px, py, H / 2), (.28, .28, H))
-        MBN.box("conc", (px + nx * 1.7, py + ny * 1.7, H), (3.4, .2, .2), yaw)
-        MBN.box("lamp", (px + nx * 2.3, py + ny * 2.3, H - .26), (3.4, .45, .18), yaw)
-        s += 30 * rng.uniform(.85, 1.15)
+        p, t = along(ls, s); n = (-t[1], t[0])
+        if not RD.contains(Point(p.x + n[0] * 2.5, p.y + n[1] * 2.5)):
+            n = (-n[0], -n[1])
+        if RD.contains(Point(p.x + n[0] * 2.5, p.y + n[1] * 2.5)) and max(abs(p.x), abs(p.y)) < HALF - 2:
+            if math.dist((p.x, p.y), START) < 7:
+                s += 7; k += 1; continue
+            P = lambda o, l=0: (p.x - n[0] * o + t[0] * l, p.y - n[1] * o + t[1] * l); yaw = math.atan2(n[1], n[0]); r = drng.random()
+            if k % 4 == 0 and free(P(.7), .4):
+                K.lamp(MBN, P(.7), n, drng)
+            elif r < .13 and free(P(2.0), 1.6):
+                K.stall(MBN, *P(2.0), yaw + math.pi, drng); FOLK.append((*P(3.3 + drng.random()), yaw))
+            elif r < .22 and free(P(1.0), .6):
+                q = P(1.0); MBN.box("trim_d", (*q, 1.0 + CURB), (.8, 1.1, 2.0), yaw)          # 자판기: 앞면만 빛난다
+                u0, v0, u1, v1 = NS.shop_uv(5); K.panel(MBN, "shop", (q[0] - n[0] * .4 + n[1] * .5, q[1] - n[1] * .4 - n[0] * .5), (-n[1], n[0]), (-n[0], -n[1]), -.05, 1.05, .25, 2.0, .02, (u0 + .02, v0 + .04, u0 + (u1 - u0) * .2, v1 - .05))
+            elif r < .32:
+                bench(P(.9), yaw)
+            elif r < .44:
+                for l in (-3, -1.5, 0, 1.5, 3):
+                    q = P(.45, l); MBN.box("metal", (*q, .45), (.16, .16, .8), yaw); MBN.box("mark_y", (*q, .72), (.18, .18, .1), yaw)
+            elif r < .54:
+                q = P(.9); MBN.box(drng.choice(("trim_d", "trim_c", "awn_t")), (*q, .65), (.7, 1.3, 1.25), yaw); q = P(.9, 1.4); MBN.box("metal_d", (*q, .5), (.6, .6, .95), yaw)
+            if drng.random() < .5:
+                l = drng.uniform(-3, 3); q = P(drng.uniform(1.4, 3.2), l)
+                if free(q, .4):
+                    FOLK.append((*q, drng.choice((math.atan2(t[1], t[0]), math.atan2(-t[1], -t[0]), yaw + drng.uniform(-1, 1)))))
+        s += 7; k += 1
 
 
-for r in plan["roads"]:
-    lamps_along(r["ext"])
-    for h in r["holes"]:
-        lamps_along(h)
+FOLK = []
+START = (6.5, 6.5)                 # 게임 시작 자리(web/dungeon/engine/game.js startPoint). 둘레 7 m 는 물건을 두지 않는다
+for g in geoms(RD):
+    side_objects(g.exterior.coords)
+    for h in g.interiors:
+        side_objects(h.coords)
+for ls, w, *_ in LANES:                                                           # 횡단보도를 건너는 사람
+    if w > 9:
+        for s in (0, ls.length):
+            p, t = along(ls, s)
+            for _ in range(drng.randint(0, 5)):
+                o = drng.uniform(-w / 2 + 1, w / 2 - 1); e = drng.uniform(-3, 0) * (1 if s == 0 else -1); FOLK.append((p.x - t[1] * o + t[0] * e, p.y + t[0] * o + t[1] * e, math.atan2(t[0], -t[1]) + drng.choice((0, math.pi))))
+FOLK = [f for f in FOLK if not any(q[2] == 0 and math.dist(q[:2], f[:2]) < 3 for q in taken)]
+FOLK.sort(key=lambda f: math.dist(f[:2], C0) + drng.uniform(0, 260))
+for f in FOLK[:220]:
+    K.person(MBN, *f, drng)
+print("사람", min(220, len(FOLK)), "/", len(FOLK))
+
+# 골목 전선: 좁은 길 양쪽 벽을 잇는다(벽이 14 m 안에 있을 때만)
+ncab = 0
+for cs, w in LINES:
+    ls = LineString(cs)
+    if w > 13:
+        continue
+    s = drng.uniform(2, 14)
+    while s < ls.length:
+        p, t = along(ls, s); n = (-t[1], t[0]); hit = []
+        for sg in (-1, 1):
+            ray = LineString([(p.x, p.y), (p.x + n[0] * 15 * sg, p.y + n[1] * 15 * sg)])
+            c = [Point(p.x, p.y).distance(FOOTS[i].intersection(ray)) for i in FT.query(ray) if FOOTS[i].intersects(ray)]
+            hit.append(min(c) if c else None)
+        if all(hit):
+            for _ in range(drng.randint(1, 3)):
+                o = drng.uniform(-1.5, 1.5); z = drng.uniform(5.6, 7.4)
+                K.cable(MBN, (p.x - n[0] * hit[0] + t[0] * o, p.y - n[1] * hit[0] + t[1] * o, z), (p.x + n[0] * hit[1] - t[0] * o, p.y + n[1] * hit[1] - t[1] * o, z + drng.uniform(-.8, .8)), drng.uniform(.5, 1.2)); ncab += 1
+        s += drng.uniform(10, 26)
+print("전선", ncab)
 
 # 먼 배경: 구역 바깥 빽빽한 탑들(안개 속 실루엣)
 # 두 겹: 1900 m 안은 예전 그대로, 그 밖(1900~3600 m)은 낮고 성긴 건물을 더 깔아 지평선까지 도시가 이어지게 한다.
@@ -878,8 +1095,7 @@ for (r0, r1, hk) in FAR:
     roof(MBF, ring, H)
     pass
 
-# 바닥
-MBN.quad("ground", [(-HALF, -HALF, 0), (HALF, -HALF, 0), (HALF, HALF, 0), (-HALF, HALF, 0)], [(0, 0), (1, 0), (1, 1), (0, 1)])
+# 구역 밖 땅
 MBF.quad("void", [(-9000, -9000, -.08), (9000, -9000, -.08), (9000, 9000, -.08), (-9000, 9000, -.08)])
 
 nq = sum(len(b.faces) for b in MBN.bm.values()); nf = sum(len(b.faces) for b in MBF.bm.values())
@@ -896,36 +1112,41 @@ if not args.no_glb:
     # 러너 자리 표시(빈 점): 게임이 히어로 옥상에 러너를 세울 곳. 앞(+X 로컬)이 중심탑 쪽
     spot = bpy.data.objects.new("spot_runner", None); sc.collection.objects.link(spot)
     spot.location = RUNNER; spot.rotation_euler = (0, 0, yawh)
-    export_glb(os.path.join(OUT, "city_zone.glb"), zone_objs + far_objs + [spot])
+    export_glb(os.path.join(OUT, "city_zone_full.glb"), zone_objs + far_objs + [spot])
+    from pack_glb import pack
+    pack(os.path.join(OUT, "city_zone_full.glb"), os.path.join(OUT, "city_zone.glb"))
 
 # ───────── 렌더 ─────────
 # 거리 안개: 가까운 곳부터 고르게(LINEAR) 짙어져 멀수록 보랏빛으로 흐려진다(기준 그림의 깊이감). (시작 m, 깊이 m, 최대 세기)
 # 안개색 = 하늘의 지평선 색이라 먼 건물이 하늘에 이음 없이 녹는다. preview/index.html 의 three.js 안개도 이 값에 맞춘다.
 # 값은 렌더를 보고 맞춤(2026-12-16, 근거 없음)
-NIGHT_FOG, NIGHT_MIST = (0.17, 0.08, 0.38), (30, 2000, 1.0)
-DAY_FOG, DAY_MIST = (0.74, 0.81, 0.92), (60, 3000, 1.0)
+NIGHT_FOG, NIGHT_MIST = (0.15, 0.235, 0.31), (15, 1300, 1.0)      # 청록 섞인 남색(2077 밤거리 기준). 예전 보라 한 색에서 바꿈 2026-12-22
+DAY_FOG, DAY_MIST = (0.90, 0.86, 0.78), (60, 2800, 1.0)      # 낮: 해가 낮고 따뜻한 먼지 낀 하늘(2077 낮 도심)
 views = [v for v in args.views.split(",") if v]
 if views:
     if args.day:
-        sky_world(sc, zenith=(0.22, 0.42, 0.85), horizon=DAY_FOG, strength=1.0)
+        sky_world(sc, zenith=(0.36, 0.62, 0.86), horizon=DAY_FOG, strength=1.15)
         setup_cycles(sc, args.w, args.h, args.samples, gpu=args.gpu)
         set_mist(sc, *DAY_MIST[:2], falloff="LINEAR")
         boost_emission(0.0)                      # 빛나는 재질 전부 끔(LED 화면만 낮에도 보이게 남김: 기준 사진처럼)
         mats["led"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.0
-        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.0; sun.angle = 0.03; sun.color = (1.0, 0.95, 0.85)
-        so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(55), math.radians(10), math.radians(-40)); sc.collection.objects.link(so)
+        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 8.0; sun.angle = 0.02; sun.color = (1.0, 0.86, 0.66)
+        so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(52), 0, AVE + math.radians(-90 + 24)); sc.collection.objects.link(so)
         gl = compositor_glow(sc, fog_color=DAY_FOG, fog_mist=DAY_MIST[2], bloom=0.0, threshold=2.0, keep_sky=True)
     else:
-        sky_world(sc, zenith=(0.006, 0.012, 0.07), horizon=NIGHT_FOG, strength=1.0)
+        sky_world(sc, zenith=(0.012, 0.024, 0.07), horizon=NIGHT_FOG, strength=1.0)
         setup_cycles(sc, args.w, args.h, args.samples, gpu=args.gpu)
         set_mist(sc, *NIGHT_MIST[:2], falloff="LINEAR")
         boost_emission(4.0)
+        # 구름에 비친 도시 빛: 하늘 전체에서 고르게 내려오는 약한 청록빛. 벽·길 윤곽이 까맣게 묻히지 않게 한다
+        sl = bpy.data.lights.new("skyglow", "SUN"); sl.energy = 0.5; sl.angle = 2.6; sl.color = (0.55, 0.85, 1.0)
+        so = bpy.data.objects.new("skyglow", sl); so.rotation_euler = (math.radians(25), math.radians(15), 0); sc.collection.objects.link(so)
         # 보조 빛(번짐 대신): 거리 높이에서 분홍·시안 은은한 면광 두 개
-        for loc, col, e in (((-300, -300, 220), (0.5, 0.2, 1.0), 6e5), ((350, 250, 260), (0.15, 0.5, 1.0), 6e5)):
+        for loc, col, e in (((-300, -300, 220), (0.25, 0.75, 1.0), 5e5), ((350, 250, 260), (1.0, 0.55, 0.3), 5e5)):
             ld = bpy.data.lights.new("fill", "POINT"); ld.energy = e; ld.color = col; ld.shadow_soft_size = 60
             lo = bpy.data.objects.new("fill", ld); lo.location = loc; sc.collection.objects.link(lo)
         # 앞 옥상의 러너와 바닥이 까맣게 묻히지 않도록 약한 차가운 보조 빛(빛줄이 아니라 조명)
-        ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 1800; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 10   # 세게 하면 옥상 바닥에 회색 얼룩이 진다
+        ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 3200; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 10   # 세게 하면 옥상 바닥에 회색 얼룩이 진다
         # 도시 빛 번짐(하늘에 비친 네온): 히어로 앞 공중 차량 길 위의 넓고 약한 면광. 선체 윗면이 이 빛을 받아 윤곽이 산다(렌더 전용)
         ad = bpy.data.lights.new("cityglow", "AREA"); ad.shape = "DISK"; ad.size = 260; ad.energy = 60000; ad.color = (0.6, 0.45, 1.0)
         ao = bpy.data.objects.new("cityglow", ad); sc.collection.objects.link(ao)
@@ -937,12 +1158,13 @@ if views:
         gl = compositor_glow(sc, fog_color=NIGHT_FOG, fog_mist=NIGHT_MIST[2], bloom=0.5, keep_sky=True)
     def on_ave(x, off=0.0, z=2.5):
         """큰 대각 길 위의 한 점(길을 따라 x, 길 옆으로 off m)."""
-        dy = -0.58; L = math.hypot(1, dy); nx, ny = -dy / L, 1 / L
+        dy = AK; L = math.hypot(1, dy); nx, ny = -dy / L, 1 / L
         return (x + nx * off, avenue_y(x) + ny * off, z)
     VIEWS = {
+        "walk": (on_ave(-208, 12.6, 1.9), on_ave(-60, 9, 10), 24),         # 고가 옆 인도, 사람 눈높이(2077 밤거리 사진과 같은 구도)
         "hero": (HERO["loc"], HERO["tgt"], 24),
-        "street": (on_ave(-330, 12.5, 2.4), on_ave(-20, 3, 30), 20),         # 큰 길 옆 차선, 눈높이에서 중심 쪽으로
-        "street2": (on_ave(150, -12, 2.2), on_ave(-200, 6, 60), 18),         # 반대 방향
+        "street": (on_ave(-268, -8.3, 2.1), on_ave(-60, -4, 24), 20),         # 큰 길 옆 차선, 눈높이에서 중심 쪽으로
+        "street2": (on_ave(176, 10.5, 3.4), on_ave(-60, 5, 22), 20),         # 반대 방향
         "aerial": ((-470, -560, 230), (30, 20, 110), 27),
         "top": ((0, -1, 1150), (0, 0, 0), 40),
         "tower": ((-120, 230, 6), (-20, 30, 150), 22),

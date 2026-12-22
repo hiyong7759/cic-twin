@@ -22,12 +22,12 @@ export class View {
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0a0524);
-    this.scene.fog = new THREE.FogExp2(0x24104f, 0.006);
+    this.scene.background = new THREE.Color(0x0b1722);
+    this.scene.fog = new THREE.FogExp2(0x1a2f40, 0.006)      // 도시 렌더의 밤 안개(build_city.py NIGHT_FOG)와 같은 청록 남색 계열;
     this.cam = new THREE.PerspectiveCamera(CAM.fov, 1, 0.3, 1500);
-    this.scene.add(new THREE.HemisphereLight(0xb0a4ff, 0x302060, 2.2));
+    this.scene.add(new THREE.HemisphereLight(0xb4d2e4, 0x3a3630, 2.0));
     this.runLight = new THREE.PointLight(0xbfe8ff, 18, 8, 2); this.scene.add(this.runLight);   // 러너 둘레를 밝혀 어두운 옷도 보이게
-    const sun = new THREE.DirectionalLight(0xffd8f0, 1.2); sun.position.set(-40, 80, 30); this.scene.add(sun);
+    const sun = new THREE.DirectionalLight(0xffe2c0, 1.1); sun.position.set(-40, 80, 30); this.scene.add(sun);
     this.cityG = new THREE.Group(); this.arenaG = new THREE.Group(); this.fxG = new THREE.Group();
     this.scene.add(this.cityG, this.arenaG, this.fxG);
     // 건물 가리기: 러너와 카메라 사이, 들어간 건물의 지붕·위층을 잘라 안이 보이게(FLD-06 〔제안〕)
@@ -52,9 +52,8 @@ export class View {
       if (o.name.startsWith('far_')) o.visible = true;
       const m = o.material; if (!m) return;
       const n = m.name || '';
-      if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) m.emissiveIntensity = n.startsWith('fac_') ? 1.1 : n === 'signs' ? 1.3 : 1.8;
-      if (n === 'ground') { m.roughness = 0.35; m.metalness = 0.1; }
-      this.patchCut(m);
+      if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) m.emissiveIntensity = n.startsWith('fac_') ? 1.1 : n === 'signs' || n === 'shop' || n === 'led' ? 1.2 : 1.8;
+            this.patchCut(m);
     });
     this.cityG.add(city.scene);
     // 러너: 칸 이름(slot_<칸>_<변형>, scripts/dungeon_art/README.md). 지금 모델에 없는 칸은 건너뛴다

@@ -113,8 +113,8 @@ const cityScene = new THREE.Scene();
 const runScene = new THREE.Scene();
 // 거리 안개: Blender 렌더(build_city.py 의 NIGHT_MIST·DAY_MIST)처럼 가까운 곳부터 고르게(선형) 짙어진다.
 // 안개색 = 하늘 아래쪽(지평선) 색이라 먼 건물이 하늘에 이음 없이 녹는다. 시작·끝(m)은 렌더 값과 같다.
-const FOGC = new THREE.Color(0x2b1461), FOG_NEAR = 30, FOG_FAR = 2030, DAY_FOG_FAR = 3060;
-cityScene.background = new THREE.Color(0x0a0524);
+const FOGC = new THREE.Color(0x263c4f), FOG_NEAR = 15, FOG_FAR = 1315, DAY_FOG_FAR = 2860;
+cityScene.background = new THREE.Color(0x03060f);
 cityScene.fog = new THREE.Fog(FOGC, FOG_NEAR, FOG_FAR);
 runScene.background = new THREE.Color(0x0b0a24);
 
@@ -130,7 +130,7 @@ function makeEnv(top, mid, bot) {
   })));
   return pmrem.fromScene(s).texture;
 }
-const ENV_NIGHT = makeEnv(0x0b0630, 0x6a2a8a, 0x120a24), ENV_DAY = makeEnv(0x4f86dc, 0xdfe8f5, 0x666b78), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
+const ENV_NIGHT = makeEnv(0x0c1c30, 0x35586c, 0x1c1c1e), ENV_DAY = makeEnv(0x5c9edb, 0xe6dbc7, 0x6e6a62), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
 cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.9;
 runScene.environment = ENV_RUN; runScene.environmentIntensity = 0.55;
 
@@ -164,20 +164,19 @@ function tune(root, boost) {
     const m = o.material; if (!m) return;
     const n = m.name || "";
     if (m.emissiveMap || (m.emissive && m.emissive.getHex() !== 0)) {
-      m.emissiveIntensity = n.startsWith("fac_") ? boost.fac : n === "ground" ? boost.ground : n === "signs" ? boost.signs : n === "lamp" ? boost.neon * 0.9 : n === "rail" ? boost.neon * 0.3 : boost.neon;
+      m.emissiveIntensity = n.startsWith("fac_") ? boost.fac : n === "ground" ? boost.ground : n === "signs" || n === "shop" || n === "led" ? boost.signs : n === "lamp" ? boost.neon * 0.9 : n === "rail" ? boost.neon * 0.3 : boost.neon;
     }
-    if (n === "ground") { m.roughness = 0.28; m.metalness = 0.15; }
     m.needsUpdate = true;
   });
 }
 
 // 낮: 네온·창·가로등 빛을 모두 끄고 해와 하늘빛만 쓴다(사용자 "낮에는 어떻게 되는지 … 조명 없는 상태")
-const sunHemi = new THREE.HemisphereLight(0xcfe0ff, 0x556070, 1.1), sunDir = new THREE.DirectionalLight(0xfff0d8, 2.6);
+const sunHemi = new THREE.HemisphereLight(0xd6e6f5, 0x6e6860, 1.0), sunDir = new THREE.DirectionalLight(0xffdca8, 3.4);
 sunDir.position.set(-300, 500, 250); sunHemi.visible = sunDir.visible = false;
 cityScene.add(sunHemi, sunDir);
-const NIGHT_BG = new THREE.Color(0x0a0524), DAY_BG = new THREE.Color(0xa9c4ea), DAY_FOG = new THREE.Color(0xbdcfeb);
-// 하늘: 위는 짙은 남보라, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
-const skyU = { top: { value: new THREE.Color(0x010319) }, hor: { value: FOGC.clone() } };
+const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(0xd9d6cc), DAY_FOG = new THREE.Color(0xe6dbc7);
+// 하늘: 위는 짙은 남색, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
+const skyU = { top: { value: new THREE.Color(0x030612) }, hor: { value: FOGC.clone() } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
   vertexShader: "varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -190,7 +189,7 @@ function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
   sunHemi.visible = sunDir.visible = on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
-  skyU.top.value.set(on ? 0x386bd9 : 0x010319); skyU.hor.value.copy(on ? DAY_FOG : FOGC);
+  skyU.top.value.set(on ? 0x5c9edb : 0x030612); skyU.hor.value.copy(on ? DAY_FOG : FOGC);
   cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.2 : 0.9;
   if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); cityScene.fog.far = on ? DAY_FOG_FAR : FOG_FAR; }
   renderer.toneMappingExposure = on ? 0.9 : 1.05;
