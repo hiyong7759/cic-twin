@@ -56,6 +56,7 @@ async function boot() {
   view = new View($('#view'), $('#over'), $('#minimap'));
   window.__dungeon = { get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   await view.load('./', (u, a, b) => { $('#msg').textContent = `불러오는 중… ${u} ${b ? Math.round(a / b * 100) + '%' : ''}`; });
+  $('#msg').textContent = '거의 다 됐습니다…'; await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx);
   const saved = await loadSave();
   if ([1, 2, 3].includes(saved?.state?.v) && saved.state.mode !== 'start') { state = upgradeSave(saved.state, ctx); enterPlay(); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
   else startScreen();

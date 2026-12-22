@@ -8,10 +8,22 @@ const TURN = 0.0024, LOW = -0.3, HIGH = 1.05;           // 마우스 1픽셀에 
 const FAR = 5, EYE = 1.55, UP = 0.2;                    // 러너와의 거리(m), 바라보는 높이(m), 처음 내려다보는 각
 const ROOM_FAR = 13, ROOM_UP = 0.72;                    // 일반 건물 안: 벽에 끼지 않게 물러나 비스듬히 내려다본다
 const HOLD_S = 0.7;                                     // 트인 뒤 물러나기까지 기다리는 시간(초)
+const FOLLOW = 18, LOOK_S = 0.028;                      // 러너를 따라가는 빠르기(1/초. 달릴 때 0.6 m 쯤 뒤처졌다가 멈추면 따라붙는다), 둘러보기를 고르게 하는 시간(초)
 const BLEND_S = 0.45, SKIN = 0.35;                      // 두 시점이 바뀌는 시간(초), 벽에서 띄우는 거리(m)
 
+// 카메라가 따라가는 점. 러너는 누르는 즉시 최고 빠르기로 걷고 벽에 스치면 뚝뚝 끊기므로, 거기에 바로 붙이면 화면 전체가 튄다
+// (사용자 2026-12-22 "왜 이렇게 흔들려 화면이", "아직도 조금 덜컹거리는"). 빠르기가 이어지게 가속하며 따라가고, 지나치지는 않는다
+export class Follow {
+  constructor() { this.p = null; this.v = [0, 0, 0]; }
+  step(to, dt, snap) {
+    if (snap || !this.p) { this.p = to.slice(); this.v = [0, 0, 0]; return this.p; }
+    const e = Math.exp(-FOLLOW * dt); for (let i = 0; i < 3; i++) { const d = this.p[i] - to[i], m = (this.v[i] + FOLLOW * d) * dt; this.p[i] = to[i] + (d + m) * e; this.v[i] = (this.v[i] - FOLLOW * m) * e; }
+    return this.p;
+  }
+}
+
 export class Chase {
-  constructor() { this.on = false; this.yaw = Math.PI / 2; this.pitch = UP; this.k = 0; this.room = 0; this.dist = this.goal = FAR; this.vel = this.wait = 0; }
+  constructor() { this.on = false; this.yaw = Math.PI / 2; this.pitch = UP; this.k = 0; this.room = 0; this.dist = this.goal = FAR; this.vel = this.wait = 0; this.sy = this.yaw; this.sp = this.pitch; }
   turn(dx, dy) {   // 화면 픽셀만큼 둘러보기
     this.yaw -= dx * TURN; this.pitch = Math.max(LOW, Math.min(HIGH, this.pitch + dy * TURN));
   }
@@ -30,8 +42,10 @@ export class Chase {
     const go = this.on ? 1 : 0; this.k = now ? go : Math.max(0, Math.min(1, this.k + (go ? dt : -dt) / BLEND_S));   // 다 바뀐 뒤에는 끝값에 머문다(오르내리면 화면이 떨린다)
     this.room = Math.max(0, Math.min(1, this.room + (inRoom ? dt : -dt) / BLEND_S));
     const e = (v) => v * v * (3 - 2 * v), k = e(this.k), r = e(this.room);
+    // 마우스 신호는 장면마다 몰리거나 비어 있어 그대로 쓰면 도는 빠르기가 들쭉날쭉하다. 아주 짧게 고른다
+    const g = now ? 1 : 1 - Math.exp(-dt / LOOK_S); this.sy += Math.atan2(Math.sin(this.yaw - this.sy), Math.cos(this.yaw - this.sy)) * g; this.sp += (this.pitch - this.sp) * g;
     if (k > 0) {
-      const p = this.pitch + (Math.max(this.pitch, ROOM_UP) - this.pitch) * r, c = Math.cos(this.yaw), s = Math.sin(this.yaw), far = (FAR + (ROOM_FAR - FAR) * r) * zoom, flat = Math.cos(p);
+      const p = this.sp + (Math.max(this.sp, ROOM_UP) - this.sp) * r, c = Math.cos(this.sy), s = Math.sin(this.sy), far = (FAR + (ROOM_FAR - FAR) * r) * zoom, flat = Math.cos(p);
       const free = inRoom || this.room > 0.5 ? far : this.clear(land, occ, rx, ry, rh + EYE, -c, -s, Math.tan(p), far * flat) / Math.max(flat, 0.2);
       // 막히면 바로 다가가고, 트여도 HOLD_S 동안은 기다렸다 물러난다 — 기둥·간판을 지날 때마다 들락날락하지 않게. 속도까지 이어서 움직여 툭 끊기지 않는다
       const q = Math.min(free, far); this.wait -= dt; if (q < this.goal || this.wait <= 0) { if (q < this.goal - 0.02) this.wait = HOLD_S; this.goal = q; } else if (q < this.goal + 0.02) this.wait = HOLD_S;

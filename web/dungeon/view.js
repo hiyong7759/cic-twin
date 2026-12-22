@@ -14,7 +14,7 @@ import { PLACE_NAME } from './engine/data.js';
 import { Doors, RushRoom, PLACE_COLOR } from './place.js';
 import { RunnerAnim } from './runner_anim.js';
 import { Occluder, seeThrough } from './occlude.js';
-import { Chase } from './chase.js';
+import { Chase, Follow } from './chase.js';
 import { Room, LOOKS } from './room.js';
 
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
@@ -29,6 +29,7 @@ const TRAIT_COLOR = { '쇠 몸': 0x9aa7c7, '드러난 회로': 0x19f0ff, '냉각
 // 몹·동네 사람 모델(assets/cast/, 만드는 법은 scripts/dungeon_art/README.md 「적과 동네 사람」). 크기는 이미 게임 미터라 그대로 쓴다. 게임 판정 크기(반경)는 계수 표 값 그대로
 const CAST_OF = { 무리: 'mob_glyph', 추격: 'mob_lantern', 원거리: 'mob_lotus', 돌진: 'mob_rush', 엘리트: 'mob_giant', 보스: 'mob_dragon' };
 const BAR_H = { 무리: 1.3, 추격: 2, 원거리: 1.6, 돌진: 1.6, 엘리트: 3.5, 보스: 6.8 };   // 체력 막대 높이(m)
+const rest = () => new Promise((r) => setTimeout(r));   // 켜는 동안에도 화면이 굳지 않게 잠깐씩 쉰다
 const ROOM_FLOOR = 0.17;                               // 건물 안 바닥 높이(m): 가장 높은 보도(0.16)와 나란히
 const PX_BUDGET = 2.4e6, PX_MIN = 0.9e6;   // 한 장에 그릴 점 수: 처음 한도와 가장 낮은 한도(이 맥에서 잰 값: 2.7e6 까지 초당 60장)
 const DOOR_COLOR = 0x19f0ff, EXIT_COLOR = 0x3dff9a;   // 들어가는 문 = 하늘색, 나가는 문 = 초록
@@ -67,7 +68,8 @@ export class View {
     // 건물 가리기: 러너와 카메라 사이, 들어간 건물의 지붕·위층을 잘라 안이 보이게(FLD-06 〔제안〕)
     this.cut = { roomZ: { value: new THREE.Vector4(0, 1, 0, 1) }, room: { value: new THREE.Vector4(0, 0, 0, 999) },
       win: { value: new THREE.Vector4(0, 0, 0, 0) }, tint: { value: new THREE.Color(RIFT_COLOR) } };   // win: 균열로 잘라 낸 네모(가운데 x·z, 반 변, 켜짐)
-    this.chase = new Chase(); this.top = new THREE.Vector3(0, 1e4, 0);
+    r.debug.checkShaderErrors = /^(localhost|127\.|\[)/.test(location.hostname);   // 그림 처리 프로그램 오류 확인은 만드는 컴퓨터에서만(확인하느라 화면이 멈춘다)
+    this.follow = new Follow(); this.chase = new Chase(); this.top = new THREE.Vector3(0, 1e4, 0);
     this.instances = {};
     this.prev = new Map();
     this.labels = [];
@@ -82,6 +84,21 @@ export class View {
     this.renderer.setSize(w, h, false);
     const d = Math.min(devicePixelRatio, 2); this.over.width = w * d; this.over.height = h * d; this.og.setTransform(d, 0, 0, d, 0, 0);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+  }
+  // 놀기 전에 그림 처리 프로그램·그림·모양을 모두 그래픽 장치에 올려 둔다. 처음 쓰는 순간에 만들면 그때마다 0.1~0.3초씩 멈춘다(싸움터에 들어갈 때, 첫 적이 나올 때, 건물이 처음 비칠 때)
+  // 조명 수가 다르면 프로그램도 따로라서 도시와 싸움터 두 상태로 만들고, 흩어지는 적·비치는 건물처럼 투명해진 모습도 함께 만든다
+  async warm(ctx) {
+    this.buildMinimap(ctx); this.occ = new Occluder(this, ctx.city); this.rushRoom = new RushRoom(this); this.roomIn.enter(ctx.city.buildings.findIndex((b) => b.look === 'shelf'), ctx.city, this.occ, ROOM_FLOOR);
+    const pool = []; for (const [t, n] of Object.entries({ 무리: 14, 추격: 14, 원거리: 8, 돌진: 8, 엘리트: 2, 보스: 1 })) for (let i = 0; i < n; i++) { const o = this.castObj(CAST_OF[t]); if (i === 0) { o.holo.fade(0.5); } pool.push(o); if (i % 6 === 5) await rest(); }
+    const need = new Set(this.occ.parts.map((p) => p.o)), glass = []; for (let b = 1; b < this.occ.first && need.size && glass.length < 12; b++) { let hit = false; for (const p of this.occ.parts) if (need.has(p.o) && p.at[b + 1] > p.at[b]) { need.delete(p.o); hit = true; } if (hit) { const e = this.occ.make(b); this.occ.made.set(b, e); glass.push(e); } }
+    const all = [], old = this.scene.children.map((o) => [o, o.visible]); this.scene.traverse((o) => { if (o.isMesh || o.isLine) { all.push([o, o.frustumCulled]); o.frustumCulled = false; } if (o.isInstancedMesh && o.count === 0) { o.count = 1; o.userData.none = true; } });
+    this.cam.position.set(0, 60, 60); this.cam.lookAt(0, 0, 0); this.cam.updateMatrixWorld(); const r = this.renderer; r.setScissorTest(true); r.setScissor(0, 0, 1, 1);
+    for (const rush of [false, true]) {
+      for (const [o] of old) o.visible = true; this.cityG.visible = !rush; this.rushRoom.G.visible = rush; for (const e of glass) e.G.visible = !rush;
+      await r.compileAsync(this.scene, this.cam); r.render(this.scene, this.cam); await rest();
+    }
+    r.setScissorTest(false); for (const [o, v] of all) { o.frustumCulled = v; if (o.userData.none) { o.count = 0; delete o.userData.none; } } for (const [o, v] of old) o.visible = v; this.rushRoom.G.visible = false;
+    for (const e of glass) e.G.visible = false; for (const o of pool) { o.holo.fade(0); this.putAway(o); } this.roomIn.enter(-1); this.riftKey = undefined;
   }
   // 최근 1.5초의 장면 간격을 보고 밀리면 그릴 점 수를 줄인다. 다시 올리지는 않는다(오르내리면 그때마다 화면이 튄다)
   // 줄여도 나아지지 않으면(절전으로 초당 30장에 묶인 경우 등) 되돌리고 그만둔다 — 흐리기만 하고 얻는 것이 없다
@@ -277,7 +294,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.ra.locomote(R.roll > 0 || R.moving > ctx.C['fld.walk_speed'] * 0.65 ? 'run' : R.moving > 0.3 ? 'walk' : 'idle');
     const down = s.mode === 'rift' && R.hp <= 0;                                   // 균열에서 쓰러지면 누운 채로, 다시 시작하면 일어남
     if (down && !this.downOn) { this.downOn = true; this.ra.fire('down'); } else if (!down && this.downOn) { this.downOn = false; this.ra.reset(); }
-    this.ra.update(dt);
+    this.ra.face = face; this.ra.update(dt);
+    // 눈에 보이는 몸은 규칙의 위치를 가속하며 따라간다(runner_anim.js). 발밑 고리·빛·체력 줄은 보이는 몸에 맞춘다
+    const seen = !far && this.ra.vis?.x, bx = seen ? seen[0] : rx, by = seen ? -seen[2] : ry;
     if (R.guard > 0) { this.guardT = (this.guardT || 0) - dt; if (this.guardT <= 0) { this.guardT = 0.28; this.flashes.push({ kind: 'ring', x: R.x, y: R.y, r: 1.7, t: 0.4, T: 0.4, c: 0x66d9ff, grow: true }); } }   // 막(실드 계열)이 켜진 동안 푸른 고리가 퍼진다(SKL-14)
     // 몸짓(보기 전용): 구르기 = 크게 숙이고 낮아짐, 공격 = 겨눈 쪽으로 짧게 내지름. 지금 모델에 공격 동작이 없어 몸 전체를 기울인다
     this.atkT = Math.max(0, (this.atkT || 0) - dt);
@@ -286,16 +305,17 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.runner.rotation.order = 'YXZ'; this.runner.rotation.x = rollK * 0.9 + atkK * 0.22;
     this.runner.scale.set(1, 1 - rollK * 0.35, 1);
     if (atkK > 0) { this.runner.position.x += Math.sin(face) * atkK * 0.25; this.runner.position.z += Math.cos(face) * atkK * 0.25; }
-    this.foot.position.copy(V(rx, ry, flat(rx, ry, 0.7))); this.runLight.position.copy(V(rx, ry, 3));
+    this.foot.position.copy(V(bx, by, flat(bx, by, 0.7))); this.runLight.position.copy(V(bx, by, 3));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
     // 카메라: 러너를 따라 남쪽 위에서
     const cm = inRift ? CAM_RIFT : CAM;
-    const camT = V(rx, ry + cm.ahead, 0);
+    const [fx, fy, fh] = this.follow.step([rx, ry, rh], dt, far || this.wasRift !== inRift); this.wasRift = inRift;
+    const camT = V(fx, fy + cm.ahead, 0);
     this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8);
-    const want = V(rx, ry - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
+    const want = V(fx, fy - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
     this.top.lerp(want, Math.min(1, dt * 6)); const jump = this.top.distanceTo(want) > 40; if (jump) this.top.copy(want);
-    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, rx, ry, rh, this.zoom, R.inB >= 0 && !inRift, jump || inRift, dt);
+    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, R.inB >= 0 && !inRift, jump || inRift, dt);
     const chase = this.chase.on && !inRift;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); const k = this.shake * this.shake * 0.35; this.cam.position.x += (Math.random() - .5) * k; this.cam.position.y += (Math.random() - .5) * k; }   // 흔들림(보기 전용, 규칙부와 무관)
     const b = R.inB >= 0 && !inRift ? ctx.city.buildings[R.inB] : null;
@@ -345,7 +365,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const place = s.mode + (s.run?.kind || '') + (s.run?.place || s.run?.rift || ''), moved = place !== this.placeKey; this.placeKey = place;
     for (const [id, o] of this.mobObjs) if (!keep.has(id)) { this.mobObjs.delete(id); if (moved) this.putAway(o); else { o.fade = 0; this.ghosts.push(o); } }
     for (const o of this.ghosts) { o.fade += dt / FADE_S; if (moved || o.fade >= 1) this.putAway(o); else { o.holo.flash(0); o.holo.fade(o.fade); } }
-    this.ghosts = this.ghosts.filter((o) => o.root.visible);
+    this.ghosts = this.ghosts.filter((o) => o.root.parent);
     holoTime.value += dt;
     this.drawNpcs(ctx, dt, inRift, rx, ry);
     // 탄
@@ -406,7 +426,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);
     this.renderer.render(this.scene, this.cam);
-    this.drawOverlay(s, ctx, bars, hover, rx, ry, inRift);
+    this.drawOverlay(s, ctx, bars, hover, bx, by, inRift);
     this.drawMinimap(s, ctx, rx, ry, inRift, mobs);
     // Tab 큰 지도(장르 관례: 게임 위에 반투명으로 겹쳐 보며 걷는다). 도시·균열 전체를 보여 주고, 찾은 입구를 누르면 바로 이동한다(FLD-05)
     this.mapRifts = [];
@@ -585,14 +605,15 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     if (o?.kind === kind) return o;
     if (o) this.putAway(o);   // 판을 다시 시작하면 같은 번호가 다른 유형으로 돌아올 수 있다
     o = this.spare[kind]?.pop() || this.castObj(kind);
-    o.root.visible = true; o.holo.fade(0); o.holo.opacity(o.op = 1); this.mobObjs.set(m.id, o);
+    this.scene.add(o.root); o.holo.fade(0); o.holo.opacity(o.op = 1); this.mobObjs.set(m.id, o);
     return o;
   }
   castObj(kind) {
     const root = SkeletonUtils.clone(this.cast[kind].scene), holo = holoize(root), o = { kind, root, holo, mixer: new THREE.AnimationMixer(root), act: null, name: '' };
     this.scene.add(root); return o;
   }
-  putAway(o) { o.root.visible = false; o.mixer.stopAllAction(); o.act = null; o.name = ''; (this.spare[o.kind] ||= []).push(o); }
+  putAway(o) { this.scene.remove(o.root);   // 숨기기만 하면 뼈 수백 개를 장면마다 계산한다
+     o.mixer.stopAllAction(); o.act = null; o.name = ''; (this.spare[o.kind] ||= []).push(o); }
   mobPlay(o, name) {
     if (o.name === name) return;
     const clip = this.cast[o.kind].clips[name]; if (!clip) return;
