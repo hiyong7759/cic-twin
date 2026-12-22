@@ -20,7 +20,7 @@ SUM = "()=>__dungeon.view.occ.parts.map(({o})=>{let h=0;for(const v of o.geometr
 STATE = "()=>{const v=__dungeon.view,o=v.occ;return {on:[...o.on],glass:[...o.on.keys()].map(b=>o.made.get(b).mats[0].opacity),tags:(v.doorTags||[]).map(t=>t.text),inB:__dungeon.state.runner.inB}}"
 # 북쪽 벽에 문이 난 건물(카메라 반대쪽이라 안 보이던 입구)과 남쪽 문 건물을 데이터에서 고른다
 PICK = """()=>{const c=__dungeon.ctx.city,P=__dungeon.state.places,o=[[],[]];for(const b of c.buildings)for(const d of b.doors){if(b.area<100||P.some(p=>Math.hypot(p.x-d[0],p.y-d[1])<12))continue;const r=Math.hypot(d[0],d[1]);
-  if(c.open(d[0]+d[2]*3,d[1]+d[3]*3,1)&&c.at(d[0]-d[2]*4,d[1]-d[3]*4)===b.id+2)o[d[3]>0?0:d[3]<0?1:0]?.push&&d[3]&&o[d[3]>0?0:1].push([r,...d,b.id]);}return o.map(l=>l.sort((a,b)=>a[0]-b[0])[0])}"""
+  if(c.open(d[0]+d[2]*3,d[1]+d[3]*3,1)&&c.at(d[0]-d[2]*4,d[1]-d[3]*4)===b.id+2)Math.abs(d[3])>.5&&o[d[3]>0?0:1].push([r,...d,b.id]);}return o.map(l=>l.sort((a,b)=>a[0]-b[0])[0])}"""
 
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] if sys.platform == 'darwin' else [])
@@ -47,17 +47,24 @@ with sync_playwright() as p:
 
     base = settle()
     north, south = pg.evaluate(PICK)
-    r = go(north[1], north[2] + 3, 'north_out')
+    r = go(north[1] + north[3] * 3, north[2] + north[4] * 3, 'north_out')
     me = [k for k, _ in r['on']]
     ck('뒤쪽 벽 입구 앞에 서면 그 건물이 비친다', north[5] + 1 in me, me)
     ck('비친 건물이 충분히 투명하다', r['glass'] and max(r['glass']) < 0.5, r['glass'])
     ck('뒤쪽 벽 입구에 이름표가 뜬다', '입구' in r['tags'], r['tags'])
-    r = go(north[1], north[2] - 4, 'north_in')
+    r = go(north[1] - north[3] * 4, north[2] - north[4] * 4, 'north_in')
     ck('건물 안에서는 나가기 표시만 뜬다', r['inB'] == north[5] and set(r['tags']) == {'나가기'}, r)
-    r = go(south[1], south[2] - 3, 'south_out')
+    r = go(south[1] + south[3] * 3, south[2] + south[4] * 3, 'south_out')
     ck('앞쪽 벽 입구에도 이름표가 뜬다', '입구' in r['tags'], r['tags'])
-    r = go(south[1], south[2] + 4, 'south_in')
+    r = go(south[1] - south[3] * 4, south[2] - south[4] * 4, 'south_in')
     ck('남쪽 문 건물 안에서도 나가기 표시가 뜬다', r['inB'] == south[5] and '나가기' in r['tags'], r)
+    # 건물 안: 가게 바닥·벽이 지어지고, 벽 윤곽이 땅 자료의 안쪽을 거의 다 채운다(윤곽을 못 읽으면 벽을 따라 상자가 늘어선 적이 있다)
+    m = pg.evaluate("()=>{const v=__dungeon.view,r=v.roomIn,c=__dungeon.ctx.city,b=c.buildings[r.id],x0=b.box[0]-c.half-3,y0=b.box[1]-c.half-3,w=b.box[2]-b.box[0]+7,d=b.box[3]-b.box[1]+7,o=r.outline(c,v.occ,r.id,x0,y0,w,d);return {id:r.id,wall:o.wall.reduce((a,q)=>a+q,0),fill:o.mask.reduce((a,q)=>a+q,0)/25/b.area,parts:r.G.children.length}}")
+    ck('들어간 건물의 안이 지어진다', m['id'] == south[5] and m['wall'] > 100 and 0.8 < m['fill'] < 2 and m['parts'] > 0, m)
+    n = pg.evaluate("()=>{const B=__dungeon.ctx.city.buildings;return [B.filter(b=>!b.doors.length).length,B.filter(b=>b.look!=='plain').length,B.length]}")
+    ck('거의 모든 건물에 문이 있고, 많은 문이 가게 앞면에 있다', n[0] <= 6 and n[1] > n[2] * 0.6, n)
+    px = pg.evaluate("()=>{const c=__dungeon.view.renderer.domElement;return c.width*c.height}")
+    ck('한 장에 그리는 점 수가 한도 안이다(레티나에서 덜컹거리지 않게)', px <= 2.45e6, px)
     q = pg.evaluate('__dungeon.state.places[0]')
     go(q['x'], q['y'] + 9, 'place_back')
     ck('되돌린 도시 그림이 처음과 같다', settle() == base)

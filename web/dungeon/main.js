@@ -119,6 +119,7 @@ function act(a) {
 // (도움말 H 는 창처럼 흐른다: 표를 띄워 둔 채 해 보며 익히는 사람이 있다)
 const pausedNow = () => openL === 'esc';
 function frame(now) {
+  if (state) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   lookStep();
   pollPad();

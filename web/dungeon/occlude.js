@@ -71,13 +71,13 @@ export class Occluder {
       const to = at.slice(), out = new ix.constructor(ix.length); for (let t = 0; t < T; t++) { const k = to[of[t]]++ * 3; out[k] = ix[t * 3]; out[k + 1] = ix[t * 3 + 1]; out[k + 2] = ix[t * 3 + 2]; }
       o.geometry.dispose(); o.geometry.setIndex(new THREE.BufferAttribute(out, 1));   // 새 버퍼로 통째로 올린다. 같은 버퍼에 두면 첫 장면에서 바로 비치는 건물이 있을 때 그 부분만 올라가 그림이 어긋난다
     }
-    this.parts = this.parts.map(({ o, at, w }) => ({ o, at, w }));
+    this.parts = this.parts.map(({ o, at, w }) => ({ o, at, w, all: o.geometry.index.array.slice() }));   // all: 비치는 동안 원래 그림에서는 세모꼴이 빠지므로, 벽을 재는 곳은 이 온전한 목록을 본다
   }
   // 문 앞에 튀어나온 벽면·기둥·차양보다 앞에 문을 달려면 얼마나 내야 하는가(m): 문 자리의 여러 점에서 벽을 향해 보아 가장 앞에 있는 면
   proud(b, d) {
     let best = 0;
-    for (const { o, at, w } of this.parts) {
-      const ix = o.geometry.index.array, P = [[], [], []];
+    for (const { all: ix, at, w } of this.parts) {
+      const P = [[], [], []];
       for (let t = at[b + 1]; t < at[b + 2]; t++) {
         for (let i = 0; i < 3; i++) { const v = ix[t * 3 + i] * 3, x = w[v] - d[0], y = -w[v + 2] - d[1]; P[i] = [y * d[2] - x * d[3], w[v + 1], x * d[2] + y * d[3]]; }   // 옆으로, 높이, 벽 밖으로
         const [A, B, C] = P, D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); if (Math.abs(D) < 1e-6 || Math.min(A[0], B[0], C[0]) > 1.4 || Math.max(A[0], B[0], C[0]) < -1.4 || Math.min(A[1], B[1], C[1]) > 2.7) continue;
@@ -94,8 +94,7 @@ export class Occluder {
   free(x, y, h, dx, dy, rise, max) {
     const ids = new Set(); for (let q = 0; q <= max + 0.5; q += 0.5) { const b = this.owner(x + dx * q, y + dy * q, LOW + 1); if (b) ids.add(b); }
     let best = max; const U = [-0.8, -0.4, 0, 0.4, 0.8];   // 옆까지 넓게 보아 기둥·모서리에 닿기 전에 미리 물러난다
-    for (const b of ids) for (const { o, at, w } of this.parts) {
-      const ix = o.geometry.index.array;
+    for (const b of ids) for (const { all: ix, at, w } of this.parts) {
       for (let t = at[b] * 3; t < at[b + 1] * 3; t += 3) {
         const i = ix[t] * 3, j = ix[t + 1] * 3, k = ix[t + 2] * 3;
         const ax = w[i] - x, ay = -w[i + 2] - y, bx = w[j] - x, by = -w[j + 2] - y, cx = w[k] - x, cy = -w[k + 2] - y;

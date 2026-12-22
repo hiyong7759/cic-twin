@@ -25,6 +25,7 @@ MIN_ROOM = 12                   # 이보다 작은 닫힌 칸 묶음은 기둥(�
 PROP_K, PROP_Z, PROP_R = 4, (0.4, 1.8), 0.4   # 거리 물건: 1 m 를 몇 칸으로, 몸에 걸리는 높이(m, 보도 턱 0.2 m 는 넘어간다), 러너 몸 반지름(m, 그림 속 어깨 폭쯤 — cbt.runner_r 보다 조금 작아 좁은 틈도 지난다)
 WALK_H = 0.08                   # 보도가 길바닥보다 솟은 높이(m, 그림에서 잰 값. 두 단이면 0.16)
 GATE_W, GATE_H, GATE_FRONT = 5.4, 5.0, 8   # 싸움터 문 자리: 벽 폭·높이, 앞에 트여야 하는 길이(m) — 간판 폭 5.4 m·높이 5 m(place.js)에 맞춤
+SHOP_COLS, SHOP_ROWS = 4, 6      # 가게 그림 한 장의 칸 수(nv_street.py SHOP_COLS 와 같다)
 DOOR_W = 3                      # 문 폭(칸 = m) — 근거 없음(러너 몸 폭 1 m 의 세 배)
 
 
@@ -130,9 +131,9 @@ def street_props(buildings):
             if (dx or dy) and np.hypot(dx, dy) <= PROP_R * PROP_K + 0.25:
                 out[max(0, dy):M + min(0, dy), max(0, dx):M + min(0, dx)] |= g[max(0, -dy):M + min(0, -dy), max(0, -dx):M + min(0, -dx)]
     for b in buildings:
-        for x, y, dx, dy in b["doors"]:
-            hx, hy = (3, DOOR_W / 2) if dx else (DOOR_W / 2, 3)
-            out[int((y - hy + HALF) * PROP_K):int((y + hy + HALF) * PROP_K), int((x - hx + HALF) * PROP_K):int((x + hx + HALF) * PROP_K)] = False
+        for x, y, nx, ny in b["doors"]:
+            for f in np.arange(-3, 3.01, 0.12):
+                for w in np.arange(-DOOR_W / 2, DOOR_W / 2 + 0.01, 0.12): out[int((y + ny * f + nx * w + HALF) * PROP_K), int((x + nx * f - ny * w + HALF) * PROP_K)] = False
     return runs(out)
 
 
@@ -143,6 +144,62 @@ def raised_floor():
         g = np.pad(stamp(t[np.ptp(t[:, :, 1], axis=1) < 0.02], WALK_H * v - 0.03, WALK_H * v + 0.03), 1); near = sum(g[1 + a:g.shape[0] - 1 + a, 1 + b:g.shape[1] - 1 + b].astype(np.int8) for a in (-1, 0, 1) for b in (-1, 0, 1))
         out[g[1:-1, 1:-1] | (near >= 6)] = v       # 점 사이로 빠진 칸은 둘레를 보고 메운다
     return runs(out)
+
+
+SHOP_KIND = ["bar", "shelf", "garage", "clinic", "arcade", "shelf", "repair", "garage", "cafe", "lobby", "shelf", "garage"]   # 가게 그림 칸의 종류(scripts/dungeon_art/nv_street.py _shop 의 순서. 자판기 = 진열대, 셔터 = 창고)
+SHUT = (2, 7, 11)                # 셔터·창고 문 그림: 다른 가게가 있으면 그쪽을 먼저 쓴다
+
+
+def shop_panels():
+    """가게 앞면 한 칸씩: [가운데 x, y, 바깥쪽 x, y, 폭, 그림 번호]. 그림 파일의 shop 재질에서 읽는다."""
+    b = SRC.read_bytes(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); out = []
+    def acc(i, cnt):
+        a = j["accessors"][i]; v = j["bufferViews"][a["bufferView"]]; c = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a["componentType"]]; z = np.dtype(c).itemsize; st = v.get("byteStride", cnt * z) // z
+        q = np.frombuffer(b, c, (a["count"] - 1) * st + cnt, 20 + n + 8 + v.get("byteOffset", 0) + a.get("byteOffset", 0)); q = np.lib.stride_tricks.as_strided(q, (a["count"], cnt), (st * z, z)); return q / np.iinfo(c).max if a.get("normalized") else q
+    for nd in j["nodes"]:
+        if "mesh" not in nd or nd.get("name", "").startswith("far"): continue
+        for p in j["meshes"][nd["mesh"]]["primitives"]:
+            if j["materials"][p["material"]].get("name") != "shop": continue
+            pos = acc(p["attributes"]["POSITION"], 3) * np.array(nd.get("scale", (1, 1, 1))) + np.array(nd.get("translation", (0, 0, 0))); uv = acc(p["attributes"]["TEXCOORD_0"], 2); idx = acc(p["indices"], 1)[:, 0].astype(int).reshape(-1, 6)
+            for q in idx:
+                v = pos[np.unique(q)]; t = uv[np.unique(q)].mean(axis=0); lo = v[v[:, 1] < 2]
+                if len(v) != 4 or len(lo) != 2: continue
+                (ax, _, az), (bx, _, bz) = lo; w = np.hypot(bx - ax, bz - az)
+                if w > 1: out.append([(ax + bx) / 2, -(az + bz) / 2, (bz - az) / w, (bx - ax) / w, w, int(uv[np.unique(q)][:, 0].min() * SHOP_COLS + 0.05) + SHOP_COLS * int(uv[np.unique(q)][:, 1].min() * SHOP_ROWS + 0.05)])
+    return out
+
+
+def door_fronts(tris, G):
+    """건물마다 문을 달 만한 자리: {건물 번호: [[점수(작을수록 좋다), x, y, 바깥쪽 x, y, 안 모습]]}. 가게 앞면이 먼저고, 없으면 넓은 벽."""
+    at = lambda x, y: G[int(np.floor(y + HALF)), int(np.floor(x + HALF))] if abs(x) < HALF - 1 and abs(y) < HALF - 1 else 1
+    stuff = overhang(load_tris(SRC, False, "body"), 0.5, 2.4); out = {}
+    def add(x, y, nx, ny, base, look):
+        if max(abs(x), abs(y)) > HALF - 6: return
+        for s in (1, -1):                                              # 어느 쪽이 건물 안인지는 땅 자료로 안다
+            b = next((v for v in (at(x - nx * s * f, y - ny * s * f) for f in (0.6, 1.2, 1.8, 2.4)) if v >= 2), 0)
+            if b and at(x + nx * s * 2.6, y + ny * s * 2.6) == 0: nx, ny = nx * s, ny * s; break
+        else: return
+        wall = lambda fs: any(at(x + nx * f - ny * w, y + ny * f + nx * w) != 0 for f in fs for w in (-1, 0, 1))
+        if wall((3.4, 4.2, 5)): base += 40                             # 앞이 5 m 는 트여야 들어갈 곳으로 보인다. 골목 안쪽 건물은 다른 자리가 없을 때만 좁은 쪽에 단다
+        mess = sum(bool(stuff(x + nx * f - ny * w, y + ny * f + nx * w)) for f in np.arange(1, 5, 0.5) for w in (-1, -0.5, 0, 0.5, 1))   # 문 앞을 가리는 노점·기둥·차
+        out.setdefault(int(b) - 2, []).append([base + mess * 0.4 + h32("front", round(x), round(y)) % 100 / 100, float(x), float(y), float(nx), float(ny), look])
+    for x, y, nx, ny, w, k in shop_panels():
+        if w > 3: add(x, y, nx, ny, 6 if k % 12 in SHUT else 0, SHOP_KIND[k % 12])
+    e = tris[(tris[:, :, 1].min(axis=1) < 1) & (tris[:, :, 1].max(axis=1) > 3)]; P = np.stack([e[:, :, 0], -e[:, :, 2]], axis=2); d = P[:, [1, 2, 0]] - P; L = np.hypot(d[..., 0], d[..., 1]); k = L.argmax(axis=1); i = np.arange(len(P))
+    for a, v, l in zip(P[i, k], d[i, k], L[i, k]):
+        if l > 2.7: add(a[0] + v[0] / 2, a[1] + v[1] / 2, v[1] / l, -v[0] / l, 30 - min(l, 14), "plain")
+    return out
+
+
+def carve(G, ext, bid, x, y, nx, ny):
+    """문 자리의 벽 칸을 문 폭만큼 뚫어 안팎을 잇는다. 이어지지 않으면 False."""
+    cell = lambda f, w: (int(np.floor(y + ny * f + nx * w + HALF)), int(np.floor(x + nx * f - ny * w + HALF)))
+    a = next((f for f in np.arange(0, 3.2, 0.2) if G[cell(f, 0)] == 0 and ext[cell(f, 0)]), None); b = next((f for f in np.arange(0, 3.2, 0.2) if G[cell(-f, 0)] == 2 + bid), None)
+    if a is None or b is None: return False
+    for f in np.arange(-b, a, 0.2):
+        for w in np.arange(-DOOR_W / 2 + 0.1, DOOR_W / 2, 0.2):
+            if G[cell(f, w)] == 1: G[cell(f, w)] = 2 + bid
+    return True
 
 
 def lit_door_spots(tris, G):
@@ -221,39 +278,26 @@ def main():
     bmap = {old: new for new, old in enumerate(rooms)}
     for old, new in bmap.items():
         G[lab == old] = 2 + new
-    buildings = []
+    buildings = []; fronts = door_fronts(tris, G)
     for old, bid in bmap.items():
         ys, xs = np.nonzero(G == 2 + bid)
         b = {"id": bid, "use": USES[h32("use", bid) % len(USES)], "area": int(len(xs)),
              "box": [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())],
              "c": [round(float(xs.mean()) + 0.5 - HALF, 1), round(float(ys.mean()) + 0.5 - HALF, 1)], "doors": []}
-        # 문: 벽 한 겹(두께 1~3칸)을 사이에 두고 안과 바깥이 마주 보는 곳. 건물 번호로 골라 늘 같은 자리
-        cand = []
-        for y, x in zip(ys, xs):
-            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                for t in (1, 2, 3):
-                    wy, wx = y + dy * t, x + dx * t
-                    oy, ox = wy + dy, wx + dx
-                    if not (0 <= oy < N and 0 <= ox < N) or G[wy, wx] != 1:
-                        break
-                    if G[oy, ox] == 0 and ext[oy, ox]:
-                        cand.append((y, x, dy, dx, t)); break
-        if not cand:
-            buildings.append(b); continue
-        nd = 1 if b["area"] < 900 else 2
-        picks = []
-        for j in range(nd):
-            c = cand[h32("door", bid, j) % len(cand)]
-            if all(abs(c[0] - p[0]) + abs(c[1] - p[1]) > 20 for p in picks):
-                picks.append(c)
-        for (y, x, dy, dx, t) in picks:
-            px, py = (abs(dy), abs(dx))        # 문 폭 방향(벽을 따라)
-            for w in range(-(DOOR_W // 2), DOOR_W // 2 + 1):
-                for s in range(1, t + 1):
-                    wy, wx = y + dy * s + py * w, x + dx * s + px * w
-                    if 0 <= wy < N and 0 <= wx < N and G[wy, wx] == 1:
-                        G[wy, wx] = 2 + bid
-            b["doors"].append([round(x + dx * (t + 1) * 0.5 + 0.5 - HALF, 1), round(y + dy * (t + 1) * 0.5 + 0.5 - HALF, 1), dx, dy])
+        # 문: 가게 앞면 한 칸의 가운데에, 벽이 보는 방향 그대로. 가게가 없는 건물은 가장 넓고 앞이 트인 벽의 가운데(FLD-06)
+        spots_ = sorted(fronts.get(bid, []), key=lambda f: f[0])
+        b["look"] = spots_[0][5] if spots_ else "plain"
+        for f in spots_:
+            if len(b["doors"]) >= (1 if b["area"] < 900 else 2): break
+            _, x, y, nx, ny, _ = f
+            if any(np.hypot(x - d[0], y - d[1]) < 20 for d in b["doors"]) or not carve(G, ext, bid, x, y, nx, ny): continue
+            b["doors"].append([round(x, 2), round(y, 2), round(nx, 3), round(ny, 3)])
+        if not b["doors"]:                                                # 앞이 막힌 벽뿐인 건물: 안팎이 마주 보는 칸 아무 데나(전에 쓰던 방법)
+            cand = [(x + dx * t, y + dy * t, dx, dy) for y, x in zip(ys, xs) for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)) for t in (1, 2, 3)
+                    if 0 < y + dy * (t + 1) < N and 0 < x + dx * (t + 1) < N and all(G[y + dy * k, x + dx * k] == 1 for k in range(1, t + 1)) and G[y + dy * (t + 1), x + dx * (t + 1)] == 0 and ext[y + dy * (t + 1), x + dx * (t + 1)]]
+            if cand:
+                x, y, dx, dy = cand[h32("door", bid, 0) % len(cand)]; x, y = float(x + 0.5 - HALF), float(y + 0.5 - HALF)
+                if carve(G, ext, bid, x, y, dx, dy): b["doors"].append([x, y, dx, dy])
         # 가구·기둥: 넓은 건물 안에 몇 개(원거리 탄을 막고 숨을 곳, FLD-06). 문에서 걸어 닿는 칸이 끊기지 않을 때만 둔다
         if b["area"] >= 80:
             nf = min(12, b["area"] // 150 + 1)
