@@ -27,6 +27,7 @@ ap.add_argument("--seed", type=int, default=7)
 ap.add_argument("--no-glb", action="store_true")
 ap.add_argument("--day", action="store_true", help="낮 렌더: 네온·창·가로등 빛을 모두 끄고 해와 하늘빛만으로 그린다(사용자 \"낮에는 어떻게 되는지 … 조명 없는 상태\")")
 ap.add_argument("--tex", type=int, default=4096, help="바닥 그림 크기")
+ap.add_argument("--real", default="", help="시안: 실제 건물 외곽선 파일(zone_real.py 가 만든 json). 건물 자리·모양은 현실 그대로, 높이와 겉모습만 바꾼다")
 ap.add_argument("--blend", default="", help="장면을 .blend 로 저장(빛·합성만 바꿔 다시 찍을 때)")
 ap.add_argument("--gpu", action="store_true", help="GPU(Mac 은 Metal)로 렌더. 없으면 CPU")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
@@ -423,6 +424,12 @@ for blk in BLOCKS:
         for lot in split_poly(inner, 17):
             lots.append((lot, "auto", sb, skel))
 
+if args.real:            # 시안: 필지를 나누지 않고 실제 건물 자리를 쓴다
+    lots = []; REALH = {}
+    for q in json.load(open(args.real)):
+        p = biggest(Polygon(q["ring"]).buffer(0))
+        if p is None or p.area < 30: continue
+        p = biggest(p.simplify(.6).buffer(1.6, join_style=2)); REALH[len(lots)] = q["h"]; lots.append((p, "auto", 14, False))
 # 대형 탑 세 동: 중심 가까운 큰 필지에서, 서로 150 m 이상 떨어지게
 cand = sorted([(l[0].area, i) for i, l in enumerate(lots) if l[1] == "auto" and not l[3] and
                math.hypot(l[0].centroid.x - CORE[0], l[0].centroid.y - CORE[1]) < 230 and l[0].area > 900], reverse=True)
@@ -490,6 +497,8 @@ for i, (lot, kind, sb, skel) in enumerate(lots):
         H = h if kind != "shop" else rng.uniform(8, 20)
     else:
         H = rng.uniform(7, 22) if d > 100 else rng.uniform(9, 26)
+    if args.real and i not in mega:       # 높이: 실제 높이에 비례해 키운다(낮은 건물 2.6배, 높은 건물 4배쯤). 실제로 높은 건물이 여기서도 높다
+        rh = REALH[i]; H = max(7.0, rh * (2.6 if rh < 9 else 4.0) * rng.uniform(.9, 1.15)); kind = "tower" if H > 95 and foot.area > 300 else "mid" if H > 24 else "shop"
     if MEGA and foot.intersects(MEGA[0].buffer(7)):
         foot = biggest(foot.difference(MEGA[0].buffer(7)))
         if foot is None or foot.area < 60:

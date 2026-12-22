@@ -9,7 +9,7 @@ import bpy, bmesh
 from mathutils import Vector, Matrix, geometry
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get("NV_OUT") or os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
 TEX = os.path.join(OUT, "tex"); os.makedirs(TEX, exist_ok=True)
 
 # media-art-writer data/artists.json 의 NEON-V 팔레트(#FF00FF #00FFFF #1A0033 #FF6B35)
