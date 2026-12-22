@@ -314,10 +314,11 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const own = !this.chase.on ? -1 : R.inB >= 0 ? R.inB : ctx.city.at(rx - R.fx * 1.2, ry - R.fy * 1.2) - 2;
     const sill = own >= 0 && ctx.city.buildings[own].doors.some((d) => { const x = rx - d[0], y = ry - d[1], a = x * d[2] + y * d[3]; return a > -0.6 && a < 1.4 && Math.abs(x * d[3] - y * d[2]) < 1.5 && R.fx * d[2] + R.fy * d[3] > 0.3; }), inNo = sill ? -1 : R.inB;
     // 카메라: 러너를 따라 남쪽 위에서
+    const boxed = rush && s.run.opened && (this.focusBox || performance.now() < (this.boxTill || 0));   // 상자를 여는 동안 카메라가 상자 쪽으로 다가간다
     const cm = rush ? CAM_RUSH : inRift ? CAM_RIFT : CAM;
-    const [fx, fy, fh] = this.follow.step([rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
+    const [fx, fy, fh] = this.follow.step(boxed ? [rx * 0.35 + RUSH_ROOM.box[0] * 0.65, ry * 0.35 + RUSH_ROOM.box[1] * 0.65, rh] : [rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
     const camT = V(fx, fy + cm.ahead, 0);
-    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8);
+    this.zoom += (this.zoomT * (boxed ? 0.72 : 1) - this.zoom) * Math.min(1, dt * (boxed || this.wasBoxed ? 3 : 8)); this.wasBoxed = boxed || (this.wasBoxed && this.zoom < this.zoomT * 0.97);
     const want = V(fx, fy - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
     this.top.lerp(want, Math.min(1, dt * 6)); const jump = this.top.distanceTo(want) > 40; if (jump) this.top.copy(want);
     this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, inRift ? -1 : inNo, jump || cutTo, dt); this.cut.hole.value = sill ? this.chase.dist + 0.8 : this.chase.hole;
@@ -640,6 +641,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       n.mixer.update(dt);
     }
   }
+  openBox(hex) { this.boxHex = new THREE.Color(hex).getHex(); this.boxTill = performance.now() + 1700; this.litC = this.boxHex; }
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx, ctx, s) {
     for (const f of fx) {

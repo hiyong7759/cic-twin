@@ -180,7 +180,7 @@ export const nearBox = (s, ctx) => isRush(s) && s.run.phase === 'loot' && !s.run
 // 보상 상자(RSH-05): 재화·재료, 장비는 운 보정과 함께. 이 문은 꺼지고 다른 건물에 켜진다
 export function openRushBox(s, ctx) {
   const C = ctx.C, run = s.run, p = s.places.find((q) => q.id === run.place), attr = run.attr || D.ATTRS[Math.floor(rng(s.seed, 'drop', run.rift, 'mat') * 4)];
-  const rw = { credit: Math.round(C['rsh.credit'] * tw(ctx, run.tier)), mat: C['rsh.mat'], attr, item: null, seals: run.seals };
+  const rw = { credit: Math.round(C['rsh.credit'] * tw(ctx, run.tier)), mat: C['rsh.mat'], attr, item: null, seals: run.seals, best: !!s.best && run.seals > s.best };
   s.credit += rw.credit; s.materials[attr] = (s.materials[attr] || 0) + rw.mat;
   if (rng(s.seed, 'drop', run.rift, run.tier, 'roll') < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropItem(s, ctx, run.tier, run.rift); s.pity.drop = 0; } else s.pity.drop += 1;
   s.zones.z0.purify = Math.min(100, s.zones.z0.purify + C['rsh.purify']);

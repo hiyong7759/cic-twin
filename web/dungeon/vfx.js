@@ -122,6 +122,15 @@ export class Vfx {
   weak(f) { this.bit(FLARE, [f.x, f.y, 0.9], [0, 0, 0], 0.22, 1.5, 0xffffff); this.spray(f.x, f.y, 0.8, 8, 6, 0xffffff, { up: 4, life: 0.4 }); }
   // 스킬을 키운 순간: 러너를 감싸고 솟는 빛
   grow(x, y, c) { this.fence(x, y, 1.1, 7, 0.8, c, { from: 0.75, k: 1.2 }); this.fence(x, y, 5, 1.6, 0.6, c, { from: 0.1 }); this.mark(SIGIL, x, y, 3.2, 3.2, 1.2, c); this.mark(WAVE, x, y, 6.5, 6.5, 0.7, c, { from: 0.08 }); this.spray(x, y, 0.2, 40, 2, c, { r: 1.2, up: 9, g: 3, life: 1, size: 0.07 }); }
+  // 보상 상자: 내려앉기 → 빛을 빨아들이기 → 터지며 빛 기둥과 조각이 솟았다가 러너에게 모인다. c = 가장 좋은 보상의 색
+  land(x, y) { const c = 0xffb43a; this.mark(WAVE, x, y, 5, 5, 0.6, c, { from: 0.15, k: 1.2 }); this.mark(GLOW, x, y, 3.5, 3.5, 0.5, c); this.fence(x, y, 2.6, 1.1, 0.4, c, { from: 0.4 }); this.spray(x, y, 0.15, 36, 9, c, { up: 3, life: 0.6, size: 0.07, r: 0.8 }); }
+  gather(x, y, c) { for (let i = 0; i < 4; i++) { const a = rnd(6.28), r = rnd(2.5, 4.5), z = rnd(0.2, 3), T = rnd(0.25, 0.4); this.bit(LINE, [x + Math.cos(a) * r, y + Math.sin(a) * r, z], [-Math.cos(a) * r / T, -Math.sin(a) * r / T, (0.6 - z) / T], T, 0.04, c, { long: 1.6 }); } }
+  jackpot(x, y, c) {
+    this.bit(FLARE, [x, y, 1], [0, 0, 0], 0.5, 5, c); this.fence(x, y, 0.75, 16, 1.7, c, { from: 0.9, k: 1.5 }); this.fence(x, y, 0.4, 18, 1.3, 0xffffff, { from: 0.9, k: 0.5 });
+    for (let i = 0; i < 3; i++) this.mark(WAVE, x, y, 5 + i * 2.5, 5 + i * 2.5, 0.8, c, { from: 0.05, wait: i * 0.13, k: 0.75 }); this.mark(SIGIL, x, y, 3.4, 3.4, 2.2, c); this.fence(x, y, 6, 1.8, 0.6, c, { from: 0.1 });
+    this.spray(x, y, 0.8, 90, 6, c, { up: 15, life: 1.5, size: 0.09, g: 13 }); this.spray(x, y, 0.8, 50, 4.5, 0xffc04a, { up: 12, life: 1.6, size: 0.08, g: 12 }); this.spray(x, y, 0.8, 24, 9, 0xffffff, { up: 9, life: 0.7, size: 0.05 });
+    for (let i = 0; i < 26; i++) this.bit(HOME, [x, y, 1], [rnd(-5, 5), rnd(-5, 5), rnd(5, 11)], rnd(0.9, 1.5), 0.1, i % 2 ? c : 0xffc04a, { wait: 0.25 + rnd(0.4), long: 1.3 });
+  }
   // 남아 있는 장판: 매 장면 자리만 다시 적는다
   areas(list, ctx) { const n = Math.min(40, list.length); this.zone.g.instanceCount = n; for (let i = 0; i < n; i++) { const e = list[i], c = e.kind === 'steam' ? 0xdfe8ff : e.attr ? ATTR[e.attr] : this.colorOf(e.id, ctx); this.zone.put({ iP: [e.x, (this.flat?.(e.x, e.y, 1) || 0) + 0.06, -e.y, 0], iS: [e.r, e.r, 1, e.kind === 'steam' ? GLOW : SIGIL], iC: [...this.rgb(c, 0.9), 0], iT: [this.t - 0.4, 1] }, i); } }
   update(dt, x, y, h) { this.t += dt; this.uni.uTime.value = this.t; this.uni.uRun.value.set(x, h + 1.1, -y); }

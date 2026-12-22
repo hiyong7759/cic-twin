@@ -78,7 +78,11 @@ export class Doors {
   update(places, rx, ry, show, city) {
     this.city = city;
     const key = places.map((p) => p.id).join();
-    if (key !== this.key) { this.key = key; this.G.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); } }); this.G.clear(); for (const p of places) this.G.add(this.make(p)); }
+    if (key !== this.key && (show || !this.key)) {   // 바뀐 문만, 도시에 있을 때만 다시 짓는다: 전부 다시 지으면 보상 상자를 여는 순간 0.6초 멈췄다(2026-12-23)
+      this.key = key; const want = new Map(places.map((p) => [p.id, p]));
+      for (const g of [...this.G.children]) { const p = want.get(g.userData.p.id); if (p && p.x === g.userData.p.x && p.y === g.userData.p.y) { g.userData.p = p; want.delete(p.id); continue; } g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); } }); this.G.remove(g); }
+      for (const p of want.values()) this.G.add(this.make(p));
+    }
     let near = null, bd = 60;
     for (const g of this.G.children) { const p = g.userData.p, d = Math.hypot(p.x - rx, p.y - ry); g.visible = show && d < 130 && !this.behind(p, rx, ry); if (g.visible && d < bd) { bd = d; near = p; } }   // 러너가 그 건물 뒤에 있으면 문이 러너를 가리지 않게 숨긴다
     this.light.intensity = near ? 60 : 0;
@@ -123,10 +127,23 @@ export class RushRoom {
     // 보상 상자: 닫힌 것과 연 것을 둘 다 지어 두고 바꿔 보인다
     this.chests = [false, true].map((open) => { const g = new THREE.Group(); g.visible = false; G.add(g); chest(kit(view, g, 0, 0), box[0], box[1], 0xffc04a, open); return g; });
   }
+  // 보상 상자: 버티면 위에서 떨어져 내려앉고, 열면 0.8초 떨며 부풀다가 터지듯 열린다(보기 전용 — 보상은 누른 순간 규칙이 이미 정했다)
+  chest(loot, opened, t) {
+    const [shut, open] = this.chests, [bx, by] = RUSH_ROOM.box, v = this.view.fxv;
+    if (!loot) { shut.visible = open.visible = false; this.fall = this.open0 = null; return; }
+    if (this.fall == null) { this.fall = t + (opened ? -9 : 0.55); this.landed = opened; this.open0 = opened ? -9 : null; }
+    if (opened && this.open0 == null) this.open0 = t;
+    const k = (t - this.fall) / 0.4, q = opened ? t - this.open0 : -1, wild = q >= 0 && q < 0.8;
+    shut.visible = k > 0 && (!opened || wild); open.visible = opened && !wild;
+    if (k >= 1 && !this.landed) { this.landed = true; v.land(bx, by); }
+    if (wild && t > (this.suck || 0)) { this.suck = t + 0.05; v.gather(bx, by, this.view.boxHex || 0xffc04a); }
+    if (opened && !wild && this.open0 > 0 && this.burst !== this.open0) { this.burst = this.open0; v.jackpot(bx, by, this.view.boxHex || 0xffc04a); }
+    const p = wild ? q / 0.8 : 0, z = 1 + 0.16 * p * p, a = Math.sin(t * 70) * 0.05 * p; shut.scale.setScalar(z); shut.rotation.z = a; shut.position.set(bx * (1 - z), (k < 1 ? 12 * (1 - Math.max(0, k) ** 2) : 0) - Math.abs(a) * 0.4, -by * (1 - z));
+  }
   update(s, ctx, t) {
     const run = s.run, left = Math.ceil(rushLeft(s, ctx)), loot = run.phase === 'loot', txt = loot ? '끝' : String(left);
     if (txt !== this.clockTxt) { this.clockTxt = txt; const { cv, t: tex } = this.clock.userData; drawText(cv, txt, loot ? '#7dffb0' : left <= 30 ? '#ff5a4a' : left <= 60 ? '#ffe066' : '#ffffff', 210); tex.needsUpdate = true; }
-    this.lights.visible = !loot; this.chests[0].visible = loot && !run.opened; this.chests[1].visible = loot && run.opened;
+    this.lights.visible = !loot; this.chest(loot, run.opened, t);
     const want = rushEdge(s, ctx), { w: W, h: H } = RUSH_ROOM; this.edge += (want - this.edge) * 0.08; if (Math.abs(want - this.edge) < 0.01) this.edge = want;
     const e = this.edge, on = e > 0.05; this.edgeM.opacity = 0.3 + 0.12 * Math.sin(t * 5);
     [[0, H / 2 - e / 2, W, e], [0, -H / 2 + e / 2, W, e], [-W / 2 + e / 2, 0, e, H - e * 2], [W / 2 - e / 2, 0, e, H - e * 2]].forEach(([x, y, w, h], i) => { const m = this.edges[i], l = this.edgeL[i], sx = i === 2 ? 1 : i === 3 ? -1 : 0, sy = i === 0 ? -1 : i === 1 ? 1 : 0; m.visible = l.visible = on; if (!on) return; m.position.set(x, 0.045, -y); m.scale.set(w, 1, h); l.position.set(x + sx * e / 2, 0.05, -(y + sy * e / 2)); l.scale.set(i < 2 ? W - e * 2 : 0.08, 1, i < 2 ? 0.08 : h); });

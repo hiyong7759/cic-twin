@@ -7,6 +7,9 @@ let ac = null, master = null, wet = null, band = null, noiseBuf = null, last = {
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let on = load('dungeon.sfx', '1') !== '0', music = load('dungeon.music', '1') !== '0', vol = (() => { const v = parseFloat(load('dungeon.vol', '1')); return v >= 0 && v <= 1 ? v : 1; })();   // vol = 소리 크기 0~1
 const LOUD = 0.55;
+let mvol = (() => { const v = parseFloat(load('dungeon.mvol', '1')); return v >= 0 && v <= 1 ? v : 1; })();   // 음악만의 크기
+export const musVol = () => mvol;
+export function setMusVol(v) { mvol = Math.max(0, Math.min(1, v)); save('dungeon.mvol', String(mvol)); if (timer) band.gain.setTargetAtTime(0.42 * mvol + 0.0001, ac.currentTime, 0.05); }
 export const sfxOn = () => on, sfxVol = () => vol, musicOn = () => music;
 export function setVol(v) { vol = Math.max(0, Math.min(1, v)); save('dungeon.vol', String(vol)); if (master) master.gain.value = LOUD * vol; }
 export function setSfx(v) { on = !!v; save('dungeon.sfx', v ? '1' : '0'); }
@@ -64,6 +67,17 @@ export const SFX = {
   pick: () => { if (free('pick', 0.3)) { air(0, { d: 0.42, v: 0.26, f0: 400, f1: 7000, a: 0.34, q: 1.4, send: 0.3 }); for (const [i, n] of [5, 7, 10, 12].entries()) chime(i * 0.05, note(n), { d: 0.7, v: 0.12, send: 0.6 }); } },   // 고른 순간 → 420 ms 뒤 grow 가 이어받는다
   grow: () => { if (free('grow', 0.3)) { osc(0, { f0: 130, f1: 30, d: 0.7, v: 0.8 }); air(0, { d: 0.45, v: 0.35, type: 'lowpass', f0: 6000, f1: 200, send: 0.5 }); for (const f of [220, 277, 330]) osc(0, { f0: f, d: 0.7, type: 'sawtooth', v: 0.07, cut: 5000, cut1: 400, det: 10, send: 0.5 }); } },
   pack: () => { if (free('pack', 0.5)) { osc(0, { f0: 70, f1: 45, d: 0.35, type: 'square', v: 0.1, cut: 500, cut1: 120, send: 0.3 }); air(0, { d: 0.2, v: 0.1, f0: 500, f1: 180, send: 0.2 }); } },   // 문이 열리고 한 떼가 들어온다
+  // 보상: 내려앉기 → 모으기(0.8초) → 터짐(등급이 높을수록 화음이 두껍다) → 제목·수·물건
+  land: () => { if (free('land', 0.3)) { osc(0, { f0: 95, f1: 27, d: 0.6, v: 0.9 }); air(0, { d: 0.25, v: 0.45, type: 'lowpass', f0: 2600, f1: 150, send: 0.4 }); for (const f of [523, 787, 1190]) osc(0, { f0: f, d: 0.35, type: 'triangle', v: 0.06, send: 0.5 }); } },
+  charge: () => { if (free('charge', 0.5)) { osc(0, { f0: 70, f1: 420, d: 0.82, type: 'sawtooth', v: 0.2, a: 0.7, cut: 400, cut1: 5200, det: 12, send: 0.3 }); air(0, { d: 0.82, v: 0.34, f0: 300, f1: 7000, a: 0.72, q: 1.6, send: 0.3 }); for (let i = 0; i < 9; i++) osc(0.8 * (1 - (1 - i / 9) ** 1.8), { f0: 180 + i * 22, f1: 90, d: 0.06, type: 'square', v: 0.07, cut: 1400 }); } },
+  burst: (g) => { if (free('burst', 0.5)) { osc(0, { f0: 130, f1: 24, d: 1, v: 0.95 }); air(0, { d: 0.7, v: 0.55, type: 'lowpass', f0: 7000, f1: 200, send: 0.6 }); air(0, { d: 0.04, v: 0.5, type: 'highpass', f0: 2500 }); [220, 277.2, 329.6, 440, ...(g > 0 ? [554.4, 659.3] : []), ...(g > 1 ? [880, 1108.7] : [])].forEach((f, i) => osc(0.02, { f0: f, d: 1.5, type: 'sawtooth', v: 0.075, a: 0.01, cut: 6500, cut1: 500, det: 9, send: 0.6, pan: (i % 3 - 1) * 0.4 })); for (let i = 0; i < 12; i++) chime(0.12 + i * 0.055, 880 * 2 ** ([0, 4, 7, 12][i % 4] / 12) * (1 + (i >> 2) * 0.5), { d: 0.5, v: 0.05, send: 0.7, pan: Math.sin(i * 2) * 0.6 }); } },
+  slam: () => { if (free('slam', 0.3)) { osc(0, { f0: 120, f1: 30, d: 0.5, v: 0.8 }); air(0, { d: 0.2, v: 0.4, type: 'lowpass', f0: 5000, f1: 300, send: 0.4 }); for (const f of [220, 330, 440, 554.4]) osc(0, { f0: f, d: 0.7, type: 'sawtooth', v: 0.07, cut: 4500, cut1: 700, det: 8, send: 0.5 }); } },
+  count: (k) => { if (free('count', 0.035)) osc(0, { f0: 620 + k * 700, d: 0.03, type: 'triangle', v: 0.1 }); },
+  coin: () => { if (free('coin', 0.05)) { const k = vary(0.03); chime(0, 1319 * k, { d: 0.12, v: 0.09, send: 0.2 }); chime(0.055, 1760 * k, { d: 0.3, v: 0.1, send: 0.3 }); } },
+  token: (i) => { if (free('token', 0.1)) { osc(0, { f0: 160, f1: 60, d: 0.12, v: 0.4 }); for (const [j, q] of [0, 4, 7].entries()) chime(j * 0.045, 660 * 2 ** ((q + i * 2) / 12), { d: 0.4, v: 0.1, send: 0.4 }); } },
+  stamp: () => { if (free('stamp', 0.2)) { osc(0, { f0: 210, f1: 45, d: 0.16, v: 0.75 }); air(0, { d: 0.07, v: 0.45, f0: 1800, f1: 700, send: 0.2 }); chime(0.05, 1760, { d: 0.6, v: 0.1, send: 0.6 }); } },
+  prize: (g) => { if (free('prize', 0.4)) { osc(0, { f0: 110, f1: 28, d: 0.8, v: 0.85 }); air(0, { d: 0.4, v: 0.3, f0: 800, f1: 7000, a: 0.05, q: 1.2, send: 0.5 }); [[440, 554.4, 659.3], [440, 554.4, 659.3, 880], [554.4, 659.3, 880, 1108.7, 1318.5]][g].forEach((f, i) => { osc(i * 0.07, { f0: f, d: 0.9, type: 'sawtooth', v: 0.09, cut: 5000, cut1: 900, det: 7, send: 0.6 }); chime(i * 0.07, f * 2, { d: 1.2, v: 0.09, send: 0.8 }); }); } },
+  panel: (open) => { if (free('panel', 0.08)) air(0, { d: 0.12, v: 0.14, f0: open ? 700 : 2600, f1: open ? 3000 : 600, a: 0.02, q: 1.3 }); },
   tick: (n) => { if (free('tick', 0.5)) osc(0, { f0: n <= 3 ? 1320 : 990, d: 0.09, type: 'triangle', v: 0.16, send: 0.3 }); },   // 끝 10초 초읽기
 };
 const CAST = {
@@ -87,8 +101,8 @@ function schedule() {
 }
 export const MUSIC = {
   playing: () => !!timer,
-  start() { if (!music || timer || !ready()) return; step = 0; beatT = ac.currentTime + 0.05; band.gain.cancelScheduledValues(0); band.gain.setTargetAtTime(0.42, ac.currentTime, 0.4); timer = setInterval(schedule, 30); },
+  start() { if (!music || timer || !ready()) return; step = 0; beatT = ac.currentTime + 0.05; band.gain.cancelScheduledValues(0); band.gain.setTargetAtTime(0.42 * mvol + 0.0001, ac.currentTime, 0.4); timer = setInterval(schedule, 30); },
   stop() { if (!timer) return; clearInterval(timer); timer = 0; band.gain.setTargetAtTime(0.0001, ac.currentTime, 0.15); },
   level(n) { level = n; },
-  duck(v) { if (timer) band.gain.setTargetAtTime(v ? 0.13 : 0.42, ac.currentTime, 0.12); },   // 카드를 고르는 동안은 작게
+  duck(v) { if (timer) band.gain.setTargetAtTime((v ? 0.13 : 0.42) * mvol + 0.0001, ac.currentTime, 0.12); },   // 카드를 고르는 동안은 작게
 };
