@@ -48,19 +48,28 @@ export function patchLook(m, look, { reflect = false } = {}) {
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     Object.assign(sh.uniforms, look.u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLw;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLw, vLp;')
       .replace('#include <project_vertex>', `#include <project_vertex>
   { vec4 q = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
-    q = instanceMatrix * q;
+    vLp = transformed * length(instanceMatrix[0].xyz); q = instanceMatrix * q;      // 물건에 붙은 좌표: 차가 달려도 때 무늬가 미끄러지지 않는다
   #endif
-    vLw = (modelMatrix * q).xyz; }`);
+    vLw = (modelMatrix * q).xyz;
+  #ifndef USE_INSTANCING
+    vLp = vLw;
+  #endif
+  }`);
     const bare = !m.map && !(m.emissive && m.emissive.getHex() !== 0) || m.name === 'kit';     // 그림이 없는 단색 부품·물건: 때와 얼룩을 계산으로 얹는다
+    const cheap = bare && !!look.theme.wear;      // 때 무늬를 그림에서 읽는다: 잡음 계산(화소마다 해시 24번)보다 훨씬 가볍다
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-${bare ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+${bare && !cheap ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
-varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }' : ''} ${worn ? 'uniform sampler2D uWe;' : ''} ${air ? 'uniform float uAir;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (bare ? `
+varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }' : ''} ${worn || cheap ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (cheap ? `
+  { vec3 dx = dFdx(vLp), dy = dFdy(vLp), an = abs(cross(dx, dy)); vec2 t, tx, ty; if (an.y >= an.x && an.y >= an.z) { t = vLp.xz; tx = dx.xz; ty = dy.xz; } else if (an.x > an.z) { t = vLp.zy; tx = dx.zy; ty = dy.zy; } else { t = vLp.xy; tx = dx.xy; ty = dy.xy; }      // 면이 바라보는 쪽에 맞춰 붙인다
+    float lv = 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 9.0, a = textureLod(uWe, t * 0.105, lv - 3.25).g; vec3 b = textureLod(uWe, t * 0.43 + 0.5, lv - 1.22).rgb;      // 흐림 단계를 직접 구한다(textureGrad 는 훨씬 느리다)
+    float n = clamp(a * 0.55 + b.g * 0.40 + b.b * 0.30, 0.0, 1.0);
+    diffuseColor.rgb *= mix(1.06, 0.42, n); roughnessFactor = clamp(roughnessFactor + mix(-0.03, 0.30, n), 0.05, 1.0); }` : bare ? `
   { float n = lkN(vLw * 1.7) * 0.5 + lkN(vLw * 4.3) * 0.3 + lkN(vLw * 11.0) * 0.2; diffuseColor.rgb *= mix(0.45, 1.08, smoothstep(0.30, 0.66, n)); roughnessFactor = clamp(roughnessFactor + mix(0.28, -0.02, smoothstep(0.38, 0.68, n)), 0.05, 1.0); }` : ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (worn ? `
   { vec3 a = texture2D(uWe, vLw.xz / 21.0).rgb, b = texture2D(uWe, vLw.zx / 7.3 + 0.37).rgb; float ck = max(a.r, b.r * a.g), st = a.g * 0.62;      // 큰 무늬와 작은 무늬를 겹쳐 되풀이가 안 보이게

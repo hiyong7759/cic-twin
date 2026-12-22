@@ -239,7 +239,7 @@ async function load(url) {
   }
   throw new Error(url + " 를 읽지 못했습니다");
 }
-let props = null, cast = null, views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
+let runnerFail = false, props = null, cast = null, views = null, far = [], runner = null, mixer = null, clips = {}, curAction = null;
 let slots = {};   // slot → variant → [Object3D]
 const runners = {};
 let curAnim = "walk";
@@ -280,7 +280,14 @@ try {
   gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
   gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); if (CITY === "neon" && o.isMesh && /^neon_/.test(o.material?.name || "") && !neons.includes(o.material)) neons.push(o.material); });
   setView("walk");
-  msg.textContent = "러너 불러오는 중…";
+  await renderer.compileAsync(cityScene, camCity).catch(() => {});      // 첫 장면에서 멈칫하지 않게 미리 준비
+  msg.hidden = true; loadRunners().catch((e) => { runnerFail = true; msg.textContent = "러너를 불러오지 못했습니다"; console.error(e); });      // 도시부터 보여 주고 러너는 뒤에서 읽는다
+} catch (e) {
+  msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
+  console.error(e);
+}
+
+async function loadRunners() {
   for (const [g, file] of [["f", "runner.glb"], ["m", "runner_m.glb"]]) {
     let gr; try { gr = await load(file); } catch (e) { if (g === "f") throw e; const b = document.querySelector('[data-gen="m"]'); if (b) b.style.display = "none"; continue; }   // 남자는 아직 없을 수 있다
     const R = { scene: gr.scene, slots: {}, clips: {}, gems: new Set() };
@@ -296,13 +303,9 @@ try {
   }
   buildRunnerStage();
   useRunner("f");
-  msg.hidden = true;
-  if (views) castStage(cityScene, load, views.walk).then((c) => { cast = c; document.querySelector('[data-cam="cast"]').hidden = !c; }).catch((e) => console.error(e));
-} catch (e) {
-  msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
-  console.error(e);
+  if (mode === "runner") msg.hidden = true;
+  if (views) { cast = await castStage(cityScene, load, views.walk); document.querySelector('[data-cam="cast"]').hidden = !cast; }
 }
-
 function useRunner(g) {
   if (runner) runScene.remove(runner);
   const R = runners[g]; runner = R.scene; slots = R.slots; mixer = R.mixer; clips = R.clips; curAction = null;
@@ -383,7 +386,7 @@ function setMode(m) {
 let bBloomOn = true;
 const fold = (v) => { document.body.classList.toggle("fold", v); $("#bPanel").setAttribute("aria-pressed", !v); };
 $("#bPanel").onclick = () => fold(!document.body.classList.contains("fold")); fold(false);
-$("#tabCity").onclick = () => setMode("city"); $("#tabRunner").onclick = () => setMode("runner");
+$("#tabCity").onclick = () => { setMode("city"); msg.hidden = true; }; $("#tabRunner").onclick = () => { setMode("runner"); if (!runner) { if (!runnerFail) msg.textContent = "러너 불러오는 중…"; msg.hidden = false; } };
 document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
 document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
 document.querySelectorAll("[data-gen]").forEach((b) => b.addEventListener("click", () => useRunner(b.dataset.gen)));
