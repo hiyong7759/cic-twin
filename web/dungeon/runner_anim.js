@@ -173,9 +173,10 @@ export class RunnerAnim {
   /** 디딘 발을 땅에 붙인다. 달릴 때는 디딘 동안만, 서 있을 때는 몸이 멀어지면 발을 떼어 옮긴다 */
   _feet(F, F0, { h, s, yaw, turn, pos }) {
     const cx = pos.x + this.drift[0], cz = pos.z + this.drift[1], c = Math.cos(yaw), n = Math.sin(yaw), toW = (p) => [cx + p[0] * c + p[2] * n, p[1], cz - p[0] * n + p[2] * c], toM = (w) => { const x = w[0] - cx, z = w[2] - cz; return [x * c - z * n, w[1], x * n + z * c]; };
-    const stand = s < 0.55 && !this.full, by = yaw + turn;
+    const stand = s < 0.55 && !this.full, spin = !!this.full;
     this.side.forEach((f, i) => {
-      const A = F0.P[f.a], w = toW(A), low = A[1] < this.floor[i][0] + 0.055 && F0.P[f.b][1] < this.floor[i][1] + 0.028; let out = w, dy = 0, fy = 0; const other = this.side[1 - i];
+      const A = F0.P[f.a], O = sub(F0.P[f.b], A), B = toW(F0.P[f.b]), w = [B[0], A[1], B[2]], fq = qm(F0.M[f.a], qi(f.rq ||= this._fk(this.rest, this.off[0]).M[f.a])), by = yaw + 2 * Math.atan2(fq[1], fq[3]);      // 붙잡는 점은 앞발볼, 방향은 발이 실제로 향한 쪽(뒤꿈치를 들거나 돌아도 앞발이 밀리지 않는다)
+      if (spin) { f.yaw = by; f.oyaw = 0; } const low = A[1] < this.floor[i][0] + 0.055 && F0.P[f.b][1] < this.floor[i][1] + 0.028; let out = w, dy = 0, fy = 0; const other = this.side[1 - i];
       if (f.step) { const S = f.step; S.t += h / S.d; if (!stand && S.t < 0.9) { f.step = null; f.on = false; f.off = sub([S.cx, 0, S.cz], [w[0], 0, w[2]]); f.oyaw = wrap(S.cyaw - by); } else { const e = sm(0.18, 0.88, S.t); S.cx = S.x + (w[0] - S.x) * e; S.cz = S.z + (w[2] - S.z) * e; S.cyaw = by + wrap(S.yaw - by) * (1 - e); out = [S.cx, w[1], S.cz]; dy = Math.sin(PI * clamp(S.t, 0, 1)) * S.up; fy = wrap(S.cyaw - by); if (S.t >= 1) { f.step = null; f.on = true; f.x = S.cx; f.z = S.cz; f.yaw = S.cyaw; } } }
       if (!f.step) {
         const e = Math.exp(-0.6931 / 0.045 * h * (f.on ? 1 : 0.12 + 0.88 * sm(0.004, 0.03, f.lift || 0))); f.off = mul(f.off, e); f.oyaw *= e; const cur = [w[0] + f.off[0], w[1], w[2] + f.off[2]];
@@ -187,7 +188,7 @@ export class RunnerAnim {
           f.err = err; f.lift = 0;
         } else { out = cur; fy = f.oyaw; dy = f.lift = (f.lift || 0) + (Math.min(0.06, 0.35 * Math.hypot(f.off[0], f.off[2])) - (f.lift || 0)) * ease(h, 0.03); if (low) { f.on = true; f.x = cur[0]; f.z = cur[2]; f.yaw = by + f.oyaw; f.err = 0; } }      // 자리를 옮기는 발은 끌지 않고 든다
       }
-      out = [out[0], out[1] + dy, out[2]]; const t = toM(out), rot = qm(qy(clamp(fy, -1.2, 1.2)), F0.M[f.a]), toe = qm(qi(F.M[f.a]), F.M[f.b]); t[1] += Math.max(0, -this._sole(i, t, rot)); this._ik(F, f, this.L[i], t); F.M[f.a] = rot; F.M[f.b] = qm(rot, toe);
+      out = [out[0], out[1] + dy, out[2]]; const ty = qy(clamp(fy, -1.2, 1.2)), ob = qr(ty, O), t = sub(toM(out), [ob[0], 0, ob[2]]), rot = qm(ty, F0.M[f.a]), toe = qm(qi(F.M[f.a]), F.M[f.b]); t[1] += Math.max(0, -this._sole(i, t, rot)); this._ik(F, f, this.L[i], t); F.M[f.a] = rot; F.M[f.b] = qm(rot, toe);
     });
   }
   _sole(i, a, rot) {                                                                        // 발목이 a 에 있고 발이 rot 만큼 돌았을 때 밑창(앞코·뒤꿈치)의 가장 낮은 높이
