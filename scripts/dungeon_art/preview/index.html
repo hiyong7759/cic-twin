@@ -105,6 +105,7 @@ body.fold .panel { display: none !important; }
 <script type="module">
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -225,7 +226,7 @@ function setDay(on) {
   renderer.toneMappingExposure = on ? 1.2 : 1.45;
   bloom.strength = on ? 0 : (bBloomOn ? 0.34 : 0);
 }
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 아티팩트는 .glb 를 올릴 수 없어 같은 파일을 .glb.wasm 로도 올린다. 바이트는 그대로라 arrayBuffer 로 읽어 parse 한다.
 async function load(url) {
   for (const u of [url + ".wasm", url]) {
@@ -263,7 +264,9 @@ function setView(name) {
 
 try {
   try { views = await (await fetch(BASE + "views.json")).json(); } catch (e) { views = null; }
-  const gc = await load(BASE + "city_zone.glb");
+  // city_zone_web.glb = 내려받기 좋게 압축한 것(pack_web.py). 없거나 이 기기에서 압축을 못 풀면 원래 파일을 읽는다
+  let gc = null; if (await MeshoptDecoder.ready.then(() => true, () => false)) { try { gc = await load(BASE + "city_zone_web.glb"); } catch (e) { /* 원래 파일로 */ } }
+  gc ||= await load(BASE + "city_zone.glb");
   cityScene.add(gc.scene);
   look = await loadLook(BASE, renderer);
   gc.scene.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => patchLook(m, look, { reflect: true })); if (o.isMesh && !o.name.startsWith("far_")) { o.castShadow = !/^(ground|walk|mark|decal|glass)/.test(o.material?.name || ""); o.receiveShadow = true; } });

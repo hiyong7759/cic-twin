@@ -1332,7 +1332,7 @@ if not args.no_glb:
     export_glb(os.path.join(OUT, "city_zone_full.glb"), zone_objs + far_objs + [spot] + protos)
     for o in protos: bpy.data.objects.remove(o)
     from pack_glb import pack
-    pack(os.path.join(OUT, "city_zone_full.glb"), os.path.join(OUT, "city_zone.glb"), K.INST, f"{TEX}/decal.png")
+    pack(os.path.join(OUT, "city_zone_full.glb"), os.path.join(OUT, "city_zone.glb"), K.INST, f"{TEX}/decal.png", cell=two(133.0, 1e6))      # 네온시티는 화면(CityProps)이 보이는 것만 고르므로 칸으로 나누지 않는다
 
 HIP = os.path.join(HERE, "out", "crowd_hi.npz")
 if os.path.exists(HIP) and (args.blend or args.views):      # 렌더용 고해상도 행인(build_crowd.py --hi)

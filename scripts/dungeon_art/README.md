@@ -70,10 +70,13 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | | 기본(4차, 청록 밤거리) | 네온시티 색 |
 |---|---|---|
 | 만들기 | `build_city.py` | `run_city_neon.sh`(= `NV_THEME=neon build_city.py`) |
-| 파일 | `preview/`(게임이 씀) | `preview/neon/` |
+| 파일 | `preview/`(게임이 씀) | `preview/neon/`(도시는 `city_zone_web.glb`) |
 | 보기 | `preview/index.html` | `preview/index.html#neon` 또는 조작판의 「네온시티 색」 |
 코드는 한 벌이고 색이 다른 자리만 `city_theme.two(기본, 네온시티)` 로 적는다. 건물 배치는 두 쪽이 같다(장식 난수를 따로 둠).
 네온시티만의 표시: 모서리를 꿰맨 점선 네온(솔기), 꼭대기에서 풀리는 네모 올, 중심탑에서 탑들로 건 빛의 실, 중심탑 속 외투 입은 홀로그램(`build_holo.py` → `assets/holo.json`).
+
+성능(실시간 화면): 거리 물건 4천여 개는 `city_look.js` 의 `CityProps` 가 종류별 한 묶음으로 합쳐 보이는 것만 그리고, 먼 차는 불빛 점으로 남긴다. 느린 기기는 `AutoRes` 가 해상도를 낮춘다. 그리는 양은 `node scripts/qa/neon_perf.cjs` 로 잰다.
+내려받는 파일은 `pack_web.py`(그림 WebP + 모양 meshopt 압축)로 줄인 `city_zone_web.glb` 다. 길의 금과 얼룩은 `build_wear.py` → `preview/wear.jpg`(네온시티만).
 
 색의 뜻(피아식별): 도시는 남보라 바탕에 분홍·파랑만 쓰고 바닥 쪽은 회색에 가깝게 어둡게, 행인은 무채색 어두운 옷. **빨강(적)·주황(동네 사람)·노랑(위험 예고)은 도시가 쓰지 않는다.**
 러너·동네 사람·적은 이 문서의 범위가 아니다. 게임에 쓰는 모델을 그대로 불러와(`preview/cast_colors.js` 「색 구분 보기」) 도시 위에서 확인만 한다. 그 파일들이 없는 가지에서는 단추가 숨는다.

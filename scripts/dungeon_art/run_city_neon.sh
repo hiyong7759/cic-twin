@@ -8,4 +8,5 @@ export NV_THEME=neon NV_OUT=${NV_OUT:-$PWD/out/neon}
 mkdir -p "$NV_OUT" preview/neon
 [ -f "$NV_OUT/zone_plan.json" ] || $PY zone_plan.py
 $PY build_city.py --views "" "$@"
-cp "$NV_OUT"/{city_zone.glb,views.json,light.jpg,lights.json} preview/neon/
+$PY pack_web.py "$NV_OUT/city_zone.glb" preview/neon/city_zone_web.glb      # 내려받는 크기 줄이기(npm i meshoptimizer 필요)
+cp "$NV_OUT"/{views.json,light.jpg,lights.json} preview/neon/
