@@ -1,0 +1,487 @@
+diff --git a/scripts/dungeon_art/build_city.py b/scripts/dungeon_art/build_city.py
+index f6be650..5bf7e0f 100644
+--- a/scripts/dungeon_art/build_city.py
++++ b/scripts/dungeon_art/build_city.py
+@@ -66,7 +66,7 @@ for i, th in enumerate(NT.THEMES):
+ NS.shop_signs().save(f"{TEX}/signs.png")
+ for _t in NT.THEMES:
+     mats["fac_" + _t]["nv_rb"] = 0.6     # 렌더 때 창 빛은 네온보다 약하게(그림처럼 어두운 벽 + 도드라지는 네온)
+-NS.led_atlas().save(f"{TEX}/led.png")
++NS.brand(NS.led_atlas(), NS.LED_CELLS).save(f"{TEX}/led.png")
+ mats["led"] = make_mat("led", base=(0.01, 0.01, 0.01), emit_tex=f"{TEX}/led.png", rough=0.3, metal=0.0)    # LED 화면(이미지가 점으로 보임)
+ mats["led"]["nv_rb"] = 0.6
+ mats["signs"] = make_mat("signs", base=(0.01, 0.01, 0.02), emit_tex=f"{TEX}/signs.png", rough=0.4, double=True)
+@@ -88,9 +88,9 @@ mats["decal"] = make_mat("decal", base_tex=f"{TEX}/decal.png", rough=0.6, cut=Tr
+ kb_, km_, ke_ = NP.palette(TEX)
+ mats["kit"] = make_mat("kit", base_tex=kb_, mr_tex=km_, emit_tex=ke_); mats["kit"]["nv_rb"] = 3.0
+ mats["glass"] = make_mat("glass", base=(.05, .06, .065), rough=.04); mats["glass"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = .28      # 거의 투명한 차 유리
+-for nm, c, r, m in (("curb", (.36, .36, .35), .85, 0), ("mark_w", (.80, .80, .76), .6, 0), ("mark_y", (.90, .60, .08), .6, 0),
+-                    ("trim_c", (.34, .33, .32), .8, 0), ("trim_d", (.075, .08, .09), .5, .3), ("trim_w", (.62, .60, .56), .6, 0), ("trim_g", (.42, .30, .15), .35, .7),
+-                    ("awn_r", (.48, .09, .07), .8, 0), ("awn_t", (.06, .33, .34), .8, 0), ("awn_y", (.66, .42, .08), .8, 0),
++for nm, c, r, m in (("curb", (.36, .36, .35), .85, 0), ("mark_w", (.78, .76, .86), .6, 0), ("mark_y", (.86, .26, .62), .6, 0),
++                    ("trim_c", (.31, .29, .37), .8, 0), ("trim_d", (.07, .065, .105), .5, .3), ("trim_w", (.60, .56, .68), .6, 0), ("trim_g", (.40, .20, .40), .35, .7),
++                    ("awn_r", (.58, .08, .38), .8, 0), ("awn_t", (.10, .20, .58), .8, 0), ("awn_y", (.42, .22, .70), .8, 0),
+                     ("cloth_a", (.07, .07, .09), .9, 0), ("cloth_b", (.22, .20, .18), .9, 0), ("cloth_c", (.40, .30, .16), .9, 0), ("skin", (.50, .34, .26), .7, 0),
+                     ("car_k", (.05, .055, .065), .22, .5), ("car_g", (.30, .32, .34), .25, .6), ("car_y", (.72, .47, .05), .3, .2), ("car_r", (.42, .05, .05), .25, .3), ("car_w", (.62, .63, .62), .3, .2)):
+     mats[nm] = make_mat(nm, base=c, rough=r, metal=m, double=nm.startswith("awn"))
+@@ -107,9 +107,9 @@ for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BL
+     mats["neon_" + nm] = make_mat("neon_" + nm, base=(0, 0, 0), emit=c, emit_strength=1.0, double=True)
+ mats["rail"] = make_mat("rail", base=(0, 0, 0), emit=CYA, emit_strength=1.0, double=True)   # 옥상 난간 네온선: 가까이 있어 다른 네온보다 약하게
+ mats["rail"]["nv_rb"] = 0.12
+-mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.92, 0.98, 0.94), emit_strength=1.0, double=True)   # 가로등: 흰 빛(네온 색이 아님)
++mats["lamp"] = make_mat("lamp", base=(0, 0, 0), emit=(0.86, 0.84, 1.0), emit_strength=1.0, double=True)   # 가로등: 연보라 흰 빛(네온 색이 아님)
+ mats["lamp"]["nv_rb"] = 14.0
+-mats["lamp_w"] = make_mat("lamp_w", base=(0, 0, 0), emit=(1.0, .72, .42), emit_strength=1.0, double=True); mats["lamp_w"]["nv_rb"] = 10.0   # 노점·승강장의 따뜻한 막대 등
++mats["lamp_w"] = make_mat("lamp_w", base=(0, 0, 0), emit=(1.0, .60, .52), emit_strength=1.0, double=True); mats["lamp_w"]["nv_rb"] = 10.0   # 노점·승강장의 따뜻한 막대 등
+ mats["skel"] = make_mat("skel", base=(0.02, 0.03, 0.05), emit=(0.35, 0.6, 0.75), emit_strength=0.6)
+ mats["skel"]["nv_rb"] = 0.3
+ mats["tear"] = make_mat("tear", base=(0, 0, 0), emit=(1, 0.15, 0.9), emit_strength=1.0, double=True)
+@@ -200,7 +200,7 @@ def front_edge(mid, setback):
+     return ROAD_B.distance(Point(mid)) < setback + 3.5
+ 
+ 
+-PAIRS = [("neon_blu", "neon_mag"), ("neon_vio", "neon_cya"), ("neon_cya", "neon_blu"), ("neon_mag", "neon_vio"), ("neon_blu", "neon_wht"), ("neon_ora", "neon_mag")]
++PAIRS = [("neon_blu", "neon_mag"), ("neon_mag", "neon_cya"), ("neon_cya", "neon_blu"), ("neon_mag", "neon_vio"), ("neon_blu", "neon_cya"), ("neon_vio", "neon_mag")]
+ 
+ 
+ def pick_theme(d, tall):
+@@ -241,6 +241,38 @@ def edges(ring):
+     return out
+ 
+ 
++def stitch(mb, mat, a, b, w=.10, on=.9, gap=.62, n=(0, 0), off=.10):
++    """바느질 솔기: 작가가 건물에 옷감을 꿰맨 자리. 가는 점선 네온(면 아님). a, b = 3차원 두 점, n = 벽 바깥 방향."""
++    A, B = Vector((a[0] + n[0] * off, a[1] + n[1] * off, a[2])), Vector((b[0] + n[0] * off, b[1] + n[1] * off, b[2])); d = B - A; L = d.length
++    if L < 1: return
++    d /= L; q = .3
++    while q < L - on * .5:
++        mb.beam(mat, A + d * q, A + d * min(L, q + on), w); q += on + gap
++
++
++def seams(mb, ring, z0, z1, acc, k=.6):
++    """탑 모서리와 층 끝을 솔기로 꿰맨다."""
++    m = len(ring); big = z1 - z0 > 40
++    for i in range(m):
++        p0, p1, p2 = ring[i - 1], ring[i], ring[(i + 1) % m]; l1, l2 = math.dist(p0, p1), math.dist(p1, p2)
++        if l1 > 3 and l2 > 3 and drng.random() < k:
++            o = ((p1[0] - (p0[0] + p2[0]) / 2), (p1[1] - (p0[1] + p2[1]) / 2)); q = math.hypot(*o) or 1
++            stitch(mb, acc[i % 2], (*p1, z0), (*p1, z1), .13 if big else .09, 1.5 if big else .9, 1.0 if big else .62, (o[0] / q, o[1] / q), .12)
++
++
++def unravel(mb, ring, z, acc, amount):
++    """올 풀림: 덜 입혀진 꼭대기. 네모 조각의 윤곽선이 위로 갈수록 성기게 흩어지고, 몇 장은 아직 벽 색 조각으로 떠 있다."""
++    E = edges(ring); tot = sum(e[2] for e in E)
++    for _ in range(int(min(90, tot * .8) * amount)):
++        a, b, L, n = drng.choices(E, [e[2] for e in E])[0]; q = drng.uniform(0, L); h = drng.expovariate(1 / 9.0)
++        if h > 46: continue
++        t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); o = drng.uniform(-.3, .2 + h * .10); s_ = drng.choice((.7, 1.1, 1.6, 2.2)) * (1 - h / 80); x, y, zz = a[0] + t[0] * q + n[0] * o, a[1] + t[1] * q + n[1] * o, z + .6 + round(h / 1.2) * 1.2
++        P = lambda u, v: (x + t[0] * u * s_ / 2, y + t[1] * u * s_ / 2, zz + v * s_ / 2)
++        if drng.random() < .30: mb.quad("trim_d", [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)]); mb.quad("trim_d", [P(1, -1), P(-1, -1), P(-1, 1), P(1, 1)])
++        m = acc[drng.random() < .5]; w = .05
++        for u0, v0, u1, v1 in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)): mb.beam(m, P(u0, v0), P(u1, v1), w * 1.6)
++
++
+ def street_level(mb, info, setback, top, d):
+     """길 쪽 1층: 가게 앞면 줄 + 벽에서 튀어나온 세로 네온 간판."""
+     hit = []
+@@ -331,7 +363,8 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
+             elif r < .5 and d < 380 and top - last > 14:
+                 w = min((top - last - 5) / 4, drng.uniform(1.8, 5.0 if kind == "tower" else 3.0)); q = drng.choice((.8, L - .8))
+                 K.blade(mb, (a[0] + tt[0] * q, a[1] + tt[1] * q), nrm, last + drng.uniform(1, max(1.1, top - last - 4 * w - 2)), w, drng)
+-        if kind == "tower" and d < 420 and drng.random() < .4:      # 네온은 몇 동만: 모서리 가는 선 또는 단 끝 두 줄
++        if d < 460: seams(mb, ring, last, top, acc, .75 if kind == "tower" else .28)      # 솔기: 탑은 대부분, 중간 건물은 몇 모서리만
++        if kind == "tower" and d < 420 and drng.random() < .4:
+             band(mb, acc[t % 2], ring, top - .8, .5)
+         last = top
+         roof(mb, ring, top)
+@@ -346,6 +379,8 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
+     if kind == "mid" and near and drng.random() < .3:
+         a, b, L, n = max(edges(ring), key=lambda e: e[2]); K.roof_board(mb, a, b, L, n, H, drng)
+     rooftop(mb, ring, H, acc, kind == "tower", theme)
++    if kind == "tower": unravel(mb, ring, H, acc, 1.0)
++    elif near and drng.random() < .16: unravel(mb, ring, H, acc, .5)
+     return cur, H
+ 
+ 
+@@ -553,12 +588,12 @@ for i, (lot, kind, sb, skel) in enumerate(lots):
+         continue
+     if i in mega:
+         res = building(MBN, foot, mega[i], d, "tower", sb, mega=True)
+-        towers.append((res[0].centroid, mega[i], res[0])); stats["tower"] += 1
++        towers.append((res[0].centroid, res[1], res[0])); stats["tower"] += 1
+         continue
+     res = building(MBN, foot, H, d, kind, sb)
+     stats[kind] += 1
+     if kind == "tower" and res:
+-        towers.append((res[0].centroid, H, res[0]))
++        towers.append((res[0].centroid, res[1], res[0]))
+ print("건물", stats, round(time.time() - t0, 1), "s")
+ 
+ 
+@@ -669,32 +704,21 @@ for k in range(4):
+ z = HZ0
+ while z < HZ1:
+     MBN.ring("neon_vio" if int(z / 3) % 2 else "neon_mag", C0, z, CR * .98, .09, 28)
+-    z += 2.0
+-for s in range(28):
++    z += 9.0
++for s in range(0, 28, 4):
+     a = 2 * math.pi * s / 28
+     MBN.box("neon_blu", (C0[0] + CR * .98 * math.cos(a), C0[1] + CR * .98 * math.sin(a), (HZ0 + HZ1) / 2), (.07, .07, HZ1 - HZ0), a)
+ MBN.ring("neon_vio", C0, HZ0, CR * .98, .12, 28)
+-# 홀로그램 사람(선 모양 고리를 쌓아 만든 사람 윤곽). 키 62 m
+-FIG_H = 62.0
+-PROF = [(0, .02), (.03, .05), (.12, .045), (.3, .052), (.45, .075), (.50, .085), (.56, .07), (.62, .062), (.70, .085), (.78, .105), (.82, .09), (.84, .035),
+-        (.86, .03), (.875, .052), (.90, .062), (.935, .06), (.96, .045), (.985, .02), (1.0, 0.0)]
+-def prof_r(t):
+-    for (t0, r0), (t1, r1) in zip(PROF[:-1], PROF[1:]):
+-        if t0 <= t <= t1:
+-            return (r0 + (r1 - r0) * (t - t0) / max(1e-6, t1 - t0)) * FIG_H
+-    return 0.0
+-FZ = HZ0 + 6
+-for k in range(int(FIG_H)):
+-    t = k / FIG_H; r = prof_r(t)
+-    if r > .4:
+-        MBN.ring("neon_mag", (C0[0], C0[1]), FZ + k, r, .1, 22)
+-for s in range(10):
+-    a = 2 * math.pi * s / 10
+-    for k in range(0, int(FIG_H) - 1):
+-        r0, r1 = prof_r(k / FIG_H), prof_r((k + 1) / FIG_H)
+-        if r0 > .4 and r1 > .4:
+-            MBN.quad("neon_vio", [(C0[0] + r0 * math.cos(a) - .12, C0[1] + r0 * math.sin(a), FZ + k), (C0[0] + r0 * math.cos(a) + .12, C0[1] + r0 * math.sin(a), FZ + k),
+-                                  (C0[0] + r1 * math.cos(a) + .12, C0[1] + r1 * math.sin(a), FZ + k + 1), (C0[0] + r1 * math.cos(a) - .12, C0[1] + r1 * math.sin(a), FZ + k + 1)])
++# 홀로그램 인물 NEON-V: 외투를 입은 사람을 가로로 썬 등고선(assets/holo.json, build_holo.py). 얼굴과 손은 파랑, 외투는 분홍
++FIG_H = min(104.0, HZ1 - HZ0 - 14); FZ = HZ0 + 5; FA = math.atan2(-70 - C0[1], -120 - C0[0]) + math.pi / 2      # 큰길 쪽을 바라본다
++_c, _s = math.cos(FA), math.sin(FA); FK = min(FIG_H, CR * .90 / .275)
++for zk, segs in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "holo.json"))):
++    zz = FZ + zk * FK * (FIG_H / FK); m = "neon_cya" if zk > .84 or zk < .03 else "neon_mag" if int(zk * 150) % 5 else "neon_vio"
++    for x0, y0, x1, y1 in segs:
++        if zk <= .84 and abs(x0) > .15 and zk > .74: m_ = "neon_cya"
++        else: m_ = m
++        p, q = [(C0[0] + (x * _c - y * _s) * FK, C0[1] + (x * _s + y * _c) * FK) for x, y in ((x0, y0), (x1, y1))]
++        MBN.quad(m_, [(*p, zz), (*q, zz), (*q, zz + .13), (*p, zz + .13)])
+ # 탑 몸통: 단을 줄이며 올라가는 원통
+ CUM = 0
+ for (za, zb, rr, th) in ((HZ1, 240, 1.0, "fac_blu"), (240, 315, .84, "fac_glass"), (315, HT, .66, "fac_vio")):
+@@ -727,6 +751,26 @@ for s in range(0, 24, 3):
+     a = 2 * math.pi * s / 24
+     MBN.box("neon_blu", (T2[0] + R2 * math.cos(a), T2[1] + R2 * math.sin(a), 150), (.14, .14, 300), a)
+ 
++# ───────── 빛의 실: 중심탑이 베틀이 되어 온 도시의 탑으로 실을 건다(네온시티의 상징) ─────────
++def thread(p, q, sag, mat, w=.2, k=16):
++    pr = None
++    for i in range(k + 1):
++        t = i / k; c = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t - sag * 4 * t * (1 - t))
++        if pr: MBN.beam(mat, pr, c, w)
++        pr = c
++
++
++for zz, rr in ((HT + 6, CR * .9), (HT + 14, CR * 1.15), (HT + 22, CR * .9)): MBN.ring("neon_wht" if rr > CR else "neon_mag", C0, zz, rr, .22, 40)
++for i in range(20): a_ = 2 * math.pi * i / 20; MBN.beam("neon_vio", (C0[0] + CR * .9 * math.cos(a_), C0[1] + CR * .9 * math.sin(a_), HT + 6), (C0[0] + CR * .9 * math.cos(a_ + .5), C0[1] + CR * .9 * math.sin(a_ + .5), HT + 22), .16)
++nth = 0
++for (c, h, p) in sorted(towers, key=lambda q: -q[1])[:26]:
++    a_ = math.atan2(c.y - C0[1], c.x - C0[0]); dd = math.hypot(c.x - C0[0], c.y - C0[1])
++    if dd < 40: continue
++    for k in range(3):
++        o = (k - 1) * .10; r_ = math.sqrt(p.area) * .22; e = (c.x - r_ * math.cos(a_ + (k - 1) * 1.2), c.y - r_ * math.sin(a_ + (k - 1) * 1.2), h + 1)
++        thread((C0[0] + CR * 1.12 * math.cos(a_ + o), C0[1] + CR * 1.12 * math.sin(a_ + o), HT + 14 - k * 4), e, dd * (.10 + .025 * k), ("neon_mag", "neon_cya", "neon_vio")[k], .24 if k == 0 else .16); nth += 1
++print("빛의 실", nth)
++
+ # 하늘을 나는 자동차 차체 단면표: (앞뒤 위치 f, 반폭, 윗면 높이, 밑면 높이) m, 길이 약 5.2 m(보통 승용차).
+ # 가운데(f -0.85~0.75)는 윗면을 낮춰 지붕 없이 위가 열린 자리(좌석)가 된다. 앞은 보닛, 뒤는 트렁크. 눈으로 맞춘 값(근거 없음)
+ BODY = [(-2.6, .82, .72, .32), (-2.45, .98, .86, .24), (-1.0, 1.0, .92, .2), (-.85, .98, .5, .2), (.75, .98, .5, .2),
+diff --git a/scripts/dungeon_art/city_kit.py b/scripts/dungeon_art/city_kit.py
+index 85abffd..2a76095 100644
+--- a/scripts/dungeon_art/city_kit.py
++++ b/scripts/dungeon_art/city_kit.py
+@@ -211,7 +211,7 @@ def highway(mb, path, w, pier_ok, rng, pier_gap=32.0, lamp_gap=20.0, ads=0):
+         if int(s / 10) % 2: c = at(f, 0, -2.62); mb.box("metal_d", c, (.12, hw * .62, .10), math.atan2(f[1][1], f[1][0]), bottom=True)
+         yaw = math.atan2(f[1][1], f[1][0])
+         if s >= nl:                                              # 밑면 막대 등
+-            nl += lamp_gap; c = at(f, 0, -3.15); glow(c[0], c[1], c[2], (.86, 1.0, .93), 1.5, 7.0); mb.box("lamp", (c[0], c[1], c[2]), (.3, 3.4, .1), yaw, bottom=True)
++            nl += lamp_gap; c = at(f, 0, -3.15); glow(c[0], c[1], c[2], (.82, .80, 1.0), 1.5, 7.0); mb.box("lamp", (c[0], c[1], c[2]), (.3, 3.4, .1), yaw, bottom=True)
+         if s >= npier:
+             if pier_ok(f[0]):
+                 npier = s + pier_gap; pier(mb, f, w, rng); k_ += 1
+@@ -400,7 +400,7 @@ def shopfront(mb, a, b, L, n, rng):
+         for i in range(m_ + 1):
+             q = .35 + (L - .7) * i / m_; c = (a[0] + t[0] * q + n[0] * 2.7, a[1] + t[1] * q + n[1] * 2.7); mb.box("trim_c", (*c, 2.18), (.55, .5, 4.36), yaw_); mb.box("trim_d", (*c, .3), (.66, .6, .6), yaw_)
+         for i in range(m_):
+-            q = .35 + (L - .7) * (i + .5) / m_; c = (a[0] + t[0] * q + n[0] * 1.5, a[1] + t[1] * q + n[1] * 1.5); mb.box("lamp_w", (*c, 4.31), (2.4, .16, .05), yaw_, bottom=True); glow(*c, 3.0, (1.0, .74, .46), .9, 2.8)
++            q = .35 + (L - .7) * (i + .5) / m_; c = (a[0] + t[0] * q + n[0] * 1.5, a[1] + t[1] * q + n[1] * 1.5); mb.box("lamp_w", (*c, 4.31), (2.4, .16, .05), yaw_, bottom=True); glow(*c, 3.0, (1.0, .62, .60), .9, 2.8)
+     k = max(1, int((L - .5) / 6.0)); w = min(6.0, (L - .5) / k); s = (L - k * w) / 2
+     for i in range(k):
+         u0, v0, u1, v1 = NS.shop_uv(rng.randrange(NS.SHOP_N)); f = min(1.0, w / 6.0); du = (u1 - u0) * f
+@@ -499,7 +499,7 @@ def lamp(mb, p, n, rng):
+     H = rng.choice((8.5, 9.0, 9.5)); yaw = math.atan2(n[1], n[0]); P = lambda o, z: (p[0] + n[0] * o, p[1] + n[1] * o, z)
+     mb.box("metal_d", P(0, H / 2), (.24, .24, H), yaw); 
+     mb.beam("metal_d", P(0, H - 1.4), P(1.3, H), .14); mb.box("metal_d", P(2.1, H), (4.4, .3, .16), yaw)
+-    glow(*P(2.9, 0)[:2], H, (.86, 1.0, .93), 1.5, 5.6)
++    glow(*P(2.9, 0)[:2], H, (.82, .80, 1.0), 1.5, 5.6)
+     mb.box("lamp", P(2.5, H - .14), (3.4, .4, .12), yaw, bottom=True)
+ 
+ 
+@@ -513,7 +513,7 @@ def signal(mb, p, n, rng):
+ 
+ def stall(mb, x, y, yaw, rng):
+     """노점 하나(원형은 nv_props.stall)."""
+-    put(rng.choice(("stall_food", "stall_parts", "stall_wear")), x, y, .08, yaw); c, d = math.cos(yaw), math.sin(yaw); glow(x + c * .9, y + d * .9, 2.0, (1.0, .66, .36), 1.4, 2.8)
++    put(rng.choice(("stall_food", "stall_parts", "stall_wear")), x, y, .08, yaw); c, d = math.cos(yaw), math.sin(yaw); glow(x + c * .9, y + d * .9, 2.0, (1.0, .56, .52), 1.4, 2.8)
+ 
+ 
+ def cable(mb, a, b, sag, w=.05, bulbs=False):
+@@ -526,7 +526,7 @@ def cable(mb, a, b, sag, w=.05, bulbs=False):
+             for e in (-.33, 0, .33):
+                 u = t + e / 6; c = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u - sag * 4 * u * (1 - u) - .14); mb.box("lamp_w", c, (.12, .12, .16), 0, bottom=True)
+         p = q
+-    if bulbs: glow((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5, (1.0, .70, .40), .8, 3.6)
++    if bulbs: glow((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5, (1.0, .56, .62), .8, 3.6)
+ 
+ 
+ def footbridge(mb, p, q, z, rng):
+@@ -558,6 +558,6 @@ def gantry(mb, p, n, w, t, rng):
+     for i in range(k): mb.beam("metal_d", P(w * i / k, H + .9 * (i % 2)), P(w * (i + 1) / k, H + .9 * ((i + 1) % 2)), .07)
+     for i in range(max(1, int(w / 4))):
+         c = w * (i + .5) / max(1, int(w / 4)); mb.box("trim_d", P(c, H + .45, -.2), (3.0, .16, 1.5), yaw); a = P(c, 0, -.29)[:2]; tn = (-n[0], -n[1])
+-        g = rng.choice(("neon_grn", "neon_grn", "neon_red", "neon_ylw"))
++        g = rng.choice(("neon_cya", "neon_cya", "neon_mag", "neon_vio"))
+         for q in range(3): mb.beam(g, P(c - .9, H + .15 + q * .28, -.30), P(c - .5 - .1 * abs(q - 1), H + .15 + q * .28, -.30), .05)
+         for q in range(2): mb.beam("lamp_w", P(c - .1, H + .28 + q * .34, -.30), P(c + 1.2 - q * .4, H + .28 + q * .34, -.30), .07)
+diff --git a/scripts/dungeon_art/nv_film.py b/scripts/dungeon_art/nv_film.py
+index d08ffee..e68c6f9 100644
+--- a/scripts/dungeon_art/nv_film.py
++++ b/scripts/dungeon_art/nv_film.py
+@@ -1,6 +1,6 @@
+ """렌더 찍는 법 — 빛이 퍼지는 진짜 안개, 가로등 아래 빛 웅덩이, 색 보정.
+ 
+-왜: 2077 밤거리의 인상은 물건보다 공기에서 나온다. 광고판과 가로등 빛이 안개에 번져 앞뒤가 겹쳐 보이고, 그림자는 청록으로 깊고 밝은 곳은 따뜻하다.
++왜: 2077 밤거리의 인상은 물건보다 공기에서 나온다. 광고판과 가로등 빛이 안개에 번져 앞뒤가 겹쳐 보이고, 네온시티는 그 공기를 남보라로 두고 분홍·파랑 두 빛으로 물들인다(2077 의 청록·노랑은 쓰지 않는다).
+     거리만큼 색을 섞는 가짜 안개(예전)로는 빛 둘레가 번지지 않아 밋밋했다. 여기서는 공기 상자(부피 산란)를 두고 Cycles 가 계산한다.
+ 값은 모두 렌더를 보고 맞춤(근거 없음).
+ """
+@@ -34,7 +34,7 @@ def lamp_spots(cam, reach, watt, names=("lamp",), fwd=None):
+     me = bpy.data.objects["lamp"].data; seen = {}
+     for p in me.polygons:
+         if p.normal.z < -.9 and p.area > .5: seen[tuple(round(c) for c in p.center)] = p.center.copy()
+-    n = 0; k = bpy.data.lights.new("lampspot", "SPOT"); k.energy = watt; k.color = (.86, 1.0, .93); k.spot_size = math.radians(118); k.spot_blend = .55; k.shadow_soft_size = .35
++    n = 0; k = bpy.data.lights.new("lampspot", "SPOT"); k.energy = watt; k.color = (.78, .74, 1.0); k.spot_size = math.radians(118); k.spot_blend = .55; k.shadow_soft_size = .35
+     for c in seen.values():
+         d = c - cam
+         if d.length < reach and (fwd is None or d.normalized().dot(fwd) > -.2):
+@@ -44,7 +44,7 @@ def lamp_spots(cam, reach, watt, names=("lamp",), fwd=None):
+ 
+ def stall_lights(cam, reach, watt):
+     """노점 천막 밑의 따뜻한 전구 빛. 손님 얼굴과 물건이 드러난다."""
+-    k = bpy.data.lights.new("lampspot_stall", "POINT"); k.energy = watt; k.color = (1, .62, .30); k.shadow_soft_size = .25; n = 0
++    k = bpy.data.lights.new("lampspot_stall", "POINT"); k.energy = watt; k.color = (1, .50, .42); k.shadow_soft_size = .25; n = 0
+     for o in list(bpy.data.objects):
+         if o.name.startswith("i_stall") and (o.location - cam).length < reach:
+             y = o.rotation_euler.z
+@@ -54,7 +54,7 @@ def stall_lights(cam, reach, watt):
+ 
+ def headlights(cam, reach, watt):
+     """켜진 차의 앞등 빛."""
+-    k = bpy.data.lights.new("headspot", "SPOT"); k.energy = watt; k.color = (1, .93, .80); k.spot_size = math.radians(56); k.spot_blend = .7; k.shadow_soft_size = .08; n = 0
++    k = bpy.data.lights.new("headspot", "SPOT"); k.energy = watt; k.color = (.88, .90, 1); k.spot_size = math.radians(56); k.spot_blend = .7; k.shadow_soft_size = .08; n = 0
+     for o in list(bpy.data.objects):
+         if o.name.startswith("i_car_") and (o.location - cam).length < reach:
+             y = o.rotation_euler.z; s = bpy.data.objects.new("headspot", k); s.location = (o.location.x + 2.9 * math.cos(y), o.location.y + 2.9 * math.sin(y), o.location.z + .75)
+@@ -83,17 +83,17 @@ def weather():
+ 
+ 
+ def grade(path, day=False, seed=5):
+-    """색 보정: 그림자는 청록·밝은 곳은 따뜻하게, 대비, 가장자리 어둡게, 빛 번짐, 렌즈 색 어긋남, 필름 알갱이."""
++    """색 보정: 그림자는 남보라·밝은 곳은 분홍기, 대비, 가장자리 어둡게, 빛 번짐, 렌즈 색 어긋남, 필름 알갱이."""
+     im = Image.open(path).convert("RGB"); W, H = im.size; a = np.asarray(im, np.float32) / 255
+     lum = a.max(-1, keepdims=True); hot = a * np.clip((lum - .70) / .3, 0, 1)
+     def bl(r): return np.asarray(Image.fromarray((np.clip(hot, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r * W / 1600)), np.float32) / 255
+     k = .16 if day else .34; a = 1 - (1 - a) * (1 - k * bl(10)) * (1 - k * .9 * bl(42)) * (1 - k * .6 * bl(120))
+     L = a.mean(-1, keepdims=True)
+-    if day: sh, hi, c, sat = np.array([.975, 1.0, 1.02]), np.array([1.035, 1.005, .94]), 1.10, 1.04
+-    else: sh, hi, c, sat = np.array([.82, 1.02, 1.03]), np.array([1.08, 1.0, .89]), 1.42, 1.26
++    if day: sh, hi, c, sat = np.array([.96, .95, 1.10]), np.array([1.05, .985, .985]), 1.10, 1.04
++    else: sh, hi, c, sat = np.array([.90, .80, 1.22]), np.array([1.06, .97, 1.02]), 1.46, 1.22
+     t = np.clip(L * 1.5, 0, 1); a = a * (sh * (1 - t) + hi * t)
+     L = a.mean(-1, keepdims=True); a = L + (a - L) * sat; p = .36 if not day else .45; a = np.clip(a, 0, 1.2); a = np.where(a < p, p * (a / p) ** c, 1 - (1 - p) * np.clip((1 - a) / (1 - p), 0, 1) ** c)
+-    if not day: a = a + np.array([.004, .012, .013]) * (1 - np.clip(L * 3, 0, 1))
++    if not day: a = a + np.array([.010, .004, .024]) * (1 - np.clip(L * 3, 0, 1))
+     yy, xx = np.mgrid[0:H, 0:W]; rr = ((xx / W - .5) ** 2 + ((yy / H - .5) * .8) ** 2)[..., None]; a = a * (1 - (.55 if not day else .30) * rr * 1.6)
+     out = a.copy(); sx = max(1, round(W / 1600))
+     e = np.clip(rr * 5, 0, 1); out[..., 0:1] = a[..., 0:1] * (1 - e) + np.roll(a, sx, 1)[..., 0:1] * e; out[..., 2:3] = a[..., 2:3] * (1 - e) + np.roll(a, -sx, 1)[..., 2:3] * e
+@@ -109,25 +109,28 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
+     cy.volume_bounces = 0; cy.max_bounces = 6; cy.glossy_bounces = 3; cy.diffuse_bounces = 2; cy.transparent_max_bounces = 12; cy.use_light_tree = True; cy.sample_clamp_indirect = 3.0
+     weather()
+     if day:
+-        sky_world(sc, zenith=(.30, .52, .72), horizon=(.90, .84, .72) if not high else (.64, .60, .53), strength=1.35 if not high else .85)
++        sky_world(sc, zenith=(.34, .40, .78), horizon=(.93, .74, .80) if not high else (.66, .50, .62), strength=1.35 if not high else .85)
+         boost_emission(0.0); _em("led", 1.8)
+-        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = (1.0, .82, .58)
++        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11.0; sun.angle = .012; sun.color = (1.0, .74, .62)
+         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
+-        haze(.00026 if high else .0007, (1.0, .93, .80), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
++        haze(.00026 if high else .0007, (1.0, .84, .92), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
+     else:
+-        sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.30 if not high else .75)
++        sky_world(sc, zenith=(.030, .020, .105), horizon=(.17, .09, .30), strength=.30 if not high else .75)
+         boost_emission(4.0)
+-        for n, k in (("lamp", 40), ("lamp_w", 18), ("led", 3.0), ("shop", 3.6), ("signs", 5), ("blade", 7), ("kit", 9)): _em(n, k)
++        for n, k in (("lamp", 40), ("lamp_w", 18), ("led", 2.3), ("shop", 3.6), ("signs", 5), ("blade", 7), ("kit", 9)): _em(n, k)
+         for t in bpy.data.materials:
+             if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 8.0)
+             if t.name.startswith("neon_"): _em(t.name, 5.5)
+-        haze(.0021 if high else 0.0060, (.70, .95, .93), 260 if high else 120, .45)
++        haze(.0015 if high else 0.0060, (.74, .66, 1.0), 260 if high else 120, .45)
+         n1 = lamp_spots(cam, 330 if not high else 700, 2900 if not high else 3200, fwd=fwd); n2 = headlights(cam, 140, 260)
+         if high:                                              # 구름에 비친 도시 빛: 높은 시점에서 건물 윤곽이 새까맣게 묻히지 않게
+-            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = .55; sg.angle = 2.4; sg.color = (.45, .85, .88); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
++            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = .30; sg.angle = 2.4; sg.color = (.52, .42, 1.0); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
+         if high and cam.z > 150 and cam.z < 220:             # 옥상 시점: 발밑이 새까맣지 않게 중심탑 쪽 빛을 조금
+-            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.62, .82, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
+-        for n in ("neon_mag", "neon_vio"): _em(n, 2.6)
++            ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.66, .60, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
++        for n in ("neon_mag", "neon_vio", "neon_cya", "neon_blu"): _em(n, 7.5 if high else 6.0)
++        # 도시를 물들이는 두 빛: 한쪽은 분홍, 한쪽은 파랑(네온시티의 기본 짝). 벽 옆면이 서로 다른 색으로 물들어 덩어리가 살아난다
++        for nm, col, az in (("sunmag", (1.0, .16, .74), 118), ("suncya", (.16, .52, 1.0), -62)):
++            q = bpy.data.lights.new(nm, "SUN"); q.energy = .34 if not high else .26; q.angle = 1.1; q.color = col; qo = bpy.data.objects.new(nm, q); qo.rotation_euler = (math.radians(66), 0, math.radians(az)); bpy.context.scene.collection.objects.link(qo)
+         print("등", n1, n2, stall_lights(cam, 90, 75))
+     sc.view_settings.exposure = (.55 if not high else .75) if day else (.60 if not high else 1.0)
+     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
+diff --git a/scripts/dungeon_art/nv_props.py b/scripts/dungeon_art/nv_props.py
+index edef74b..bbe4abf 100644
+--- a/scripts/dungeon_art/nv_props.py
++++ b/scripts/dungeon_art/nv_props.py
+@@ -14,14 +14,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
+ # 이름: (색 sRGB 0~255, 거칠기, 금속, 빛 sRGB)
+ P = {}
+ def _p(n, c, r=.8, m=0., e=None): P[n] = (c, r, m, e or (0, 0, 0))
+-for n, c in dict(paint_blk=(14, 15, 18), paint_gold=(150, 98, 28), paint_red=(112, 16, 16), paint_grey=(70, 74, 78), paint_wht=(168, 166, 158), paint_teal=(20, 74, 78), paint_yel=(176, 122, 18), paint_olive=(62, 66, 44)).items(): _p(n, c, .22, .45)
++for n, c in dict(paint_blk=(14, 13, 24), paint_gold=(96, 40, 120), paint_red=(140, 16, 84), paint_grey=(66, 70, 96), paint_wht=(190, 186, 206), paint_teal=(20, 60, 140), paint_yel=(196, 92, 150), paint_olive=(44, 40, 84)).items(): _p(n, c, .22, .45)
+ _p("black", (10, 10, 11), .6); _p("rubber", (18, 18, 19), .85); _p("chrome", (150, 152, 158), .18, 1); _p("rim", (92, 94, 100), .3, .9); _p("dkmetal", (38, 40, 44), .45, .7); _p("steel", (108, 110, 112), .5, .7)
+ _p("seat", (52, 34, 24), .7); _p("plastic", (30, 31, 34), .55); _p("plate", (180, 176, 150), .5)
+-_p("head", (240, 240, 235), .3, 0, (255, 244, 222)); _p("tail", (120, 8, 8), .3, 0, (255, 28, 14)); _p("tail_off", (70, 8, 8), .25); _p("head_off", (150, 154, 158), .12, .3); _p("amber", (160, 90, 10), .3, 0, (255, 150, 30)); _p("dash", (12, 40, 44), .4, 0, (12, 60, 66))
+-for n, c in dict(cl_black=(20, 20, 23), cl_grey=(74, 74, 78), cl_olive=(68, 70, 46), cl_red=(108, 26, 24), cl_yellow=(168, 122, 28), cl_teal=(22, 82, 86), cl_brown=(80, 56, 36), cl_white=(158, 154, 146), cl_boot=(26, 23, 21), hair_k=(18, 15, 14), hair_p=(150, 40, 96), hair_b=(66, 120, 150)).items(): _p(n, c, .85)
++_p("head", (240, 240, 235), .3, 0, (226, 232, 255)); _p("tail", (130, 6, 50), .3, 0, (255, 24, 96)); _p("tail_off", (70, 8, 8), .25); _p("head_off", (150, 154, 158), .12, .3); _p("amber", (170, 60, 90), .3, 0, (255, 96, 130)); _p("dash", (20, 16, 60), .4, 0, (60, 40, 150))
++for n, c in dict(cl_black=(20, 20, 23), cl_grey=(70, 68, 88), cl_olive=(58, 54, 88), cl_red=(150, 26, 96), cl_yellow=(206, 96, 150), cl_teal=(30, 74, 150), cl_brown=(70, 48, 84), cl_white=(176, 168, 192), cl_boot=(26, 23, 21), hair_k=(18, 15, 14), hair_p=(214, 40, 150), hair_b=(60, 120, 220)).items(): _p(n, c, .85)
+ _p("skin0", (176, 126, 98), .6); _p("skin1", (122, 80, 56), .6); _p("skin2", (206, 160, 132), .6); _p("metal", (120, 122, 128), .35, .8); _p("visor", (8, 10, 14), .1, .2)
+-_p("card", (138, 104, 66), .9); _p("trash", (22, 22, 25), .35); _p("bin_g", (34, 70, 56), .6); _p("bin_b", (30, 54, 88), .6); _p("rust", (112, 62, 34), .85, .2); _p("cream", (170, 158, 130), .8); _p("orange", (186, 76, 18), .7); _p("white", (190, 190, 186), .7); _p("conc", (104, 102, 98), .9); _p("wood", (92, 66, 42), .85)
+-_p("glow_w", (240, 220, 190), .5, 0, (255, 196, 120)); _p("glow_c", (190, 230, 235), .5, 0, (150, 236, 255)); _p("glow_r", (160, 20, 20), .5, 0, (255, 40, 30)); _p("glow_g", (30, 150, 90), .5, 0, (60, 255, 160))
++_p("card", (138, 104, 66), .9); _p("trash", (22, 22, 25), .35); _p("bin_g", (40, 44, 96), .6); _p("bin_b", (30, 54, 88), .6); _p("rust", (96, 52, 78), .85, .2); _p("cream", (184, 170, 196), .8); _p("orange", (206, 60, 120), .7); _p("white", (190, 190, 186), .7); _p("conc", (104, 102, 98), .9); _p("wood", (92, 66, 42), .85)
++_p("glow_w", (240, 220, 190), .5, 0, (255, 168, 132)); _p("glow_c", (190, 230, 235), .5, 0, (120, 190, 255)); _p("glow_r", (160, 20, 20), .5, 0, (255, 44, 150)); _p("glow_g", (30, 150, 90), .5, 0, (150, 110, 255))
+ NAMES = list(P); COLS = 16; SW = 16
+ 
+ 
+diff --git a/scripts/dungeon_art/nv_street.py b/scripts/dungeon_art/nv_street.py
+index a8a50b8..42eb967 100644
+--- a/scripts/dungeon_art/nv_street.py
++++ b/scripts/dungeon_art/nv_street.py
+@@ -16,7 +16,22 @@ F_BLACK = _font("/usr/share/fonts/opentype/inter/InterDisplay-Black.otf", "/Syst
+ F_BOLD = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/System/Library/Fonts/Avenir Next.ttc")
+ F_KR = _font("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/System/Library/Fonts/AppleSDGothicNeo.ttc")
+ 
+-WARM, COOL, TEAL, AMB = (255, 196, 128), (196, 222, 255), (120, 222, 208), (255, 158, 72)
++# 네온시티의 빛(사용자 2026-12-22 "퀄리티는 사이버 펑크 2077이지만 아이덴티티는 네온시티"): 남보라 밤에 분홍·파랑, 주황은 조금. 청록·노랑은 쓰지 않는다
++WARM, COOL, TEAL, AMB = (255, 170, 120), (188, 200, 255), (96, 196, 255), (255, 128, 84)
++ROSE, AZUR = (255, 142, 206), (92, 176, 255)
++RAMPS = [((14, 6, 40), (120, 20, 160), (255, 48, 196), (255, 214, 246)), ((8, 10, 48), (28, 60, 190), (40, 170, 255), (222, 246, 255)), ((20, 6, 46), (96, 40, 210), (170, 110, 255), (240, 226, 255)), ((30, 6, 40), (170, 24, 120), (255, 96, 110), (255, 226, 206))]
++
++
++LED_CELLS = [(x * 512, y * 256, x * 512 + 512, y * 256 + 256) for y in range(4) for x in range(4)] + [(x * 256, 1024 + y * 512, x * 256 + 256, 1536 + y * 512) for y in range(2) for x in range(8)]
++
++
++def brand(im, cells, keep=.16, order=(0, 1, 2, 0, 1, 3)):
++    """광고·간판 그림을 네온시티 색으로 다시 물들인다: 칸마다 어두움→밝음을 남보라→분홍(또는 파랑·보라·산호)로 바꾼다. cells = [(x0, y0, x1, y1)]."""
++    a = np.asarray(im.convert("RGB"), np.float32)
++    for n, (x0, y0, x1, y1) in enumerate(cells):
++        q = a[y0:y1, x0:x1]; L = (q @ np.array([.30, .52, .18], np.float32)) / 255; R = np.array(RAMPS[order[n % len(order)]], np.float32); t = np.clip(L, 0, 1) * 3; k = np.clip(t.astype(int), 0, 2); f = (t - k)[..., None]
++        a[y0:y1, x0:x1] = (R[k] * (1 - f) + R[k + 1] * f) * (1 - keep) + q * keep
++    return _img(a)
+ 
+ 
+ def _noise(px, cell, amp, seed, wrap=True):
+@@ -130,18 +145,18 @@ def concrete(px=512, seed=51):
+ # pat: grid = 궁핍한 콘크리트(작은 창·때·창틀) · ribbon = 알록달록 상가(가로로 긴 창·색 띠) · curtain = 군수 유리탑(검은 멀리언) · fins = 고급(세로 돌기둥 사이 좁은 창)
+ # wall = 벽 색, glassc = 유리 반사색, lit = 켜진 방 비율, cols = 방 불빛 색
+ STYLE = {
+-    "dark":  dict(pat="grid", wall=(74, 74, 76), glassc=(70, 78, 88), lit=0.16, cols={WARM: 5, COOL: 2, TEAL: 1}, band=AMB),
+-    "rust":  dict(pat="grid", wall=(122, 72, 52), glassc=(92, 84, 78), lit=0.17, cols={WARM: 5, AMB: 3, COOL: 1}, band=ORA),
+-    "ora":   dict(pat="grid", wall=(134, 108, 82), glassc=(100, 96, 90), lit=0.17, cols={WARM: 4, AMB: 2, COOL: 2}, band=ORA),
+-    "mix":   dict(pat="grid", wall=(84, 90, 98), glassc=(84, 98, 118), lit=0.18, cols={COOL: 3, WARM: 3, TEAL: 2, MAG: .4}, band=CYA),
+-    "mint":  dict(pat="ribbon", wall=(66, 112, 104), glassc=(70, 112, 112), lit=0.19, cols={TEAL: 3, WARM: 3, COOL: 2}, band=CYA),
+-    "mag":   dict(pat="ribbon", wall=(128, 64, 72), glassc=(112, 86, 104), lit=0.18, cols={WARM: 4, MAG: 1, COOL: 2}, band=MAG),
+-    "cya":   dict(pat="ribbon", wall=(60, 92, 112), glassc=(64, 110, 134), lit=0.19, cols={COOL: 4, TEAL: 3, WARM: 1}, band=CYA),
+-    "blu":   dict(pat="curtain", wall=(26, 30, 38), glassc=(78, 104, 138), lit=0.16, cols={COOL: 5, TEAL: 2, WARM: 1}, band=BLU),
+-    "vio":   dict(pat="curtain", wall=(30, 26, 40), glassc=(98, 88, 136), lit=0.16, cols={COOL: 3, WARM: 2, VIO: 1}, band=VIO),
+-    "glass": dict(pat="curtain", wall=(20, 24, 30), glassc=(104, 134, 158), lit=0.12, cols={COOL: 4, TEAL: 1}, band=CYA),
+-    "sand":  dict(pat="fins", wall=(172, 160, 138), glassc=(110, 118, 126), lit=0.18, cols={WARM: 5, COOL: 1}, band=AMB),
+-    "slate": dict(pat="fins", wall=(104, 112, 122), glassc=(92, 108, 128), lit=0.17, cols={WARM: 2, COOL: 4}, band=WHT),
++    "dark":  dict(pat="grid", wall=(58, 56, 70), glassc=(70, 78, 88), lit=0.16, cols={ROSE: 4, COOL: 3, VIO: 2, WARM: 2}, band=AMB),
++    "rust":  dict(pat="grid", wall=(96, 56, 74), glassc=(92, 84, 78), lit=0.17, cols={ROSE: 5, WARM: 3, VIO: 2}, band=ORA),
++    "ora":   dict(pat="grid", wall=(92, 76, 98), glassc=(100, 96, 90), lit=0.17, cols={ROSE: 4, WARM: 2, COOL: 2}, band=ORA),
++    "mix":   dict(pat="grid", wall=(62, 68, 92), glassc=(84, 98, 118), lit=0.18, cols={COOL: 4, VIO: 3, ROSE: 2}, band=CYA),
++    "mint":  dict(pat="ribbon", wall=(52, 74, 104), glassc=(70, 112, 112), lit=0.19, cols={AZUR: 4, COOL: 3, ROSE: 2}, band=CYA),
++    "mag":   dict(pat="ribbon", wall=(104, 48, 86), glassc=(112, 86, 104), lit=0.18, cols={ROSE: 4, MAG: 1, VIO: 2}, band=MAG),
++    "cya":   dict(pat="ribbon", wall=(44, 72, 112), glassc=(64, 110, 134), lit=0.19, cols={AZUR: 4, COOL: 3, VIO: 1}, band=CYA),
++    "blu":   dict(pat="curtain", wall=(22, 24, 42), glassc=(78, 104, 138), lit=0.16, cols={COOL: 4, AZUR: 3, ROSE: 1}, band=BLU),
++    "vio":   dict(pat="curtain", wall=(34, 24, 52), glassc=(98, 88, 136), lit=0.16, cols={VIO: 4, ROSE: 2, COOL: 2}, band=VIO),
++    "glass": dict(pat="curtain", wall=(18, 20, 38), glassc=(104, 134, 158), lit=0.12, cols={AZUR: 4, COOL: 2, VIO: 1}, band=CYA),
++    "sand":  dict(pat="fins", wall=(138, 126, 150), glassc=(110, 118, 126), lit=0.18, cols={ROSE: 4, WARM: 2, COOL: 1}, band=AMB),
++    "slate": dict(pat="fins", wall=(84, 88, 120), glassc=(92, 108, 128), lit=0.17, cols={COOL: 4, VIO: 2, ROSE: 1}, band=WHT),
+ }
+ FPX, FC = 1024, 8          # 한 장 = 8×8칸, 칸 128 px. 실제 크기는 nv_textures.WIN_W × WIN_H
+ 
+@@ -260,7 +275,7 @@ def _shop(i, rng):
+     wall = rng.choice([(58, 60, 62), (76, 52, 44), (48, 62, 64), (84, 80, 70), (40, 40, 46)])
+     b = Image.new("RGB", (W, H), wall); d = ImageDraw.Draw(b); e = Image.new("RGB", (W, H)); g = ImageDraw.Draw(e)
+     kind = ["bar", "shelf", "shutter", "clinic", "arcade", "vend", "repair", "shutter", "cafe", "lobby", "shelf", "garage"][i % 12]
+-    tone = {"bar": AMB, "shelf": COOL, "clinic": TEAL, "arcade": (210, 120, 255), "vend": COOL, "repair": WARM, "cafe": WARM, "lobby": WARM}.get(kind, WARM)
++    tone = {"bar": AMB, "arcade2": MAG, "shelf": COOL, "clinic": AZUR, "arcade": (236, 90, 255), "vend": ROSE, "repair": (176, 130, 255), "cafe": ROSE, "lobby": WARM}.get(kind, WARM)
+     def light(x0, y0, x1, y1, k=.8, fall=.55):
+         for y in range(y0, y1):
+             f = k * (1 - fall * (y - y0) / max(1, y1 - y0)); g.line([(x0, y), (x1, y)], fill=tuple(int(v * f) for v in tone))
+@@ -293,7 +308,7 @@ def _shop(i, rng):
+         for t0, t1 in ((.05, .30), (.42, .62), (.72, .90)): a_, b_, c_, d_ = P(u - .035, 0, t0), P(u + .035, 0, t0), P(u + .035, 0, t1), P(u - .035, 0, t1); g.polygon([a_, b_, c_, d_], fill=_mix(tone, WHT, .65))
+     for v in (.25, .5, .75): g.line([P(0, 1, v), P(1, 1, v)], fill=T(side, .16), width=1)
+     for u in (.2, .4, .6, .8): g.line([P(u, 1, 0), P(u, 1, 1)], fill=T(side, .16), width=1)
+-    goods = [(176, 92, 70), (188, 160, 92), (96, 132, 104), (92, 116, 150), (196, 190, 176), (150, 96, 120), (70, 74, 80)]
++    goods = [(190, 80, 140), (206, 150, 170), (96, 110, 180), (84, 130, 190), (206, 196, 222), (140, 90, 180), (70, 68, 92)]
+     def rack(t0, t1, u, rows, k=1.0):      # 옆벽을 따라 깊이로 뻗은 진열대
+         for r in range(rows):
+             v = .24 + r * .62 / rows; n = 16
+@@ -321,7 +336,7 @@ def _shop(i, rng):
+             if rng.random() < .8: body(u + rng.uniform(-.03, .03), .33, .05, True)
+         body(.55, .7, .30)
+         if kind == "bar":
+-            for k in range(6): xx = x0 + 6 + k * 80; g.rectangle([xx, y0, xx + 74, y0 + 40 + rng.randint(-3, 3)], fill=(126, 26, 18)); d.rectangle([xx, y0, xx + 74, y0 + 40], fill=(120, 26, 20)); g.ellipse([xx + 26, y0 + 9, xx + 48, y0 + 31], outline=(236, 190, 140), width=3)
++            for k in range(6): xx = x0 + 6 + k * 80; g.rectangle([xx, y0, xx + 74, y0 + 40 + rng.randint(-3, 3)], fill=(150, 18, 96)); d.rectangle([xx, y0, xx + 74, y0 + 40], fill=(140, 22, 92)); g.ellipse([xx + 26, y0 + 9, xx + 48, y0 + 31], outline=(255, 200, 236), width=3)
+     elif kind == "clinic":
+         g.rectangle([vx - 60, by0 + 16, vx - 6, by0 + 70], fill=(214, 250, 244)); [g.rectangle(a, fill=(20, 110, 100)) for a in ((vx - 38, by0 + 24, vx - 28, by0 + 62), (vx - 52, by0 + 38, vx - 14, by0 + 48))]
+         for q, u in ((.35, .24), (.35, .74)): a_, b_ = P(u - .16, .70, q), P(u + .16, .80, q); g.rounded_rectangle([*a_, *b_], 6, fill=(150, 196, 190)); g.rectangle([a_[0] + 8, b_[1], a_[0] + 14, P(.5, 1, q)[1]], fill=(40, 70, 70)); g.line([P(u + .1, .0, q), P(u + .04, .42, q)], fill=(30, 60, 60), width=4); g.ellipse([P(u + .04, .42, q)[0] - 13, P(u + .04, .42, q)[1] - 5, P(u + .04, .42, q)[0] + 13, P(u + .04, .42, q)[1] + 8], fill=(240, 255, 252))
+@@ -374,8 +389,8 @@ SHOP_NAMES = ["달빛국밥", "24시 수리점", "네온세탁", "칩 상가", "
+ def shop_signs(seed=83):
+     """가로 상호 간판 32장(칸 512×128, 4열 8행 = nv_textures.sign_uv 와 같은 배치). 불 켜진 판 · 채널 글자 · 가는 네온관 세 종류를 섞는다."""
+     rng = random.Random(seed); im = Image.new("RGB", (2048, 1024))
+-    lit = [((236, 226, 200), (150, 30, 24)), ((200, 52, 40), (255, 236, 200)), ((28, 96, 104), (225, 250, 245)), ((240, 176, 50), (40, 24, 10)), ((225, 232, 235), (20, 60, 110))]
+-    tube = [(255, 80, 160), (80, 235, 255), (255, 176, 70), (255, 80, 64), (130, 255, 180), (255, 238, 200)]
++    lit = [((236, 222, 246), (120, 20, 120)), ((196, 36, 140), (255, 232, 250)), ((34, 60, 170), (226, 240, 255)), ((255, 128, 96), (44, 8, 40)), ((224, 230, 255), (40, 40, 140))]
++    tube = [(255, 80, 200), (80, 200, 255), (170, 120, 255), (255, 110, 130), (110, 150, 255), (255, 224, 248)]
+     for i, w in enumerate(SHOP_NAMES):
+         k = i % 3; W, H = 512, 128
+         bg, fg = lit[rng.randrange(len(lit))] if k == 0 else ((12, 12, 15), rng.choice(tube))
+@@ -401,7 +416,7 @@ BLADE_WORDS = ["국밥", "수리점", "전당포", "노래방", "약국", "개
+ def blade_atlas(seed=71):
+     """세로 간판 32장(128×512 px). 검은 판 위에 가는 네온관 글자와 테두리 선."""
+     rng = random.Random(seed); im = Image.new("RGB", (2048, 1024))
+-    pal = [(255, 60, 160), (60, 235, 255), (255, 170, 60), (255, 70, 60), (120, 255, 170), (255, 235, 190), (150, 110, 255)]
++    pal = [(255, 60, 200), (60, 200, 255), (170, 110, 255), (255, 96, 120), (90, 140, 255), (255, 214, 246), (150, 110, 255)]
+     for i, w in enumerate(BLADE_WORDS):
+         c = Image.new("RGB", (128, 512), (9, 9, 12)); d = ImageDraw.Draw(c); a = pal[i % len(pal)]; b2 = pal[(i * 3 + 2) % len(pal)]
+         d.rectangle([7, 7, 120, 504], outline=a, width=3)
+@@ -585,7 +600,7 @@ def decal_atlas(seed=91):
+     def put(i, c): im.paste(c, ((i % DECAL_N) * C, (i // DECAL_N) * C))
+     def rough_edge(c, amt=.5):                                       # 찢기고 바랜 가장자리
+         a = np.asarray(c, np.float32).copy(); n = _noise(C, 24, .5, rng.randrange(999), wrap=False) + _noise(C, 8, .3, rng.randrange(999), wrap=False); a[..., 3] *= (n > -amt - .35); a[..., :3] *= (.80 + .2 * np.clip(n + .6, 0, 1))[..., None]; return _img4(a)
+-    txt = ["실종", "방 있음", "VOTE 0", "임플란트 반값", "LIVE 금요일", "구함", "NO DATA", "혁명?"]; pal = [((196, 186, 160), (30, 26, 24)), ((172, 44, 34), (236, 224, 196)), ((28, 60, 70), (214, 190, 90)), ((210, 170, 46), (24, 20, 18)), ((36, 34, 40), (210, 60, 120)), ((186, 190, 186), (150, 30, 26))]
++    txt = ["실종", "방 있음", "VOTE 0", "임플란트 반값", "LIVE 금요일", "구함", "NO DATA", "혁명?"]; pal = [((186, 176, 204), (34, 20, 60)), ((150, 24, 100), (240, 214, 236)), ((30, 40, 110), (150, 190, 255)), ((214, 110, 160), (30, 10, 40)), ((30, 26, 46), (220, 60, 170)), ((180, 184, 214), (90, 30, 140))]
+     for k, i in enumerate(DECALS["poster"]):
+         c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c)
+         for (x, y, w, h) in ((22 + rng.randint(-8, 8), 14, 118, 170), (128, 40 + rng.randint(-10, 20), 110, 160)) if k % 2 else ((40, 10, 170, 236),):
