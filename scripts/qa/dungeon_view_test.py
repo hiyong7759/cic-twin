@@ -3,10 +3,11 @@
 왜: 원래 도시 그림에서 건물 조각을 뺐다 넣는 방식이라, 되돌리지 못하면 건물이 사라진 채 남는다. 눈으로는 놓치기 쉽다.
 쓰는 법: ./serve.sh 를 띄운 채 `python scripts/qa/dungeon_view_test.py [캡처 폴더]`
 """
-import os, sys, time
+import os, sys
 from playwright.sync_api import sync_playwright
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
+SOFT = sys.platform != 'darwin' or bool(os.environ.get('QA_SOFT'))   # 그래픽 장치 없이 그리는 곳(깃허브). 맥에서 QA_SOFT=1 이면 그 상태를 흉내 낸다
 bad = []
 
 
@@ -23,20 +24,24 @@ PICK = """()=>{const c=__dungeon.ctx.city,P=__dungeon.state.places,o=[[],[]];for
   if(c.open(d[0]+d[2]*3,d[1]+d[3]*3,1)&&c.at(d[0]-d[2]*4,d[1]-d[3]*4)===b.id+2)Math.abs(d[3])>.5&&o[d[3]>0?0:1].push([r,...d,b.id]);}return o.map(l=>l.sort((a,b)=>a[0]-b[0])[0])}"""
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] if sys.platform == 'darwin' else [])
-    pg = b.new_page(viewport={'width': 1280, 'height': 720})
+    b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if SOFT else ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
+    pg = b.new_page(viewport={'width': 640, 'height': 360} if SOFT else {'width': 1280, 'height': 720})
+    pg.set_default_timeout(180000)
     err = []
     pg.on('pageerror', lambda e: err.append(str(e)))
     pg.on('console', lambda m: err.append(m.text[:200]) if m.type == 'error' else None)
     pg.add_init_script("localStorage.getItem('dungeon.view') || localStorage.setItem('dungeon.view', 'top')")   # 먼저 위에서 보는 시점을 검사한다
     pg.goto('http://localhost:8000/dungeon/')
     pg.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
-    pg.locator('.fam').first.click()
+    pg.evaluate("document.querySelector('.fam').click()")   # 화면이 느리면 마우스 누르기가 「움직임이 멎을 때」를 30초 넘게 기다리다 실패한다
     pg.wait_for_function('__dungeon.view.occ', timeout=60000)
+
+    def run(sec):   # 게임 속 시간이 sec 초 흐를 때까지. 게임은 한 장에 0.1초까지만 나아가므로, 느린 곳에서 실제 초로 기다리면 아직 덜 움직인 것을 검사하게 된다
+        pg.evaluate("s=>new Promise(r=>{let t=0,q=performance.now();const f=()=>{const n=performance.now();t+=Math.min(.1,(n-q)/1000);q=n;t<s?requestAnimationFrame(f):r()};requestAnimationFrame(f)})", sec)
 
     def go(x, y, name=None):
         pg.evaluate(f'__dungeon.patch(s=>{{s.runner.x={x};s.runner.y={y};return s}})')
-        time.sleep(1.8)
+        run(1.8)
         if OUT and name:
             os.makedirs(OUT, exist_ok=True)
             pg.screenshot(path=os.path.join(OUT, name + '.png'))
@@ -78,7 +83,7 @@ with sync_playwright() as p:
     ck('서 있을 때 화면이 떨리지 않는다', j < 0.001, j)
     a = pg.evaluate('[__dungeon.state.runner.x,__dungeon.state.runner.y]')
     pg.keyboard.down('w')
-    time.sleep(1)
+    run(1)
     pg.keyboard.up('w')
     c = pg.evaluate('[__dungeon.state.runner.x,__dungeon.state.runner.y,__dungeon.view.cam.position.x,__dungeon.view.cam.position.y]')
     ck('보고 있는 쪽이 앞이다', c[0] - a[0] > 1.5 and abs(c[1] - a[1]) < 0.5, [a, c])
@@ -89,20 +94,20 @@ with sync_playwright() as p:
     # 보통 건물에 들어가도 뒤따라가는 시점 그대로다: 문으로 걸어 들어가고 나오는 동안 카메라가 러너에서 2~5.5 m, 눈높이 근처에 있다
     d = south[1:5]
     pg.evaluate(f"()=>{{__dungeon.patch(s=>{{s.runner.x={d[0] + d[2] * 3};s.runner.y={d[1] + d[3] * 3};return s}});__dungeon.view.chase.yaw=Math.atan2({-d[3]},{-d[2]})}}")
-    time.sleep(1.2)
+    run(1.2)
     pg.evaluate("()=>{const v=__dungeon.view,c=v.cam.position,o=window.LOG=[];(function f(){const r=__dungeon.state.runner;o.push([Math.hypot(c.x-v.runner.position.x,c.z-v.runner.position.z),c.y,v.chase.on,r.inB]);window.LOG===o&&requestAnimationFrame(f)})()}")
     pg.keyboard.down('w')
-    time.sleep(1.1)
+    run(1.1)
     pg.keyboard.up('w')
-    time.sleep(.5)
+    run(.5)
     r = pg.evaluate('[__dungeon.state.runner.inB,!!__dungeon.view.room]')
     if OUT:
         pg.screenshot(path=os.path.join(OUT, 'chase_in.png'))
     ck('뒤따라가는 채로 걸어 들어가면 안이 지어진다', r == [south[5], True], r)
     pg.evaluate('__dungeon.view.chase.yaw+=Math.PI')
-    time.sleep(.5)
+    run(.5)
     pg.keyboard.down('w')
-    time.sleep(1.4)
+    run(1.4)
     pg.keyboard.up('w')
     L = pg.evaluate('()=>{const l=LOG;window.LOG=null;return l}')
     ck('보통 건물을 드나들어도 시점이 그대로다', pg.evaluate('__dungeon.state.runner.inB') == -1 and all(q[2] for q in L) and all(1.4 < q[0] < 6.2 and q[1] < 4.5 for q in L), [min(q[0] for q in L), max(q[0] for q in L), max(q[1] for q in L)])
@@ -112,15 +117,15 @@ with sync_playwright() as p:
     # 놀다가 그림 처리 프로그램을 새로 만들면 그때마다 화면이 멈춘다: 싸움터에 들어가 싸워도 수가 늘지 않아야 한다
     prog = pg.evaluate('__dungeon.view.renderer.info.programs.length')
     pg.keyboard.press('g')
-    time.sleep(.3)
+    run(.3)
     ck('G 로 바로 입장 창이 뜬다', pg.locator('#center button[data-tier]').count() == 5)
     pg.keyboard.press('1')
-    time.sleep(1)
+    run(1)
     r = pg.evaluate('[__dungeon.state.mode,__dungeon.view.chase.on,__dungeon.view.cam.position.y]')
     ck('싸움터에 들어가면 위에서 본다', r[0] == 'rift' and not r[1] and r[2] > 9, r)
-    pg.mouse.move(800, 300)
+    pg.mouse.move(500, 200)
     pg.mouse.down()
-    time.sleep(8)
+    run(8)
     pg.mouse.up()
     n = pg.evaluate('[__dungeon.view.renderer.info.programs.length,__dungeon.view.mobObjs.size,__dungeon.view.crowd.every(o=>o.visible)]')
     ck('싸우는 동안 새로 만드는 그림 처리 프로그램이 없다', n[0] <= prog and n[1] > 0, [prog, n])
