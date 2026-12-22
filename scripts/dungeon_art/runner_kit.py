@@ -36,9 +36,9 @@ RAMP = {
     "white": ((150, 154, 196), (184, 188, 226), (206, 210, 240)),
     "inner": ((15, 14, 22), (19, 18, 27), (24, 23, 34)),
 }
-HAIR_TOP, HAIR_LIT, HAIR_LOW, HAIR_TIP = (45, 41, 61), (60, 55, 80), (38, 35, 53), (206, 40, 205)
+HAIR_TOP, HAIR_LIT, HAIR_LOW, HAIR_TIP = (45, 41, 61), (52, 48, 70), (38, 35, 53), (206, 40, 205)
 KEYS = list(RAMP)
-CUT = {"skin": (.01, .995)}                             # (그늘/보통 경계, 보통/밝음 경계) — 피부는 거의 한 색. 나머지는 아래 기본값
+CUT = {"skin": (.01, .995), "jacket": (.04, .985), "top": (.04, .995), "shorts": (.04, .985), "boot": (.04, .985)}                             # (그늘/보통 경계, 보통/밝음 경계) — 피부는 거의 한 색. 나머지는 아래 기본값
 CUT0 = (.34, .90)
 PW, PH = 256, 128                                      # 왼쪽 128: 색마다 한 줄(가로 = 면 방향의 밝기 0~1, 계단 세 칸), 오른쪽: 머리카락 그라데이션 3줄
 
@@ -97,7 +97,12 @@ class Part:
     """조각 하나(= glb 노드 하나). 꼭짓점·면·면 색·뼈 가중치를 모은다."""
     def __init__(self, slot, variant):
         self.name = f"slot_{slot}_{variant}"; self.slot, self.variant = slot, variant
+        self.base = None                                      # 조각을 얹을 바탕(없으면 지금까지 만든 전부)
         self.v, self.w, self.f, self.fc = [], [], [], []       # 위치, 가중치 dict, 면(번호들), 면 정보(재질, 색, 부드럽게, 외곽선, [uv])
+
+    def freeze(self):
+        """지금까지의 모양을 바탕으로 굳힌다 — 이후 patch 의 h 는 모두 이 바탕에서 잰 높이라, 겹친 판끼리 층이 지거나 찢어지지 않는다"""
+        b = Part("base", "x"); b.v, b.w, b.f = list(self.v), list(self.w), list(self.f); self.base = b; return b
 
     def add(self, verts, faces, col, w, mat="toon", smooth=False, outline=True, uvs=None, tone=None):
         """verts: Vector 목록(미터), w: 위치 → {뼈: 값} 함수. col: 색 이름, tone: 밝기 고정(없으면 면 방향으로)"""
@@ -194,7 +199,7 @@ class Part:
     def patch(self, quads, view, col, mat="toon", h=1.0, nu=None, nv=None, base=None, axis=None, tone=None, outline=False):
         """quads: 네 점짜리 목록(위왼쪽, 위오른쪽, 아래오른쪽, 아래왼쪽). view: front(앞 px) back(뒷모습 px) left/right(옆모습 px) ring(각도, y).
         base 조각(없으면 자기 자신)에 빛을 쏘아 닿은 면 위 h 픽셀에 얹는다. 가중치는 닿은 면에서 물려받는다."""
-        T = base or self
+        T = base or self.base or self
         tree = BVHTree.FromPolygons(T.v, T.f)
         if isinstance(quads[0][0], (int, float)): quads = [quads]
         for q in quads:
