@@ -7,7 +7,7 @@ import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave,
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
-import { MANUAL, GROUPS } from './manual.js';
+import { MANUAL, GROUPS, COACH } from './manual.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
 import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
@@ -101,7 +101,7 @@ function startScreen() {
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
     el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'),
-    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
+    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
     keyHelp(), el('button', { style: 'margin-top:12px', on: showTitle }, '뒤로'));
 }
 const kb = (k) => el('kbd', {}, k);
@@ -118,14 +118,15 @@ function helpPanel() {
     el('p', { class: 'dim' }, `키보드·마우스와 컨트롤러를 둘 다 쓸 수 있고, 마지막에 만진 쪽에 맞춰 화면의 단추 그림이 바뀐다. 지금은 ${dev.pad ? BRAND_NAME[dev.brand] + ' 컨트롤러' : '키보드·마우스'}.`),
     ...GROUPS.map((g) => el('div', { class: 'card manual' }, el('div', { class: 't' }, g),
       ...MANUAL.filter((m) => m.g === g).map((m) => el('div', { class: 'mrow' },
-        el('b', {}, m.name), el('div', { class: 'mk' }, ...((q) => (dev.pad ? q.reverse() : q))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb, /카드 클릭|화살표|→/.test(m.kb.join(''))))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, m.text)))))];
+        el('b', {}, m.name), el('div', { class: 'mk' }, ...((q) => (dev.pad ? q.reverse() : q))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb, /카드 클릭|화살표|→/.test(m.kb.join(''))))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, m.text))))),
+    el('div', { class: 'card manual' }, el('div', { class: 't' }, '처음 안내'), ...Object.values(COACH).map(([t, x]) => el('div', { class: 'mrow' }, el('b', {}, t), el('div', { class: 'mk' }), el('p', {}, ...rich(x)))))];
 }
 function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
   try { if (localStorage.getItem('dungeon.hint')) return; localStorage.setItem('dungeon.hint', '1'); } catch { return; }
   const k = (n) => MANUAL.find((m) => m.name === n);
   toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
-function enterPlay() { LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { loadMark(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -328,6 +329,11 @@ function pollPad() {
     if (boxOpen()) { padBox(i); continue; }
     if (!state || state.mode === 'start') continue;
     if (i === padOf('quick') && state.mode === 'field') { quickBox(); continue; }   // 도시에서는 스킬을 못 쓰므로 그 단추로 바로 입장(테스트 기간)
+    if (view.bigMap && state.mode === 'field' && (i === 2 || i === 10)) {   // 지도에서 X = 고른 문까지 길 표시, 왼쪽 스틱 누르기 = 당겨 보기
+      if (i === 10) { const R = state.runner; view.mapC = [R.x, R.y]; view.mapZoom(view.mapZ > 3 ? 1 : view.mapZ * 2, -1, -1); }
+      else { const g = gatesOf(state).find((r) => r.id === view.hoverRift); setMark(g && !(view.mark && view.mark.x === g.x && view.mark.y === g.y) ? { x: g.x, y: g.y } : null); }
+      continue;
+    }
     if (a === 'dodge') pendDodge = performance.now();
     else if (a) { pushHeld(a); if (a !== 'LMB') noFight(); }
     else if (i === 11) view.altShow = opt.namesT ? !view.altShow : true;
@@ -382,7 +388,7 @@ function padBox(i) {
 function boxOk() { if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
 // 아래 가운데 단추 안내(패드를 쥐고 창·상자·큰 지도를 볼 때)
 function legend() {
-  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? '{lr} 문 고르기 · {ok} 바로 이동 · {map} 닫기' : '';
+  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? '{lr} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기 · {map} 닫기' : '';
   const e = $('#legend'); if (e.dataset.t === k) return; e.dataset.t = k; e.hidden = !k; e.replaceChildren(...rich(k)); document.body.classList.toggle('lg', !!k);
 }
 // 조준 자리: 오른쪽 스틱이 있으면 그 방향 8 m, 아니면 가까운 몹(14 m 안), 없으면 가는 쪽
@@ -404,9 +410,18 @@ function padInteract() {
   pickKey();
 }
 // 큰 지도에서 찾은 입구로 바로 이동(FLD-05): 마우스는 표시를 누르고, 패드는 방향키 ←→ 로 골라 A
+// 가고 싶은 곳 찍기(FLD-11): 빈 곳 클릭이나 오른쪽 클릭, 패드는 고른 문에 X. 이 브라우저에만 남는다
+function setMark(m) { view.mark = m; try { if (m) localStorage.setItem('dungeon.mark', JSON.stringify(m)); else localStorage.removeItem('dungeon.mark'); } catch { /* 이번에만 */ } SFX.ui(); }
+function loadMark() { try { const m = JSON.parse(localStorage.getItem('dungeon.mark') || 'null'); view.mark = m && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) <= ctx.city.half && Math.abs(m.y) <= ctx.city.half ? { x: m.x, y: m.y } : null; } catch { view.mark = null; } }
+function markAt(px, py) {
+  const at = view.mapAt(px, py); if (!at) return false;
+  const old = view.mark, k = view.mapBox.span / view.mapBox.W, gate = view.riftOnMap(px, py), g = gate && gatesOf(state).find((r) => r.id === gate.id);
+  if (old && Math.hypot(at[0] - old.x, at[1] - old.y) < 14 * k) setMark(null); else setMark(g ? { x: g.x, y: g.y } : { x: Math.round(at[0] * 10) / 10, y: Math.round(at[1] * 10) / 10 });
+  return true;
+}
 const mapTravelOn = () => view.bigMap && state?.mode === 'field' && !!view.hoverRift;
 function travel(id) { if (!id) return; view.bigMap = false; view.hoverRift = null; prevPos = new Map(); act({ t: 'travel', place: id, rift: id }); }
-function toggleMap() { view.bigMap = !view.bigMap; view.hoverRift = null; if (view.bigMap && state?.mode === 'field') toast(gatesOf(state).some((r) => r.found) ? `찾은 문을 ${pad.aiming ? '{lr} 로 골라 {ok} — 바로 이동' : '누르면 바로 이동'}` : '불 켜진 문을 찾으면 여기서 바로 갈 수 있다'); }
+function toggleMap() { view.bigMap = !view.bigMap; view.hoverRift = null; }   // 쓰는 법은 지도 위 글과 아래 단추 안내에 있다
 function mapPick(d) { const L = gatesOf(state).filter((r) => r.found); if (!L.length) return; const i = L.findIndex((r) => r.id === view.hoverRift); view.hoverRift = L[(i + d + L.length) % L.length].id; }
 
 // 창(가방·스킬 등)이 열려 있으면 왼쪽 스틱이 화면 커서가 되고 A 가 마우스 왼쪽 단추, B 가 창 닫기다.
@@ -454,7 +469,7 @@ function bindInput() {
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
     hidePicker();
     if (looking() && !view.bigMap) { lookLock(); if (k === 'LMB' && lookLocked() && (npcNear() || doorHere() || lootNear())) pickKey(); return; }   // 도시에서 뒤따라갈 때 클릭은 앞의 사람·문·물건
-    if (k === 'LMB' && view.bigMap && state.mode === 'field') { const r = view.riftOnMap(e.clientX, e.clientY); if (r) { travel(r.id); return; } }
+    if (view.bigMap && state.mode === 'field') { const r = k === 'LMB' && view.riftOnMap(e.clientX, e.clientY); if (r) { travel(r.id); return; } if (markAt(e.clientX, e.clientY)) return; }
     if (k === 'LMB' && exitUnderCursor()) { exitBox(); return; }
     if (k === 'RMB') noFight();
     const gate = k === 'LMB' && riftUnderCursor();                 // 균열 입구를 누르면 등급 고르기(RFT-03)
@@ -469,7 +484,7 @@ function bindInput() {
   });
   addEventListener('pointerup', (e) => { const k = BTN[e.button]; if (k) dropHeld(k); if (drag) endDrag(e); });
   addEventListener('contextmenu', (e) => e.preventDefault());
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomT = Math.max(0.6, Math.min(1.5, view.zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); }, { passive: false });   // 휠: 카메라 가깝게·멀게
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); if (view.bigMap && state?.mode === 'field') return view.mapZoom(view.mapZ * (e.deltaY > 0 ? 1 / 1.25 : 1.25), e.clientX, e.clientY); view.zoomT = Math.max(0.6, Math.min(1.5, view.zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); }, { passive: false });   // 휠: 카메라 가깝게·멀게
   addEventListener('keydown', (e) => {
     if (e.repeat && !menu.on) { if (['Tab', 'Space', bind.names, bind.map].includes(norm(e.code))) e.preventDefault(); if (['up', 'down', 'left', 'right'].includes(bindOf(e.code))) keys.add(e.code); return; }   // 누르고 있는 키는 이동만 이어 받고, 메뉴에서는 값이 계속 바뀐다
     if (e.repeat && !/^Arrow|^Key[WASD]$/.test(e.code)) return e.preventDefault();
@@ -633,6 +648,22 @@ function hitFrom(f) {
   const e = el('i', { style: `--a:${Math.atan2(b[1] - a[1], b[0] - a[0]) * 57.2958}deg;left:${a[0]}px;top:${a[1]}px` }), box = $('#hits'); while (box.childElementCount > 3) box.firstChild.remove(); box.append(e); setTimeout(() => e.remove(), 700);
 }
 // 화면 밖 엘리트·보스: 가장자리에 그쪽을 가리키는 화살표(셋까지)
+const wayM = (to, R) => Math.round(view.way?.path && view.way.key === (view.mark ? `표시 ${to.x},${to.y}` : to.id) ? view.way.len : Math.hypot(to.x - R.x, to.y - R.y));   // 걸어갈 거리(길을 아직 모르면 곧은 거리)
+// 처음 안내: 처음 겪는 그때 한 번만, 하던 일을 막지 않고 왼쪽에 뜬다. 한 번에 하나씩, 글은 manual.js 의 COACH
+const coach = { seen: new Set((() => { try { return JSON.parse(localStorage.getItem('dungeon.coach') || '[]'); } catch { return []; } })()), until: 0, next: 0, t: 0 };
+function coachSave() { try { localStorage.setItem('dungeon.coach', JSON.stringify([...coach.seen])); } catch { /* 이번에만 */ } }
+function coachReset() { coach.seen.clear(); coach.until = coach.next = 0; coachSave(); toast('처음 안내를 다시 보여 준다'); }
+function coachTick() {
+  const now = performance.now(), box = $('#coach'), busy = menu.on || !$('#center').hidden || openL || openR || view.bigMap;
+  if (!box.hidden && (now > coach.until || !opt.coach)) box.hidden = true;
+  if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
+  const s = state, R = s.runner, fight = s.mode === 'rift', want = {
+    low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
+    drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0, city: !fight };
+  const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
+  const [t, x] = COACH[id]; coach.seen.add(id); coachSave(); coach.until = now + 9000; coach.next = now + 14000;
+  box.replaceChildren(el('b', {}, t), el('p', {}, ...rich(x))); box.hidden = false; SFX.ui();
+}
 function edgeMarks() {
   const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak) : [], x0 = 70, x1 = innerWidth - 70, y0 = 110, y1 = innerHeight - 190, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
   for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1) continue; if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy, k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
@@ -751,7 +782,7 @@ function renderHud(force) {
       r.groups.some((g) => g.chasing && !g.cleared) ? el('div', { class: 's', style: 'color:#ff8aa2' }, '쫓기는 중') : null);
   } else {
     const rr = nearGate(state, R.x, R.y), L = gatesOf(state);
-    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), rr ? el('div', {}, `${gateName(rr)} ${Math.round(Math.hypot(rr.x - R.x, rr.y - R.y))} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', keyEl('quick')) : null);
+    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), view.mark ? el('div', {}, `찍은 곳 ${wayM(view.mark, R)} m`) : rr ? el('div', {}, `${gateName(rr)} ${wayM(rr, R)} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', keyEl('quick')) : null);
   }
   $('#skillBar').classList.toggle('safe', state.mode === 'field');   // 도시에서는 스킬 칸을 흐리게(쓸 수 없음, FLD-01)
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
@@ -762,7 +793,8 @@ function renderHud(force) {
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
   $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'pointer' : 'crosshair';
-  edgeMarks();
+  edgeMarks(); coachTick();
+  if (view.mark && state.mode === 'field' && Math.hypot(view.mark.x - R.x, view.mark.y - R.y) < 5) { setMark(null); toast('찍은 곳에 도착'); }
   if (openL || openR) renderPanelsLive();
 }
 
@@ -1014,10 +1046,7 @@ function invPanel() {
   for (const c of chipL) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); }
   grid.style.cssText = `width:${COLS * CELL}px;height:${rows * CELL}px;background-size:${CELL}px ${CELL}px`; out.push(grid);
   // 합성(GER-09): 같은 칸·같은 등급 ger.merge_n 개가 모이면 단추가 생긴다. 강화가 높은 것부터 골라 강화를 이어받게
-  const N = ctx.C['ger.merge_n'], top = ctx.C['ger.grades'].length - 1, groups = new Map();
-  for (const p of state.gear.bag) if (p.grade < top && !p.lock) { const k = 'p|' + p.slot + '|' + p.grade; (groups.get(k) || groups.set(k, []).get(k)).push(p); }
-  for (const c of state.chips) if (!plugged.has(c.id) && c.grade < top && !c.lock) { const k = 'c|' + c.attr + '|' + c.grade; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
-  const merges = [...groups.values()].filter((g) => g.length >= N);
+  const N = ctx.C['ger.merge_n'], merges = mergeSets();
   if (merges.length) {
     const box = el('div', { class: 'merge' }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
     if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); } renderPanels(); } }, `한 번에 모두 (${sets}번)`));
@@ -1046,6 +1075,13 @@ const seenItem = new Set();
 const allItems = () => [...state.gear.bag, ...state.chips];
 const freshCount = () => allItems().reduce((n, x) => n + !seenItem.has(x.id), 0);
 // 지금 낀 것보다 나은 부품(칸마다 하나). 팔은 손에 익은 계열이 바뀌지 않게 같은 계열 안에서만 고른다
+function mergeSets() {   // 셋이 모여 합칠 수 있는 묶음들(끼운 칩은 뺀다)
+  const used = new Set(['arm', 'skin', 'nerve'].flatMap((k) => state.gear[k]?.chips || []));
+  const N = ctx.C['ger.merge_n'], top = ctx.C['ger.grades'].length - 1, groups = new Map();
+  for (const p of state.gear.bag) if (p.grade < top && !p.lock) { const k = 'p|' + p.slot + '|' + p.grade; (groups.get(k) || groups.set(k, []).get(k)).push(p); }
+  for (const c of state.chips) if (!used.has(c.id) && c.grade < top && !c.lock) { const k = 'c|' + c.attr + '|' + c.grade; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
+  return [...groups.values()].filter((g) => g.length >= N);
+}
 const betterSet = () => ['arm', 'skin'].map((k) => state.gear.bag.filter((p) => p.slot === k && (k !== 'arm' || p.family === state.gear.arm?.family) && (gearDelta(state, ctx, p) ?? (state.gear[k] ? 0 : 1)) > 0.05).sort((a, b) => (gearDelta(state, ctx, b) || 0) - (gearDelta(state, ctx, a) || 0))[0]).filter(Boolean);
 // 가리킨 물건에 바로 하기: 잠그기(오른쪽 클릭·패드 X), 강화(Shift+클릭·패드 Y)
 function itemKey(it, what) { act({ t: what, item: it.id }); if (what === 'lock') { SFX.ui(); } renderPanels(); }
@@ -1253,7 +1289,7 @@ const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get,
 const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['text', 'nums', 'calm', 'shake'], 화면: ['quality', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1262,7 +1298,8 @@ function optRows(tab) {
     optNum('text', '글자 크기', '창·알림·안내의 글자를 키운다.', 90, 130),
     optPick('nums', '피해 숫자', '때릴 때마다 뜨는 숫자. 맞은 피해와 봉인 글자는 꺼도 보인다.'),
     optPick('calm', '번쩍임 줄이기', '맞았을 때·스킬·보상의 번쩍임을 약하게 한다. 눈이 피로하거나 빛에 민감하면 켠다.'),
-    optPick('shake', '화면 흔들림', '크게 터질 때 화면이 흔들린다.'), back];
+    optPick('shake', '화면 흔들림', '크게 터질 때 화면이 흔들린다.'),
+    optPick('coach', '처음 안내', '처음 겪는 일마다 왼쪽에 짧은 안내가 한 번씩 뜬다.'), { name: '처음 안내 다시 보기', cls: 'quiet', note: '이미 본 안내도 처음처럼 다시 뜬다.', run: coachReset }, back];
   if (tab === '화면') return [
     pickRow('전체 화면', '화면을 가득 채운다. 브라우저 규칙 때문에 켤 때는 마우스나 키보드가 필요하다. (Alt + Enter)', () => !!document.fullscreenElement, () => fullscreen()),
     optPick('quality', '그림 품질', '자동은 화면이 밀리면 스스로 낮춘다. 버벅이면 가볍게로 바꾼다.', [['auto', '자동'], ['low', '가볍게'], ['mid', '보통'], ['high', '선명하게']]),

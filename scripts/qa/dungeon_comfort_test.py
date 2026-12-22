@@ -98,6 +98,26 @@ with sync_playwright() as p:
     leave()
     tab("조작"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('처음 값으로')).click()"); check("처음 값으로 되돌리면 키도 돌아옴", js(f"({ROW % '앞으로'}).textContent").endswith("W")); leave()
 
+    # ── 길 찾기와 처음 안내 ──
+    V = "window.__dungeon.view"
+    js("window.__dungeon.act({ t: 'leave' })"); frames(); leave() if js("!document.querySelector('#menu').hidden") else None
+    check("가까운 문까지 걸어갈 길이 나옴", until(f"{V}.way.path && {V}.way.len > 1", 20))
+    bad = js("(() => { const { view, ctx } = window.__dungeon, L = view.way.path.slice(1); let n = 0; for (let i = 0; i + 1 < L.length; i++) for (let t = 0; t < 1; t += 0.05) if (ctx.city.solid(L[i][0] + (L[i + 1][0] - L[i][0]) * t, L[i][1] + (L[i + 1][1] - L[i][1]) * t)) n++; return n; })()")
+    check("길이 벽을 지나지 않음", bad == 0, bad)
+    key("Tab"); frames(); frames(); box = js(f"{V}.mapBox"); far = js("(() => { const { state, view, ctx } = window.__dungeon, R = state.runner; for (let r = 60; r < 200; r += 7) for (let a = 0; a < 6.28; a += 0.4) { const x = R.x + Math.cos(a) * r, y = R.y + Math.sin(a) * r; if (Math.abs(x) < 380 && Math.abs(y) < 380 && ctx.city.open(x, y, 2) && !view.mapRifts.some((g) => { const b = view.mapBox, k = b.W / b.span; return Math.hypot(b.ox + b.W / 2 + (x - b.mid[0]) * k - g.x, b.oy + b.W / 2 - (y - b.mid[1]) * k - g.y) < 24; })) return [x, y]; } })()")
+    k = box["W"] / box["span"]; px, py = box["ox"] + box["W"] / 2 + far[0] * k, box["oy"] + box["W"] / 2 - far[1] * k
+    page.mouse.click(px, py); m = js(f"{V}.mark")
+    check("큰 지도에서 누른 곳이 찍힘", bool(m) and abs(m["x"] - far[0]) < 2 and abs(m["y"] - far[1]) < 2, (m, far))
+    check("찍은 곳까지 길이 나옴", until(f"{V}.way.path && {V}.way.key.startsWith('표시')", 20))
+    page.mouse.move(px, py); page.mouse.wheel(0, -300); frames(); frames(); at = js(f"{V}.mapAt({px}, {py})")
+    check("휠로 당겨도 가리킨 곳이 그 자리에 있음", js(f"{V}.mapZ") > 1 and abs(at[0] - far[0]) < 2 and abs(at[1] - far[1]) < 2, at)
+    if os.environ.get("SHOT5"): page.screenshot(path=os.environ["SHOT5"])
+    key("Tab"); frames(); frames()
+    if os.environ.get("SHOT6"): page.screenshot(path=os.environ["SHOT6"])
+    js(f"window.__dungeon.patch(st => {{ st.runner.x = {far[0]}; st.runner.y = {far[1]}; return st; }})")
+    check("도착하면 표시가 지워짐", until(f"!{V}.mark", 10))
+    check("처음 안내가 한 번 떴음", "city" in js("localStorage.getItem('dungeon.coach') || ''"), js("localStorage.getItem('dungeon.coach')"))
+
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
 sys.exit(1 if fails else 0)

@@ -115,6 +115,9 @@ with sync_playwright() as p:
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)
     page.evaluate("window.__dungeon.patch(st => { st.places.forEach((p, i) => { p.found = i === 2; }); st.runner.hp = 1e6; return st; })")
     press(8, done="window.__dungeon.view.bigMap"); press(15, done="!!window.__dungeon.view.hoverRift")
+    press(2, done="!!window.__dungeon.view.mark"); marked = page.evaluate("!!window.__dungeon.view.mark"); press(2, done="!window.__dungeon.view.mark")
+    check("큰 지도에서 X 로 고른 문까지 길을 찍고 지움", marked and page.evaluate("!window.__dungeon.view.mark"))
+    press(10, done="window.__dungeon.view.mapZ >= 2"); check("큰 지도에서 왼쪽 스틱 누르기로 당겨 봄", page.evaluate("window.__dungeon.view.mapZ") >= 2)
     if page.evaluate("window.__dungeon.view.hoverRift !== window.__dungeon.state.places[2].id"): press(15, done="window.__dungeon.view.hoverRift === window.__dungeon.state.places[2].id")   # 옆에 다른 문이 있으면 그것도 찾은 문이 된다
     press(0, done="!window.__dungeon.view.bigMap")
     check("큰 지도에서 찾은 문을 골라 바로 이동", page.evaluate("(()=>{const s=window.__dungeon.state,r=s.places[2];return Math.hypot(r.x-s.runner.x,r.y-s.runner.y)<8})()"))
