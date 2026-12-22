@@ -1007,7 +1007,7 @@ for p in PARKS:
 
 # 차량: 차로에 맞춰 달리는 차 · 길가에 세운 차 · 고가 위 차
 taken = []
-CAMS = [(x_ + .528 * o_, avenue_y(x_) + .849 * o_) for x_, o_ in ((-208, 12.6), (-202, 11.5), (-268, -8.3), (176, 10.5), (170, 10.5))]      # 큰길 시점 자리(아래 VIEWS)
+CAMS = [(x_ + .528 * o_, avenue_y(x_) + .849 * o_) for x_, o_ in ((-208, 12.6), (-202, 11.5), (-268, -8.3), (176, 10.5), (170, 10.5), (-257, 17.3))]      # 큰길 시점 자리(아래 VIEWS)
 CARN = [f"car_{k}_{p[6:]}" for k, p in NP.FLEET]; OFFN = [f"off_{k}_{p[6:]}" for k, p in NP.FLEET[::3]]
 MEN = ["man_" + c for c in "abcdefghij"]
 
@@ -1113,6 +1113,18 @@ for ls, w, *_ in LANES:                                                         
             p, t = along(ls, s)
             for _ in range(drng.randint(0, 5)):
                 o = drng.uniform(-w / 2 + 1, w / 2 - 1); e = drng.uniform(-3.6, -1.4) * (1 if s == 0 else -1); FOLK.append((p.x - t[1] * o + t[0] * e, p.y + t[0] * o + t[1] * e, math.atan2(t[0], -t[1]) + drng.choice((0, math.pi))))
+# 야시장: 큰길 시점 둘레 인도에 노점을 잇달아 세우고 손님을 붙인다
+for x0_, x1_, o_ in ((-252, -216, 21.4), (-200, -150, 20.6), (118, 166, 20.8), (-246, -190, -21.2), (120, 170, -21.0)):
+    x_ = x0_
+    while x_ < x1_:
+        sg_ = 1 if o_ > 0 else -1; P_ = lambda o, dx=0: (x_ + dx * .849 + .528 * o, avenue_y(x_ + dx * .849) + .849 * o); yw = AVE + math.pi / 2 + (math.pi if sg_ > 0 else 0)
+        if free(P_(o_), 1.7) and not RD.contains(Point(P_(o_)).buffer(1.9)) and math.dist(P_(o_), START) > 8:
+            K.stall(MBN, *P_(o_), yw, drng)
+            for _ in range(drng.randint(1, 3)):
+                q_ = P_(o_ - sg_ * drng.uniform(1.75, 2.3), drng.uniform(-1.5, 1.5))
+                if not RD.contains(Point(q_)): FOLK.append((*q_, yw + math.pi + drng.uniform(-.5, .5)))
+            if drng.random() < .7: K.put(drng.choice(("bags1", "bags2", "moto", "vending", "kiosk")), *P_(o_ + sg_ * .2, 2.7), CURB, yw)
+        x_ += drng.uniform(4.6, 7.0) * .849
 FOLK = [f for f in FOLK if not any(q[2] == 0 and math.dist(q[:2], f[:2]) < 3 for q in taken)]
 _c = (-268 - 2.6, avenue_y(-268))      # 큰길 눈높이 시점 바로 앞은 비운다(사람이 화면을 가리지 않게)
 FOLK = [f for f in FOLK if not RD.contains(Point(f[:2])) or math.dist(f[:2], _c) > 16]
@@ -1121,9 +1133,9 @@ for x_, o_, n_p in ((-246, 20.5, 7), (-188, 19.6, 8), (150, 20.5, 6), (-232, -20
         x2, o2 = x_ + drng.uniform(-14, 16), o_ + drng.uniform(-.9, 1.6); p_ = (x2 + .528 * o2, avenue_y(x2) + .849 * o2)
         if free(p_, .5) and not RD.contains(Point(p_)): FOLK.append((*p_, AVE + drng.choice((0, math.pi)) + drng.uniform(-.3, .3)))
 FOLK.sort(key=lambda f: min(math.dist(f[:2], C0), 1.4 * min(math.dist(f[:2], c) for c in CAMS)) + drng.uniform(0, 200))
-for f in FOLK[:220]:
+for f in FOLK[:260]:
     K.put(drng.choice(MEN), f[0], f[1], CURB if not RD.contains(Point(f[:2])) else 0, f[2], drng.uniform(.95, 1.05))
-print("사람", min(220, len(FOLK)), "/", len(FOLK))
+print("사람", min(260, len(FOLK)), "/", len(FOLK))
 # 큰길 위: 육교와 차로 안내판 틀
 for ls, w, *_ in [q for q in LANES if q[1] == 34]:
     if ls.length > 70:
@@ -1246,6 +1258,10 @@ if not args.no_glb:
     from pack_glb import pack
     pack(os.path.join(OUT, "city_zone_full.glb"), os.path.join(OUT, "city_zone.glb"), K.INST, f"{TEX}/decal.png")
 
+HIP = os.path.join(HERE, "out", "crowd_hi.npz")
+if os.path.exists(HIP) and (args.blend or args.views):      # 렌더용 고해상도 행인(build_crowd.py --hi)
+    for nm, sh in NP.people(HIP).items():
+        if nm in PROTO: PROTO[nm] = sh.mesh("h_" + nm, mats, 60)
 for (nm, x, y, z, yaw, k) in K.INST:          # 렌더용: 원형 메시를 함께 쓰는 복제
     o = bpy.data.objects.new("i_" + nm, PROTO[nm]); o.location = (x, y, z); o.rotation_euler = (0, 0, yaw); o.scale = (k, k, k); sc.collection.objects.link(o)
 if args.blend:
@@ -1260,6 +1276,7 @@ if True:
         return (x + nx * off, avenue_y(x) + ny * off, z)
     VIEWS = {
         "walk": (on_ave(-208, 12.6, 1.9), on_ave(-60, 9, 10), 24),         # 고가 옆 인도, 사람 눈높이(2077 밤거리 사진과 같은 구도)
+        "market": (on_ave(-257, 17.3, 1.7), on_ave(-214, 20.9, 1.75), 28),      # 야시장 인도, 사람 눈높이
         "hero": (HERO["loc"], HERO["tgt"], 24),
         "street": (on_ave(-268, -8.3, 2.1), on_ave(-60, -4, 24), 20),         # 큰 길 옆 차선, 눈높이에서 중심 쪽으로
         "street2": (on_ave(176, 10.5, 3.4), on_ave(-60, 5, 22), 20),         # 반대 방향

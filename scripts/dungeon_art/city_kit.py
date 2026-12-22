@@ -512,17 +512,8 @@ def signal(mb, p, n, rng):
 
 
 def stall(mb, x, y, yaw, rng):
-    """노점: 기둥 넷 + 비스듬한 천막 + 판매대 + 매달린 막대 등 + 의자."""
-    A = _at(x, y, 0, yaw); m = rng.choice(("awn_r", "awn_t", "awn_y"))
-    for f in (-1, 1):
-        for l in (-1.7, 1.7): mb.beam("metal_d", A(f, l, 0), A(f, l, 2.5 if f > 0 else 2.9), .09)
-    mb.quad(m, [A(1.5, -2.0, 2.35), A(1.5, 2.0, 2.35), A(-1.2, 2.0, 3.0), A(-1.2, -2.0, 3.0)]); mb.quad(m, [A(1.5, -2.0, 2.1), A(1.5, 2.0, 2.1), A(1.5, 2.0, 2.35), A(1.5, -2.0, 2.35)])
-    c = A(.4, 0, .5); mb.box("trim_c", c, (.7, 3.2, 1.0), yaw); c = A(.4, 0, 1.04); mb.box("trim_d", c, (.85, 3.4, .08), yaw)
-    for l in (-1.1, -.4, .4, 1.1):
-        c = A(.35, l, 1.22); mb.box(rng.choice(("awn_r", "awn_y", "awn_t", "metal")), c, (.4, .5, .28), yaw)
-    glow(*A(.6, 0, 0)[:2], 2.3, (1.0, .66, .36), 1.3, 2.4); c = A(.3, 0, 2.3); mb.box("lamp_w", c, (.12, 2.6, .08), yaw, bottom=True)
-    for l in (-1, 0, 1):
-        c = A(1.35, l, .45); mb.box("metal_d", c, (.32, .32, .06), yaw); mb.beam("metal_d", A(1.35, l, 0), A(1.35, l, .45), .08)
+    """노점 하나(원형은 nv_props.stall)."""
+    put(rng.choice(("stall_food", "stall_parts", "stall_wear")), x, y, .08, yaw); c, d = math.cos(yaw), math.sin(yaw); glow(x + c * .9, y + d * .9, 2.0, (1.0, .66, .36), 1.4, 2.8)
 
 
 def cable(mb, a, b, sag, w=.05, bulbs=False):

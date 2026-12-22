@@ -5,8 +5,10 @@
 값은 모두 렌더를 보고 맞춤(근거 없음).
 """
 import math
+import os
 import bpy
 import numpy as np
+from scipy.ndimage import uniform_filter, median_filter, zoom
 from PIL import Image, ImageFilter
 from nv_common import setup_cycles, sky_world, boost_emission, camera, srgb2lin
 
@@ -24,7 +26,7 @@ def haze(dens, color, top, aniso=.5, size=1700):
     nt.links.new(s.outputs[0], o.inputs["Volume"])
     me = bpy.data.meshes.new("haze"); h = size / 2
     me.from_pydata([(x, y, z) for z in (-1, top) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))], [], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
-    me.materials.append(v); ob = bpy.data.objects.new("haze", me); bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(v); ob = bpy.data.objects.new("haze", me); ob["dens"] = dens; bpy.context.scene.collection.objects.link(ob)
 
 
 def lamp_spots(cam, reach, watt, names=("lamp",), fwd=None):
@@ -37,6 +39,16 @@ def lamp_spots(cam, reach, watt, names=("lamp",), fwd=None):
         d = c - cam
         if d.length < reach and (fwd is None or d.normalized().dot(fwd) > -.2):
             o = bpy.data.objects.new("lampspot", k); o.location = (c.x, c.y, c.z - .15); bpy.context.scene.collection.objects.link(o); n += 1
+    return n
+
+
+def stall_lights(cam, reach, watt):
+    """노점 천막 밑의 따뜻한 전구 빛. 손님 얼굴과 물건이 드러난다."""
+    k = bpy.data.lights.new("lampspot_stall", "POINT"); k.energy = watt; k.color = (1, .62, .30); k.shadow_soft_size = .25; n = 0
+    for o in list(bpy.data.objects):
+        if o.name.startswith("i_stall") and (o.location - cam).length < reach:
+            y = o.rotation_euler.z
+            for d in (-.8, .8): s = bpy.data.objects.new("lampspot_stall", k); s.location = (o.location.x + .75 * math.cos(y) - d * math.sin(y), o.location.y + .75 * math.sin(y) + d * math.cos(y), o.location.z + 1.95); bpy.context.scene.collection.objects.link(s); n += 1
     return n
 
 
@@ -66,7 +78,8 @@ def weather():
         if r.is_linked: nt.links.new(r.links[0].from_socket, ad.inputs[0])
         else: ad.inputs[0].default_value = r.default_value
         r2 = nt.nodes.new("ShaderNodeMapRange"); r2.inputs["From Min"].default_value = .4; r2.inputs["From Max"].default_value = .7; r2.inputs["To Min"].default_value = .30; r2.inputs["To Max"].default_value = -.02; nt.links.new(n1.outputs["Fac"], r2.inputs["Value"]); nt.links.new(r2.outputs["Result"], ad.inputs[1]); nt.links.new(ad.outputs[0], r)
-        n2 = nt.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 26; n2.inputs["Detail"].default_value = 4; nt.links.new(tc.outputs["Position"], n2.inputs["Vector"]); bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .10; bp.inputs["Distance"].default_value = .02; nt.links.new(n2.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+        n2 = nt.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 26; n2.inputs["Detail"].default_value = 4; nt.links.new(tc.outputs["Position"], n2.inputs["Vector"]); bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .10; bp.inputs["Distance"].default_value = .02; nt.links.new(n2.outputs["Fac"], bp.inputs["Height"]); bv = nt.nodes.new("ShaderNodeBevel"); bv.samples = 4; bv.inputs["Radius"].default_value = .014; nt.links.new(bv.outputs["Normal"], bp.inputs["Normal"])      # 각진 부품의 모서리가 둥글게 깎인 것처럼 빛이 걸린다
+        nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
 
 
 def grade(path, day=False, seed=5):
@@ -108,14 +121,61 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         for t in bpy.data.materials:
             if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 8.0)
             if t.name.startswith("neon_"): _em(t.name, 5.5)
-        haze(.0021 if high else 0.0046, (.70, .95, .93), 260 if high else 120, .45)
+        haze(.0021 if high else 0.0060, (.70, .95, .93), 260 if high else 120, .45)
         n1 = lamp_spots(cam, 330 if not high else 700, 2900 if not high else 3200, fwd=fwd); n2 = headlights(cam, 140, 260)
         if high:                                              # 구름에 비친 도시 빛: 높은 시점에서 건물 윤곽이 새까맣게 묻히지 않게
             sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = .55; sg.angle = 2.4; sg.color = (.45, .85, .88); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
         if high and cam.z > 150 and cam.z < 220:             # 옥상 시점: 발밑이 새까맣지 않게 중심탑 쪽 빛을 조금
             ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.62, .82, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
         for n in ("neon_mag", "neon_vio"): _em(n, 2.6)
-        print("등", n1, n2)
+        print("등", n1, n2, stall_lights(cam, 90, 75))
     sc.view_settings.exposure = (.55 if not high else .75) if day else (.60 if not high else 1.0)
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
-    sc.render.filepath = out; bpy.ops.render.render(write_still=True); grade(out, day)
+    layered(sc, w, h, spp, out); grade(out, day)
+
+
+def _shot(sc, w, h, spp, path, denoise=True):
+    """한 장을 선형 EXR 로 찍어 배열로 돌려준다(위가 첫 줄)."""
+    sc.render.resolution_x, sc.render.resolution_y = w, h; sc.cycles.samples = spp; sc.cycles.use_denoising = denoise
+    f = sc.render.image_settings; f.file_format = "OPEN_EXR"; f.color_depth = "32"; sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(path, check_existing=False); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(h, w, 4)[::-1, :, :3].copy()
+
+
+def _only_air(sc):
+    """카메라에는 물체·하늘이 새까맣게 보이고(빛은 그대로 냄) 공기가 흩뜨린 빛만 남게 한다."""
+    for m in bpy.data.materials:
+        if not m.use_nodes or m.name in ("haze", "T"): continue
+        nt = m.node_tree; o = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        if not o or not o.inputs["Surface"].is_linked: continue
+        src = o.inputs["Surface"].links[0].from_socket; lp = nt.nodes.new("ShaderNodeLightPath"); bk = nt.nodes.new("ShaderNodeEmission"); bk.inputs["Strength"].default_value = 0; mx = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); nt.links.new(src, mx.inputs[1]); nt.links.new(bk.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], o.inputs["Surface"])
+    nt = sc.world.node_tree; o = next(n for n in nt.nodes if n.type == "OUTPUT_WORLD"); src = o.inputs["Surface"].links[0].from_socket; lp = nt.nodes.new("ShaderNodeLightPath"); bk = nt.nodes.new("ShaderNodeBackground"); bk.inputs["Strength"].default_value = 0; mx = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); nt.links.new(src, mx.inputs[1]); nt.links.new(bk.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], o.inputs["Surface"])
+
+
+def _sky_T(sc, w, h, hz):
+    """하늘 쪽 화소에서 빛이 공기 상자를 빠져나가며 남는 비율(상자 끝까지 거리로 계산)."""
+    c = sc.camera; M = np.array(c.matrix_world.to_3x3()); p = np.array(c.matrix_world.translation); f = c.data.lens / c.data.sensor_width * 2
+    xx, yy = np.meshgrid((np.arange(w) + .5) / w * 2 - 1, (1 - (np.arange(h) + .5) / h * 2) * h / w); d = np.stack([xx / f, yy / f, -np.ones_like(xx)], -1); d /= np.linalg.norm(d, axis=-1, keepdims=True); d = d @ M.T
+    v = np.array([q.co for q in hz.data.vertices]); lo, hi = v.min(0), v.max(0); t = np.where(d > 0, (hi - p) / np.where(abs(d) < 1e-6, 1e-6, d), (lo - p) / np.where(abs(d) < 1e-6, -1e-6, d)).min(-1)
+    return np.exp(-hz["dens"] * np.clip(t, 0, None))[..., None].astype(np.float32)
+
+
+def layered(sc, w, h, spp, out):
+    """장면과 안개를 따로 찍어 합친다. 한 번에 찍으면 안개 속 등 수백 개의 잡음이 길과 하늘에 검은 점으로 남는다.
+    장면 A(안개 없음, 또렷) × 투과율 T(거리만큼 남는 빛) + 안개 빛 V(작게 따로 찍어 T 의 윤곽을 따라 매끈하게 다듬음)."""
+    hz = bpy.data.objects["haze"]; dens = hz["dens"]; tmp = out[:-4]; Q = 4; W2, H2 = w // Q, h // Q
+    hz.hide_render = True; A = _shot(sc, w, h, spp, tmp + "_a.exr")
+    m = bpy.data.materials.new("T"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new("ShaderNodeOutputMaterial"); e = nt.nodes.new("ShaderNodeEmission"); cd = nt.nodes.new("ShaderNodeCameraData")
+    mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; mu.inputs[1].default_value = -dens; ex = nt.nodes.new("ShaderNodeMath"); ex.operation = "EXPONENT"
+    nt.links.new(cd.outputs["View Distance"], mu.inputs[0]); nt.links.new(mu.outputs[0], ex.inputs[0]); nt.links.new(ex.outputs[0], e.inputs["Strength"]); nt.links.new(e.outputs[0], o.inputs["Surface"])
+    vl = sc.view_layers[0]; vl.material_override = m; bg = [n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND"][0]; k = bg.inputs["Strength"].default_value; bg.inputs["Strength"].default_value = 0
+    T = _shot(sc, w, h, 8, tmp + "_t.exr", False)[..., :1]; vl.material_override = None; bg.inputs["Strength"].default_value = k
+    T = np.where(T < 1e-7, _sky_T(sc, w, h, hz), T); T2 = T[:H2 * Q, :W2 * Q].reshape(H2, Q, W2, Q, 1).mean((1, 3))
+    _only_air(sc); hz.hide_render = False; V = _shot(sc, W2, H2, max(220, spp * 6), tmp + "_v.exr", False)
+    md = np.stack([median_filter(V[..., c], 7, mode="nearest") for c in range(3)], -1); V = np.clip(V, md * .45, md * 1.9 + .01)      # 튀는 화소만 눌러 준다
+    R_ = max(7, w // 145) | 1; bx = lambda a: uniform_filter(a, (R_, R_, 0), mode="nearest"); mg, mv = bx(T2), bx(V); ca = (bx(T2 * V) - mg * mv) / (bx(T2 * T2) - mg * mg + 1.2e-3); cb = mv - ca * mg; ca, cb = bx(ca), bx(cb)
+    up = lambda a: zoom(a, (h / a.shape[0], w / a.shape[1], 1), order=1, mode="nearest", grid_mode=True)[:h, :w]
+    C = A * T + np.clip(up(ca) * T + up(cb), 0, None)
+    im = bpy.data.images.new("film", w, h, float_buffer=True); buf = np.ones((h, w, 4), np.float32); buf[..., :3] = C[::-1]; im.pixels.foreach_set(buf.ravel()); f = sc.render.image_settings; f.file_format = "PNG"; f.color_depth = "8"; im.save_render(out, scene=sc)
+    for q in ("_a", "_t", "_v"): os.remove(tmp + q + ".exr")

@@ -186,8 +186,14 @@ def wheel(s, x, y, R, sg, n=20):
     s.add([(x + R * .13 * math.cos(2 * math.pi * k / 8), y + sg * .115, R + R * .13 * math.sin(2 * math.pi * k / 8)) for k in range(8)], [tuple(range(8))], "chrome")
 
 
-def people():
-    d = json.load(open(os.path.join(HERE, "assets", "crowd.json"))); out = {}
+def people(path=None):
+    out = {}
+    if path and path.endswith(".npz"):
+        z = np.load(path)
+        for k in sorted({q[:-2] for q in z.files}):
+            s = Shape(); s.v = [(-y, x, h) for x, y, h in z[k + "_v"].tolist()]; nm = z[k + "_n"].tolist(); s.f = [(f, nm[c]) for f, c in zip(z[k + "_f"].tolist(), z[k + "_c"].tolist())]; out["man_" + k] = s
+        return out
+    d = json.load(open(os.path.join(HERE, "assets", "crowd.json")))
     for n, m in d.items():
         s = Shape(); s.v = [(-y, x, z) for x, y, z in m["v"]]; s.f = [(f, c) for f, c in m["f"]]; out["man_" + n] = s       # 원본은 앞이 -y → +x 로 돌린다
     return out
@@ -317,8 +323,47 @@ def dish():
     s.grid([[(.25 + .30 * r * r + r * .25 * math.sin(a), r * .9 * math.cos(a), 1.6 + r * .85 * math.sin(a)) for a in [2 * math.pi * k / n for k in range(n)]] for r in (.02, .5, 1.0)], "cream", closed=True); s.tube("dkmetal", (.3, 0, 1.6), (1.0, 0, 1.75), .025); s.box("steel", (1.0, 0, 1.75), (.14, .14, .14)); return s
 
 
+def _ball(s, c, x, y, z, r, n=7):
+    s.grid([[(x + r * math.sin(t) * math.cos(2 * math.pi * k / n), y + r * math.sin(t) * math.sin(2 * math.pi * k / n), z + r * math.cos(t)) for k in range(n)] for t in (.15, .8, 1.57, 2.4, 3.0)], c, closed=True)
+
+
+def stall(kind):
+    """노점 하나. 손님 쪽 = +x, 폭 3.4 m. food = 국물 솥·꼬치·과일 / parts = 부품·화면 / wear = 걸린 옷·가방."""
+    import random; r = random.Random(kind); s = Shape(); W = 1.7; tarp = {"food": "cl_red", "parts": "cl_teal", "wear": "cl_yellow"}[kind]
+    for x, h in ((-1.1, 2.75), (.95, 2.35)):
+        for y in (-W, W): s.tube("dkmetal", (x, y, 0), (x, y, h), .03, 6)
+        s.tube("dkmetal", (x, -W, h), (x, W, h), .025, 6)
+    for y in (-W, W): s.tube("dkmetal", (-1.1, y, 2.75), (.95, y, 2.35), .025, 6); s.tube("dkmetal", (-1.1, y, 1.0), (.95, y, 1.0), .02, 5)
+    rows = [[(-1.25 + 2.75 * u, -W - .12 + (2 * W + .24) * v, 2.80 - .46 * u - .05 * math.sin(math.pi * v * 3) ** 2 * (.4 + u)) for v in [k / 12 for k in range(13)]] for u in (0, .33, .66, 1)]       # 처진 천막
+    s.grid(rows, lambda i, k: tarp if (k // 2) % 2 else "cream"); s.grid([[(x, y, z - .02) for x, y, z in q] for q in rows], tarp, flip=True)
+    s.grid([[(1.5, -W - .12 + (2 * W + .24) * k / 12, 2.34 - .30 * j - (.07 if j and k % 2 else 0)) for k in range(13)] for j in (0, 1)], lambda i, k: tarp if (k // 2) % 2 else "cream")
+    s.box("wood", (.35, 0, .48), (.75, 3.2, .92)); s.box("dkmetal", (.38, 0, .965), (.9, 3.36, .05)); [s.box("wood", (.735, y, .5), (.02, .06, .8)) for y in (-1.4, -.7, 0, .7, 1.4)]
+    s.box("plastic", (-1.02, 0, 1.15), (.32, 3.1, .04)); s.box("plastic", (-1.02, 0, 1.62), (.32, 3.1, .04)); s.box("trash", (-1.2, 0, 1.4), (.02, 3.3, 2.4))
+    for k in range(9): s.box(r.choice(("card", "bin_b", "cream", "rust", "steel")), (-1.02, -1.4 + k * .35, 1.30), (.24, .26, r.uniform(.14, .28))); s.box(r.choice(("cl_red", "bin_g", "orange", "white")), (-1.02, -1.4 + k * .35, 1.76), (.2, .22, r.uniform(.14, .26)))
+    for y in (-1.15, -.4, .4, 1.15): s.tube("black", (.35, y, 2.45), (.35, y, 2.0), .008, 4); s.tube("glow_w", (.35, y, 2.0), (.35, y, 1.86), .055, 8, .085)
+    s.box("black", (1.52, 0, 2.62), (.07, 2.5, .42)); s.box("glow_r" if kind == "food" else "glow_c" if kind == "parts" else "amber", (1.56, 0, 2.62), (.012, 2.3, .02)); [s.box("glow_w", (1.562, -.9 + k * .45, 2.62 + .09 * (k % 2)), (.012, .26, .14)) for k in range(5)]
+    if kind == "food":
+        for y in (-1.1, -.45): s.tube("steel", (.35, y, .99), (.35, y, 1.27), .26, 14); s.tube("amber", (.35, y, 1.262), (.35, y, 1.27), .235, 14)
+        s.box("dkmetal", (.40, .45, 1.03), (.5, .8, .09)); [s.tube("wood", (.18, .12 + k * .085, 1.10), (.72, .12 + k * .085, 1.13), .008, 4) for k in range(8)]
+        for k in range(8): [_ball(s, ("rust", "orange", "cl_red")[(k + j) % 3], .30 + j * .13, .12 + k * .085, 1.12, .036, 6) for j in range(3)]
+        for a in range(3):
+            for b in range(4): [_ball(s, r.choice(("orange", "cl_red", "bin_g")), .15 + a * .13, 1.08 + b * .13, 1.05 + c * .09, .062, 6) for c in range(2 if a < 2 else 1)]
+        for y in (-1.2, -.6, 0, .6, 1.2): s.tube("cl_red", (1.35, y, .42), (1.35, y, .48), .17, 10); s.tube("dkmetal", (1.35, y, 0), (1.35, y, .42), .03, 6)
+    elif kind == "parts":
+        for k in range(16): s.box(r.choice(("dkmetal", "steel", "black", "chrome", "rust")), (r.uniform(.08, .62), -1.45 + k * .19, 1.02), (r.uniform(.1, .22), r.uniform(.08, .16), r.uniform(.05, .16)), rot=r.uniform(-.5, .5))
+        for y in (-1.1, .1, 1.0): s.box("black", (.0, y, 1.28), (.06, .52, .36)); s.box(r.choice(("dash", "glow_g", "glow_c")), (.034, y, 1.28), (.008, .46, .30))
+        for k in range(7): s.tube("black", (-.86, -1.3 + k * .43, 2.4), (-.86 + r.uniform(-.1, .1), -1.3 + k * .43, r.uniform(1.8, 2.1)), .02, 5); s.box("skin1" if k % 3 else "chrome", (-.86, -1.3 + k * .43, 1.85), (.09, .09, .42))       # 매달린 의수
+    else:
+        for x in (.95, -.35):
+            for k in range(12):
+                y = -1.5 + k * .27; c = r.choice(("cl_black", "cl_red", "cl_olive", "cl_teal", "cl_white", "cl_brown", "cl_yellow")); h = r.uniform(.62, .85); s.box(c, (x, y, 2.2 - h / 2), (.46, .07, h), taper=.82); s.tube("dkmetal", (x, y, 2.2), (x, y, 2.32), .008, 4)
+        for k in range(8): s.box(r.choice(("cl_brown", "cl_black", "cl_red")), (.38, -1.4 + k * .4, 1.12), (.34, .26, .26), taper=.8)
+    for (x, y) in ((1.1, -W - .3), (-.4, W + .4), (1.0, W + .35)): h = r.uniform(.3, .5); s.box(r.choice(("bin_b", "card", "cl_red")), (x, y, h / 2), (.5, .42, h)); s.box(r.choice(("card", "bin_g")), (x + .04, y, h + .17), (.42, .4, .32), rot=.2)
+    return s
+
+
 def props():
-    d = {"moto": moto(), "bags1": bags(1), "bags2": bags(2), "bags3": bags(5), "dumpster": dumpster(), "barrier": barrier(), "cone": cone(), "kiosk": kiosk(), "vending": vending(), "hydrant": hydrant(), "bench": bench(), "powerbox": powerbox(), "bollard": bollard(), "acunit": acunit(), "escape": escape(), "rooftank": rooftank(), "roofac": roofac(), "dish": dish()}
+    d = {"stall_food": stall("food"), "stall_parts": stall("parts"), "stall_wear": stall("wear"), "moto": moto(), "bags1": bags(1), "bags2": bags(2), "bags3": bags(5), "dumpster": dumpster(), "barrier": barrier(), "cone": cone(), "kiosk": kiosk(), "vending": vending(), "hydrant": hydrant(), "bench": bench(), "powerbox": powerbox(), "bollard": bollard(), "acunit": acunit(), "escape": escape(), "rooftank": rooftank(), "roofac": roofac(), "dish": dish()}
     d.update(people())
     for k, p in FLEET: d[f"car_{k}_{p[6:]}"] = car(k, p)
     for k, p in FLEET[::3]: d[f"off_{k}_{p[6:]}"] = car(k, p, lit=False)      # 세워 둔 차(등 끔)
