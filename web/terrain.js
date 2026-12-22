@@ -4,7 +4,9 @@
 // 바뀌는 정보: 조각 파일의 고도(h_*.bin)·바닥 그림(g_*.jpg)·수면·공사 필지, data/outer.json(원경). 쓰는 곳: tiles.js(조각 불러오기·내리기), main.js.
 import * as THREE from "three";
 import { rand } from "./util.js";
-import { U, GLSL } from "./look.js";
+import { U, GLSL, LITE } from "./look.js";
+import { ROAD } from "./roadsheet.js";
+import { GROUND_PARS, GROUND_MAP } from "./ground.js";
 
 /** 바닥 그림 해상도 단계(0~3)별 지형 격자 간격. 먼 조각일수록 거칠게 */
 export const STRIDE = [1, 2, 2, 4];
@@ -14,29 +16,18 @@ const SKIRT = 6;
 /** 지형·수면·공사 필지 그룹을 장면에 올리고, 조각 하나분의 지형·수면·필지를 만드는 함수들을 돌려준다 */
 export function createTerrain({ scene, renderer, index, Y }) {
   const { width: W, depth: D, nx, ny } = index;
-  // 미세 질감: 4m 반복 노이즈 → 가까이서 흐린 바닥 텍스처를 보완
-  const detailTex = (() => {
-    const c = document.createElement("canvas"); c.width = c.height = 256;
-    const x = c.getContext("2d"), img = x.createImageData(256, 256);
-    for (let i = 0; i < 256 * 256; i++) { const v = 118 + Math.random() * 20 + (Math.random() < 0.02 ? -25 : 0); img.data.set([v, v, v, 255], i * 4); }
-    x.putImageData(img, 0, 0); x.filter = "blur(0.6px)"; x.drawImage(c, 0, 0);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-  })();
   const terrainGroup = new THREE.Group();
   scene.add(terrainGroup);
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = Math.min(LITE ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   const texLoader = new THREE.TextureLoader();
   const loadGroundTex = (url) => texLoader.loadAsync(url).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; });
-  // 조각 한 장의 바닥 재질. 미세 질감은 조각 그림 좌표를 전체 그림 좌표로 되돌려 이웃 조각과 이어지게 한다
+  // 조각 한 장의 바닥 재질. 결은 땅 좌표로 정해 이웃 조각과 이어지게 한다(ground.js)
   function groundMaterial(m, tex) {
-    const [X0, Y0, X1, Y1] = m.win, { iw, ih } = index;
-    const rep = new THREE.Vector2((X1 - X0) / iw * W / 4, (Y1 - Y0) / ih * D / 4), off = new THREE.Vector2(X0 / iw * W / 4, (1 - Y1 / ih) * D / 4);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U, { detailMap: { value: detailTex }, detailRep: { value: rep }, detailOff: { value: off } });
+      Object.assign(sh.uniforms, U, ROAD);
       sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vWp = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
-      sh.fragmentShader = "varying vec3 vWp; uniform sampler2D detailMap; uniform vec2 detailRep; uniform vec2 detailOff;\n" + GLSL + sh.fragmentShader.replace("#include <map_fragment>",
-        "#include <map_fragment>\n diffuseColor.rgb *= 0.5 + texture2D(detailMap, vMapUv * detailRep + detailOff).r * 0.94;\n diffuseColor.rgb *= 0.80 + 0.36 * texture2D( uNoise, vWp.xz * 0.004 ).r;\n float grey = dot( diffuseColor.rgb, vec3( 0.333 ) ); diffuseColor.rgb = mix( vec3( grey ), diffuseColor.rgb, 0.72 ); diffuseColor.rgb *= mix( 0.88, 0.44, smoothstep( 0.15, 0.6, grey ) ); diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.74, 0.88, 0.74 ), smoothstep( 0.01, 0.07, diffuseColor.g - max( diffuseColor.r, diffuseColor.b ) ) );")
+      sh.fragmentShader = "varying vec3 vWp;\n" + GLSL + GROUND_PARS + sh.fragmentShader.replace("#include <map_fragment>", GROUND_MAP)
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += ( diffuseColor.rgb + 0.02 ) * streetLight( vWp );");
     };
     return mat;

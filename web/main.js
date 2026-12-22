@@ -17,6 +17,7 @@ import { createLive } from "./live.js";
 import { createFx } from "./fx.js";
 import { createTradePanel } from "./realtrade.js";
 import { createTerrain, addOuterTerrain } from "./terrain.js";
+import { createRoadSheet } from "./roadsheet.js";
 import { createSky, weatherName, WX } from "./sky.js";
 import { createWeather } from "./weather.js";
 import { createOnsite } from "./onsite.js";
@@ -89,6 +90,7 @@ const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: ()
 
 // ---------- 그리는 차례: 가까운 건물 → 차·사람·나무 → 땅 → 먼 산 ----------
 // 왜: 가까운 것을 먼저 그리면 그 뒤에 가려진 벽·땅의 색을 계산하지 않아도 된다. 조각은 모두 원점에 놓인 도형이라 three.js 의 기본 차례로는 멀고 가까움을 모른다.
+const roadSheet = createRoadSheet({ renderer, tiles, index, camera });
 const depthOf = new WeakMap(), sph = new THREE.Vector3();
 function sortByDepth() {
   const put = (m, base) => { const g = m.geometry; if (!g) return; g.boundingSphere || g.computeBoundingSphere(); depthOf.set(m, base + Math.max(0, sph.copy(g.boundingSphere.center).distanceTo(camera.position) - g.boundingSphere.radius)); };
@@ -234,7 +236,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   cars?.update(dt, camera.position); people?.update(dt, camera.position);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
   forest.update(camera.position); tiles.frame();
-  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); sortByDepth(); signs.tick(controls.target, bgroup.visible && !paint.filterGroup && !paint.filterFx && !paint.colorMode && camera.position.distanceTo(controls.target) < 1500); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
+  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); roadSheet.tick(controls.target); sortByDepth(); signs.tick(controls.target, bgroup.visible && !paint.filterGroup && !paint.filterFx && !paint.colorMode && camera.position.distanceTo(controls.target) < 1500); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
 
   // 그림자: 카메라 주시점 중심, 보는 거리에 맞춰 범위 조절 (가까이 볼수록 선명·저렴)
   const aim = controls.target, ext = Math.min(LITE ? 1300 : 1900, Math.max(220, camera.position.distanceTo(aim) * 1.1));
@@ -254,7 +256,7 @@ renderer.setAnimationLoop(() => {
 const groundRay = new THREE.Raycaster();
 const groundAt = (x, z) => { groundRay.set(new THREE.Vector3(x, 5000, z), new THREE.Vector3(0, -1, 0)); return groundRay.intersectObject(terrainGroup, true)[0]?.point.y ?? 0; };
 fx?.place();
-window.__v = { signs, fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, renderer, tiles, idle: tiles.idle,
+window.__v = { roadSheet, signs, fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, renderer, tiles, idle: tiles.idle,
   setSun: (h) => { setLive(false); $("sun").value = h; setSun(h); }, setWeather: (name) => { liveSky = false; $("sunLive").classList.remove("on"); sky.setWeather(name); weather.set(WX[name]?.p); $("wxT").textContent = name; setSun(curH); }, sky, weather };
 // 모바일: 레이어 패널 접기/펼치기
 $("ctlBtn").onclick = () => $("ctl").classList.toggle("open");
