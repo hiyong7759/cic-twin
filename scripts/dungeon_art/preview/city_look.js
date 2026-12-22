@@ -154,7 +154,9 @@ export class WetMirror {
   collect(root) { root.traverse((o) => { if (o.isMesh && (FLOOR.test(o.name) || FLOOR.test(o.material?.name || ''))) this.floor.push(o); }); }
   render(renderer, scene, camera, extra = [], props = null) {
     const c = this.cam, dir = camera.getWorldDirection(new THREE.Vector3()), p = camera.getWorldPosition(new THREE.Vector3());
-    if (p.y < 0.2 || p.y > 90) { this.look.u.uRk.value = 0; return; }
+    if (p.y < 0.2 || p.y > 90) { this.look.u.uRk.value = 0; this.skip = 0; return; }
+    if (this.skip && this.dir && this.dir.dot(dir) > 0.9995 && this.at.distanceToSquared(p) < 1 && this.fov === camera.fov && this.day === (this.look.u.uLk.value > 0)) { this.skip = 0; return; }      // 반사는 흐리게 비치므로 두 장면에 한 번만 새로 그린다. 그린 순간의 시점(uRm)으로 읽어서 자리가 어긋나지 않는다
+    this.skip = 1; this.dir = dir; this.at = p; this.fov = camera.fov; this.day = this.look.u.uLk.value > 0;
     c.fov = camera.fov; c.aspect = camera.aspect; c.near = 0.3; c.far = 480;      // 그보다 먼 것은 안개에 묻혀 반사에 안 보인다
     c.updateProjectionMatrix();
     c.position.set(p.x, -p.y, p.z); c.up.set(0, 1, 0); c.lookAt(p.x + dir.x, -p.y - dir.y, p.z + dir.z); c.updateMatrixWorld();
@@ -199,6 +201,7 @@ const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|ac
 const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
 export class CityProps {
   constructor(root, traffic = null, walk = null, look = null) {
+    const far = new Map(); root.traverse((o) => { if (o.isMesh && (/^lod_/.test(o.name) || /^lod_/.test(o.parent?.name || ''))) far.set(o.geometry.attributes.position, o); }); for (const o of far.values()) o.removeFromParent();      // 먼 것용 판(pack_web.mjs): 점은 함께 쓰고 삼각형 목록만 짧다
     root.updateMatrixWorld(true); const by = new Map(), gone = [], paths = (traffic?.paths || []).map(track), mid = {};
     root.traverse((o) => {
       if (!o.isInstancedMesh) return; let p = o; while (p && !/^i_/.test(p.name)) p = p.parent; if (!p) return;
@@ -217,7 +220,11 @@ export class CityProps {
       mesh.name = 'p_' + name; mesh.castShadow = src[0].castShadow; mesh.receiveShadow = src[0].receiveShadow; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       let shade = null; if (kit && /^(car|off|man|moto|stall|kiosk|vending|dumpster|bench)/.test(name)) { shade = new THREE.InstancedMesh(footShade(g, /^man/.test(name) ? 0.12 : 0.05), SHADE, 0); shade.instanceMatrix = mesh.instanceMatrix; shade.frustumCulled = false; shade.renderOrder = 1; shade.name = 's_' + name; this.group.add(shade); }
       let ph = null; const kd = walk?.kinds[/^man_(.)/.exec(name)?.[1]]; if (kd && kit && look) { ph = new Float32Array(n0); this.walker(mesh, kd, walk, look); }
-      this.group.add(mesh); this.sets.push({ mesh, base: src[0].material, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, go: move.length ? new Set(move.map((v) => v.i)) : null, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
+      let lo = null, loPh = null; const fg = far.get(g.attributes.position)?.geometry; if (fg) {      // 멀리 있는 것은 삼각형을 1/7 로 줄인 판으로
+        const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, k === 'aPh' ? (loPh = new THREE.InstancedBufferAttribute(new Float32Array(n0), 1).setUsage(THREE.DynamicDrawUsage)) : g.attributes[k]); q.setIndex(fg.index); q.boundingSphere = g.boundingSphere;
+        lo = new THREE.InstancedMesh(q, mesh.material, n0); lo.count = 0; lo.visible = false; lo.frustumCulled = false; lo.name = 'l_' + name; lo.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(lo);
+      }
+      this.group.add(mesh); this.sets.push({ lo, loPh, mesh, base: src[0].material, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, go: move.length ? new Set(move.map((v) => v.i)) : null, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
     }
     gone.forEach((o) => { o.removeFromParent(); o.dispose(); }); root.add(this.group);
     this.lights = carLights(cars); this.sky = traffic ? skyLanes() : null; if (this.sky) root.add(this.sky); root.add(this.lights); this.last = new THREE.Matrix4(); this.f = new THREE.Frustum(); this.s = new THREE.Sphere(); this.dirty = true;
@@ -248,14 +255,15 @@ export class CityProps {
     const fine = new Set(best.sort((a, b) => a[0] - b[0]).slice(0, 3).map((q) => q[1]));      // 22 m 안에서 보이는 차 가운데 가장 가까운 셋만 정교하게
     for (const s of this.sets) {
       if (still && !s.move.length && !s.fine) continue;
-      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0, hn = 0;
+      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, L2 = s.lo && !all ? (NEAR * z) ** 2 : Infinity, far = []; let k = 0, hn = 0, ln = 0;
       for (let i = 0; i < s.n; i++) {
         const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (all && s.go?.has(i)) continue; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
         if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < (s.hiD || 169) && hn < (s.hiN || 8))) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
-        if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);
+        if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else if (d > L2) { if (s.loPh) s.loPh.array[ln] = s.ph[i]; s.lo.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), ln++ * 16); } else far.push(i);
       }
       s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.hi) { s.hi.count = hn; s.hi.visible = hn > 0; s.hi.instanceMatrix.needsUpdate = true; if (s.hiPh) s.hiPh.needsUpdate = true; }
+      if (s.lo) { s.lo.count = ln; s.lo.visible = ln > 0; const a = s.lo.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, ln * 16); a.needsUpdate = true; if (s.loPh) s.loPh.needsUpdate = true; }
       if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
       const a = s.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, k * 16); a.needsUpdate = true;
     }
@@ -309,7 +317,7 @@ export class CityProps {
   async addProps(buf, look) {
     const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, o, c) => new T(buf, 4 + n + o, c), base = this.sets.find((s) => s.base.name === 'kit')?.base; if (!base) return;
     const tex = await Promise.all(h.img.map(async ([o, c], i) => { const t = new THREE.Texture(await createImageBitmap(new Blob([at(Uint8Array, o, c)], { type: 'image/webp' }), { colorSpaceConversion: 'none' })); t.flipY = false; t.anisotropy = 4; if (i < 2) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }));
-    const m = base.clone(); m.userData = {}; m.onBeforeCompile = () => {}; Object.assign(m, { map: tex[0], emissiveMap: tex[1], roughnessMap: tex[2], metalnessMap: tex[2], vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'props'; patchLook(m, look, { reflect: true }); this.nearMat = [m, base];
+    const m = base.clone(); m.userData = {}; m.onBeforeCompile = () => {}; Object.assign(m, { map: tex[0], emissiveMap: tex[1], roughnessMap: tex[2], metalnessMap: tex[2], vertexColors: true }); m.customProgramCacheKey = () => 'props'; patchLook(m, look, { reflect: true }); this.nearMat = [m, base];
     for (const s of this.sets) {
       const e = h.kinds[s.mesh.name.slice(2).replace(/_-?\d+_-?\d+$/, '')]; if (!e || s.base.name !== 'kit') continue; const g = new THREE.BufferGeometry(), q = at(Uint16Array, e.q, e.n * 3), a = at(Uint8Array, e.ao, e.n), p = new Float32Array(q.length), c = new Uint8Array(q.length);
       for (let i = 0; i < p.length; i++) { p[i] = (q[i] / 65535 - 0.1) / 0.8; c[i] = a[i / 3 | 0]; }
@@ -318,7 +326,7 @@ export class CityProps {
     }
     this.dirty = true;
   }
-  nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
+  nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.lo) s.lo.visible = !on && s.lo.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
 }
 
 // 차가 달리는 줄 하나(three 좌표 x·z). at = 처음부터 s m 앞, 옆으로 lat m 떨어진 자리와 방향

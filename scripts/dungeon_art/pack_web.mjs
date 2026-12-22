@@ -4,10 +4,35 @@
 // 실행: node pack_web.mjs 들어갈.glb 나올.glb   (npm i meshoptimizer 가 필요. MESHOPT=패키지 폴더로 자리를 알려 줄 수 있다)
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-const at = process.env.MESHOPT ? pathToFileURL(process.env.MESHOPT + '/index.module.js').href : 'meshoptimizer', { MeshoptEncoder: E } = await import(at); await E.ready;
-const [src, dst] = process.argv.slice(2), b = fs.readFileSync(src), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), B = b.subarray(28 + n);
+const at = process.env.MESHOPT ? pathToFileURL(process.env.MESHOPT + '/index.module.js').href : 'meshoptimizer', { MeshoptEncoder: E, MeshoptSimplifier: Z } = await import(at); await E.ready; await Z.ready; Z.useExperimentalFeatures = true;
+const [src, dst] = process.argv.slice(2), b = fs.readFileSync(src), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)); let B = b.subarray(28 + n);
 const out = []; let len = 0; const put = (u) => { const p = (4 - (len % 4)) % 4; if (p) { out.push(Buffer.alloc(p)); len += p; } const o = len; out.push(Buffer.from(u.buffer, u.byteOffset, u.byteLength)); len += u.byteLength; return o; };
 const size = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+// 멀리서 쓸 판: 여러 번 복제하는 물건(차·사람·노점 …)은 점은 그대로 두고 삼각형 목록만 줄인 것을 lod_ 이름으로 더 넣는다. 화면(city_look.js 의 CityProps)이 먼 것에 쓴다.
+// 왜: 화면에서 30화소쯤인 차에 삼각형 3천7백 개를 쓰니 물건이 한 장면의 절반 가까운 시간을 먹었다.
+{
+  const add = [], read = (i) => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], el = comps[a.type], T = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType], st = v.byteStride || el * size[a.componentType], o = new Float32Array(a.count * el), D = B.subarray((v.byteOffset || 0) + (a.byteOffset || 0)), dv = new DataView(D.buffer, D.byteOffset), g = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' }[a.componentType]; if (el === 1) { const q = new Uint32Array(a.count); for (let k = 0; k < a.count; k++) q[k] = dv[g](k * st, true); return q; } for (let k = 0; k < a.count; k++) for (let c = 0; c < el; c++) o[k * el + c] = dv[g](k * st + c * size[a.componentType], true); return o; };
+  // 조각조각 떨어진 물건은 위 방법으로 덜 줄어든다. 그때는 같은 칸·같은 색의 점을 하나로 모은다(멀리서만 보므로 충분하다)
+  const blocky = (I, P, U, want) => {
+    const n = P.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); } const ext = Math.max(...hi.map((v, k) => v - lo[k])); let best = I;
+    for (let c = 64; c >= 5; c *= 0.88) {
+      const at = new Map(), to = new Uint32Array(n); for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((q) => Math.floor((P[i * 3 + q] - lo[q]) / ext * c + 0.5)).join() + (U ? '|' + U[i * 2].toFixed(3) + ',' + U[i * 2 + 1].toFixed(3) : ''); (at.get(k) || at.set(k, []).get(k)).push(i); }
+      for (const L of at.values()) { const m = [0, 1, 2].map((q) => L.reduce((a, i) => a + P[i * 3 + q], 0) / L.length); let b = L[0], d0 = 1e9; for (const i of L) { const d = [0, 1, 2].reduce((a, q) => a + (P[i * 3 + q] - m[q]) ** 2, 0); if (d < d0) d0 = d, b = i; } for (const i of L) to[i] = b; }
+      const q = [], seen = new Set(); for (let t = 0; t < I.length; t += 3) { const a = to[I[t]], b = to[I[t + 1]], d = to[I[t + 2]]; if (a === b || b === d || a === d) continue; const k = [a, b, d].sort((x, y) => x - y).join(); if (seen.has(k)) continue; seen.add(k); q.push(a, b, d); }
+      best = q; if (q.length <= want * 1.25) break;
+    }
+    return Uint32Array.from(best);
+  };
+  const done = new Map(); let end = B.length, t0 = 0, t1 = 0;
+  for (const nd of [...j.nodes]) {
+    if (!nd.extensions?.EXT_mesh_gpu_instancing || nd.mesh === undefined || done.has(nd.mesh)) continue; const ps = j.meshes[nd.mesh].primitives.map((p) => {
+      const I = read(p.indices), P = read(p.attributes.POSITION), want = Math.max(90, Math.round(I.length / 3 * 0.13)) * 3; if (I.length < 600) return p; let [q, e] = Z.simplify(I, P, 3, want, 0.08, []); if (q.length > want * 1.4) { const w = blocky(I, P, p.attributes.TEXCOORD_0 === undefined ? null : read(p.attributes.TEXCOORD_0), want); if (w.length < q.length) q = w; } if (!q.length || q.length > I.length * 0.7) return p; t0 += I.length / 3; t1 += q.length / 3;
+      const a = Math.max(...q) < 65536 ? new Uint16Array(q) : new Uint32Array(q), pad = (4 - (end % 4)) % 4, bytes = Buffer.from(a.buffer, a.byteOffset, a.byteLength); add.push(Buffer.alloc(pad), bytes); end += pad; j.bufferViews.push({ buffer: 0, byteOffset: end, byteLength: bytes.length, target: 34963 }); end += bytes.length; j.accessors.push({ bufferView: j.bufferViews.length - 1, componentType: a instanceof Uint16Array ? 5123 : 5125, count: a.length, type: 'SCALAR' }); return { ...p, indices: j.accessors.length - 1 };
+    });
+    done.set(nd.mesh, 1); if (ps.every((p, k) => p === j.meshes[nd.mesh].primitives[k])) continue; j.meshes.push({ name: 'lod_' + (nd.name || ''), primitives: ps }); j.nodes.push({ name: 'lod_' + (nd.name || ''), mesh: j.meshes.length - 1 }); j.scenes[j.scene || 0].nodes.push(j.nodes.length - 1);
+  }
+  B = Buffer.concat([B.subarray(0, B.length), ...add]); console.log('먼 것용', done.size, '종, 삼각형', t0, '→', t1);
+}
 const use = new Map(); j.accessors.forEach((a, i) => { if (a.bufferView !== undefined) (use.get(a.bufferView) || use.set(a.bufferView, []).get(a.bufferView)).push(i); });
 const index = new Set(); for (const m of j.meshes) for (const p of m.primitives) if (p.indices !== undefined && (p.mode ?? 4) === 4) index.add(p.indices);
 let raw = 0, fall = 0, packed = 0, kept = 0;
