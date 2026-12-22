@@ -35,6 +35,24 @@ export async function loadRooms(look, base = './') {
   look.u.uRo.value = c; look.u.uRz.value = z; look.u.uRn.value = 1;
 }
 
+// 둘레 그림을 아홉 계수로: 거친 면(벽·바닥)이 받는 둘레 빛은 방향에 따라 천천히만 바뀌므로, 그림을 매번 여러 번 읽는 대신 식 하나로 낸다(한 장면의 13~20%).
+// 시작할 때 방향 26곳의 실제 값을 그려서 읽고 최소제곱으로 맞춘다. 반들거리는 면(거칠기 0.5 아래)은 그대로 그림을 읽는다
+const SHB = (x, y, z) => [1, x, y, z, x * y, y * z, z * x, x * x - z * z, 3 * y * y - 1];
+export function envFit(renderer, env, intensity) {
+  const s = new THREE.Scene(), rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }), m = new THREE.MeshStandardMaterial({ roughness: 1 }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), c = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.1, 9), tone = renderer.toneMapping, was = renderer.getRenderTarget(), px = new Uint16Array(16), A = [], Y = [];
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor = vec4(iblIrradiance, 1.0);').replace(/#include <(tonemapping|colorspace|premultiplied_alpha|dithering)_fragment>/g, ''); }; s.environment = env; s.environmentIntensity = intensity; s.add(q); renderer.toneMapping = THREE.NoToneMapping;
+  for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+    if (!x && !y && !z) continue; const v = new THREE.Vector3(x, y, z).normalize(); q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v); c.up.set(0, Math.abs(v.y) > 0.9 ? 0 : 1, Math.abs(v.y) > 0.9 ? 1 : 0); c.position.copy(v).multiplyScalar(2); c.lookAt(0, 0, 0);
+    renderer.setRenderTarget(rt); renderer.render(s, c); renderer.readRenderTargetPixels(rt, 0, 0, 2, 2, px); A.push(SHB(v.x, v.y, v.z)); Y.push([0, 1, 2].map((k) => THREE.DataUtils.fromHalfFloat(px[k])));
+  }
+  renderer.setRenderTarget(was); renderer.toneMapping = tone; rt.dispose(); m.dispose(); q.geometry.dispose(); if (!Y.every((v) => v.every((a) => a > 0 && a < 1e3))) return null;      // 값을 못 읽는 기기: 부르는 쪽이 원래 방식(그림 읽기)을 쓴다
+  const n = 9, M = Array.from({ length: n }, (_, i) => [...Array.from({ length: n }, (_, j) => A.reduce((a, r) => a + r[i] * r[j], 0)), ...[0, 1, 2].map((k) => A.reduce((a, r, t) => a + r[i] * Y[t][k], 0))]);      // 정규방정식을 소거로 푼다
+  for (let i = 0; i < n; i++) { let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r; [M[i], M[p]] = [M[p], M[i]]; for (let r = 0; r < n; r++) if (r !== i) { const f = M[r][i] / M[i][i]; for (let k = i; k < n + 3; k++) M[r][k] -= f * M[i][k]; } }
+  return M.map((r, i) => new THREE.Vector3(r[n] / r[i], r[n + 1] / r[i], r[n + 2] / r[i]));
+}
+const ENV_FIT = `uniform vec3 uSh[9];
+vec3 envE(vec3 v){ return max(uSh[0] + uSh[1] * v.x + uSh[2] * v.y + uSh[3] * v.z + uSh[4] * (v.x * v.y) + uSh[5] * (v.y * v.z) + uSh[6] * (v.z * v.x) + uSh[7] * (v.x * v.x - v.z * v.z) + uSh[8] * (3.0 * v.y * v.y - 1.0), vec3(0.0)); }
+vec3 envR(vec3 view, vec3 n, float r){ vec3 a = vec3(0.0); float k = smoothstep(0.45, 0.58, r); if (k > 0.0) { vec3 q = normalize(mix(reflect(-view, n), n, r * r)); a = envE(inverseTransformDirection(q, viewMatrix)) * RECIPROCAL_PI * k; } if (k < 1.0) a += getIBLRadiance(view, n, r) * (1.0 - k); return a; }`;
 // 벽 잔무늬(build_walls.py). 이것도 첫 화면 뒤에 받는다
 export async function loadWalls(look, base = './') {
   const t = await new THREE.TextureLoader().loadAsync(base + 'walls.jpg'); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; look.u.uWd.value = t; look.u.uWn.value = 1;
@@ -98,6 +116,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
   const shiny = !!look.theme.gloss && /^(kit|glass|hull|shop)$/.test(m.name || '');      // 차체·유리·매끈한 물건: 둘레 거리 불빛이 비친다
   const worn = !!look.theme.wear && /^(ground|walk|mark_|curb)/.test(m.name || ''), air = !!look.theme.air;
   const wall = !look.theme.wear ? '' : /^fac_/.test(m.name || '') ? 'fac' : m.name === 'shop' ? 'shop' : /^(trim_|conc|metal$|skel)/.test(m.name || '') ? 'full' : '';
+  const fit = !!look.u.uSh;
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
@@ -147,6 +166,8 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - q);      // 거리 불빛이 공기에 번진 빛: 그 동네 불빛의 평균색을 거리만큼 더한다
     vec3 b = pow(textureLod(uLm, q, 5.0).rgb, vec3(1.8)); float bl = dot(b, vec3(0.333)); b = max(bl + (b - bl) * 2.6, 0.0) * vec3(0.92, 0.80, 1.15); float d = length(vViewPosition);
     gl_FragColor.rgb += b * uAir * uLk * e.x * e.y * (1.0 - exp(-d * 0.0022)) * exp(-max(vLw.y, 0.0) / 42.0); }` : ''))
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + (fit ? '\n#ifdef USE_ENVMAP\n' + ENV_FIT + '\n#endif\n' : ''))
+      .replace('#include <lights_fragment_maps>', fit ? THREE.ShaderChunk.lights_fragment_maps.replace('getIBLIrradiance( geometryNormal )', 'envE(inverseTransformDirection(geometryNormal, viewMatrix))').replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'radiance += envR(geometryViewDir, geometryNormal, material.roughness)') : '#include <lights_fragment_maps>')
       .replace('#include <aomap_fragment>', (look.theme.fill ? `if (uLk > 0.0) reflectedLight.directSpecular *= 0.10;      // 벽을 물들이는 두 빛은 넓은 도시 빛이라 한 점으로 번쩍이면 안 된다(낮의 해는 그대로)
 ` : '') + '#include <aomap_fragment>')
       .replace('#include <lights_fragment_end>', (worn ? `
@@ -176,7 +197,7 @@ ${shiny ? `  { vec3 V = normalize(cameraPosition - vLw), N = inverseTransformDir
   if (any(isnan(outgoingLight)) || !(outgoingLight.r + outgoingLight.g + outgoingLight.b < 1.0e5)) outgoingLight = vec3(0.0);   // 아주 가는 면은 법선 계산이 깨질 수 있다. 한 점이라도 새면 빛 번짐이 화면 절반을 검게 만든다
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '') + (shiny ? 's' : '') + (live || '') + wall;
+  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '') + (shiny ? 's' : '') + (live || '') + wall + (fit ? 'f' : '');
   m.needsUpdate = true;
 }
 

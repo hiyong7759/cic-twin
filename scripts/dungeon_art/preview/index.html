@@ -113,7 +113,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, nearFirst, loadRooms, loadWalls } from "./city_look.js";
+import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, nearFirst, loadRooms, loadWalls, envFit } from "./city_look.js";
 import { castStage } from "./cast_colors.js";
 
 const $ = (s) => document.querySelector(s);
@@ -217,14 +217,14 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sha
 }));
 sky.frustumCulled = false; sky.renderOrder = -1;
 cityScene.add(sky);
-let neons = [], facs = [], emissives = [], look = null, cones = null, mirror = null, wetOn = !matchMedia("(pointer: coarse)").matches;   // 휴대폰은 반사(두 번 그리기)를 꺼 둔 채 시작
+let fitN = null, fitD = null, neons = [], facs = [], emissives = [], look = null, cones = null, mirror = null, wetOn = !matchMedia("(pointer: coarse)").matches;   // 휴대폰은 반사(두 번 그리기)를 꺼 둔 채 시작
 function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
   if (on) renderer.shadowMap.needsUpdate = true;
   sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on; fills.forEach((l) => { l.visible = !on; });
   cityScene.background = on ? DAY_BG : NIGHT_BG;
   skyU.top.value.set(on ? TH.day.sky : TH.sky); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on; if (props) { props.night = !on; props.lights.visible = !on; }
-  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? TH.day.envK : 0.4;
+  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? TH.day.envK : 0.4; if (look?.u.uSh) look.u.uSh.value = on ? fitD : fitN;
   if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); }
   renderer.toneMappingExposure = on ? TH.day.exposure : 1.45;
   bloom.strength = on ? 0 : (bBloomOn ? 0.34 : 0);
@@ -274,6 +274,7 @@ try {
   gc ||= await load(BASE + "city_zone.glb");
   cityScene.add(gc.scene);
   look = await loadLook(BASE, renderer);
+  if (CITY === "neon") { fitN = envFit(renderer, ENV_NIGHT, 0.4); fitD = envFit(renderer, ENV_DAY, TH.day.envK); if (fitN && fitD) look.u.uSh = { value: fitN }; }
   gc.scene.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => patchLook(m, look, { reflect: true })); if (o.isMesh && !o.name.startsWith("far_")) { o.castShadow = !/^(ground|walk|mark|decal|glass)/.test(o.material?.name || ""); o.receiveShadow = true; } });
   gc.scene.traverse((o) => { if (o.isMesh && /^fac_/.test(o.material?.name || "") && !facs.includes(o.material)) facs.push(o.material); });
   cones = lampCones(look); cityScene.add(cones);
