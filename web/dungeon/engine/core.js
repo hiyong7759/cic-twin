@@ -45,7 +45,7 @@ export function loadCity(json) {
   const n = json.n, half = json.half, g = new Int32Array(n * n);
   let p = 0;
   for (let i = 0; i < json.rle.length; i += 2) { g.fill(json.rle[i], p, p + json.rle[i + 1]); p += json.rle[i + 1]; }
-  return Object.assign(makeLand(g, n, -half, -half), { half, buildings: json.buildings });
+  return Object.assign(makeLand(g, n, -half, -half), { half, buildings: json.buildings, spots: json.spots || [] });
 }
 // 1 m 격자 하나를 땅으로 쓴다. (x0, y0) = 격자 왼쪽 아래 모서리의 게임 좌표. 도시와 균열(도시를 잘라 변형한 땅)이 같은 함수를 쓴다
 export function makeLand(g, n, x0, y0) {

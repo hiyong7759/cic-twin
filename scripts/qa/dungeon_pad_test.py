@@ -98,19 +98,25 @@ with sync_playwright() as p:
     check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
     page.keyboard.press("KeyH")
     check("H 로 도움말 열림(설명서 표)", until("document.querySelector('#panelL').textContent.includes('구르기')", 20))
-    # 찾은 입구로 바로 이동: 큰 지도(Select) → 방향키 → 로 고르고 A(FLD-05)
+    # 찾은 문으로 바로 이동: 큰 지도(Select) → 방향키 → 로 고르고 A(FLD-05)
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)
-    page.evaluate("window.__dungeon.patch(st => { st.rifts[2].found = true; return st; })")
-    press(8, done="window.__dungeon.view.bigMap"); press(15, done="!!window.__dungeon.view.hoverRift"); press(0, done="!window.__dungeon.view.bigMap")
-    check("큰 지도에서 찾은 입구를 골라 바로 이동", page.evaluate("(()=>{const s=window.__dungeon.state,r=s.rifts[2];return Math.hypot(r.x-s.runner.x,r.y-s.runner.y)<8})()"))
-    press(0, done="document.querySelector('#center').dataset.kind === 'rift'"); press(0, done="window.__dungeon.state.mode === 'rift'")
-    check("A 로 입구 창을 열고 균열에 들어감", page.evaluate("window.__dungeon.state.mode") == 'rift')
+    page.evaluate("window.__dungeon.patch(st => { st.places.forEach((p, i) => { p.found = i === 2; }); st.runner.hp = 1e6; return st; })")
+    press(8, done="window.__dungeon.view.bigMap"); press(15, done="!!window.__dungeon.view.hoverRift")
+    if page.evaluate("window.__dungeon.view.hoverRift !== window.__dungeon.state.places[2].id"): press(15, done="window.__dungeon.view.hoverRift === window.__dungeon.state.places[2].id")   # 옆에 다른 문이 있으면 그것도 찾은 문이 된다
+    press(0, done="!window.__dungeon.view.bigMap")
+    check("큰 지도에서 찾은 문을 골라 바로 이동", page.evaluate("(()=>{const s=window.__dungeon.state,r=s.places[2];return Math.hypot(r.x-s.runner.x,r.y-s.runner.y)<8})()"))
+    press(0, done="window.__dungeon.state.mode === 'rift'")
+    check("불 켜진 문 앞에서 A 로 90초 폭주에 들어감", page.evaluate("window.__dungeon.state.run?.kind") == 'rush')
+    # 30초 카드: 방향키로 고르고 A(RSH-03). 29.9초까지 건너뛰고 본다
+    page.evaluate("window.__dungeon.patch(st => { st.run.time = Math.round(30 / window.__dungeon.ctx.dt) - 3; return st; })")
+    until("document.querySelector('#center').dataset.kind === 'grow'", 20)
+    press(15, done="document.querySelectorAll('#center .fam')[2].classList.contains('on')")
+    want = page.evaluate("window.__dungeon.state.run.cards[2]"); press(0, done="window.__dungeon.state.run.phase === 'fight'")
+    check("카드를 방향키로 고르고 A 로 키움", page.evaluate("([id, how]) => window.__dungeon.state.run.grown[id]?.[how] === 1", [want['id'], want['how']]))
     page.evaluate("""window.__dungeon.patch(st => {
-      const g = st.run.groups[0];
-      st.runner.x = g.home[0]; st.runner.y = g.home[1]; st.runner.hp = 60;
-      g.mobs.forEach(m => { m.mode='chase'; m.x = g.home[0]+0.5; m.y = g.home[1]; m.cd = 0; }); g.chasing = true; return st; })""")
+      st.runner.hp = 60; st.cb.mobs.forEach(m => { m.x = st.runner.x + 0.5; m.y = st.runner.y; m.cd = 0; }); return st; })""")
     check("맞으면 패드가 진동함", until("window.__rumbles.length > 0", 20))
-    page.evaluate("window.__dungeon.patch(st => { st.runner.hp = 1e6; st.runner.iframe = 99999; st.run.groups.forEach(g => { g.chasing = false; g.cleared = true; }); return st; })")
+    page.evaluate("window.__dungeon.patch(st => { st.runner.hp = 1e6; st.runner.iframe = 99999; st.run.time = 0; st.cb.mobs = []; return st; })")
     page.evaluate("document.querySelector('#center').hidden = true")
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)   # 열린 창부터 닫고
     page.evaluate("document.querySelector('[data-panel=esc]').click()"); time.sleep(0.6)   # 메뉴 단추(≡)

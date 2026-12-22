@@ -4,7 +4,7 @@
 존재 이유: 게임 규칙부(web/dungeon/engine)는 그림 파일을 읽지 않는다(DGE-08). 러너가 어디를 걸을 수 있고,
     어느 칸이 건물 벽·건물 안인지, 문이 어디인지를 미리 격자 한 장으로 만들어 둔다. 건물 모양은 그림(city_zone.glb)과 같다.
 만드는 것: 1 m 격자(구역 800 m × 800 m). 칸 값 0 = 바깥 바닥, 1 = 벽·가구(못 지나감), 2+i = i 번 건물 안.
-    건물마다 문 칸(FLD-06 "문으로 걸어 들어가고 걸어 나온다")과 안의 가구(원거리 탄을 막는다)를 정해 넣는다.
+    싸움터 문을 달 수 있는 외벽 자리(CTY-08)도 함께 고른다. 건물마다 문 칸(FLD-06 "문으로 걸어 들어가고 걸어 나온다")과 안의 가구(원거리 탄을 막는다)를 정해 넣는다.
     건물 용도(KNW-02 의 속성과 짝)는 그림에 없어서 건물 번호로 고르게 나눈다(결정 전 임시, PR 보고 「결정할 것」).
 사용: python3 scripts/dungeon/build_city_data.py [--check]   (numpy 필요. 결과는 직접 고치지 않고 이 스크립트로 다시 만든다)
     도시 그림(city_zone.glb)은 다른 작업에서 계속 고쳐진다. 그림이 바뀌면 다시 돌린다. --check 는 그림과 어긋났으면 실패(검수에서 돈다).
@@ -21,6 +21,7 @@ HALF = 400                      # 그림의 구역 반쪽 크기(m) — scripts/
 N = HALF * 2                    # 격자 한 변 칸 수(1 m 칸)
 USES = ["상가", "주거", "공장", "업무", "공공", "교육"]   # KNW-02 표의 건물 용도
 MIN_ROOM = 12                   # 이보다 작은 닫힌 칸 묶음은 기둥(못 지나감)으로 본다(m²) — 근거 없음(그림의 기둥·난간 크기 눈대중)
+GATE_W, GATE_H, GATE_FRONT = 5.4, 5.0, 8   # 싸움터 문 자리: 벽 폭·높이, 앞에 트여야 하는 길이(m) — 간판 폭 5.4 m·높이 5 m(place.js)에 맞춤
 DOOR_W = 3                      # 문 폭(칸 = m) — 근거 없음(러너 몸 폭 1 m 의 세 배)
 
 
@@ -29,7 +30,7 @@ def h32(*k):
     return int.from_bytes(hashlib.sha256("|".join(map(str, k)).encode()).digest()[:4], "little")
 
 
-def load_tris(path):
+def load_tris(path, walls=True):
     b = path.read_bytes()
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20:20 + n])
@@ -37,19 +38,29 @@ def load_tris(path):
     def acc(i):
         a = j["accessors"][i]; v = j["bufferViews"][a["bufferView"]]
         comp = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a["componentType"]]
-        cnt = {"VEC3": 3, "SCALAR": 1}[a["type"]]
-        off = binoff + v.get("byteOffset", 0) + a.get("byteOffset", 0)
-        return np.frombuffer(b, comp, a["count"] * cnt, off).reshape(-1, cnt) if cnt > 1 else np.frombuffer(b, comp, a["count"], off)
+        cnt = {"VEC4": 4, "VEC3": 3, "SCALAR": 1}[a["type"]]; size = np.dtype(comp).itemsize
+        off = binoff + v.get("byteOffset", 0) + a.get("byteOffset", 0); step = v.get("byteStride", cnt * size) // size
+        q = np.frombuffer(b, comp, (a["count"] - 1) * step + cnt, off)
+        q = np.lib.stride_tricks.as_strided(q, (a["count"], cnt), (step * size, size))   # 간격을 두고 저장된 좌표도 읽는다
+        q = q / np.iinfo(comp).max if a.get("normalized") else q                          # 압축된 좌표는 0~1 로 풀고 아래에서 노드의 크기·자리를 곱한다
+        return q if cnt > 1 else q[:, 0]
+    def place(p, t, r, s):
+        x, y, z, w = r; R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        return (p * np.asarray(s)) @ R.T + np.asarray(t)
     out = []
     for nd in j["nodes"]:
         name = nd.get("name", "")
         # 벽이 되는 것: 건물 겉면(fac_*), 콘크리트(conc: 원통 중심탑·띠), 뼈대 건물(skel). 먼 배경(far_*)·공중 유리 다리(fac_glass)는 뺀다
-        if not (name.startswith("fac_") or name in ("conc", "skel")) or name == "fac_glass" or "mesh" not in nd:
+        if "mesh" not in nd or name.startswith("far") or (walls and (name == "fac_glass" or not (name.startswith("fac_") or name in ("conc", "skel")))):
             continue
         for p in j["meshes"][nd["mesh"]]["primitives"]:
             pos = acc(p["attributes"]["POSITION"]).astype(np.float64)
             idx = acc(p["indices"]).astype(np.int64).reshape(-1, 3)
-            out.append(pos[idx])
+            pos = place(pos, nd.get("translation", (0, 0, 0)), nd.get("rotation", (0, 0, 0, 1)), nd.get("scale", (1, 1, 1)))
+            many = nd.get("extensions", {}).get("EXT_mesh_gpu_instancing")                 # 같은 모양을 여러 자리에 놓은 것(노점·자판기)
+            if many and name.startswith(("i_man", "i_roof", "i_dish", "i_bags", "i_cone")): continue   # 사람·지붕 위·낮은 소품은 문을 가리지 않는다
+            if many: A = many["attributes"]; out += [place(pos, t, r, s)[idx] for t, r, s in zip(acc(A["TRANSLATION"]), acc(A["ROTATION"]), acc(A["SCALE"]))]
+            else: out.append(pos[idx])
     return np.concatenate(out)
 
 
@@ -70,6 +81,55 @@ def raster_walls(tris):
             if 0 <= gx < N and 0 <= gy < N:
                 W[gy, gx] = 1
     return W
+
+
+def overhang(tris, z0, z1):
+    """높이 z0~z1 m 에 떠 있는 것(처마·차양·아케이드·광고판)을 0.5 m 격자에 찍어, 그 자리에 있는지 묻는 함수를 돌려준다. 있으면 문 간판이 가린다."""
+    grid = np.zeros((N * 2, N * 2), bool)
+    t = tris[(tris[:, :, 1].max(axis=1) > z0) & (tris[:, :, 1].min(axis=1) < z1) & (np.abs(tris[:, :, ::2]).max(axis=(1, 2)) < HALF)]
+    k = np.ceil(np.ptp(t, axis=1).max(axis=1) / 0.45).astype(int).clip(1, 400)      # 삼각형마다 점 간격이 0.45 m 보다 촘촘하게
+    k = 2 ** np.ceil(np.log2(k)).astype(int)
+    for n in np.unique(k):
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1)); m = i + j <= n; w = np.stack([i[m], j[m], n - i[m] - j[m]], axis=1) / n
+        q = t[k == n]
+        for c in range(0, len(q), max(1, 2_000_000 // len(w))):                       # 메모리를 아끼려고 나눠 찍는다
+            p = np.einsum("kj,njc->nkc", w, q[c:c + max(1, 2_000_000 // len(w))]).reshape(-1, 3); p = p[(p[:, 1] > z0) & (p[:, 1] < z1)]
+            grid[((-p[:, 2] + HALF) * 2).astype(int).clip(0, N * 2 - 1), ((p[:, 0] + HALF) * 2).astype(int).clip(0, N * 2 - 1)] = True
+    return lambda x, y: grid[int((y + HALF) * 2), int((x + HALF) * 2)]
+
+
+def lit_door_spots(tris, G):
+    """싸움터 문을 달 수 있는 자리(CTY-08): 카메라 쪽(남쪽)을 보는 곧은 외벽이고, 앞마당이 트여 있고, 뒤가 건물인 곳.
+    문은 그림에 없는 것을 게임이 붙이므로(web/dungeon/place.js) 벽 모양을 아는 여기서 미리 골라 둔다. [x, y, 바깥쪽 x, 바깥쪽 y, 건물 번호]"""
+    e1 = tris[:, 1] - tris[:, 0]; e2 = tris[:, 2] - tris[:, 0]
+    n = np.cross(e1, e2); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12
+    t = tris[(np.abs(n[:, 1]) < 0.05) & (tris[:, :, 1].min(axis=1) < 1.0) & (tris[:, :, 1].max(axis=1) > GATE_H)]
+    P = np.stack([t[:, :, 0], -t[:, :, 2]], axis=2)                       # 게임 좌표(x 동, y 북)
+    d = np.stack([P[:, 0] - P[:, 1], P[:, 1] - P[:, 2], P[:, 0] - P[:, 2]], axis=1); k = np.hypot(d[..., 0], d[..., 1]).argmax(axis=1)
+    i = np.arange(len(P)); A = P[i, [(0, 1, 0)[q] for q in k]]; B = P[i, [(1, 2, 2)[q] for q in k]]; L = np.hypot(*(B - A).T)
+    keep = L > 0.4; A, B, L = A[keep], B[keep], L[keep]; U = (B - A) / L[:, None]
+    at = lambda x, y: G[int(np.floor(y + HALF)), int(np.floor(x + HALF))] if abs(x) < HALF - 1 and abs(y) < HALF - 1 else 1
+    all_t = load_tris(SRC, False); over, sight, stuff = overhang(all_t, 2.8, 5.2), overhang(all_t, 3.6, 6.4), overhang(all_t, 0.5, 2.8)   # sight: 카메라(남쪽 약 20 m, 높이 7 m)에서 간판까지의 눈길 높이
+    out = []
+    for a, u, l in sorted(zip(A.tolist(), U.tolist(), L.tolist())):
+        nx, ny = u[1], -u[0]
+        if ny > 0: nx, ny = -nx, -ny
+        if ny > -0.8 or l < 1.5: continue                                # 카메라에서 정면에 가깝게 보이는 벽만
+        same = np.abs((A[:, 0] - a[0]) * nx + (A[:, 1] - a[1]) * ny) < 0.2
+        same &= np.abs(U[:, 0] * nx + U[:, 1] * ny) < 0.05
+        s0 = (A[same, 0] - a[0]) * u[0] + (A[same, 1] - a[1]) * u[1]; s1 = (B[same, 0] - a[0]) * u[0] + (B[same, 1] - a[1]) * u[1]
+        lo, hi = np.minimum(s0, s1), np.maximum(s0, s1)
+        for c in np.arange(0.5, l, 1.0):
+            if not all(((lo <= c + w + 0.05) & (hi >= c + w - 0.05)).any() for w in np.arange(-GATE_W / 2, GATE_W / 2 + 0.1, 0.5)): continue
+            x, y = a[0] + u[0] * c, a[1] + u[1] * c
+            if any(at(x + nx * f + u[0] * w, y + ny * f + u[1] * w) != 0 for f in range(2, GATE_FRONT + 1) for w in (-3, -1.5, 0, 1.5, 3)): continue
+            if any(sum(over(x + nx * f + u[0] * w, y + ny * f + u[1] * w) for w in np.arange(-2.6, 2.7, 0.4)) >= 3 for f in np.arange(0.9, 5, 0.4)): continue
+            if any(sum(sight(x + w, y - f) for w in np.arange(-2.8, 2.9, 0.4)) >= 4 for f in np.arange(4, 14, 0.5)): continue   # 가는 기둥·전선쯤은 괜찮다
+            if any(stuff(x + nx * f + u[0] * w, y + ny * f + u[1] * w) for f in np.arange(1, 5, 0.4) for w in np.arange(-1.2, 1.3, 0.4)): continue   # 문 앞에 노점·기둥·벤치
+            b = next((v for v in (at(x - nx * f, y - ny * f) for f in (1, 2, 3, 4)) if v >= 2), 0)
+            if not b or any(np.hypot(o[0] - x, o[1] - y) < 12 for o in out): continue
+            out.append([round(x, 2), round(y, 2), round(nx, 3), round(ny, 3), int(b) - 2])
+    return out
 
 
 def label(mask):
@@ -164,6 +224,7 @@ def main():
                     for c in cells: G[c] = 2 + bid
         b["area"] = int((G == 2 + bid).sum())
         buildings.append(b)
+    spots = lit_door_spots(tris, G)
     # 칸 값을 줄 단위 길이 부호화(값, 개수 …)
     flat = G.ravel(); rle = []
     i = 0
@@ -172,7 +233,7 @@ def main():
         while j < len(flat) and flat[j] == flat[i]:
             j += 1
         rle += [int(flat[i]), j - i]; i = j
-    out = json.dumps({"half": HALF, "cell": 1, "n": N, "rle": rle, "buildings": buildings,
+    out = json.dumps({"half": HALF, "cell": 1, "n": N, "rle": rle, "buildings": buildings, "spots": spots,
                       "src": "scripts/dungeon_art/preview/city_zone.glb"}, ensure_ascii=False, separators=(",", ":"))
     if "--check" in sys.argv:
         same = OUT.exists() and OUT.read_text() == out
@@ -180,7 +241,7 @@ def main():
         sys.exit(0 if same else 1)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(out)
-    print("건물", len(buildings), "문", sum(len(b["doors"]) for b in buildings), "크기", OUT.stat().st_size // 1024, "KB")
+    print("건물", len(buildings), "문", sum(len(b["doors"]) for b in buildings), "싸움터 문 자리", len(spots), "크기", OUT.stat().st_size // 1024, "KB")
 
 
 if __name__ == "__main__":

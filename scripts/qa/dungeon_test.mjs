@@ -2,10 +2,13 @@
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
 import { makeCtx, newGame, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft } from '../../web/dungeon/engine/game.js';
+import { isRush, doorFront, atDoor, fitOf, rushPlan, rushEdge, rushLeft, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 
 const root = new URL('../../', import.meta.url);
-const ctx = makeCtx(JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root))), JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
+const coef = JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root)));
+const perZone = coef['rft.per_zone']; coef['rft.per_zone'] = 5;   // 외곽 균열은 닫혀 있지만(CTY-08) 엘리트·보스 규칙은 다음 건물이 쓰므로, 검사에서는 열어 놓고 계속 지킨다
+const ctx = makeCtx(coef, JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
 let fail = 0;
 const ok = (c, m) => { if (!c) { fail++; console.log('✗', m); } else console.log('✓', m); };
 
@@ -19,7 +22,7 @@ const begin = (seed) => structuredClone(step(newGame(seed, ctx), { t: 'pickArm',
 function enterRift(s0, tier = 1) {
   let s = structuredClone(s0); const r = s.rifts[0]; s.runner.x = r.x; s.runner.y = r.y;
   s = structuredClone(step(s, { t: 'enter', rift: r.id, tier }, ctx));
-  const g = s.run.groups[0]; g.home = [r.x, r.y]; for (const m of g.mobs) { m.x = m.hx = r.x; m.y = m.hy = r.y; }
+  const g = s.run.groups[0]; g.home = [r.x, r.y]; for (const m of g.mobs) { m.x = m.hx = r.x; m.y = m.hy = r.y; m.attr = null; }   // 속성 없는 몹으로: 도시가 바뀌어 첫 입구가 열 건물이 되면 과열로 꺼져 스킬 검사가 엉뚱하게 깨진다
   return s;
 }
 // 정해진 입력 목록(도시에서 걷기 → 균열에 들어가 첫 무리 쪽으로)
@@ -49,6 +52,48 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   const x0 = s.runner.x; s = advance(s, [{ x: 1, y: 0, ax: 0, ay: 0, dodge: true }, ...still(9)], ctx);
   ok(s.fx.some((f) => f.k === 'roll') && Math.abs(s.runner.x - x0) > 2, '구르기는 도시에서도 됨');
   ok((s.acts['걷기'] || 0) === 0, '도시 걷기는 걷기 행동 수치에 세지 않음(SKL-02)');
+}
+// 불 켜진 문(CTY-08)과 90초 폭주(RSH)
+{
+  const C = ctx.C, sk = (level) => ({ level, xp: 0, xpBy: {}, embodied: false, branch: null });
+  const real = makeCtx({ ...coef, 'rft.per_zone': perZone }, ctx.city.json || JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
+  ok(newGame('qa-rush', real) && step(newGame('qa-rush', real), { t: 'pickArm', family: '날' }, real).rifts.length === 0, '실제 게임에는 외곽 균열이 없음');
+  let s = begin('qa-rush'), no;
+  ok(s.places.map((p) => p.tier).join() === '1,2,3,4,5' && s.places.every((p, i) => s.places.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= C['rsh.gap_m'])), '등급마다 문 하나씩, 서로 떨어져 켜짐');
+  let bad = 0; for (let i = 0; i < 30; i++) for (const p of begin('qa-door' + i).places) { const [x, y] = doorFront(p); if (ctx.city.solid(x, y) || ctx.city.at(x, y) !== 0 || p.ny > -0.8) bad++; }
+  ok(!bad, '문 앞은 늘 걸을 수 있는 바깥이고 카메라 쪽을 봄(30판 × 5곳)');
+  const p1 = s.places[0]; ok(step(s, { t: 'door', place: p1.id }, ctx).mode === 'field', '문에서 멀면 들어갈 수 없음');
+  no = step(s, { t: 'travel', place: p1.id }, ctx); ok(no.runner.x === s.runner.x, '찾지 못한 문으로는 바로 갈 수 없음');
+  [s.runner.x, s.runner.y] = doorFront(p1, 3); s = structuredClone(advance(s, still(1), ctx)); ok(s.places[0].found, '가까이 가면 찾은 문이 됨');
+  const enter = (s0, tier, l = ['휩쓸기', '파동', '잔상']) => { let q = structuredClone(s0); q.skills = Object.fromEntries(l.map((i) => [i, sk(1)])); q.equipped = l.slice(); const p = q.places.find((x) => x.tier === tier); [q.runner.x, q.runner.y] = doorFront(p); return step(q, { t: 'door', place: p.id }, ctx); };
+  const tank = (q) => { q = structuredClone(q); q.runner.hp = 1e7; return q; }, to = (q, sec) => { while (q.run.phase === 'fight' && !q.run.dead && q.run.time * ctx.dt < sec) q = advance(q, [{ x: 0, y: 0 }], ctx); return q; };
+  s = tank(enter(s, 1)); ok(isRush(s) && s.runner.x === 0 && s.cb.mobs.length === 0 && s.run.phase === 'fight', '들어가면 방 가운데에서 바로 시작');
+  ok(RUSH_ROOM.pillars.every(([x, y]) => landOf(s, ctx).solid(x, y)) && landOf(s, ctx).solid(0, 14.5) && !landOf(s, ctx).solid(0, 13.5) && RUSH_ROOM.gates.every(([x, y]) => rushPlan(ctx).from.at(x * 0.9, y * 0.9) >= 0), '기둥과 벽은 막히고, 네 문에서 가운데까지 길이 이어짐');
+  let q = to(s, 12); const far = q.cb.mobs.filter((m) => Math.hypot(m.x, m.y) > 26); ok(q.cb.mobs.length + q.run.seals > 15 && !far.length, `12초 안에 몹이 들어와 다가옴(${q.cb.mobs.length + q.run.seals}마리)`);
+  q = to(q, 31); ok(q.run.phase === 'pick' && q.run.cards.length === 3 && new Set(q.run.cards.map((c) => c.id)).size === 3 && q.run.cards.every((c) => q.equipped.includes(c.id)), '30초에 멈추고, 카드 셋은 모두 내가 장착한 서로 다른 스킬');
+  no = advance(q, still(20), ctx); ok(no.run.time === q.run.time && no.runner.hp === q.runner.hp && JSON.stringify(no.cb.mobs) === JSON.stringify(q.cb.mobs), '카드를 고르는 동안은 시간이 멈춤');
+  const i = q.run.cards.findIndex((c) => c.id === '휩쓸기'), wide = (z) => { z = structuredClone(z); z.runner.cds = {}; z.runner.mp = 99; z.runner.x = z.runner.y = 0; z.cb.mobs = []; return advance(z, [{ x: 0, y: 0, ax: 3, ay: 0, cast: '휩쓸기' }], ctx).fx.find((f) => f.k === 'skill')?.r; };
+  const r0 = wide(s); q = step(q, { t: 'grow', i }, ctx); ok(q.run.phase === 'fight' && Math.abs(wide(q) / r0 - C['rsh.grow_wide']) < 0.01, `휩쓸기를 고르면 도는 범위가 ${C['rsh.grow_wide']}배`);
+  q = to(q, 61); ok(q.run.phase === 'pick', '60초에 한 번 더 고름'); q = to(step(q, { t: 'grow', i: 0 }, ctx), 95);
+  ok(q.run.phase === 'loot' && rushLeft(q, ctx) === 0 && !q.cb.mobs.length && q.fx.some((f) => f.k === 'rushEnd'), `90초에 남은 몹이 모두 봉인됨(${q.run.seals}마리)`);
+  ok(step({ ...structuredClone(q), runner: { ...q.runner, x: 15, y: 0 } }, { t: 'box' }, ctx).run.opened === false, '멀리서는 상자를 열 수 없음');
+  const z = structuredClone(q); [z.runner.x, z.runner.y] = RUSH_ROOM.box; const o = step(z, { t: 'box' }, ctx), np = o.places.find((p) => p.tier === 1);
+  ok(o.run.opened && o.credit > z.credit && o.places.length === 5 && np.b !== p1.b && step(o, { t: 'box' }, ctx).credit === o.credit, '상자를 열면 보상을 한 번 받고, 같은 등급의 다른 건물에 불이 켜짐');
+  const out = step(o, { t: 'leave' }, ctx); ok(out.mode === 'field' && Math.hypot(out.runner.x - p1.x, out.runner.y - p1.y) < 5 && !out.run, '나오면 들어간 문 앞');
+  ok(wide(enter(out, 2)) === r0, '나가면 키운 스킬은 원래대로');
+  // 쓰러짐: 상자만 없고 바로 다시
+  let d = enter(begin('qa-rush'), 3); while (!d.run.dead) d = d.run.phase === 'pick' ? step(d, { t: 'grow', i: 0 }, ctx) : advance(d, still(1), ctx);
+  const re = step(d, { t: 'restart' }, ctx); ok(d.places.find((p) => p.tier === 3).fails === 1 && re.run.time === 0 && re.run.seals === 0 && !Object.keys(re.run.grown).length && !re.run.dead && !re.cb.mobs.length && re.runner.hp === maxHp(re, ctx) && re.skills['휩쓸기'].xp >= d.skills['휩쓸기'].xp, '쓰러지면 바로 처음부터, 숙련은 그대로');
+  ok(step(enter(begin('qa-rush'), 2), { t: 'leave' }, ctx).mode === 'field', '도중에도 그만둘 수 있음');
+  // 등급마다 다른 규칙(RSH-04)
+  const el = (t) => { let e = to(tank(enter(begin('qa-rush'), t)), 25); return e.cb.mobs.some((m) => m.elite) || Object.keys(e.research).some((k) => k.includes('엘리트')); };
+  ok(!el(2) && el(3), '3등급부터 엘리트가 섞임');
+  const e5 = tank(enter(begin('qa-rush'), 5)); e5.runner.x = 19; const e4 = tank(enter(begin('qa-rush'), 4)); e4.runner.x = 19; const hurt = (e) => advance(e, still(11), ctx).fx.length !== undefined && 1e7 - advance({ ...e, cb: { ...e.cb, mobs: [] } }, still(11), ctx).runner.hp;
+  ok(rushEdge(e5, ctx) === C['rsh.edge_m'][0] && rushEdge(e4, ctx) === 0 && hurt(e5) > 0 && hurt(e4) === 0, '5등급은 바닥 바깥쪽이 위험함');
+  // 처음 하는 사람: 스킬이 없으면 기본 공격의 세 가지 키우기
+  let n = to(tank(enter(begin('qa-rush'), 1, [])), 31); ok(n.run.cards.length === 3 && n.run.cards.every((c) => c.id === '기본 공격') && new Set(n.run.cards.map((c) => c.how)).size === 3, '스킬이 없으면 기본 공격을 크게·빠르게·세게');
+  ok((q.acts['처치:사출'] || 0) < q.run.seals * 0.5, `많이 봉인해도 행동 수치는 적게 쌓임(봉인 ${q.run.seals} → ${Math.round(q.acts['처치:사출'] || 0)})`);
+  ok(fitOf(begin('qa-rush'), ctx, 1) === '여유' && fitOf(begin('qa-rush'), ctx, 5) === '벅참', '처음 러너에게 1등급은 여유, 5등급은 벅참');
 }
 // 외곽 입구(RFT-01, 04)와 찾은 입구로 바로 이동(FLD-05)
 {
@@ -112,7 +157,7 @@ function finish(s) {
   const s = begin('qa-old'); s.v = 1; s.fieldMobs = [{ id: 'g0', mobs: [] }]; s.zones.z0.purify = 32; s.zones.z0.fieldPurify = 2; s.credit = 55; s.skills['파동'] = { level: 2, xp: 1, xpBy: {}, embodied: false, branch: null }; delete s.roadSeq;
   s.rifts = [{ id: 'r0', zone: 'z0', x: 10.5, y: 10.5, type: '생활망', attr: '물', trait: null, tiers: [1, 2], cleared: false }]; s.mode = 'rift'; s.run = { rift: 'r0', wave: 1, phase: 'wave' }; s.runner.fieldX = 3.5; s.runner.fieldY = 4.5; s.ground = [{ id: 'g1', kind: 'mat', attr: '물', v: 1, x: 1, y: 1 }];
   const u = upgradeSave(s, ctx);
-  ok(u.v === 2 && !u.fieldMobs && u.mode === 'field' && !u.run && u.runner.x === 3.5 && u.credit === 55 && u.skills['파동'].level === 2 && u.zones.z0.purify === 32, '예전 저장: 몹·하던 균열만 지우고 재화·스킬·정화도는 그대로');
+  ok(u.v === 3 && u.places.length === ctx.C['cty.tiers'] && !u.fieldMobs && u.mode === 'field' && !u.run && u.runner.x === 3.5 && u.credit === 55 && u.skills['파동'].level === 2 && u.zones.z0.purify === 32, '예전 저장: 몹·하던 균열만 지우고 재화·스킬·정화도는 그대로');
   ok(u.rifts.length === ctx.C['rft.per_zone'] && u.ground.some((d) => d.id === 'g1') && u.ground.filter((d) => d.road).length === ctx.C['fld.road_n'] && upgradeSave(u, ctx) === u, '예전 저장: 외곽 입구·길가 자원을 새로 놓고, 한 번만 바꿈');
   ok(advance(u, still(5), ctx).mode === 'field', '바꾼 저장으로 바로 이어서 할 수 있음');
 }

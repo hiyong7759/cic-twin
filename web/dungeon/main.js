@@ -1,11 +1,12 @@
 // 던전 게임 모드 입구 — 불러오기, 고정 틱 돌리기, 키보드·마우스, 화면 위 띠·창, 저장.
-// 존재 이유: PC 에서 키보드로 걷고 마우스로 겨눠 스킬을 쏘며 도시를 돌고 균열을 정리하게 한다.
+// 존재 이유: PC 에서 키보드로 걷고 마우스로 겨눠 스킬을 쏘며 도시를 돌고 균열을 정리하게 한다. 싸움은 불 켜진 문의 건물 안에서만 한다(CTY-08).
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
 import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
-import { FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
-import { View, itemName } from './view.js';
+import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
+import { PLACE_NAME, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
+import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
 import { art, artColor, attrArt, matArt, chipArt, partArt } from './icons.js';
 import { SFX, sfxOn, setSfx, sfxVol, setVol } from './sfx.js';
@@ -57,7 +58,7 @@ async function boot() {
   await view.load('./', (u, a, b) => { $('#msg').textContent = `불러오는 중… ${u} ${b ? Math.round(a / b * 100) + '%' : ''}`; });
   $('#msg').hidden = true;
   const saved = await loadSave();
-  if ([1, 2].includes(saved?.state?.v) && saved.state.mode !== 'start') { state = upgradeSave(saved.state, ctx); enterPlay(); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
+  if ([1, 2, 3].includes(saved?.state?.v) && saved.state.mode !== 'start') { state = upgradeSave(saved.state, ctx); enterPlay(); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
   else startScreen();
   bindInput(); dressHud();
   requestAnimationFrame(frame);
@@ -77,7 +78,7 @@ function startScreen() {
   state = null;
   $('#hud').hidden = true; closePanels();
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
-    el('p', {}, '디지털 이세계의 혁신도시. 도시는 안전하다 — 외곽의 균열을 찾아 들어가 졸개 → 엘리트 → 보스를 약화시키고 봉인한다.'),
+    el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'),
     el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
     keyHelp(), el('button', { style: 'margin-top:12px', on: goMap }, '현실 지도로 돌아가기'));
@@ -102,7 +103,7 @@ function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막
   const k = (n) => MANUAL.find((m) => m.name === n);
   toast(`${k('이동').kb.join('')} 이동 · ${k('기본 공격').kb[0]} 공격 · ${k('구르기(회피)').kb[0]} 구르기 · H 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
-function enterPlay() { firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); }
+function enterPlay() { firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -167,7 +168,14 @@ function riftUnderCursor() {
   return state.rifts.find((r) => Math.hypot(r.x - mouse.gx, r.y - mouse.gy) < ctx.C['rft.enter_r']) || null;
 }
 const gateHere = () => (state?.mode === 'field' ? state.rifts.find((r) => Math.hypot(r.x - state.runner.x, r.y - state.runner.y) <= ctx.C['rft.enter_r'] * 2) || null : null);
-const exitHere = () => state?.mode === 'rift' && !state.run.dead && state.run.phase !== 'done' && atGate(state, ctx);   // 균열 입구에 서 있다 = 나갈 수 있다(RFT-05)
+// 불 켜진 문(CTY-08): 문 앞에 서면 들어갈 수 있다
+const doorHere = () => (state?.mode === 'field' ? state.places.find((p) => atDoor(state, ctx, p)) || null : null);
+const doorUnderCursor = () => (state?.mode === 'field' && !mouse.overUi ? state.places.find((p) => Math.hypot(p.x + p.nx - mouse.gx, p.y + p.ny - mouse.gy) < 3) || null : null);
+const goIn = (p) => { closePanels(); prevPos = new Map(); act({ t: 'door', place: p.id }); };
+const boxHere = () => nearBox(state, ctx);
+const boxUnderCursor = () => !mouse.overUi && isRush(state) && state.run.phase === 'loot' && !state.run.opened && Math.hypot(RUSH_ROOM.box[0] - mouse.gx, RUSH_ROOM.box[1] - mouse.gy) < 1.6;
+const rushOut = () => isRush(state) && state.run.phase === 'loot' && state.run.opened;   // 상자를 연 뒤에는 언제든 나간다(RSH-05)
+const exitHere = () => state?.mode === 'rift' && !isRush(state) && !state.run.dead && state.run.phase !== 'done' && atGate(state, ctx);   // 균열 입구에 서 있다 = 나갈 수 있다(RFT-05)
 const exitUnderCursor = () => !mouse.overUi && exitHere() && Math.hypot(state.run.x - mouse.gx, state.run.y - mouse.gy) < ctx.C['rft.enter_r'];
 function npcUnderCursor() {
   if (state?.mode !== 'field' || mouse.overUi) return null;
@@ -203,15 +211,18 @@ function tryPick(d) {
 }
 // F·패드 A: 겨눈 것이 닿으면 그것, 아니면 닿는 것 중 가장 가까운 것. 주울 것이 없으면 앞의 사람·입구에 말 걸기·들어가기·나가기
 function pickKey() {
-  if (!state?.runner || state.run?.dead) return;
+  if (!state?.runner || state.run?.dead || state.run?.phase === 'pick') return;
   const R = state.runner, aimed = groundItemAt(true);
   if (aimed && Math.hypot(aimed.x - R.x, aimed.y - R.y) <= ctx.C['fld.pick_r']) return tryPick(aimed);
   const near = (state.ground || []).filter((d) => (d.where || 'field') === state.mode && Math.hypot(d.x - R.x, d.y - R.y) <= ctx.C['fld.pick_r']).sort((p, q) => Math.hypot(p.x - R.x, p.y - R.y) - Math.hypot(q.x - R.x, q.y - R.y))[0];
   if (near) return tryPick(near);
+  if (boxHere()) return act({ t: 'box' });
+  if (rushOut()) return leaveRun();
   if (exitHere()) return exitBox();
   const npc = state.mode === 'field' && npcNear(); if (npc) return npcBox(npc);
+  const door = doorHere(); if (door) return goIn(door);
   const gate = gateHere(); if (gate) return riftBox(gate);
-  toast(state.mode === 'field' ? '가까이에 말 걸 사람·균열 입구·주울 것이 없다' : '닿는 거리에 주울 것이 없다');
+  toast(state.mode === 'field' ? '가까이에 말 걸 사람·불 켜진 문·주울 것이 없다' : '닿는 거리에 주울 것이 없다');
 }
 function hoverMob() {
   if (!state?.runner || (mouse.overUi && !pad.aiming)) return null;   // 패드로 겨눌 때는 마우스가 어디 있든 상관없음
@@ -254,6 +265,7 @@ function pollPad() {
     if (i === 11) { view.altShow = now; continue; }
     if (!now) continue;
     if (!state || state.mode === 'start') { if (i === 0) padCenterClick(); continue; }
+    if (state.run?.phase === 'pick' && (i === 14 || i === 15)) { cardMove(i === 14 ? -1 : 1); continue; }   // 카드 고르기: 방향키 ←→, A
     if (i === 1) { if (pausedNow()) closePanels(); else pendDodge = true; }   // 메뉴로 멈춘 동안 B 는 구르기 대신 메뉴 닫기(마우스로 열었어도)
     else if ((i === 14 || i === 15) && view.bigMap && state.mode === 'field') mapPick(i === 14 ? -1 : 1);
     else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
@@ -281,15 +293,15 @@ const npcNear = () => { const R = state.runner; return npcSpots(ctx).filter((n) 
 function padInteract() {
   if (!state) return;
   if (mapTravelOn()) return travel(view.hoverRift);
-  if (state.mode === 'field') { const npc = npcNear(); if (npc) return npcBox(npc); const gate = gateHere(); if (gate) return riftBox(gate); }
+  if (state.mode === 'field') { const npc = npcNear(); if (npc) return npcBox(npc); }
   pickKey();
 }
 // 큰 지도에서 찾은 입구로 바로 이동(FLD-05): 마우스는 표시를 누르고, 패드는 방향키 ←→ 로 골라 A
 const mapTravelOn = () => view.bigMap && state?.mode === 'field' && !!view.hoverRift;
-function travel(id) { if (!id) return; view.bigMap = false; view.hoverRift = null; prevPos = new Map(); act({ t: 'travel', rift: id }); }
-function toggleMap() { view.bigMap = !view.bigMap; view.hoverRift = null; if (view.bigMap && state?.mode === 'field') toast(state.rifts.some((r) => r.found) ? `찾은 입구를 ${pad.aiming ? '방향키 ←→ 로 골라 A' : '누르면 바로 이동'}` : '입구를 찾으면 여기서 바로 갈 수 있다'); }
-function mapPick(d) { const L = state.rifts.filter((r) => r.found); if (!L.length) return; const i = L.findIndex((r) => r.id === view.hoverRift); view.hoverRift = L[(i + d + L.length) % L.length].id; }
-function padCenterClick() { const c = $('#center'); if (c.hidden) return; (c.querySelector('button.primary') || c.querySelector('.fam') || c.querySelector('button'))?.click(); }
+function travel(id) { if (!id) return; view.bigMap = false; view.hoverRift = null; prevPos = new Map(); act({ t: 'travel', place: id, rift: id }); }
+function toggleMap() { view.bigMap = !view.bigMap; view.hoverRift = null; if (view.bigMap && state?.mode === 'field') toast(gatesOf(state).some((r) => r.found) ? `찾은 문을 ${pad.aiming ? '방향키 ←→ 로 골라 A' : '누르면 바로 이동'}` : '불 켜진 문을 찾으면 여기서 바로 갈 수 있다'); }
+function mapPick(d) { const L = gatesOf(state).filter((r) => r.found); if (!L.length) return; const i = L.findIndex((r) => r.id === view.hoverRift); view.hoverRift = L[(i + d + L.length) % L.length].id; }
+function padCenterClick() { const c = $('#center'); if (c.hidden) return; (c.querySelector('.fam.on') || c.querySelector('button.primary') || c.querySelector('.fam') || c.querySelector('button'))?.click(); }
 
 // 창(가방·스킬 등)이 열려 있으면 왼쪽 스틱이 화면 커서가 되고 A 가 마우스 왼쪽 단추, B 가 창 닫기다.
 // 새 창을 만들어도 마우스 이벤트만 쓰면 패드로 저절로 된다(커서가 같은 이벤트를 보낸다).
@@ -336,10 +348,12 @@ function bindInput() {
     if (k === 'LMB' && exitUnderCursor()) { exitBox(); return; }
     if (k === 'RMB') noFight();
     const gate = k === 'LMB' && riftUnderCursor();                 // 균열 입구를 누르면 등급 고르기(RFT-03)
+    if (k === 'LMB' && boxUnderCursor()) { if (boxHere()) act({ t: 'box' }); else toast('상자에 가까이 가서 누르기'); return; }
     const gi = k === 'LMB' && groundItemAt(true);                    // 바닥 보상 이름표를 누르면 줍기(공격으로 새지 않게)
     if (gi) { tryPick(gi); return; }
     const npc = k === 'LMB' && npcUnderCursor();                    // 동네 사람을 누르면 말 걸기(장르 관례)
     if (npc) { if (Math.hypot(npc.x - state.runner.x, npc.y - state.runner.y) <= ctx.C['fld.npc_r']) npcBox(npc); else toast(`${npc.name}에게 걸어가서 누르기`); return; }
+    const door = k === 'LMB' && !gi && doorUnderCursor(); if (door) { if (atDoor(state, ctx, door)) goIn(door); else toast('불 켜진 문 앞으로 걸어가서 누르기'); return; }
     if (gate) { if (Math.hypot(gate.x - state.runner.x, gate.y - state.runner.y) <= ctx.C['rft.enter_r'] * 2) riftBox(gate); else toast('균열 입구로 걸어가서 누르기'); return; }
     pushHeld(k); cv.setPointerCapture(e.pointerId);
   });
@@ -352,6 +366,10 @@ function bindInput() {
     if (!state || typing()) return;
     const c = e.code;
     if (rebinding) { e.preventDefault(); keys.delete(c); finishRebind(c); return; }
+    if (state.run?.phase === 'pick' && !openL) {   // 카드 고르기(RSH-03): 1·2·3, 또는 ←→ 와 Enter
+      const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(c); if (i >= 0) return takeCard(i);
+      if (c === 'ArrowLeft' || c === 'ArrowRight') return cardMove(c === 'ArrowLeft' ? -1 : 1); if (c === 'Enter' || c === 'Space') { e.preventDefault(); return takeCard(cardI); }
+    }
     const b = bindOf(c);
     if (b && 'QERT'.includes(b) && b.length === 1) { pushHeld(b); noFight(); }
     else if (b === 'dodge') { pendDodge = true; e.preventDefault(); }
@@ -375,7 +393,7 @@ function bindInput() {
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
 }
-function noFight() { if (state?.mode === 'field') toast('도시는 안전지대 — 싸움은 균열 안에서만'); }   // 스킬 키가 고장 난 줄 알지 않게(FLD-01)
+function noFight() { if (state?.mode === 'field') toast('도시는 안전지대 — 싸움은 불 켜진 문 안에서만'); }   // 스킬 키가 고장 난 줄 알지 않게(FLD-01)
 function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); }
 function dropHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); }
 
@@ -400,7 +418,7 @@ function handleFx(fx) {
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
       case 'groupClear': SFX.ui(); toast(f.elite ? '엘리트 봉인 — 보스가 깨어날 수 있다' : `무리 정리 — 남은 무리 ${f.left}`, f.elite ? 'mag' : ''); break;
-      case 'found': SFX.ui(); toast(`입구를 찾았다: ${f.type} — 큰 지도(Tab)에서 바로 올 수 있다`, 'mag'); break;
+      case 'found': SFX.ui(); toast(`${f.tier ? `불 켜진 문을 찾았다: ${f.type} ${f.tier}등급` : `입구를 찾았다: ${f.type}`} — 큰 지도(Tab)에서 바로 올 수 있다`, 'mag'); break;
       case 'travel': SFX.ui(); break;
       case 'growUp': SFX.ui(); toast(`행동 단계: ${f.act} ${f.tier}단계 — ${growReward(f.act, growBonus(state, ctx, f.act))}`, 'r-1'); break;   // 행동이 한 단계 자람(SKL-15)
       case 'jobUp': SFX.loot(); if (f.grade === 1) banner(`직업 열림 — ${f.job}`, `「${f.title}」 · 직업 스킬이 생겼다 (J)`, true); else toast(`${f.job} ${JGRADE[f.grade]}등급 「${f.title}」 — ${jobGainText(f.job, f.grade)}`, 'r-1'); break;   // 직업(SKL-14)
@@ -412,9 +430,15 @@ function handleFx(fx) {
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
+      case 'rushStart': SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · 문 네 곳에서 들어온다`, true); break;
+      case 'rushPick': SFX.ui(); pickBox(); break;
+      case 'rushGrow': SFX.ult(); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
+      case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', true); break;
+      case 'rushBox': SFX.loot(); clearBox(f); break;
       case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': num(state.runner.x, state.runner.y, '피함'); break;
       case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e');   // 내가 맞은 피해 숫자(붉은색)
+ if (isRush(state) && f.v < maxHp(state, ctx) * 0.06 && performance.now() - (vigAt || 0) < 1500) break; vigAt = performance.now();   // 폭주에서는 잔매가 이어져 화면이 내내 붉어지므로, 약한 것은 1.5초에 한 번만
  const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
       case 'noMana': toast('마나가 모자라다'); break;
       case 'flaskEmpty': toast(f.k === 0 ? '물약이 비었다' : '물약이 비었다'); break;
@@ -508,8 +532,15 @@ function renderHud(force) {
   // 위 가운데: 보스 > 겨눈 몹
   const boss = mobsOf(state).find((m) => m.boss && !m.sealed);
   const tm = boss || hoverMob();
-  const tg = $('#target');
-  if (tm) {
+  const tg = $('#target'), rush = isRush(state);
+  tg.classList.toggle('rush', rush);
+  if (rush) {   // 90초 폭주: 위 가운데는 남은 시간(RSH-01)
+    const left = rushLeft(state, ctx), run = state.run, gr = grownText();
+    tg.hidden = false; tg.classList.add('boss'); tg.querySelector('.tname').className = 'tname'; tg.querySelector('.tname').textContent = `남은 시간 ${Math.ceil(left)}초`;
+    tg.querySelector('.tbar i').style.width = left / C['rsh.time_s'] * 100 + '%'; tg.querySelector('.tbar b')?.remove();
+    const st = tg.querySelector('.tst'); if (st?.childElementCount) { st.replaceChildren(); st.dataset.k = ''; }
+    tg.querySelector('.tsub').textContent = run.phase === 'loot' ? '남은 몹을 모두 봉인했다' : rushEdge(state, ctx) && Math.max(Math.abs(R.x) - RUSH_ROOM.w / 2, Math.abs(R.y) - RUSH_ROOM.h / 2) > -rushEdge(state, ctx) ? '위험한 바닥 — 안쪽으로' : gr ? '커진 스킬: ' + gr : '문 네 곳에서 들어온다';
+  } else if (tm) {
     tg.hidden = false; tg.classList.toggle('boss', !!tm.boss);
     const rc = tm.boss ? 'r-boss' : tm.elite ? 'r-2' : 'r-0';
     const seen = state.traitSeen.includes(tm.kind);
@@ -527,22 +558,27 @@ function renderHud(force) {
   } else tg.hidden = true;
   // 위 오른쪽: 할 일
   const ob = $('#objective');
-  if (state.mode === 'rift') {
+  if (rush) {
+    const r = state.run, left = rushLeft(state, ctx), what = r.phase === 'loot' ? (r.opened ? '도시로 나갈 수 있다' : '버티기 성공 — 상자를 열어라') : r.phase === 'pick' ? '키울 스킬을 골라라' : left <= C['rsh.pick_s'] ? '한꺼번에 쓸어버려라' : '몰려오는 몹을 버텨라';
+    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier)}`));
+  } else if (state.mode === 'rift') {
     const r = state.run, gs = r.groups.filter((g) => !g.elite), done = gs.filter((g) => g.cleared).length, el0 = r.groups.find((g) => g.elite), way = Math.max(0, Math.round(planRift(ctx, r.x, r.y).back.at(R.x, R.y)));
     const what = r.phase === 'done' ? '봉인 완료' : r.phase === 'boss' ? '보스를 봉인하라' : !el0.cleared ? '보스 앞 엘리트를 봉인하라' : '보스 자리로 가라';
     fill(ob, el('div', { class: 'h' }, `변형된 거리 · ${r.tier}등급`), el('div', {}, what), r.phase === 'go' ? el('div', {}, `보스까지 ${way} m`) : null, el('div', { class: 's' }, `정리한 무리 ${done} / ${gs.length}`),
       r.groups.some((g) => g.chasing && !g.cleared) ? el('div', { class: 's', style: 'color:#ff8aa2' }, '쫓기는 중') : null);
   } else {
-    const rr = state.rifts.reduce((a, r) => (!a || Math.hypot(r.x - R.x, r.y - R.y) < Math.hypot(a.x - R.x, a.y - R.y) ? r : a), null);
-    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), rr ? el('div', {}, `가장 가까운 균열 ${Math.round(Math.hypot(rr.x - R.x, rr.y - R.y))} m`) : null, el('div', { class: 's' }, `찾은 입구 ${state.rifts.filter((r) => r.found).length} / ${state.rifts.length} · 열린 등급 ${state.openTier}`));
+    const rr = nearGate(state, R.x, R.y), L = gatesOf(state);
+    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), rr ? el('div', {}, `${gateName(rr)} ${Math.round(Math.hypot(rr.x - R.x, rr.y - R.y))} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`));
   }
   $('#skillBar').classList.toggle('safe', state.mode === 'field');   // 도시에서는 스킬 칸을 흐리게(쓸 수 없음, FLD-01)
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
-  const near = gateHere(), out = exitHere();
+  const near = gateHere(), out = exitHere(), door = doorHere(), pk = pad.aiming ? 'A' : codeLabel(bind.pick);
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
-  const pr = $('#prompt'); pr.hidden = !(near || out) || !$('#center').hidden;
-  if (near || out) { const k = pad.aiming ? 'A' : codeLabel(bind.pick), tx = near ? `균열 — ${near.type} · 누르거나 ${k} 로 들어가기` : `입구 · 누르거나 ${k} 로 나가기`; if (pr.textContent !== tx) pr.textContent = tx; }
-  $('#view').style.cursor = riftUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'pointer' : 'crosshair';
+  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — ${pk} 로 들어가기` : boxHere() ? `보상 상자 · 누르거나 ${pk} 로 열기` : rushOut() ? `${pk} 키 — 도시로 나가기` : '';
+  pr.hidden = !(near || out || ptx) || !$('#center').hidden;
+  if (ptx) { if (pr.textContent !== ptx) pr.textContent = ptx; }
+  else if (near || out) { const k = pk, tx = near ? `균열 — ${near.type} · 누르거나 ${k} 로 들어가기` : `입구 · 누르거나 ${k} 로 나가기`; if (pr.textContent !== tx) pr.textContent = tx; }
+  $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'pointer' : 'crosshair';
   if (openL || openR) renderPanelsLive();
 }
 
@@ -555,6 +591,32 @@ function banner(title, sub, small, kind = '') {
 }
 function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; }
+// 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
+const HOW_NOTE = { 크게: '크게', 세게: '세게', 빠르게: '빠르게' };
+const growNote = (id, how) => {
+  const C = ctx.C, sh = ctx.skills[id]['모양'], more = grown(state, id, how) > 0;
+  if (how === '빠르게') return `재사용 시간 ${Math.round((1 - C['rsh.grow_cd']) * 100)}% 짧게`;
+  if (how === '세게') return `피해 ${Math.round(C['rsh.grow_dmg'] * 100)}% 더`;
+  return sh === '관통' ? (more ? '두 갈래 더' : '세 갈래로 나간다') : sh === '장판' ? (more ? '남는 자리가 넓어진다' : '밟은 자리마다 남는다') : sh === '한 명' ? (more ? '더 크게 터진다' : '맞은 자리에서 터진다') : more ? `도는 범위 ${C['rsh.grow_more']}배 더` : `도는 범위 ${C['rsh.grow_wide']}배`;
+};
+const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} ${Object.entries(g).map(([h, n]) => h + (n > 1 ? ' ×' + n : '')).join('·')}`).join(', ');
+let cardI = 1, vigAt = 0;
+function pickBox() {
+  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; held.length = 0; closePanels();
+  center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
+    el('div', { class: 'fams' }, cards.map((c, i) => el('button', { class: 'fam' + (i === cardI ? ' on' : ''), style: skillTint(c.id), on: () => takeCard(i) }, skillIc(c.id), el('b', {}, c.id), el('span', {}, growNote(c.id, c.how)), el('kbd', {}, String(i + 1))))),
+    el('p', { class: 'dim' }, `시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`));
+}
+function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); SFX.ui(); }
+function takeCard(i) { if (state?.run?.phase !== 'pick' || !state.run.cards[i]) return; closeCenter(); act({ t: 'grow', i }); }
+function leaveRun() { closeCenter(); closePanels(); prevPos = new Map(); act({ t: 'leave' }); }
+// 같은 문에서 여러 번 쓰러졌을 때 한 줄(RSH-05). 저절로 쉬워지지는 않는다
+function rushHint(by) {
+  const p = state.places.find((q) => q.id === state.run.place); if (!p || p.fails < ctx.C['rsh.hint_n']) return null;
+  if (fitOf(state, ctx, p.tier) === '벅참') return '지금은 벅찬 등급이다. 더 가까운 낮은 등급 문에서 장비와 스킬을 키우고 오면 훨씬 쉽다.';
+  const w = by?.src || '';
+  return /엘리트/.test(w) ? '엘리트가 들어오면 무리보다 먼저 봉인한다.' : /바닥/.test(w) ? '붉은 바닥은 서 있을 때만 아프다. 안쪽에서 돌고, 지나갈 때는 구른다.' : /탄/.test(w) ? '쏘는 몹이 섞이면 기둥 뒤로 돌아 가까이 붙는다.' : '한자리에 서지 말고 방을 크게 돌면 몹이 한 덩어리로 모인다. 모였을 때 범위 스킬을 쓴다.';
+}
 function riftBox(r) {
   const tiers = []; for (let t = r.tiers[0]; t <= r.tiers[1]; t++) tiers.push(t);
   const traitKnown = r.trait && state.traitSeen.some((k) => k.startsWith(r.trait));
@@ -568,11 +630,11 @@ function riftBox(r) {
 }
 // 동네 사람 대화 창: 공방 = 가방 열기, 쉼터 = 쉬기(체력·물약 채움), 소식 = 가까운 균열 알려 주기
 function npcBox(n) {
-  const near = [...state.rifts].sort((a, b) => Math.hypot(a.x - state.runner.x, a.y - state.runner.y) - Math.hypot(b.x - state.runner.x, b.y - state.runner.y))[0];
+  const near = nearGate(state, state.runner.x, state.runner.y);
   const btns = n.role === '공방' ? [el('button', { class: 'primary', on: () => { closeCenter(); if (!openR) togglePanel('inv'); } }, '부품 손보기 (가방)')]
     : n.role === '쉼터' ? [el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'talk', npc: n.id }); } }, '쉬기 — 체력·물약 채움')]
     : [el('button', { class: 'primary', on: () => closeCenter() }, '고마워')];
-  const news = n.role === '소식' && near ? el('p', {}, `가장 가까운 균열은 「${near.type}」, ${Math.round(Math.hypot(near.x - state.runner.x, near.y - state.runner.y))} m 쪽이야. 속성은 ${near.attr || '섞임'}.`) : null;
+  const news = n.role === '소식' && near ? el('p', {}, `가장 가까운 불 켜진 문은 「${gateName(near)}」, ${Math.round(Math.hypot(near.x - state.runner.x, near.y - state.runner.y))} m 쪽이야. 속성은 ${near.attr || '섞임'}.`) : null;
   center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
 }
 function exitBox() {
@@ -581,6 +643,12 @@ function exitBox() {
 }
 function deathBox(by) {
   const r = state.run;
+  if (isRush(state)) {
+    const hint = rushHint(by);
+    center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), hint ? el('p', { class: 'a-전기' }, hint) : null,
+      el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), el('button', { on: leaveRun }, '도시로 나가기')));
+    return;
+  }
   center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 정리한 무리는 다시 나오지 않는다. 나가면 바닥에 남은 것은 사라진다.'),
     el('div', { class: 'row' },
       r.atBoss ? el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'retryBoss' }); } }, '보스 앞에서 다시') : null,
@@ -589,11 +657,13 @@ function deathBox(by) {
 }
 function clearBox(rw) {
   if (!rw) return;
-  center('clear', el('h2', {}, '봉인 완료 — 보스 상자'), el('p', {}, `걸린 시간 ${fmt(rw.minutes)}분`),
+  const rush = isRush(state);
+  center('clear', el('h2', {}, rush ? '버티기 성공 — 보상 상자' : '봉인 완료 — 보스 상자'), el('p', {}, rush ? `${rw.seals}마리 봉인${rw.seals >= (state.best || 0) ? ' · 가장 많이 봉인한 기록' : ` · 내 기록 ${state.best}`}` : `걸린 시간 ${fmt(rw.minutes)}분`),
     el('div', { class: 'gain' }, el('div', { class: 'cur' }, pic(art('크롬'), ''), el('b', {}, `+${rw.credit}`), '크롬'), el('div', { class: 'cur' }, pic(matArt(rw.attr), ''), el('b', {}, `+${rw.mat}`), `${rw.attr} 재료`)),
     rw.item ? itemTipEl(rw.item, true) : el('p', {}, '장비는 나오지 않았다'),
     rw.opened ? el('p', { class: 'a-전기' }, `${rw.opened}등급 균열이 열렸다`) : null,
-    el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'leave' }); } }, '나가기')));
+    rush ? el('p', { class: 'dim' }, '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.') : null,
+    el('div', { class: 'row' }, el('button', { class: 'primary', on: leaveRun }, rush ? '도시로 나가기' : '나가기'), rush ? el('button', { on: () => closeCenter() }, '떨어진 것 마저 줍기') : null));
 }
 
 // ───────── 창: 왼쪽(스킬·지식·메뉴), 오른쪽(가방·장비) ─────────
@@ -608,7 +678,7 @@ function closePanels() { openL = openR = null; armedUpgrade = false; renderPanel
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR;
-  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, esc: escPanel, help: helpPanel }[openL]());
+  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, esc: escPanel, help: helpPanel }[openL]().filter((e) => e));
   if (openR) R.replaceChildren(...invPanel());
   for (const b of document.querySelectorAll('.menus button')) b.classList.toggle('on', b.dataset.panel === openL || (b.dataset.panel === 'inv' && !!openR));
   panelKey = liveKey();
@@ -619,7 +689,7 @@ function renderPanelsLive() { const k = liveKey(); if (k !== panelKey && !drag) 
 const HEAD_ART = { 스킬: 'skills', 가방: 'inv', '지식 · 도감': 'know', '행동 기록': 'grow', '직업 지도': 'job', 도움말: 'help', 메뉴: 'esc' };
 const head = (title, close) => el('div', { class: 'ph' }, el('h2', {}, pic(art(HEAD_ART[title]), ''), title), el('button', { class: 'x', on: close }, '×'));
 const bar = (v) => el('div', { class: 'bar' }, (() => { const i = el('i'); i.style.width = Math.max(0, Math.min(1, v)) * 100 + '%'; return i; })());
-const busyNote = () => (state.mode === 'rift' ? '균열 안 — 장비·스킬 칸을 바꿀 수 없다' : null);
+const busyNote = () => (state.mode === 'rift' ? '건물 안 — 장비·스킬 칸을 바꿀 수 없다' : null);
 
 // 스킬(K): 모든 스킬의 생기는 조건·숙련(SKL-02~04), 칸 배치는 아래 스킬 칸을 눌러 고른다(SKL-09)
 function skillPanel() {
@@ -932,6 +1002,7 @@ function recordCard() {
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('p', { class: 'pausedline' }, '일시 정지 — 메뉴를 닫으면 이어진다'),
+    isRush(state) ? el('div', { class: 'card' }, el('div', { class: 't' }, '그만두기'), el('p', {}, '주운 것과 숙련은 그대로 가지고 도시로 나간다. 보상 상자는 받지 못한다.'), el('button', { on: leaveRun }, '도시로 나가기')) : null,
     el('div', { class: 'card' }, el('div', { class: 't' }, '현실 지도'), el('p', {}, '지금 혁신도시를 보는 지도로 간다. 하던 판은 저장되어 돌아오면 이어진다.'),
       el('button', { on: goMap }, '현실 지도로 가기')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표 (H)')),

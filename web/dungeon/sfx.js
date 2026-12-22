@@ -38,6 +38,7 @@ export const SFX = {
   boom: () => tone('boom', 0.2, { f0: 90, f1: 35, d: 0.45, type: 'sine', v: 0.7, noise: 0.45 }),
   loot: () => { tone('loot', 0.3, { f0: 660, f1: 660, d: 0.1, type: 'triangle', v: 0.25 }); tone('loot2', 0.3, { f0: 990, f1: 990, d: 0.18, type: 'triangle', v: 0.25, delay: 0.1 }); },
   boss: () => { tone('boss', 1, { f0: 110, f1: 55, d: 0.9, type: 'sawtooth', v: 0.45 }); tone('boss2', 1, { f0: 165, f1: 82, d: 0.9, type: 'square', v: 0.2 }); },
+  bell: () => { for (const [i, f] of [1320, 990, 1320].entries()) tone('bell' + i, 1, { f0: f, f1: f * 0.98, d: 0.9, type: 'sine', v: 0.4, delay: i * 0.16 }); },   // 90초 폭주를 버틴 종소리
   dead: () => tone('dead', 1, { f0: 220, f1: 40, d: 1.0, type: 'sawtooth', v: 0.5 }),
   ult: () => { tone('ult1', 0.3, { f0: 140, f1: 60, d: 0.5, type: 'sawtooth', v: 0.45, noise: 0.35 }); tone('ult2', 0.3, { f0: 700, f1: 1400, d: 0.25, type: 'sine', v: 0.25, delay: 0.05 }); },   // 직업 스킬 궁극(SKL-14 Ⅳ)
   // 장비 떨어짐 — 등급마다 다른 소리(PoE2 처럼 귀로 먼저 좋은 물건을 안다): 일반은 작은 똑, 희귀는 높게 세 번 울림

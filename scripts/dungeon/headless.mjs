@@ -1,4 +1,4 @@
-// 화면 없는 실행기(DGE-06) — 균열 한 판을 정해진 이동 방식으로 여러 seed 돌려 판 길이·죽는 비율을 잰다.
+// 화면 없는 실행기(DGE-06) — (외곽 균열은 닫혀 있다, CTY-08. 엘리트·보스 규칙을 재려고 열어 놓고 돌린다) 균열 한 판을 정해진 이동 방식으로 여러 seed 돌려 판 길이·죽는 비율을 잰다.
 // 존재 이유: 계수(coef.json)를 바꿨을 때 사람이 매번 해 보지 않고 숫자로 판 길이(rft.target_min 안팎인지)와 어려움을 본다.
 // 사용: node scripts/dungeon/headless.mjs [판 수=20] [등급 목록=1,2,3]
 //   같은 seed·같은 입력이면 같은 결과인지(DGE-01)도 처음에 한 번 확인한다.
@@ -10,6 +10,7 @@ const root = new URL('../../', import.meta.url);
 const coef = JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root)));
 const city = JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root)));
 const ctx = makeCtx(coef, city);
+ctx.C['rft.per_zone'] = 5;
 const RETRY = 5;   // 쓰러지면 보스 앞(또는 입구)에서 다시 다섯 번까지 해 본다(RFT-08)
 const N = +(process.argv[2] || 20), TIERS = (process.argv[3] || '1,2,3').split(',').map(Number);
 

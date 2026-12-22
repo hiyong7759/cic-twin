@@ -235,6 +235,15 @@ button.tier:disabled { opacity: .6; border-color: #4a3a8a; background: #0f0926; 
 .fam:hover { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
 .fam b { display: block; font-size: 26px; color: #fff; margin-bottom: 4px; }
 .fam span:last-child { color: #c9c3ec; }
+/* 90초 폭주: 키울 스킬 카드 셋(RSH-03)과 위 가운데 남은 시간 막대 */
+.centerbox.grow { border-color: #ff7ac8; min-width: 620px; }
+.centerbox.grow .fams { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.centerbox.grow .fam { font: inherit; text-align: center; padding: 14px 12px 34px; border-radius: 0; }
+.centerbox.grow .fam .ic { height: 120px; font-size: 40px; } .centerbox.grow .fam .ic svg { width: 96px; height: 96px; }
+.centerbox.grow .fam b { font-size: 22px; } .centerbox.grow .fam > span:not(.ic) { color: #d6d0f4; }
+.centerbox.grow .fam kbd { position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%); }
+.centerbox.grow .fam.on { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
+.target.rush .tname { color: #ff8ed6; } .target.rush .tbar { border-color: #ff9a3c; } .target.rush .tbar i { background: linear-gradient(#ff9ad8, #e23f9c 45%, #7a1450); }
 .keys { margin-top: 4vh; font-size: 13px; color: var(--dim); line-height: 2; } .card .keys { margin-top: 4px; }
 kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box-sizing: border-box; text-align: center; border: 1px solid #6a56b8; border-bottom-width: 2px; border-radius: 3px; background: #0b0620; color: var(--fg); font: inherit; font-size: 12px; line-height: 1.5; }
 
