@@ -269,7 +269,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8);
     const want = V(rx, ry - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
     this.top.lerp(want, Math.min(1, dt * 6)); const jump = this.top.distanceTo(want) > 40; if (jump) this.top.copy(want);
-    this.chase.place(this.cam, this.top, camT, ctx.city, rx, ry, rh, this.zoom, R.inB >= 0 && !inRift, jump || inRift, dt);
+    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, rx, ry, rh, this.zoom, R.inB >= 0 && !inRift, jump || inRift, dt);
     const chase = this.chase.on && !inRift;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); const k = this.shake * this.shake * 0.35; this.cam.position.x += (Math.random() - .5) * k; this.cam.position.y += (Math.random() - .5) * k; }   // 흔들림(보기 전용, 규칙부와 무관)
     const b = R.inB >= 0 && !inRift ? ctx.city.buildings[R.inB] : null;

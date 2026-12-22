@@ -89,6 +89,24 @@ export class Occluder {
     }
     return best + 0.05;
   }
+  // (x, y, 높이 h)에서 (dx, dy) 쪽으로 rise 기울기로 뻗은 눈길이 건물 벽면에 닿기까지의 거리(m). 뒤따라가는 카메라가 벽 앞에 멈추는 데 쓴다(chase.js)
+  // 1 m 칸이 아니라 실제 벽면을 재므로 비스듬한 벽을 따라 걸어도 거리가 계단처럼 튀지 않는다
+  free(x, y, h, dx, dy, rise, max) {
+    const ids = new Set(); for (let q = 0; q <= max + 0.5; q += 0.5) { const b = this.owner(x + dx * q, y + dy * q, LOW + 1); if (b) ids.add(b); }
+    let best = max; const U = [-0.8, -0.4, 0, 0.4, 0.8];   // 옆까지 넓게 보아 기둥·모서리에 닿기 전에 미리 물러난다
+    for (const b of ids) for (const { o, at, w } of this.parts) {
+      const ix = o.geometry.index.array;
+      for (let t = at[b] * 3; t < at[b + 1] * 3; t += 3) {
+        const i = ix[t] * 3, j = ix[t + 1] * 3, k = ix[t + 2] * 3;
+        const ax = w[i] - x, ay = -w[i + 2] - y, bx = w[j] - x, by = -w[j + 2] - y, cx = w[k] - x, cy = -w[k + 2] - y;
+        const au = ax * dy - ay * dx, bu = bx * dy - by * dx, cu = cx * dy - cy * dx; if ((au > 0.8 && bu > 0.8 && cu > 0.8) || (au < -0.8 && bu < -0.8 && cu < -0.8)) continue;
+        const aq = ax * dx + ay * dy, bq = bx * dx + by * dy, cq = cx * dx + cy * dy; if ((aq < 0 && bq < 0 && cq < 0) || (aq > best && bq > best && cq > best)) continue;
+        const ah = w[i + 1] - h - rise * aq, bh = w[j + 1] - h - rise * bq, ch = w[k + 1] - h - rise * cq, D = (bu - au) * (ch - ah) - (cu - au) * (bh - ah); if (Math.abs(D) < 1e-7) continue;
+        for (const u of U) { const m = ((u - au) * (ch - ah) + (cu - au) * ah) / D, n = (-(bu - au) * ah - (u - au) * (bh - ah)) / D; if (m < 0 || n < 0 || m + n > 1) continue; const q = aq + (bq - aq) * m + (cq - aq) * n; if (q > 0 && q < best) best = q; }
+      }
+    }
+    return best;
+  }
   glass(m, solid) {
     const c = m.clone(); this.view.dress(c); c.transparent = true; c.depthWrite = solid; c.colorWrite = !solid; c.side = THREE.FrontSide; return c;
   }
