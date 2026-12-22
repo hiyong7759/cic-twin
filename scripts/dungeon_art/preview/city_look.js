@@ -10,6 +10,7 @@ export const THEMES = {
     fog: 0x1b2c2f, sky: 0x030612, hemi: [0x9cc8c4, 0x2a2622], dir: 0xbfe6e0, wet: 2.2 },
   neon: { env: [[0.07, 0.08, 0.17], [0.008, 0.012, 0.040], [0.022, 0.024, 0.036]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.94, 0.95, 1.10], hi: [1.03, 0.985, 1.02], lift: [-0.022, -0.022, -0.012], sat: 1.30,
     day: { fog: 0xcfa6ea, sky: 0x2f4cc4, env: [0x4a68d0, 0xd8b4e4, 0x4c4858], sun: 0xffd9b8, power: 9.0, hemi: [0xb8c4f0, 0x54505e, 0.35], from: [-470, 395, -30], envK: 0.55, exposure: 1.15 },      // 라일락 하늘에 낮게 비치는 해(렌더와 같은 방향)
+    fill: [[0xd838ff, [0.806, 0.407, -0.429]], [0x2f7dff, [-0.806, 0.407, 0.429]]],      // 벽 한쪽은 분홍, 반대쪽은 파랑으로 물드는 도시 빛(렌더의 nv_film sunmag·suncya)
     fog: 0x12162e, sky: 0x03040f, hemi: [0x8890c8, 0x1a1a24], dir: 0xc4c8ff, wet: 1.6, wear: true, air: 0.13, live: true, gloss: 1.0 },
 };
 const rgb = (a) => `vec3(${a.map((v) => v.toFixed(3)).join(', ')})`;
@@ -95,6 +96,8 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - q);      // 거리 불빛이 공기에 번진 빛: 그 동네 불빛의 평균색을 거리만큼 더한다
     vec3 b = pow(textureLod(uLm, q, 5.0).rgb, vec3(1.8)); float bl = dot(b, vec3(0.333)); b = max(bl + (b - bl) * 2.6, 0.0) * vec3(0.92, 0.80, 1.15); float d = length(vViewPosition);
     gl_FragColor.rgb += b * uAir * uLk * e.x * e.y * (1.0 - exp(-d * 0.0022)) * exp(-max(vLw.y, 0.0) / 42.0); }` : ''))
+      .replace('#include <aomap_fragment>', (look.theme.fill ? `if (uLk > 0.0) reflectedLight.directSpecular *= 0.10;      // 벽을 물들이는 두 빛은 넓은 도시 빛이라 한 점으로 번쩍이면 안 된다(낮의 해는 그대로)
+` : '') + '#include <aomap_fragment>')
       .replace('#include <lights_fragment_end>', (worn ? `
   #ifdef RE_IndirectSpecular
     radiance *= 0.12;      // 둘레 그림의 가짜 빛판이 바닥에 경계가 잘린 얼룩으로 비치던 것을 누른다(이 three 판은 envMapIntensity 를 장면 환경 그림에 쓰지 않는다)

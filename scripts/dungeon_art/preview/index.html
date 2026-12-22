@@ -206,6 +206,7 @@ cityScene.add(sunHemi, sunDir);
 // 밤: 구름에 비친 도시 빛과 가로등 아래 밝기를 고른 빛으로 대신한다(실시간 화면에서는 가로등 수백 개가 길을 비출 수 없다)
 const nightHemi = new THREE.HemisphereLight(...TH.hemi, 0.55), nightDir = new THREE.DirectionalLight(TH.dir, 0.12);
 nightDir.position.set(-40, 80, 30); cityScene.add(nightHemi, nightDir);
+const fills = (TH.fill || []).map(([c, p]) => { const l = new THREE.DirectionalLight(c, 1); l.position.set(...p); cityScene.add(l); return l; });
 const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(TH.day.fog), DAY_FOG = new THREE.Color(TH.day.fog);
 // 하늘: 위는 짙은 남색, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
 const skyU = { top: { value: new THREE.Color(TH.sky) }, hor: { value: FOGC.clone() } };
@@ -220,7 +221,7 @@ let neons = [], facs = [], emissives = [], look = null, cones = null, mirror = n
 function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
   if (on) renderer.shadowMap.needsUpdate = true;
-  sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on;
+  sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on; fills.forEach((l) => { l.visible = !on; });
   cityScene.background = on ? DAY_BG : NIGHT_BG;
   skyU.top.value.set(on ? TH.day.sky : TH.sky); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on; if (props) { props.night = !on; props.lights.visible = !on; }
   cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? TH.day.envK : 0.4;
@@ -413,7 +414,7 @@ renderer.setAnimationLoop(window.__nv.frame = () => {
   if (cast && cast.group.visible) cast.update(dt);
   (mode === "city" ? ctlCity : ctlRun).update();
   if (mode === "city") {
-    if (cityScene.fog) { const d = dayOn ? DAY_FOG_D : FOG_D, k = THREE.MathUtils.smoothstep(camCity.position.y, 20, 150); cityScene.fog.density = d[0] + (d[1] - d[0]) * k; if (!dayOn) { facs.forEach((m) => { m.emissiveIntensity = 1.1 + 2.6 * k; }); neons.forEach((m) => { m.emissiveIntensity = 2.4 + 3.2 * k; }); if (look && CITY === "neon") look.u.uLk.value = 1 + 1.6 * k; } }   // 높은 곳에서는 창 빛을 키워 야경이 살게
+    if (cityScene.fog) { const d = dayOn ? DAY_FOG_D : FOG_D, k = THREE.MathUtils.smoothstep(camCity.position.y, 20, 150); cityScene.fog.density = d[0] + (d[1] - d[0]) * k; if (!dayOn) { facs.forEach((m) => { m.emissiveIntensity = 1.1 + 2.6 * k; }); neons.forEach((m) => { m.emissiveIntensity = 2.4 + 3.2 * k; }); if (look && CITY === "neon") look.u.uLk.value = 1 + 1.6 * k; const h = THREE.MathUtils.smoothstep(camCity.position.y, 4, 60); fills.forEach((l) => { l.intensity = 0.5 + 0.95 * h; }); } }   // 높은 곳에서는 창 빛을 키워 야경이 살게
     if (props && !calm) { props.step(cast && cast.group.visible ? -props.t : dt); look.u.uT.value += dt; }
     if (props) props.update(camCity, renderer.shadowMap.needsUpdate);      // 그림자를 새로 그리는 장면에는 모두 넣는다
     if (mirror) { if (wetOn) mirror.render(renderer, cityScene, camCity, [cones], props); else look.u.uRk.value = 0; }
