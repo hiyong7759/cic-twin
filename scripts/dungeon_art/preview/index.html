@@ -178,7 +178,7 @@ function resize() {
   camRun.updateProjectionMatrix();
 }
 addEventListener("resize", resize); resize();
-const autoRes = new AutoRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); if (props) props.lights.material.uniforms.px.value = pr; }, Math.min(devicePixelRatio, 2));
+const autoRes = new AutoRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); if (props) for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = pr; }, Math.min(devicePixelRatio, 2));
 
 // 재질 이름별 빛 세기: glb 는 emissive 1.0 기준이라 화면에서 키운다
 function tune(root, boost) {
@@ -273,7 +273,8 @@ try {
   gc.scene.traverse((o) => { if (o.isMesh && /^fac_/.test(o.material?.name || "") && !facs.includes(o.material)) facs.push(o.material); });
   cones = lampCones(look); cityScene.add(cones);
   mirror = new WetMirror(look); mirror.collect(gc.scene);
-  props = new CityProps(gc.scene); props.lights.material.uniforms.px.value = renderer.getPixelRatio(); if (CITY === "neon") props.lights.material.uniforms.tail.value.set(1, 0.12, 0.5);
+  let traffic = null; if (CITY === "neon") { try { traffic = await (await fetch(BASE + "traffic.json")).json(); } catch (e) { /* 없으면 차가 서 있다 */ } }
+  props = new CityProps(gc.scene, traffic); for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = renderer.getPixelRatio(); if (CITY === "neon") props.lights.material.uniforms.tail.value.set(1, 0.12, 0.5);
   tune(gc.scene, { fac: 1.0, ground: 1.0, signs: 1.5, neon: 2.4 });
   const seen = new Set();
   gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
@@ -369,7 +370,7 @@ function buildRunnerStage() {
 }
 
 // 조작
-let mode = "city";
+let mode = "city"; const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;      // 움직임 줄이기를 켠 사람에게는 차와 간판을 세워 둔다
 function setMode(m) {
   mode = m;
   rp.scene = m === "city" ? cityScene : runScene; rp.camera = m === "city" ? camCity : camRun;
@@ -396,7 +397,7 @@ tog("#bFar", (on) => far.forEach((o) => { o.visible = on; }));
 tog("#bSpin", (on) => { ctlCity.autoRotate = on; ctlCity.autoRotateSpeed = 0.5; });
 setMode("city");
 
-window.__nv = { renderer, composer, bloom, camCity, cityScene, frame: null, get mirror() { return mirror; }, get look() { return look; } };      // 성능 재기·확인용(scripts/qa/neon_perf.cjs)
+window.__nv = { renderer, composer, bloom, camCity, cityScene, frame: null, get mirror() { return mirror; }, get props() { return props; }, get look() { return look; } };      // 성능 재기·확인용(scripts/qa/neon_perf.cjs)
 renderer.setAnimationLoop(window.__nv.frame = () => {
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05); if (!navigator.webdriver) autoRes.tick(raw);      // 자동 검사(느린 CPU 그림)에서는 해상도를 건드리지 않는다
   if (mixer) mixer.update(dt);
@@ -404,6 +405,7 @@ renderer.setAnimationLoop(window.__nv.frame = () => {
   (mode === "city" ? ctlCity : ctlRun).update();
   if (mode === "city") {
     if (cityScene.fog) { const d = dayOn ? DAY_FOG_D : FOG_D, k = THREE.MathUtils.smoothstep(camCity.position.y, 20, 150); cityScene.fog.density = d[0] + (d[1] - d[0]) * k; if (!dayOn) { facs.forEach((m) => { m.emissiveIntensity = 1.1 + 2.6 * k; }); neons.forEach((m) => { m.emissiveIntensity = 2.4 + 3.2 * k; }); if (look && CITY === "neon") look.u.uLk.value = 1 + 1.6 * k; } }   // 높은 곳에서는 창 빛을 키워 야경이 살게
+    if (props && !calm) { props.step(cast && cast.group.visible ? -props.t : dt); look.u.uT.value += dt; }
     if (props) props.update(camCity, renderer.shadowMap.needsUpdate);      // 그림자를 새로 그리는 장면에는 모두 넣는다
     if (mirror) { if (wetOn) mirror.render(renderer, cityScene, camCity, [cones], props); else look.u.uRk.value = 0; }
   }

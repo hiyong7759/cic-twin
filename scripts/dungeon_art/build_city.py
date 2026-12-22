@@ -1126,6 +1126,9 @@ for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1)):
         p, t = along(ls, s); sg = drng.choice((-1, 1)); o = wd * sg + drng.uniform(-.4, .4)
         put_car(p.x - t[1] * o, p.y + t[0] * o, z, math.atan2(t[1], t[0]) + (math.pi if sg > 0 else 0)); s += drng.uniform(18, 46)
 print("땅 차량", ncar)
+if NEON:      # 실시간 화면에서 차가 달릴 줄(preview/city_look.js 의 CityProps): 큰길 안쪽 차로와 고가 두 줄. lat = 가운데에서 차까지 옆 거리(m)의 최대, v = 빠르기(m/s, 근거 없음)
+    _w, _med, _nl, _lw = next((w, med, nl, lw) for ls, w, med, nl, lw in LANES if w == 34); _r = lambda ps: [[round(p[0], 1), round(p[1], 1)] for p in ps]
+    json.dump({"paths": [{"pts": _r([(x, avenue_y(x)) for x in (-HALF, HALF) if abs(avenue_y(x)) <= HALF * 1.2]), "z": 0, "lat": round(_med + (_nl - 1) * _lw, 2), "v": 11}] + [{"pts": _r(hw), "z": z, "lat": wd + 1.2, "v": 18} for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1))]}, open(os.path.join(OUT, "traffic.json"), "w"), separators=(",", ":"))
 for _ in range(46):      # 공중 차량 + 꼬리 빛
     ang = rng.choice([AVE, AVE + math.pi / 2]) + rng.choice([0, math.pi]) + rng.uniform(-.05, .05)
     x, y, z = rng.uniform(-HALF, HALF), rng.uniform(-HALF, HALF), rng.uniform(25, 170)
