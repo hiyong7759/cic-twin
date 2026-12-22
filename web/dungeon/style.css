@@ -259,6 +259,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box
 .picker .none { grid-column: 1 / -1; font-size: 13px; }
 
 #toasts { position: fixed; left: 0; right: 0; top: 19%; display: grid; justify-items: center; gap: 4px; pointer-events: none; z-index: 8; }
+.centerbox:not([hidden]) ~ #toasts { top: auto; bottom: 21%; }   /* 가운데 창이 떠 있으면 그 아래로 — 창 제목을 덮지 않게 */
 #toasts div { padding: 6px 40px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 0 #000; background: linear-gradient(90deg, transparent, rgba(6,3,16,.9) 15% 85%, transparent); animation: tin 2.6s forwards; max-width: 60vw; text-align: center; }
 #toasts div.mag { color: #ffc8f2; }
 @keyframes tin { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
