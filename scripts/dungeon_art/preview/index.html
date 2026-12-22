@@ -117,15 +117,17 @@ import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEME
 import { castStage } from "./cast_colors.js";
 
 const $ = (s) => document.querySelector(s);
+let ready = false;
 // 도시 세 벌: 기본(4차) · #neon(네온시티 색, neon/ 폴더) · #real(실제 건물 자리, real/ 폴더). 메모리에 하나만 두려고 바꿀 때 다시 연다
 const CITY = { "#neon": "neon", "#real": "real" }[location.hash] || "", BASE = CITY ? CITY + "/" : "";
 document.querySelectorAll("[data-city]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.city === CITY); b.addEventListener("click", () => { if (b.dataset.city !== CITY) { location.hash = b.dataset.city || "new"; location.reload(); } }); });
 const canvas = $("#view"), msg = $("#msg");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: "high-performance" });      // 화면에는 다 그린 그림 한 장만 붙인다. 가장자리 다듬기와 깊이는 합치기 전 그림(composer)에서 한다
+renderer.debug.checkShaderErrors = !!navigator.webdriver;      // 셰이더 오류 확인은 준비가 끝나길 기다리며 화면을 멈춘다 → 자동 검사 때만
 const MAX_PR = Math.min(devicePixelRatio, matchMedia("(pointer: coarse)").matches ? 1.6 : 2);      // 휴대폰은 화면이 작아 1.6 배면 또렷하다. 느리면 AutoRes 가 더 낮춘다
 renderer.setPixelRatio(MAX_PR);
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.05;
+const NIGHT_EXP = 1.05; renderer.toneMappingExposure = NIGHT_EXP;
 
 // Blender(Z 위, -Y 앞) → glTF(Y 위) 좌표: (x, y, z) → (x, z, -y)
 const b2g = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
@@ -226,7 +228,7 @@ function setDay(on) {
   skyU.top.value.set(on ? TH.day.sky : TH.sky); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on; if (props) { props.night = !on; props.lights.visible = !on; }
   cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? TH.day.envK : 0.4; if (look?.u.uSh) look.u.uSh.value = on ? fitD : fitN;
   if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); }
-  renderer.toneMappingExposure = on ? TH.day.exposure : 1.45;
+  renderer.toneMappingExposure = on ? TH.day.exposure : NIGHT_EXP;      // 낮을 켰다 꺼도 처음 밤과 같은 밝기로
   bloom.strength = on ? 0 : (bBloomOn ? 0.34 : 0);
 }
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -288,12 +290,15 @@ try {
   gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); if (CITY === "neon" && o.isMesh && /^neon_/.test(o.material?.name || "") && !neons.includes(o.material)) neons.push(o.material); });
   depthFirst(gc.scene);
   setView("walk");
-  await renderer.compileAsync(cityScene, camCity).catch(() => {});      // 첫 장면에서 멈칫하지 않게 미리 준비
+  await warm(cityScene, camCity); ready = true;
   msg.hidden = true; loadRunners().catch((e) => { runnerFail = true; msg.textContent = "러너를 불러오지 못했습니다"; console.error(e); });      // 도시부터 보여 주고 러너는 뒤에서 읽는다
 } catch (e) {
   msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
   console.error(e);
 }
+
+// 처음 그릴 때 멈칫하지 않게 셰이더를 미리, 화면을 멈추지 않고 준비한다. 화면이 아니라 합치기 전 그림(composer)에 그리므로 그쪽을 가리켜 놓고 준비해야 실제로 쓰는 것이 만들어진다(아니면 모두 두 번 만든다)
+async function warm(root, cam, scene = null) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); let p; try { p = renderer.compileAsync(root, cam, scene); } catch (e) { console.warn(e); } renderer.setRenderTarget(was); await Promise.race([p, new Promise((r) => setTimeout(r, 20000))]).catch(() => {}); }
 
 async function loadRunners() {
   if (CITY === "neon") for (const f of [loadWalls, loadRooms]) f(look).catch((e) => console.warn(e));      // 벽 잔무늬, 가게 안 그림과 깊이
@@ -314,9 +319,11 @@ async function loadRunners() {
     runners[g] = R;
   }
   buildRunnerStage();
-  useRunner("f");
+  useRunner("f"); warm(runScene, camRun);
   if (mode === "runner") msg.hidden = true;
   await near;
+  // 낮 버튼을 처음 누를 때 멈추지 않게, 낮에 쓰는 셰이더도 쉬는 틈에 준비해 둔다(그 사이 화면은 밤 그대로)
+  if (!dayOn && mode === "city") { setDay(true); const p = warm(cityScene, camCity); setDay(false); renderer.shadowMap.needsUpdate = false; await p; }
   if (views) { cast = await castStage(cityScene, load, views.walk); document.querySelector('[data-cam="cast"]').hidden = !cast; }
 }
 function useRunner(g) {
@@ -415,6 +422,7 @@ setMode("city");
 
 window.__nv = { renderer, composer, bloom, camCity, ctlCity, cityScene, frame: null, get mirror() { return mirror; }, get props() { return props; }, get look() { return look; } };      // 성능 재기·확인용(scripts/qa/neon_perf.cjs)
 renderer.setAnimationLoop(window.__nv.frame = () => {
+  if (!ready && mode === "city") return;      // 준비가 끝나기 전에 그리면 셰이더를 그 자리에서 만드느라 화면이 멈춘다
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05); fpsT += raw; if (++fpsN >= 40) { $("#fps").textContent = `초당 ${Math.round(fpsN / fpsT)}장 · 해상도 ${renderer.getPixelRatio().toFixed(1)}배`; fpsT = fpsN = 0; } if (!navigator.webdriver) autoRes.tick(raw);      // 자동 검사(느린 CPU 그림)에서는 해상도를 건드리지 않는다
   if (mixer) mixer.update(dt);
   if (cast && cast.group.visible) cast.update(dt);
