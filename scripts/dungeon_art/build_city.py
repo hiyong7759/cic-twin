@@ -395,16 +395,20 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
 def skeleton_building(mb, ring, H):
     """균열 근처 — 옷이 덜 입혀져 뼈대만 드러난 건물(세계관 초안 7)."""
     p = Polygon(ring); z = 0.0
-    n = len(ring)
+    n = len(ring); cen = p.centroid
+    def rib(a, b, w):      # 네온시티: 어두운 쇠 뼈대에 가는 빛줄 하나(네온은 면이 아니라 선)
+        if not NEON: return mb.beam("skel", a, b, w)
+        mb.beam("trim_c", a, b, w); o = [(q[0] - cen.x, q[1] - cen.y) for q in (a, b)]; o = [(x / max(1e-6, math.hypot(x, y)), y / max(1e-6, math.hypot(x, y))) for x, y in o]; k = w * .72
+        mb.beam("skel", (a[0] + o[0][0] * k, a[1] + o[0][1] * k, a[2] + (w * .3 if a[2] == b[2] else 0)), (b[0] + o[1][0] * k, b[1] + o[1][1] * k, b[2] + (w * .3 if a[2] == b[2] else 0)), .05)
     for i in range(n):
         a, b = ring[i], ring[(i + 1) % n]
-        mb.beam("skel", (a[0], a[1], 0), (a[0], a[1], H), 0.45)
-        mb.beam("skel", (a[0], a[1], H), (b[0], b[1], H), 0.45)
+        rib((a[0], a[1], 0), (a[0], a[1], H), 0.45)
+        rib((a[0], a[1], H), (b[0], b[1], H), 0.45)
     zz = 4.0
     while zz < H:
         for i in range(n):
             a, b = ring[i], ring[(i + 1) % n]
-            mb.beam("skel", (a[0], a[1], zz), (b[0], b[1], zz), 0.25)
+            rib((a[0], a[1], zz), (b[0], b[1], zz), 0.25)
         zz += 4.0
     # 군데군데 입혀진 판 한두 장만 남기기
     for i in range(n):

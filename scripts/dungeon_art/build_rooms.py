@@ -122,12 +122,14 @@ class Room:
             for x in range(w):
                 q = Vector(((x + .5) / w * RW, 0, RH - (y + .5) / h * RH)); d = (q - e).normalized(); ok, p, n, *_ = sc.ray_cast(dg, q + d * .001, d)
                 if not ok: Z[y, x] = 1; continue
-                z0 = end = p.y; inside = n.dot(d) < 0
+                z0 = end = p.y; deep = int(n.dot(d) < 0)
                 for _k in range(24):
                     ok, p, n, *_ = sc.ray_cast(dg, p + d * .0015, d)
-                    if not ok or p.y - end > (THICK if inside and n.dot(d) > 0 else .10): break      # 들어간 뒤 나오는 면까지는 속, 그 밖에 10 cm 넘게 비면 다른 물건
-                    end = p.y; inside = n.dot(d) < 0
+                    if not ok or p.y - end > (THICK if deep and n.dot(d) > 0 else .10): break      # 들어간 뒤 나오는 면까지는 속, 그 밖에 10 cm 넘게 비면 다른 물건
+                    end = p.y; deep = max(0, deep + (1 if n.dot(d) < 0 else -1))      # 겹쳐 박힌 것(등받이 속 쇠관)을 빠져나와도 바깥 것의 속이면 끝이 아니다
                 Z[y, x, 0] = min(1, max(0, z0 / RD_)); Z[y, x, 1] = min(1, math.ceil(math.sqrt(min(1, (end - z0) / THICK)) * 21) / 21)      # 제곱근으로 21단계: 의자 다리는 mm, 큰 가구는 10 cm 단위(85단계로 늘려도 화면은 같았다)
+        G = np.stack([np.roll(np.roll(Z[..., 1], u, 0), v, 1) for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)]); near = np.stack([np.abs(np.roll(np.roll(Z[..., 0], u, 0), v, 1) - Z[..., 0]) * RD_ < .08 for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)])      # 같은 깊이의 이웃 스물다섯 점의 가운데값: 겹친 면에서 생긴 점박이를 없앤다(가장자리가 톱니가 되고 파일도 커진다)
+        with np.errstate(all="ignore"): Z[..., 1] = np.nanmedian(np.where(near, G, np.nan), 0)
         [setattr(o, "hide_viewport", False) for o in HID]; fine = np.floor(np.clip(Z[..., 0], 0, 1) * 255 * 8).astype(int).clip(0, 2047); Image.fromarray(np.dstack([fine >> 3, np.round(Z[..., 1] * 255), fine & 7]).astype(np.uint8)).save(f + "_z.png"); print("방", i, "삼각형", len(s.g.f), "두께 가운데값", round(float(np.median(Z[..., 1])) * THICK, 3), flush=True)
         for o in s.ob: bpy.data.objects.remove(o)
 
