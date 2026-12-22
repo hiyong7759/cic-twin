@@ -213,7 +213,7 @@ def pier(mb, f, w):
 
 def pier_ad(mb, f, sd, rng, w=3.0):
     """고가 기둥 옆으로 내민 세로 광고판. 2077 밤거리처럼 길 위에 떠 있는 밝은 판."""
-    (x, y, z), t, n = f; h = 2 * w; z0 = 4.6; o0 = 2.0
+    (x, y, z), t, n = f; h = 2 * w; z0 = 3.7; o0 = 2.75      # 벌어진 기둥 머리에 가리지 않게
     P = lambda l, d: (x + n[0] * sd * l + t[0] * d, y + n[1] * sd * l + t[1] * d)
     for d, k in ((-.16, 1), (.16, -1)):
         a, b = P(o0, d), P(o0 + w, d); u0, v0, u1, v1 = NT.led_uv(16 + rng.randrange(16)); fw = (k * sd) < 0

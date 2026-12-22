@@ -57,6 +57,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
     <div class="grp"><span class="lab">시점</span>
       <button data-cam="hero" aria-pressed="true">옥상에서 중심탑</button>
       <button data-cam="street" aria-pressed="false">거리 눈높이</button>
+      <button data-cam="walk" aria-pressed="false">가게 앞</button>
       <button data-cam="aerial" aria-pressed="false">위에서 구역</button>
     </div>
     <div class="grp"><span class="lab">효과</span>
@@ -174,6 +175,9 @@ function tune(root, boost) {
 const sunHemi = new THREE.HemisphereLight(0xd6e6f5, 0x6e6860, 1.0), sunDir = new THREE.DirectionalLight(0xffdca8, 3.4);
 sunDir.position.set(-300, 500, 250); sunHemi.visible = sunDir.visible = false;
 cityScene.add(sunHemi, sunDir);
+// 밤: 구름에 비친 도시 빛과 가로등 아래 밝기를 고른 빛으로 대신한다(실시간 화면에서는 가로등 수백 개가 길을 비출 수 없다)
+const nightHemi = new THREE.HemisphereLight(0xb4d2e4, 0x4a4238, 1.5), nightDir = new THREE.DirectionalLight(0xffe2c0, 0.7);
+nightDir.position.set(-40, 80, 30); cityScene.add(nightHemi, nightDir);
 const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(0xd9d6cc), DAY_FOG = new THREE.Color(0xe6dbc7);
 // 하늘: 위는 짙은 남색, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
 const skyU = { top: { value: new THREE.Color(0x030612) }, hor: { value: FOGC.clone() } };
@@ -187,7 +191,7 @@ cityScene.add(sky);
 let emissives = [];
 function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
-  sunHemi.visible = sunDir.visible = on;
+  sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
   skyU.top.value.set(on ? 0x5c9edb : 0x030612); skyU.hor.value.copy(on ? DAY_FOG : FOGC);
   cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.2 : 0.9;
