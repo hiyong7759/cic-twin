@@ -102,18 +102,20 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(50), 0, math.atan2(-.6213, 1) + math.radians(-90 + 28)); sc.collection.objects.link(so)
         haze(.00026 if high else .0007, (1.0, .93, .80), 1500 if high else 420, .6, 40000 if high else 12000)      # 높은 시점은 두껍고 옅게(얇고 짙으면 지평선에 흰 띠가 생긴다)
     else:
-        sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.30)
+        sky_world(sc, zenith=(.020, .050, .062), horizon=(.10, .17, .17), strength=.30 if not high else .75)
         boost_emission(4.0)
         for n, k in (("lamp", 40), ("lamp_w", 18), ("led", 3.0), ("shop", 3.6), ("signs", 5), ("blade", 7), ("kit", 9)): _em(n, k)
         for t in bpy.data.materials:
-            if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 3.2)
+            if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 8.0)
             if t.name.startswith("neon_"): _em(t.name, 5.5)
-        haze(.0016 if high else 0.0046, (.70, .95, .93), 260 if high else 120, .45)
+        haze(.0021 if high else 0.0046, (.70, .95, .93), 260 if high else 120, .45)
         n1 = lamp_spots(cam, 330 if not high else 700, 2900 if not high else 3200, fwd=fwd); n2 = headlights(cam, 140, 260)
+        if high:                                              # 구름에 비친 도시 빛: 높은 시점에서 건물 윤곽이 새까맣게 묻히지 않게
+            sg = bpy.data.lights.new("sunglow", "SUN"); sg.energy = .55; sg.angle = 2.4; sg.color = (.45, .85, .88); so = bpy.data.objects.new("sunglow", sg); so.rotation_euler = (math.radians(38), 0, math.radians(-35)); bpy.context.scene.collection.objects.link(so)
         if high and cam.z > 150 and cam.z < 220:             # 옥상 시점: 발밑이 새까맣지 않게 중심탑 쪽 빛을 조금
             ld = bpy.data.lights.new("lampspot_roof", "AREA"); ld.energy = 900; ld.size = 14; ld.color = (.62, .82, 1.0); lo = bpy.data.objects.new("lampspot_roof", ld); lo.location = cam + fwd * 6 + Vector((0, 0, 9)); bpy.context.scene.collection.objects.link(lo)
         for n in ("neon_mag", "neon_vio"): _em(n, 2.6)
         print("등", n1, n2)
-    sc.view_settings.exposure = (.55 if not high else .75) if day else .60
+    sc.view_settings.exposure = (.55 if not high else .75) if day else (.60 if not high else 1.0)
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
     sc.render.filepath = out; bpy.ops.render.render(write_still=True); grade(out, day)
