@@ -155,6 +155,19 @@ export class Occluder {
   }
 }
 
+// 싸움터에서 적에게 둘러싸이거나 기둥에 가렸을 때: 가려진 자리만 러너 모습이 맨 위에 비친다. 적의 몸은 반투명이라 아래 seeThrough 로는 덮인다.
+// 다 그린 뒤 (1) 러너가 실제로 보이는 화소에 표시를 남기고 (2) 표시가 없는 화소에만 한 겹 칠한다 — 자기 팔이 몸 위에 비치지 않는다
+export function overCrowd(root, color = 0x5fd8ff) {
+  const base = { depthWrite: false, fog: false, transparent: true, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }, list = [], out = [];
+  const seen = new THREE.MeshBasicMaterial({ ...base, colorWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), hid = new THREE.MeshBasicMaterial({ ...base, color, opacity: 0.8, depthFunc: THREE.GreaterDepth, stencilFunc: THREE.NotEqualStencilFunc });
+  root.traverse((o) => { if (o.isMesh && o.material.name !== 'see_through') list.push(o); });
+  for (const o of list) for (const [m, k] of [[seen, 30], [hid, 31]]) {
+    const c = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, m) : new THREE.Mesh(o.geometry, m); if (o.isSkinnedMesh) c.bind(o.skeleton, o.bindMatrix);
+    c.morphTargetInfluences = o.morphTargetInfluences; c.frustumCulled = false; c.renderOrder = k; c.visible = false; o.add(c); out.push(c);
+  }
+  return out;
+}
+
 // 러너 비침: 건물이 아닌 것(노점·차·육교)에 가리면 물건은 그대로 두고 러너의 하늘색 모습만 비친다
 export function seeThrough(root, color = 0x5fd8ff) {
   const m = new THREE.MeshBasicMaterial({ color, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false }), list = []; m.name = 'see_through';

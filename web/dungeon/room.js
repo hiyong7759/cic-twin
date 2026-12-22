@@ -107,6 +107,32 @@ function wallTex(look, L) {
   box(L.trim, 0, 0, 6, 0.2); box(L.light, 0, WALL_H - 0.06, 6, 0.06);
   const t = tex(cv); t.wrapS = THREE.RepeatWrapping; return t;
 }
+// 문틈으로 들여다보이는 방(밖에서 볼 때): 문 자리 네모 안에 폭 6 m·깊이 5 m 방을 눈길을 따라 그려, 걸어가며 보면 안쪽 벽이 옆으로 밀려 보인다.
+// 왜: 전에는 어느 문이나 똑같은 빈 복도 그림이라 들어가면 딴 곳 같았다. 벽 그림은 들어갔을 때의 벽(wallTex)과 같은 것을 쓴다
+export function peekMat() {
+  const keys = Object.keys(LOOKS), cv = canvas(240 * 3, 128 * 3), g = cv.getContext('2d');
+  keys.forEach((k, i) => { const t = wallTex(k, LOOKS[k]); g.drawImage(t.image, (i % 3) * 240, Math.floor(i / 3) * 128, 240, 128); });
+  const map = tex(cv); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+  const floors = keys.map((k) => new THREE.Color(LOOKS[k].floor[1])), lights = keys.map((k) => new THREE.Color(LOOKS[k].light));
+  return new THREE.ShaderMaterial({ name: 'peek', uniforms: { uMap: { value: map }, uFloor: { value: floors }, uLight: { value: lights } },
+    vertexShader: `attribute vec2 aLook; varying vec3 vP, vE; varying vec2 vL;
+      void main() { vP = position; vL = aLook; vec4 w = instanceMatrix * vec4(position, 1.0); vE = transpose(mat3(instanceMatrix)) * (cameraPosition - instanceMatrix[3].xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uFloor[9], uLight[9]; varying vec3 vP, vE; varying vec2 vL;
+      vec3 wall(vec2 q, float i) { q = clamp(vec2(fract(q.x), q.y), vec2(0.004, 0.008), vec2(0.996, 0.992)); return texture2D(uMap, vec2((mod(i, 3.0) + q.x) / 3.0, 1.0 - (floor(i / 3.0) + 1.0 - q.y) / 3.0)).rgb; }
+      void main() {
+        const float W = 3.0, H = 3.2, D = 5.0; float i = floor(vL.x + 0.5); vec3 d = normalize(vP - vE), p = vec3(vP.xy, 0.0), li = uLight[int(i)], c;
+        float tx = ((d.x > 0.0 ? W : -W) - p.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), ty = ((d.y > 0.0 ? H : 0.0) - p.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y), tz = -D / min(d.z, -1e-3), t = min(min(abs(tx), abs(ty)), tz); vec3 q = p + d * t;
+        float deep = clamp(-q.z / D, 0.0, 1.0), lamp = 0.45 + 0.75 * smoothstep(0.0, 0.75, deep);
+        if (t == tz) c = wall(vec2(q.x / 6.0 + 0.5, q.y / H), i) * 1.15;
+        else if (t == abs(tx)) c = wall(vec2(-q.z / 6.0, q.y / H), i) * 0.85;
+        else if (d.y > 0.0) { float s = step(abs(q.x), 1.1) * step(abs(fract(-q.z / 2.5) - 0.5), 0.12); c = mix(li * 0.10, li * 1.3, s); }
+        else { vec2 e = abs(fract(q.xz / 1.2) - 0.5); c = uFloor[int(i)] * (1.0 - 0.35 * step(0.475, max(e.x, e.y))) * 1.35 + li * 0.10 * exp(-3.0 * abs(deep - 0.55)); }
+        c *= mix(vec3(1.0), li, 0.45) * lamp * (t == tz || t == abs(tx) ? 0.75 + 0.35 * q.y / H : 1.0);
+        gl_FragColor = vec4(c * vL.y, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+}
 // 가구 하나. 높이는 러너가 가려지지 않게 낮게
 const sideT = {};
 function piece(look, L, x, y, w, d, h) {

@@ -86,10 +86,22 @@ with sync_playwright() as p:
     if OUT:
         pg.screenshot(path=os.path.join(OUT, 'chase.png'))
     pg.evaluate("__dungeon.patch(s=>{const p=s.places[0];s.runner.x=p.x+p.nx;s.runner.y=p.y+p.ny;return s})")
+    # 카메라가 따라가는 점: 러너가 한 장 만에 최고 빠르기가 되거나 멈춰도 화면은 가속하며 따라가고, 지나쳤다 돌아오지 않는다
+    f = pg.evaluate("async()=>{const {Follow}=await import('./chase.js'),q=new Follow(),h=1/60;let x=0,pv=0,p=0,a=0,o=0;q.step([0,0,0],h);for(let i=0;i<120;i++){if(i<60)x+=6*h;const n=q.step([x,0,0],h)[0],v=(n-p)/h;a=Math.max(a,Math.abs(v-pv)/h);o=Math.max(o,n-x);pv=v;p=n}return [a,o,Math.abs(p-x)]}")
+    ck('출발·멈춤에 화면이 튀지 않고 제자리에 선다', f[0] < 60 and f[1] < 0.001 and f[2] < 0.01, f)
+    # 놀다가 그림 처리 프로그램을 새로 만들면 그때마다 화면이 멈춘다: 싸움터에 들어가 싸워도 수가 늘지 않아야 한다
+    prog = pg.evaluate('__dungeon.view.renderer.info.programs.length')
     pg.evaluate("__dungeon.act({t:'door',place:__dungeon.state.places[0].id})")
     time.sleep(1)
     r = pg.evaluate('[__dungeon.state.mode,__dungeon.view.chase.on,__dungeon.view.cam.position.y]')
     ck('싸움터에 들어가면 위에서 본다', r[0] == 'rift' and not r[1] and r[2] > 9, r)
+    pg.mouse.move(800, 300)
+    pg.mouse.down()
+    time.sleep(8)
+    pg.mouse.up()
+    n = pg.evaluate('[__dungeon.view.renderer.info.programs.length,__dungeon.view.mobObjs.size,__dungeon.view.crowd.every(o=>o.visible)]')
+    ck('싸우는 동안 새로 만드는 그림 처리 프로그램이 없다', n[0] <= prog and n[1] > 0, [prog, n])
+    ck('적에게 둘러싸여도 러너가 비친다', n[2])
     ck('화면 오류 없음', not err, err[:3])
     b.close()
 print('실패 ' + ', '.join(bad) if bad else '던전 화면 검사 통과')
