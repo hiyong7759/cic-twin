@@ -1,6 +1,6 @@
 // 싸움터 건물의 그림 — 길가의 불 켜진 문(CTY-08)과 90초 폭주 방(RSH-02). 규칙은 계산하지 않는다(DGE-09).
 // 존재 이유: 문은 그 건물 외벽에 붙은 진짜 입구처럼 보여야 하고(사용자 2026-12-19 "입구가 외벽이랑 언매칭"), 안은 바깥과 끊긴 그 건물만의 방이어야 한다.
-//   그래서 새 재질을 만들지 않고 도시 그림(city_zone.glb)의 벽·바닥·소품을 그대로 빌려 짓는다. 벽·기둥 자리는 규칙부 RUSH_ROOM 과 같다(보이는 벽 = 부딪히는 벽).
+//   그래서 새 재질을 만들지 않고 도시 그림(네온시티)의 벽·바닥·소품을 그대로 빌려 짓는다. 벽·기둥 자리는 규칙부 RUSH_ROOM 과 같다(보이는 벽 = 부딪히는 벽).
 // 바뀌는 정보: 켜진 문 목록, 남은 시간 글자판, 문 불빛, 보상 상자, 위험한 바닥 너비 — 모두 state 를 읽기만 한다.
 import * as THREE from 'three';
 import { RUSH_ROOM, rushLeft, rushEdge } from './engine/rush.js';
@@ -12,10 +12,10 @@ const css = (c) => '#' + c.toString(16).padStart(6, '0');
 const FONT = '"Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 
 // 도시 그림의 재질·소품 빌리기(도시 전용 자르기·구운 빛은 clone 할 때 빠진다)
-function borrow(view) {
+export function borrow(view, root = view.cityG) {
   if (view.placeKit) return view.placeKit;
   const M = {}, P = {};
-  view.cityG.traverse((o) => {
+  root.traverse((o) => {
     if (o.isInstancedMesh) { if (o.name !== 'lamp_cones') P[o.name.replace(/_-?\d+_-?\d+$/, '')] ||= o; return; }
     if (o.isMesh && o.material.name && !M[o.material.name]) { const m = o.material.clone(); m.side = THREE.DoubleSide; M[o.material.name] = m; }
   });
@@ -41,7 +41,7 @@ function kit(view, G, ox = 0, oy = 0) {
     box(m, x, y, z, w, d, h, rot = 0) { const o = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === 'string' ? M[m] : m)); o.position.copy(W(x, y, z + h / 2)); o.rotation.y = rot; return o; },
     neon(c, x0, y0, x1, y1, z, t = 0.07, k = 1) { const o = add(new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0), t, t), lit(c, k))); o.position.copy(W((x0 + x1) / 2, (y0 + y1) / 2, z)); o.rotation.y = Math.atan2(y1 - y0, x1 - x0); return o; },
     post(c, x, y, z0, z1, t = 0.08) { const o = add(new THREE.Mesh(new THREE.BoxGeometry(t, z1 - z0, t), lit(c))); o.position.copy(W(x, y, (z0 + z1) / 2)); return o; },
-    floor(m, w, h, u) { const g = new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / u, uv.getY(i) * h / u); g.setAttribute('uv1', uv); const mt = M[m].clone(); mt.envMapIntensity = 0.5; const o = add(new THREE.Mesh(g, mt)); o.position.copy(W(w / 2, h / 2)); return o; },
+    floor(m, w, h, u) { const g = new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / u, uv.getY(i) * h / u); g.setAttribute('uv1', uv); const mt = M[m].clone(); mt.roughnessMap = null; mt.roughness = 0.85; const o = add(new THREE.Mesh(g, mt)); o.position.copy(W(w / 2, h / 2)); return o; },
     // 벽: 도시 건물 외벽 그림을 안쪽 벽에 그대로. 뒤로 0.5 m 두께를 준다
     wall(m, x0, y0, x1, y1, h, uo, vo, c) {
       const L = Math.hypot(x1 - x0, y1 - y0), g = new THREE.PlaneGeometry(L, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uo + uv.getX(i) * L / 15.3, vo - uv.getY(i) * h / 22.3);

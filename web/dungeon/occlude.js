@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 const FLOOR = /^(far_|ground|walk|curb|mark_|decal|void)/;       // 바닥과 먼 배경은 건물이 아니다
-const ON_WALL = /^i_(acunit|dish|escape|roofac|rooftank)_/;      // 건물에 붙은 물건: 건물과 함께 비친다
+const ON_WALL = /^p_(acunit|dish|escape|roofac|rooftank)/;       // 건물에 붙은 물건: 건물이 비치는 동안 감춘다
 const LOOSE = /^(metal|rail|lamp|hull|skel|conc|blade)/;          // 길가 기둥·난간에도 쓰는 재질: 낮은 것은 건물에 붙은 것이 아닐 수 있다
 const DECK = /^(trim_c|trim_d|conc)$/, UNDER = 2.6, OVER = 20, TILE = 32;   // 고가도로·육교: 머리 위(UNDER~OVER m)에 뜬 판. 도시를 가로질러 이어지므로 TILE m 토막씩 비친다
 const REACH = 3, LOW = 3;                                        // 외벽에서 REACH 칸까지는 그 건물의 간판·차양. LOW m 아래의 길가 물건은 그대로 둔다
@@ -13,7 +13,7 @@ const GLASS = 0.32, FADE_S = 0.35, KEEP = 24;                    // 다 비쳤�
 
 export class Occluder {
   constructor(view, city) {
-    this.view = view; this.city = city; this.on = new Map(); this.made = new Map(); this.parts = []; this.insts = [];
+    this.view = view; this.city = city; this.on = new Map(); this.made = new Map(); this.parts = []; this.insts = new Map();
     this.tiles = Math.ceil(city.n / TILE); this.first = city.buildings.length + 1; this.top = new Float32Array(this.first + this.tiles * this.tiles); this.deck = new Map(); this.owners(); this.sort();
   }
   // 칸마다 어느 건물 것인지: 건물 안 칸에서 벽, 벽 앞 몇 칸까지 번져 나간다
@@ -41,17 +41,14 @@ export class Occluder {
   }
   tile(x, y) { const { half, n } = this.city, gx = Math.floor(x + half), gy = Math.floor(y + half); return gx < 0 || gy < 0 || gx >= n || gy >= n ? 0 : this.first + Math.floor(gy / TILE) * this.tiles + Math.floor(gx / TILE); }
   sort() {
-    const B = this.top.length, v = new THREE.Vector3(), M = new THREE.Matrix4();
+    const B = this.top.length, v = new THREE.Vector3(), seen = new Map();
     this.view.cityG.updateMatrixWorld(true);
     this.view.cityG.traverse((o) => {
-      if (o.isInstancedMesh) {
-        if (!ON_WALL.test(o.name)) return;
-        const by = new Map(); for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, M); v.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld); const b = this.owner(v.x, -v.z, LOW + 1); if (b) (by.get(b) || by.set(b, []).get(b)).push(k); }
-        if (by.size) this.insts.push({ o, by }); return;
-      }
-      if (!o.isMesh || !o.geometry.index || FLOOR.test(o.name) || FLOOR.test(o.material.name || '')) return;
-      const p = o.geometry.attributes.position, ix = o.geometry.index.array, T = ix.length / 3, up = LOOSE.test(o.material.name || o.name) ? 0 : LOW + 1, w = new Float32Array(p.count * 3), of = new Int16Array(T), at = new Uint32Array(B + 1);
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); w[i * 3] = v.x; w[i * 3 + 1] = v.y; w[i * 3 + 2] = v.z; }
+      if (o.isInstancedMesh) return;   // 거리 물건은 아래에서 city.props 로 다룬다
+      if (!o.isMesh || !o.geometry.index?.count || FLOOR.test(o.name) || FLOOR.test(o.material.name || '')) return;
+      const p = o.geometry.attributes.position, ix = o.geometry.index.array, T = ix.length / 3, up = LOOSE.test(o.material.name || o.name) ? 0 : LOW + 1, w = seen.get(p) || new Float32Array(p.count * 3), of = new Int16Array(T), at = new Uint32Array(B + 1);
+      if (!seen.has(p)) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); w[i * 3] = v.x; w[i * 3 + 1] = v.y; w[i * 3 + 2] = v.z; }
+      seen.set(p, w);   // 구역 칸으로 나눈 덩어리들은 점 자료를 함께 쓴다(city_look.js splitStatic)
       const mat = o.material.name || o.name, deck = DECK.test(mat), q = { o, at, w, of, ix, T, mat };
       for (let t = 0; t < T; t++) {
         const a = ix[t * 3] * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3, y = (w[a + 1] + w[b + 1] + w[c + 1]) / 3, d = this.owner((w[a] + w[b] + w[c]) / 3, -(w[a + 2] + w[b + 2] + w[c + 2]) / 3, y + up);
@@ -60,6 +57,7 @@ export class Occluder {
       }
       this.parts.push(q);
     });
+    for (const set of this.view.city.props.sets) if (ON_WALL.test(set.mesh.name)) for (let k = 0; k < set.n; k++) { const b = this.owner(set.pos[k * 3], -set.pos[k * 3 + 2], LOW + 1); if (b) (this.insts.get(b) || this.insts.set(b, []).get(b)).push([set, k, set.pos[k * 3 + 1]]); }
     // 주인 없는 것 가운데 머리 위 판에 얹힌 것(판·난간·표지)은 그 토막과 함께 비친다
     for (const { o, at, w, of, ix, T, mat } of this.parts) {
       for (let t = 0; t < T; t++) {
@@ -117,20 +115,15 @@ export class Occluder {
       const own = o.geometry.index.array.slice(s, s + n), g = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]); g.setIndex(new THREE.BufferAttribute(own, 1));
       add(o, (m) => new THREE.Mesh(g, m)); cut.push({ o, s, own });
     }
-    for (const { o, by } of this.insts) {
-      const l = by.get(b); if (!l) continue; const ms = l.map((k) => { const M = new THREE.Matrix4(); o.getMatrixAt(k, M); return M; });
-      add(o, (m) => { const im = new THREE.InstancedMesh(o.geometry, m, l.length); ms.forEach((M, i) => im.setMatrixAt(i, M)); return im; }); cut.push({ o, l, ms });
-    }
-    G.visible = false; this.view.scene.add(G); return { G, mats, cut };
+    G.visible = false; this.view.scene.add(G); return { b, G, mats, cut };
   }
   // 원래 그림에서 빼거나 되돌린다
   swap(e, gone) {
-    const Z = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const c of e.cut) {
-      if (c.l) { c.l.forEach((k, i) => c.o.setMatrixAt(k, gone ? Z : c.ms[i])); c.o.instanceMatrix.needsUpdate = true; continue; }
       const ix = c.o.geometry.index; if (gone) ix.array.fill(0, c.s, c.s + c.own.length); else ix.array.set(c.own, c.s); ix.addUpdateRange(c.s, c.own.length); ix.needsUpdate = true;
     }
-    e.G.visible = gone;
+    for (const [set, k, y] of this.insts.get(e.b) || []) set.pos[k * 3 + 1] = gone ? 1e6 : y;   // 그릴 거리 밖으로 보낸다
+    this.view.city.props.dirty = true; e.G.visible = gone;
   }
   // 카메라에서 러너까지 부채꼴 눈길에 걸리는 건물. wide 를 키우면 한번 비친 건물이 경계에서 깜빡이지 않는다
   blockers(rx, ry, cam, wide, cap) {
@@ -157,7 +150,7 @@ export class Occluder {
 
 // 싸움터에서 적에게 둘러싸이거나 기둥에 가렸을 때: 가려진 자리만 러너 모습이 맨 위에 비친다. 적의 몸은 반투명이라 아래 seeThrough 로는 덮인다.
 // 다 그린 뒤 (1) 러너가 실제로 보이는 화소에 표시를 남기고 (2) 표시가 없는 화소에만 한 겹 칠한다 — 자기 팔이 몸 위에 비치지 않는다
-export function overCrowd(root, color = 0x5fd8ff) {
+export function overCrowd(root, color = 0x2a86b4) {
   const base = { depthWrite: false, fog: false, transparent: true, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }, list = [], out = [];
   const seen = new THREE.MeshBasicMaterial({ ...base, colorWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), hid = new THREE.MeshBasicMaterial({ ...base, color, opacity: 0.8, depthFunc: THREE.GreaterDepth, stencilFunc: THREE.NotEqualStencilFunc });
   root.traverse((o) => { if (o.isMesh && o.material.name !== 'see_through') list.push(o); });
@@ -169,7 +162,7 @@ export function overCrowd(root, color = 0x5fd8ff) {
 }
 
 // 러너 비침: 건물이 아닌 것(노점·차·육교)에 가리면 물건은 그대로 두고 러너의 하늘색 모습만 비친다
-export function seeThrough(root, color = 0x5fd8ff) {
+export function seeThrough(root, color = 0x2a86b4) {
   const m = new THREE.MeshBasicMaterial({ color, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false }), list = []; m.name = 'see_through';
   root.traverse((o) => { if (o.isMesh) list.push(o); });
   for (const o of list) {

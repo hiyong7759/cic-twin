@@ -81,7 +81,7 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | | 기본(4차, 청록 밤거리) | 네온시티 색 |
 |---|---|---|
 | 만들기 | `build_city.py` | `run_city_neon.sh`(= `NV_THEME=neon build_city.py`) |
-| 파일 | `preview/`(게임이 씀) | `preview/neon/`(도시는 `city_zone_web.glb.gz`) |
+| 파일 | `preview/`(게임이 씀) | `preview/neon/`(도시는 `city_zone_web.glb.gz`) | 줄인 파일을 고칠 일(간판과 가게 맞추기)이 있으면 `repack_web.mjs unpack` 으로 풀고 `match_signs.py` 를 돌린 뒤 `repack_web.mjs pack` 으로 다시 싼다.
 | 보기 | `preview/index.html` | `preview/index.html#neon` 또는 조작판의 「네온시티 색」 |
 코드는 한 벌이고 색이 다른 자리만 `city_theme.two(기본, 네온시티)` 로 적는다. 건물 배치는 두 쪽이 같다(장식 난수를 따로 둠).
 네온시티만의 표시: 모서리를 꿰맨 점선 네온(솔기), 꼭대기에서 풀리는 네모 올, 중심탑에서 탑들로 건 빛의 실, 중심탑 속 외투 입은 홀로그램(`build_holo.py` → `assets/holo.json`).

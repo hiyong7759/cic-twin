@@ -221,7 +221,7 @@ export function lampCones(look, { strength = 0.10, radius = 4.6 } = {}) {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: strength }, c: { value: new THREE.Color(...look.theme.cone) } },
     vertexShader: `varying float h; varying vec3 n, v; void main(){ h = -position.y; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); n = normalize(mat3(modelMatrix * instanceMatrix) * vec3(normal.x, 0.0, normal.z)); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `varying float h; varying vec3 n, v; uniform float k; uniform vec3 c; void main(){ vec3 d = normalize(vec3(v.x, v.y * 0.25, v.z)); float e = pow(abs(dot(normalize(n), d)), 2.2); float dist = length(v); float a = k * e * pow(1.0 - h, 1.7) * smoothstep(1.0, 6.0, dist) * exp(-dist / 220.0); gl_FragColor = vec4(c * a, 1.0); }`,
+    fragmentShader: `varying float h; varying vec3 n, v; uniform float k; uniform vec3 c; void main(){ vec3 d = normalize(vec3(v.x, v.y * 0.25, v.z)); float e = pow(abs(dot(normalize(n), d)), 2.2); float dist = length(v); float a = k * e * pow(max(0.0, 1.0 - h), 1.7) * smoothstep(1.0, 6.0, dist) * exp(-dist / 220.0); gl_FragColor = vec4(c * a, 1.0); }`,
   });
   const im = new THREE.InstancedMesh(g, mat, look.lamps.length), M = new THREE.Matrix4(), q = new THREE.Quaternion();
   look.lamps.forEach(([x, y, z], i) => { const h = Math.max(3, (z > 14 ? z - (z > 20 ? 0 : 0) : z)); im.setMatrixAt(i, M.compose(new THREE.Vector3(x, z, -y), q, new THREE.Vector3(radius * h / 9, h, radius * h / 9))); });

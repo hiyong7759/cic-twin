@@ -1,7 +1,8 @@
 """가게 앞면과 그 위 간판의 업종을 맞춘다 — 수리점 진열대 위에 '골목라면'이 걸리지 않게(사용자 2026-12-22 "입구랑 안에랑 너무 다르고").
 간판 그림은 32칸 한 장(nv_street.SHOP_NAMES)이라, 간판 네모마다 가리키는 칸만 바꾼다. 모양·자리·파일 크기는 그대로다.
 간판 바로 아래(옆으로 4 m 안) 같은 벽에 가게 앞면이 있을 때만 바꾸고, 가까운 데 같은 상호가 겹치지 않게 고른다. 여러 번 돌려도 결과가 같다.
-사용: python scripts/dungeon_art/match_signs.py [glb]   (build_city.py 로 도시를 새로 만든 뒤, build_city_data.py 를 돌리기 전에)"""
+사용: python scripts/dungeon_art/match_signs.py [glb]   — 네온시티는 repack_web.mjs 로 풀어서 고치고 다시 싼다
+    (build_city.py 로 도시를 새로 만든 뒤, build_city_data.py 를 돌리기 전에)"""
 import json, pathlib, struct, sys, zlib
 
 import numpy as np
@@ -19,12 +20,16 @@ def main():
     def acc(i, cnt):
         a = j["accessors"][i]; v = j["bufferViews"][a["bufferView"]]; c = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a["componentType"]]; z = np.dtype(c).itemsize; s = v.get("byteStride", cnt * z)
         q = np.ndarray((a["count"], cnt), c, b, off + v.get("byteOffset", 0) + a.get("byteOffset", 0), (s, z)); return q, (np.iinfo(c).max if a.get("normalized") else 1)
+    class UV:                                 # 그림 좌표. 줄여 둔 파일은 0~1 을 2바이트 정수로 적는다
+        def __init__(self, i): self.q, self.k = acc(i, 2)
+        def __getitem__(self, i): return self.q[i] / self.k if self.k != 1 else self.q[i]
+        def __setitem__(self, i, v): self.q[i] = np.clip(np.rint(v * self.k), 0, self.k) if self.k != 1 else v
     def quads(mat):
         for nd in j["nodes"]:
             if "mesh" not in nd or nd.get("name", "").startswith("far"): continue
             for p in j["meshes"][nd["mesh"]]["primitives"]:
                 if j["materials"][p["material"]].get("name") != mat: continue
-                P, k = acc(p["attributes"]["POSITION"], 3); P = P / k * np.array(nd.get("scale", (1, 1, 1))) + np.array(nd.get("translation", (0, 0, 0))); uv, k = acc(p["attributes"]["TEXCOORD_0"], 2); assert k == 1 and uv.dtype == np.float32
+                P, k = acc(p["attributes"]["POSITION"], 3); P = P / k * np.array(nd.get("scale", (1, 1, 1))) + np.array(nd.get("translation", (0, 0, 0))); uv = UV(p["attributes"]["TEXCOORD_0"])
                 for q in acc(p["indices"], 1)[0][:, 0].astype(int).reshape(-1, 6): yield P, uv, np.unique(q)
     shops = []
     for P, uv, i in quads("shop"):

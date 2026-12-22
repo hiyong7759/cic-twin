@@ -35,7 +35,7 @@ export class Room {
     const b = city.buildings[id], L = LOOKS[b.look] || LOOKS.plain, x0 = b.box[0] - city.half - 3, y0 = b.box[1] - city.half - 3, w = b.box[2] - b.box[0] + 7, d = b.box[3] - b.box[1] + 7;
     const { mask, wall } = this.outline(city, occ, id, x0, y0, w, d), furn = this.furniture(city, x0, y0, w, d, mask, wall);
     this.uni.uMask.value = this.maskTex(mask, w * PX, d * PX); this.uni.uMaskAt.value.set(x0, -(y0 + d), 1 / w, 1 / d);
-    this.uni.uWallT.value = this.walls[b.look] ||= wallTex(b.look, L); this.uni.uEdge.value.set(L.trim).convertLinearToSRGB();
+    this.uni.uWallT.value = this.walls[b.look] ||= wallTex(b.look, L); this.uni.uEdge.value.set(L.trim);
     const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(this.floor(b, L, x0, y0, w, d, mask, furn)), alphaTest: 0.5 })); f.position.set(x0 + w / 2, h, -(y0 + d / 2)); this.G.add(f);
     // 천장: 뒤따라가는 시점에서 벽 위로 까만 하늘이 보이지 않게. 아래에서만 보인다(위에서 내려다보면 없는 것과 같다)
     const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(this.ceiling(L, w, d, mask)), alphaTest: 0.5 })); c.position.set(x0 + w / 2, WALL_H, -(y0 + d / 2)); this.G.add(c);
