@@ -755,3 +755,7 @@
 - 숫자: 설계 표 → `web/dungeon/data/coef.json`(`scripts/dungeon/build_coef.py`). 설계 표에 없는 첫 판 출발값(몹 유형 값·보스 패턴 값·임시 스킬 값 등 32개 + 표 3개)은 설계 문서를 고치지 않고 `scripts/dungeon/impl_coef.md` 에 따로 둠(승인되면 모듈 표로 옮김).
 - 화면 없는 실행기 `node scripts/dungeon/headless.mjs [판 수] [등급]`: 2026-12-16 측정(시작 장비, 판 30개) — 1등급 치고 빠지기: 한 번에 끝냄 4, 보스 앞 다시로 끝냄 14, 끝낸 판 평균 3.1분(2.4~4.5), 2·3등급은 시작 장비로 끝낸 판 없음.
 - 화면 확인 `scripts/qa/dungeon_shot.py`(playwright, 휴대폰 세로 390×844). 배포 묶음에 `/dungeon` 추가(`package_web.py`, importmap 해시를 보안 헤더에 함께).
+
+## 현실 맵 겉모습 시안 — 빛·건물 (2026-12-22, 승인 대기)
+- 요청: 기본 현실 맵을 낮·밤 모두 사진에 가깝게(빛 → 건물 → 도로 바닥 → 자동차 → 행인). 빛·건물은 시안 승인 뒤 구현하므로 `web/` 은 아직 그대로다.
+- 시안 코드 `docs/real-map-visual-sian.patch`, 옛 문서와 코드 대조·찾은 잘못 2건·자료를 다시 만들어야 하는 것·성능은 `docs/real-map-visual-sian.md`.
