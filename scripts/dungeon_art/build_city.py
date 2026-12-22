@@ -971,11 +971,14 @@ for p in PARKS:
 
 # 차량: 차로에 맞춰 달리는 차 · 길가에 세운 차 · 고가 위 차
 taken = []
+CAMS = [(x_ + .528 * o_, avenue_y(x_) + .849 * o_) for x_, o_ in ((-208, 12.6), (-202, 11.5), (-268, -8.3), (176, 10.5), (170, 10.5))]      # 큰길 시점 자리(아래 VIEWS)
 CARN = [f"car_{k}_{p[6:]}" for k, p in NP.FLEET]; OFFN = [f"off_{k}_{p[6:]}" for k, p in NP.FLEET[::3]]
 MEN = ["man_" + c for c in "abcdefghij"]
 
 
 def put_car(x, y, z, yaw, r=6.4, lights=True):
+    if z < 2 and any(math.dist((x, y), c) < 8.5 for c in CAMS):        # 시점 바로 앞을 막는 차는 두지 않는다
+        return False
     if any(abs(q[2] - z) < 2 and math.dist(q[:2], (x, y)) < r for q in taken):
         return False
     taken.append((x, y, z)); K.put(drng.choice(CARN if lights else OFFN), x, y, z, yaw); return True
@@ -1099,7 +1102,7 @@ for cs, w in LINES:
         if all(hit):
             for _ in range(drng.randint(1, 3)):
                 o = drng.uniform(-1.5, 1.5); z = drng.uniform(5.6, 7.4)
-                K.cable(MBN, (p.x - n[0] * hit[0] + t[0] * o, p.y - n[1] * hit[0] + t[1] * o, z), (p.x + n[0] * hit[1] - t[0] * o, p.y + n[1] * hit[1] - t[1] * o, z + drng.uniform(-.8, .8)), drng.uniform(.5, 1.2)); ncab += 1
+                K.cable(MBN, (p.x - n[0] * hit[0] + t[0] * o, p.y - n[1] * hit[0] + t[1] * o, z), (p.x + n[0] * hit[1] - t[0] * o, p.y + n[1] * hit[1] - t[1] * o, z + drng.uniform(-.8, .8)), drng.uniform(.5, 1.2), bulbs=drng.random() < .4); ncab += 1
         s += drng.uniform(10, 26)
 print("전선", ncab)
 

@@ -11,7 +11,12 @@
 | `build_city.py` | 도시 구역을 Blender(bpy)로 절차 생성 → `city_zone.glb` + 렌더 |
 | `city_kit.py` | 도시 부품: 길 표시·연석·고가·건물 입체(층 턱·발코니·버팀벽·꼭대기)·가게 앞면·간판·노점·사람·자동차 하나를 만드는 법. 어디에 놓을지는 `build_city.py` |
 | `nv_street.py` | 거리 질감을 코드로 그림: 아스팔트·인도·콘크리트·벽 네 양식(방 불빛)·가게 앞면·상호 간판·세로 네온 간판·LED 광고. 상호·상표는 모두 지어낸 이름 |
-| `pack_glb.py` | glb 줄이기(법선 제거·16비트 좌표). `build_city.py` 가 마지막에 부른다. 줄이기 전 파일은 `out/city_zone_full.glb` |
+| `nv_props.py` | 되풀이해 놓는 물건의 원형: 자동차 5종×색, 오토바이, 쓰레기, 자판기, 비상계단, 옥상 설비 등. 색은 색판 그림(`kit`) 한 장 |
+| `build_crowd.py` → `assets/crowd.json` | 행인 원형 10명. `preview/runner.glb`(공개 CC0 몸)를 걷는 자세로 굳혀 옷을 입힘 |
+| `nv_film.py` | 렌더 찍는 법: 진짜 안개(부피 산란)·가로등 아래 빛·앞등·색 보정 |
+| `preview/city_look.js` | 실시간 화면(미리 보기·`/dungeon`)의 밤빛: 구운 바닥 빛·빛줄기·젖은 길 반사·색 보정. `web/dungeon/city_look.js` 는 이 파일의 바로가기 |
+| `preview/light.jpg`·`lights.json` | `build_city.py` 가 굽는 바닥 빛 그림(위에서 본 800 m, 2048 px)과 가로등 자리 |
+| `pack_glb.py` | glb 줄이기(법선 제거·16비트 좌표)와 원형 복제(EXT_mesh_gpu_instancing, 133 m 칸마다 묶음). `build_city.py` 가 마지막에 부른다. 줄이기 전 파일은 `out/city_zone_full.glb` |
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
 | `build_runner_stock.py` | **지금 게임에 쓰는 임시 러너.** 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). 나중에 시트와 같은 모델로 바꿀 때까지의 자리 |
@@ -29,7 +34,7 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
 .venv_art/bin/python scripts/dungeon_art/build_runner.py
 ```
-클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 렌더 1장 약 1~3분.
+클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 안개까지 계산하는 1600×900 한 장에 CPU 4개로 약 5분.
 Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gpu` 를 붙이면 Cycles 를 Metal(GPU)로 그린다 —
 첫 장은 GPU 준비에 약 1분 반, 그다음 1600×900·64샘플 한 장 약 10~15초. 낮 렌더는 `--day` 를 붙인다.
 ```
@@ -39,13 +44,13 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 `--views hover` = 하늘을 나는 자동차를 가까이서 보는 확인용 시점.
 
 ## 도시 구역에서 정해 둔 것
-- 거리 안개: 가까운 곳부터 고르게(LINEAR) 짙어진다. 밤은 청록 섞인 남색, 낮은 따뜻한 먼지빛(2026-12-22, 이전 보라 한 색). 안개색 = 하늘 지평선 색. 값은 `build_city.py` 의 `NIGHT_MIST`·`DAY_MIST` 한 곳, 미리 보기(`preview/index.html`)도 같은 값.
+- 공기: 렌더는 `nv_film.py` 의 공기 상자(부피 산란), 실시간 화면은 안개 + 가로등 원뿔 빛줄기. 밤은 청록 그림자에 따뜻한 밝은 곳, 낮은 따뜻한 먼지빛(이전 보라 한 색에서 바꿈 2026-12-22).
 - 바닥: 그림 한 장이 아니라 도로 면(`ground`)·인도 면(`walk`)·연석·차선을 따로 만든다. 차선·횡단보도·정지선은 도로 면의 가운데 줄을 뽑아 폭에 맞춰 자동으로 놓는다. 큰길(폭 36 m)은 중앙분리대가 있고 그 위에 고가 기둥이 선다.
 - 고가 두 줄: 큰길 위 15 m, 북북동 길 위 27 m. 고가가 지나가는 자리의 건물은 깎거나 비운다.
 - 메가빌딩: 가장 큰 덩어리 안에 가운데가 빈 네모 고리 모양으로 한 동(204 m).
 - 네온은 몇 동에만. 나머지 밤빛은 방·가게·간판·LED·가로등이 낸다. 가로등은 긴 막대 등.
 - 재질 이름 `fac_*`·`conc`·`skel` 로 땅에 닿는 세로 면은 게임에서 벽이 된다. 거리 물건은 다른 이름을 쓴다.
-- 도시를 바꾸면 `python3 scripts/dungeon/build_city_data.py` 로 게임 땅 격자를 다시 만든다.
+- 도시를 바꾸면 `out/` 의 `city_zone.glb`·`views.json`·`light.jpg`·`lights.json` 을 `preview/` 로 복사하고 `python3 scripts/dungeon/build_city_data.py` 로 게임 땅 격자를 다시 만든다.
 - 옥상 바닥: 코드로 그린 판 이음매·얼룩·녹물 질감(`nv_textures.roof_tile`)을 모든 지붕에 깐다. 바닥에는 네온 없음.
 - 히어로 옥상: 실외기(팬)·배관·물탱크·계단실·안테나, 난간 턱에 가는 네온선 한 줄. 러너는 두지 않고 자리만 남긴다 — glb 의 빈 노드 `spot_runner`, `views.json` 의 `runner_spot`.
 - 하늘을 나는 자동차: 지붕 없는(위가 열린) 차체, 바퀴 자리에 부양 장치 넷. 빛은 앞등·꼬리등·부양 장치 아래 추진 빛만.

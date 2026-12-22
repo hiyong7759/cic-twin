@@ -393,22 +393,30 @@ def panel(mb, mat, a, t, n, s0, s1, z0, z1, off, uv, back=None):
 
 def shopfront(mb, a, b, L, n, rng):
     """길 쪽 1층: 가게 칸(6 m)을 이어 붙이고 위에 띠·차양·간판을 단다."""
-    t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); k = max(1, int((L - .5) / 6.0)); w = min(6.0, (L - .5) / k); s = (L - k * w) / 2
+    t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); arc = L > 13 and rng.random() < .42      # 회랑: 2층이 인도 위로 나오고 기둥이 받친다
+    if arc:
+        slab(mb, "trim_c", a, b, n, 4.35, .75, 3.0); slab(mb, "trim_d", a, b, n, 4.30, .16, 3.12, base=2.9)
+        yaw_ = math.atan2(t[1], t[0]); m_ = max(2, round(L / 6.0))
+        for i in range(m_ + 1):
+            q = .35 + (L - .7) * i / m_; c = (a[0] + t[0] * q + n[0] * 2.7, a[1] + t[1] * q + n[1] * 2.7); mb.box("trim_c", (*c, 2.18), (.55, .5, 4.36), yaw_); mb.box("trim_d", (*c, .3), (.66, .6, .6), yaw_)
+        for i in range(m_):
+            q = .35 + (L - .7) * (i + .5) / m_; c = (a[0] + t[0] * q + n[0] * 1.5, a[1] + t[1] * q + n[1] * 1.5); mb.box("lamp_w", (*c, 4.31), (2.4, .16, .05), yaw_, bottom=True); glow(*c, 3.0, (1.0, .74, .46), .9, 2.8)
+    k = max(1, int((L - .5) / 6.0)); w = min(6.0, (L - .5) / k); s = (L - k * w) / 2
     for i in range(k):
         u0, v0, u1, v1 = NS.shop_uv(rng.randrange(NS.SHOP_N)); f = min(1.0, w / 6.0); du = (u1 - u0) * f
         panel(mb, "shop", a, t, n, s + i * w + .12, s + (i + 1) * w - .12, .05, 3.95, .1, (u0, v0, u0 + du, v1))
         fin(mb, "trim_d", (a[0] + t[0] * (s + i * w), a[1] + t[1] * (s + i * w)), t, n, .3, .28, 0.02, 4.0)
         r = rng.random(); c = s + (i + .5) * w
-        if r < .42:                                                # 차양
+        if r < .42 and not arc:                                    # 차양
             m = rng.choice(("awn_r", "awn_t", "awn_y", "trim_d")); A = lambda q, o: (a[0] + t[0] * q + n[0] * o, a[1] + t[1] * q + n[1] * o)
             p0, p1, q0, q1 = A(c - w * .42, .1), A(c + w * .42, .1), A(c - w * .42, 1.7), A(c + w * .42, 1.7)
             mb.quad(m, [(*q0, 3.0), (*q1, 3.0), (*p1, 3.75), (*p0, 3.75)]); mb.quad(m, [(*q0, 2.72), (*q1, 2.72), (*q1, 3.0), (*q0, 3.0)])
         if r > .3:                                                 # 가로 간판
             ww = min(w * .82, 4.6); led = rng.random() < .35
             uv = NT.led_uv(rng.randrange(16)) if led else NT.sign_uv(rng.randrange(32)); h = ww / 2 if led else ww / 4
-            panel(mb, "led" if led else "signs", a, t, n, c - ww / 2, c + ww / 2, 4.5, 4.5 + h, .4, uv, back="trim_d")
+            panel(mb, "led" if led else "signs", a, t, n, c - ww / 2, c + ww / 2, 4.5 if not arc else 5.12, (4.5 if not arc else 5.12) + h, .4 if not arc else 3.0, uv, back="trim_d")
     slab(mb, "trim_d", a, b, n, 4.0, .45, .34)
-    if L > 9:
+    if L > 9 and not arc:
         z = 6.0; A = lambda q, o: (a[0] + t[0] * q + n[0] * o, a[1] + t[1] * q + n[1] * o, z)
         if rng.random() < .6:
             mb.beam("metal", A(.4, .42), A(L - .4, .42), .46); q = 1.5
@@ -517,13 +525,17 @@ def stall(mb, x, y, yaw, rng):
         c = A(1.35, l, .45); mb.box("metal_d", c, (.32, .32, .06), yaw); mb.beam("metal_d", A(1.35, l, 0), A(1.35, l, .45), .08)
 
 
-def cable(mb, a, b, sag, w=.05):
+def cable(mb, a, b, sag, w=.05, bulbs=False):
     """늘어진 전선."""
     p = None
     for i in range(7):
         t = i / 6; q = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t))
         if p: mb.beam("trim_d", p, q, w)
+        if bulbs and 0 < i < 6:
+            for e in (-.33, 0, .33):
+                u = t + e / 6; c = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u - sag * 4 * u * (1 - u) - .14); mb.box("lamp_w", c, (.12, .12, .16), 0, bottom=True)
         p = q
+    if bulbs: glow((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5, (1.0, .70, .40), .8, 3.6)
 
 
 def footbridge(mb, p, q, z, rng):

@@ -58,7 +58,7 @@ def grade(path, day=False, seed=5):
     k = .16 if day else .34; a = 1 - (1 - a) * (1 - k * bl(10)) * (1 - k * .9 * bl(42)) * (1 - k * .6 * bl(120))
     L = a.mean(-1, keepdims=True)
     if day: sh, hi, c, sat = np.array([.975, 1.0, 1.02]), np.array([1.035, 1.005, .94]), 1.10, 1.04
-    else: sh, hi, c, sat = np.array([.80, 1.04, 1.02]), np.array([1.06, 1.0, .90]), 1.20, 1.08
+    else: sh, hi, c, sat = np.array([.82, 1.02, 1.03]), np.array([1.07, 1.0, .90]), 1.28, 1.24
     t = np.clip(L * 1.5, 0, 1); a = a * (sh * (1 - t) + hi * t)
     L = a.mean(-1, keepdims=True); a = L + (a - L) * sat; p = .36 if not day else .45; a = np.clip(a, 0, 1.2); a = np.where(a < p, p * (a / p) ** c, 1 - (1 - p) * np.clip((1 - a) / (1 - p), 0, 1) ** c)
     if not day: a = a + np.array([.004, .012, .013]) * (1 - np.clip(L * 3, 0, 1))
@@ -87,9 +87,9 @@ def film(sc, V, w, h, spp, day, out, gpu=False):
         for t in bpy.data.materials:
             if t.name.startswith("fac_"): _em(t.name, 2.4 if not high else 3.2)
             if t.name.startswith("neon_"): _em(t.name, 5.5)
-        haze(.0016 if high else 0.0066, (.62, .95, .90), 260 if high else 120, .45)
+        haze(.0016 if high else 0.0066, (.70, .95, .93), 260 if high else 120, .45)
         n1 = lamp_spots(cam, 330 if not high else 700, 1500 if not high else 2600, fwd=fwd); n2 = headlights(cam, 140, 260)
         print("등", n1, n2)
-    sc.view_settings.exposure = .55 if day else .45
+    sc.view_settings.exposure = .55 if day else .60
     sc.camera = camera("film", V["loc"], V["tgt"], V["lens"]); sc.render.film_transparent = False; sc.compositing_node_group = None
     sc.render.filepath = out; bpy.ops.render.render(write_still=True); grade(out, day)

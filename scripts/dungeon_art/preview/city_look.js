@@ -29,6 +29,7 @@ export function nightEnv(renderer) {
 export function patchLook(m, look, { reflect = false } = {}) {
   if (!m || m.isMeshBasicMaterial || m.userData.look) return;
   m.userData.look = true;
+  if (FLOOR.test(m.name || '')) m.envMapIntensity = 0.3;                 // 둘레 그림이 바닥에 큰 얼룩으로 비치지 않게
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
@@ -52,8 +53,8 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${wet ? 'unifor
       .replace('#include <opaque_fragment>', (wet ? `
   if (uRk > 0.0) {
     vec4 rc = uRm * vec4(vLw, 1.0); vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), nn = normalize(normal), vv = normalize(vViewPosition);
-    vec2 no = (nn - up).xy; no = sign(no) * max(abs(no) - 0.012, 0.0); vec2 ruv = rc.xy / rc.w + no * 0.14; float ro = clamp(roughnessFactor, 0.05, 1.0), s = 0.004 + 0.07 * ro; vec3 acc = vec3(0.0);
-    for (int i = -3; i <= 3; i++) acc += min(texture2D(uRt, ruv + vec2(float(i * i % 3 - 1) * s * 0.18, float(i) * s * 0.55)).rgb, vec3(4.0));
+    vec2 no = (nn - up).xy; no = sign(no) * max(abs(no) - 0.012, 0.0); vec2 ruv = rc.xy / rc.w + no * 0.14; float ro = clamp(roughnessFactor, 0.05, 1.0), rg = smoothstep(0.12, 0.7, ro), s = 0.004 + 0.06 * rg, lod = 1.2 + 4.0 * rg; vec3 acc = vec3(0.0);
+    for (int i = -3; i <= 3; i++) acc += min(textureLod(uRt, ruv + vec2(0.0, float(i) * s * 0.55), lod).rgb, vec3(4.0));
     float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(up, vv), 0.0, 1.0), 4.0), gl = pow(1.0 - ro, 1.4);
     outgoingLight += acc / 7.0 * fr * gl * uRk;
   }
@@ -81,7 +82,7 @@ export function lampCones(look, { strength = 0.10, radius = 4.6 } = {}) {
 export class WetMirror {
   constructor(look, size = 768) {
     this.look = look; this.size = size; this.cam = new THREE.PerspectiveCamera(); this.floor = [];
-    this.rt = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, generateMipmaps: false });
+    this.rt = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     look.u.uRt.value = this.rt.texture;
   }
   collect(root) { root.traverse((o) => { if (o.isMesh && (FLOOR.test(o.name) || FLOOR.test(o.material?.name || ''))) this.floor.push(o); }); }

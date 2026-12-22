@@ -280,42 +280,68 @@ def _shop(i, rng):
         g.rectangle([60, 40, W - 60, 46], fill=tuple(int(v * .9) for v in AMB))
         return b, e
     x0, x1, y0, y1 = 18, W - 18, 30, H - 30
-    d.rectangle([x0, y0, x1, y1], fill=(20, 21, 24)); light(x0, y0, x1, y1, .62)
-    for q in range(3):               # 천장 등 줄
-        a = x0 + 24 + q * 160; g.rectangle([a, y0 + 8, a + 110, y0 + 13], fill=tuple(int(v * 1.0) for v in _mix(tone, WHT, .5)))
-    if kind in ("shelf", "cafe", "vend"):
-        cols = [(230, 80, 70), (240, 200, 70), (80, 190, 120), (90, 150, 230), (235, 235, 235), (230, 130, 190)]
-        for r in range(4):
-            y = y0 + 58 + r * 52
-            x = x0 + 8
-            while x < x1 - 14:
-                w, h = rng.randint(7, 16), rng.randint(16, 36); col = rng.choice(cols); k = .72 - .1 * r
-                g.rectangle([x, y - h, x + w, y], fill=tuple(int(v * k) for v in col)); d.rectangle([x, y - h, x + w, y], fill=col); x += w + rng.randint(1, 5)
-            g.rectangle([x0, y + 1, x1, y + 5], fill=(10, 10, 12))
-    elif kind == "bar":
-        g.rectangle([x0, y1 - 74, x1, y1], fill=(24, 12, 6)); d.rectangle([x0, y1 - 74, x1, y1], fill=(92, 50, 28))
-        g.rectangle([x0, y1 - 78, x1, y1 - 73], fill=(150, 90, 40))
-        for k in range(6):           # 손님 그림자
-            x = x0 + 40 + k * 78 + rng.randint(-10, 10)
-            if rng.random() < .75:
-                g.ellipse([x - 13, y1 - 132, x + 13, y1 - 104], fill=(8, 5, 4)); g.rounded_rectangle([x - 25, y1 - 106, x + 25, y1 - 40], 12, fill=(8, 5, 4))
-        for k in range(5):           # 천 가림막
-            x = x0 + 30 + k * 92; g.rectangle([x, y0 + 14, x + 78, y0 + 58], fill=(150, 34, 24)); d.rectangle([x, y0 + 14, x + 78, y0 + 58], fill=(170, 40, 30))
+    d.rectangle([x0, y0, x1, y1], fill=(16, 17, 19))
+    # 안이 들여다보이는 방: 뒷벽을 작게 놓고 천장·바닥·옆벽이 한 점으로 모이게 그린다
+    vx = rng.uniform(.38, .62) * W; bw, bh = 150, 88; bx0, bx1, by0, by1 = vx - bw, vx + bw, y0 + 46, y0 + 46 + bh * 1.45
+    T = lambda c, k: tuple(int(min(255, v * k)) for v in c)
+    side, deep = _mix(tone, (120, 110, 100), .45), _mix(tone, (90, 84, 80), .35)
+    g.polygon([(x0, y0), (x1, y0), (bx1, by0), (bx0, by0)], fill=T(side, .30)); g.polygon([(x0, y1), (x1, y1), (bx1, by1), (bx0, by1)], fill=T(side, .24))
+    g.polygon([(x0, y0), (bx0, by0), (bx0, by1), (x0, y1)], fill=T(side, .40)); g.polygon([(x1, y0), (bx1, by0), (bx1, by1), (x1, y1)], fill=T(side, .36)); g.rectangle([bx0, by0, bx1, by1], fill=T(deep, .62))
+    P = lambda u, v, t: (x0 + (bx0 - x0) * t + u * ((x1 - x0) + ((bx1 - bx0) - (x1 - x0)) * t), y0 + (by0 - y0) * t + v * ((y1 - y0) + ((by1 - by0) - (y1 - y0)) * t))      # u,v 0~1, t = 깊이(0 유리 ~ 1 뒷벽)
+    for u in (.22, .5, .78):         # 천장 막대 등(원근)
+        for t0, t1 in ((.05, .30), (.42, .62), (.72, .90)): a_, b_, c_, d_ = P(u - .035, 0, t0), P(u + .035, 0, t0), P(u + .035, 0, t1), P(u - .035, 0, t1); g.polygon([a_, b_, c_, d_], fill=_mix(tone, WHT, .65))
+    for v in (.25, .5, .75): g.line([P(0, 1, v), P(1, 1, v)], fill=T(side, .16), width=1)
+    for u in (.2, .4, .6, .8): g.line([P(u, 1, 0), P(u, 1, 1)], fill=T(side, .16), width=1)
+    goods = [(176, 92, 70), (188, 160, 92), (96, 132, 104), (92, 116, 150), (196, 190, 176), (150, 96, 120), (70, 74, 80)]
+    def rack(t0, t1, u, rows, k=1.0):      # 옆벽을 따라 깊이로 뻗은 진열대
+        for r in range(rows):
+            v = .24 + r * .62 / rows; n = 16
+            for q in range(n):
+                ta, tb = t0 + (t1 - t0) * q / n, t0 + (t1 - t0) * (q + .8) / n; hh = rng.uniform(.06, .12); c = T(_mix(rng.choice(goods), tone, .25), k * (.85 - .35 * ta) * rng.uniform(.5, 1)); a_, b_ = P(u, v + .13, ta), P(u, v + .13, tb); c_, d_ = P(u, v + .13 - hh, tb), P(u, v + .13 - hh, ta); g.polygon([a_, b_, c_, d_], fill=c)
+            g.line([P(u, v + .14, t0), P(u, v + .14, t1)], fill=T(tone, .5 * k), width=2)
+    def shelf_back(rows, k=1.0):
+        for r in range(rows):
+            y = by0 + (r + 1) * (by1 - by0) / (rows + .4); x = bx0 + 4
+            while x < bx1 - 6: w = rng.randint(3, 8); h = rng.randint(7, 17); g.rectangle([x, y - h, x + w, y], fill=T(_mix(rng.choice(goods), tone, .25), k * rng.uniform(.4, .9))); x += w + 1
+            g.line([(bx0, y + 1), (bx1, y + 1)], fill=T(tone, .35), width=1)
+    def body(u, t, k=.10, sit=False):       # 손님·점원 그림자
+        x, yb = P(u, 1.0, t); s_ = 1 - .55 * t; h = 150 * s_ * (.72 if sit else 1); c = T(tone, k)
+        g.ellipse([x - 11 * s_, yb - h - 1, x + 11 * s_, yb - h + 25 * s_], fill=c); g.rounded_rectangle([x - 21 * s_, yb - h + 23 * s_, x + 21 * s_, yb - h * .38], int(9 * s_) + 1, fill=c); g.rectangle([x - 15 * s_, yb - h * .45, x + 15 * s_, yb], fill=c)
+    if kind in ("shelf", "vend"):
+        shelf_back(5); rack(.02, .95, 0.0, 5); rack(.02, .95, 1.0, 5)
+        for t, u in ((.55, .5), (.22, .30)):                                       # 가운데 낮은 진열대
+            a_, b_ = P(u - .13, .62, t), P(u + .13, 1.0, t); g.rectangle([*a_, *b_], fill=T(side, .16))
+            for q in range(9): xx = a_[0] + (b_[0] - a_[0]) * q / 9; g.rectangle([xx + 1, a_[1] - rng.randint(5, 13), xx + (b_[0] - a_[0]) / 9 - 1, a_[1]], fill=T(rng.choice(goods), .7)); g.rectangle([xx + 1, a_[1] + 16, xx + (b_[0] - a_[0]) / 9 - 1, a_[1] + 27], fill=T(rng.choice(goods), .5))
+        body(.66, .35); body(.44, .8, .16)
+    elif kind in ("bar", "cafe"):
+        shelf_back(3, 1.2); a_, b_ = P(.06, .60, .42), P(.94, .60, .42); y_ = P(.5, 1, .42)[1]; g.rectangle([a_[0], a_[1], b_[0], y_], fill=(40, 22, 11)); g.rectangle([a_[0], a_[1] - 5, b_[0], a_[1]], fill=(214, 140, 74))
+        for u in (.18, .34, .5, .66, .82):
+            q = P(u, .0, .42); g.line([q, (q[0], q[1] + 42)], fill=(30, 20, 12), width=2); g.ellipse([q[0] - 9, q[1] + 38, q[0] + 9, q[1] + 52], fill=(255, 214, 150))
+            if rng.random() < .8: body(u + rng.uniform(-.03, .03), .33, .05, True)
+        body(.55, .7, .30)
+        if kind == "bar":
+            for k in range(6): xx = x0 + 6 + k * 80; g.rectangle([xx, y0, xx + 74, y0 + 40 + rng.randint(-3, 3)], fill=(126, 26, 18)); d.rectangle([xx, y0, xx + 74, y0 + 40], fill=(120, 26, 20)); g.ellipse([xx + 26, y0 + 9, xx + 48, y0 + 31], outline=(236, 190, 140), width=3)
     elif kind == "clinic":
-        g.rectangle([x0 + 40, y0 + 60, x0 + 200, y1 - 30], fill=(24, 60, 60))
-        for (a, c) in (((W - 170, y0 + 70, W - 60, y0 + 86), 1), ((W - 123, y0 + 24, W - 107, y0 + 132), 1)): g.rectangle(a, fill=(230, 255, 250))
-        g.rounded_rectangle([x0 + 70, y1 - 90, x0 + 330, y1 - 50], 14, fill=(12, 34, 34))
+        g.rectangle([vx - 60, by0 + 16, vx - 6, by0 + 70], fill=(214, 250, 244)); [g.rectangle(a, fill=(20, 110, 100)) for a in ((vx - 38, by0 + 24, vx - 28, by0 + 62), (vx - 52, by0 + 38, vx - 14, by0 + 48))]
+        for q, u in ((.35, .24), (.35, .74)): a_, b_ = P(u - .16, .70, q), P(u + .16, .80, q); g.rounded_rectangle([*a_, *b_], 6, fill=(150, 196, 190)); g.rectangle([a_[0] + 8, b_[1], a_[0] + 14, P(.5, 1, q)[1]], fill=(40, 70, 70)); g.line([P(u + .1, .0, q), P(u + .04, .42, q)], fill=(30, 60, 60), width=4); g.ellipse([P(u + .04, .42, q)[0] - 13, P(u + .04, .42, q)[1] - 5, P(u + .04, .42, q)[0] + 13, P(u + .04, .42, q)[1] + 8], fill=(240, 255, 252))
+        body(.5, .5, .12)
     elif kind == "arcade":
-        for k in range(6):
-            x = x0 + 14 + k * 78; d.rectangle([x, y0 + 70, x + 62, y1], fill=(40, 40, 60)); g.rectangle([x, y0 + 70, x + 62, y1], fill=(14, 8, 22))
-            c = colorsys.hsv_to_rgb(rng.random(), .55, 1); g.rectangle([x + 8, y0 + 86, x + 54, y0 + 126], fill=tuple(int(v * 230) for v in c)); g.rectangle([x + 8, y0 + 74, x + 54, y0 + 81], fill=tuple(int(v * 160) for v in c))
+        for sd in (0.0, 1.0):
+            for q in range(5): t0 = .04 + q * .18; c = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(rng.random(), .6, 1)); u = sd + (.16 if sd == 0 else -.16); a_, b_ = P(sd, .30, t0), P(u, .30, t0 + .03); c_, e_ = P(u, 1, t0 + .03), P(sd, 1, t0); g.polygon([a_, b_, c_, e_], fill=(16, 9, 26)); g.polygon([P(sd, .36, t0), P(u, .36, t0 + .03), P(u, .56, t0 + .03), P(sd, .56, t0)], fill=T(c, .85)); g.line([P(sd, .32, t0), P(u, .32, t0 + .03)], fill=c, width=3)
+        body(.32, .25, .06); body(.62, .4, .07); g.rectangle([bx0 + 30, by0 + 12, bx1 - 30, by0 + 34], outline=(255, 120, 220), width=3)
     elif kind == "repair":
-        for k in range(9):
-            x = x0 + 16 + k * 52; h = rng.randint(30, 90); g.rectangle([x, y0 + 40, x + 36, y0 + 40 + h], fill=(38, 24, 12)); g.rectangle([x + 6, y0 + 48, x + 30, y0 + 58], fill=rng.choice([(60, 220, 190), (230, 160, 60), (30, 26, 20)]))
-        g.rectangle([x0, y1 - 70, x1, y1 - 62], fill=(200, 140, 80)); g.rectangle([x0, y1 - 62, x1, y1], fill=(22, 14, 8))
+        rack(.05, .9, 0.0, 4, .8); shelf_back(4, .8); a_, b_ = P(.12, .62, .25), P(.96, .62, .25); g.rectangle([a_[0], a_[1], b_[0], P(.5, 1, .25)[1]], fill=(30, 20, 12)); g.rectangle([a_[0], a_[1] - 4, b_[0], a_[1]], fill=(196, 140, 84))
+        for q in range(12): xx = a_[0] + 14 + q * (b_[0] - a_[0] - 28) / 12; hh = rng.randint(8, 30); g.rectangle([xx, a_[1] - 4 - hh, xx + rng.randint(9, 22), a_[1] - 4], fill=T(rng.choice(goods), .55))
+        for q in range(5): xx = a_[0] + 30 + q * 74; g.rectangle([xx, a_[1] - 44, xx + 26, a_[1] - 24], fill=rng.choice([(70, 210, 190), (220, 150, 60), (90, 140, 220)]))
+        body(.5, .45, .10)
     elif kind == "lobby":
-        for k in range(7): g.rectangle([x0 + k * 70, y0, x0 + k * 70 + 10, y1], fill=(30, 22, 14))
-        g.rectangle([W // 2 - 70, y1 - 60, W // 2 + 70, y1], fill=(60, 40, 22))
+        for t0 in (.15, .45, .75):
+            for sd in (.05, .95): a_, b_ = P(sd - .03, 0, t0), P(sd + .03, 1, t0); g.rectangle([*a_, *b_], fill=T(tone, .55 - .3 * t0))
+        a_, b_ = P(.32, .66, .7), P(.68, 1, .7); g.rectangle([*a_, *b_], fill=(70, 46, 24)); g.rectangle([a_[0], a_[1] - 3, b_[0], a_[1]], fill=(255, 220, 160)); body(.5, .78, .2)
+    e = e.filter(ImageFilter.GaussianBlur(1.0)); g = ImageDraw.Draw(e)                 # 유리 너머라 조금 흐리게
+    for _ in range(rng.randint(2, 5)):                                                  # 유리에 붙은 전단·상표
+        xx, yy, w_, h_ = rng.randint(x0, x1 - 50), rng.randint(y0 + 60, y1 - 70), rng.randint(20, 46), rng.randint(26, 56); c = rng.choice(goods); d.rectangle([xx, yy, xx + w_, yy + h_], fill=c); g.rectangle([xx, yy, xx + w_, yy + h_], fill=T(c, .22)); [g.line([(xx + 4, yy + h_ - 6 - q * 5), (xx + w_ - 4, yy + h_ - 6 - q * 5)], fill=T(c, .1), width=2) for q in range(3)]
+    a_ = np.asarray(e, np.float32); yy_ = np.linspace(0, 1, H)[:, None, None]; e = _img(a_ * (1 - .45 * np.clip(yy_ - .72, 0, 1) / .28) * (1 + _noise(512, 64, .10, i + 3)[:H, :W, None])); g = ImageDraw.Draw(e)
     for k in range(4):               # 유리 칸막이(문틀)
         x = x0 + k * (x1 - x0) // 3; d.rectangle([x - 4, y0, x + 4, y1], fill=(24, 24, 28)); g.rectangle([x - 4, y0, x + 4, y1], fill=0)
     dx = x0 + (x1 - x0) // 3; g.rectangle([dx + 4, y1 - 130, dx + 9, y1 - 90], fill=(120, 120, 120))
