@@ -1,4 +1,4 @@
-"""러너(여자) — 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 치수로 처음부터 깎아 만든다 → runner.glb(동작 12개) + 렌더.
+"""러너(여자) — 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 치수로 처음부터 깎아 만든다 → runner.glb(동작 16개) + 렌더.
 
 왜: 사람 몸 위에 옷을 입힌 것(build_runner.py)은 시트와 계속 달랐고, 공개 모델(build_runner_stock.py)은 임시였다.
     사용자 2026-12-22 "다시 러너 기존 레퍼런스 이미지 참고해서 다시 만들어봐".
@@ -13,14 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nv_common import *
 from runner_kit import *
 from runner_kit import _fix
-import runner_motion
+import build_runner_motion
 from mathutils import Vector
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--views", default="front,side,back")
 ap.add_argument("--flat", action="store_true", help="색만 보이는 빠른 렌더(시트와 겹쳐 보기용)")
 ap.add_argument("--no-glb", action="store_true")
-ap.add_argument("--act", default=""); ap.add_argument("--frames", default="1")
 ap.add_argument("--hide", default="", help="뗄 칸 이름(쉼표). all = 기본 몸만"); ap.add_argument("--px", type=float, default=2.0, help="시트 1픽셀을 렌더 몇 픽셀로")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 sc = reset_scene()
@@ -32,6 +31,7 @@ def fr(y, xl, xr, sf, sb, n=2.3, tx=0, ty=0):
 
 
 # ───────── 뼈대(관절 자리, 픽셀) ─────────
+FINGERS = ("index", "middle", "ring", "pinky", "thumb")
 J = {
     "root": ((194.5, 412, 656), (194.5, 440, 656), None),
     "pelvis": ((194.5, 412, 292), (194.5, 411, 262), "root"),
@@ -56,12 +56,18 @@ for s_, g in (("l", 1), ("r", -1)):
         FING[s_, f] = [a, (a[0] + g * 1.2, sy, a[2] + 10.5 * ln), (a[0] - g * 1.8, sy, a[2] + 19 * ln), (a[0] - g * 6.5, sy, a[2] + 26 * ln)]
     wx = ARM[s_][2][0]
     FING[s_, "thumb"] = [(wx - g * 1.5, 421, 312), (wx - g * 3.5, 415.5, 322), (wx - g * 4, 413.5, 333), (wx - g * 2.8, 413.5, 345)]
-    for f in runner_motion.FINGERS:
+    for f in FINGERS:
         for k in range(3):
             J[f"{f}_0{k + 1}_{s_}"] = (FING[s_, f][k], FING[s_, f][k + 1], f"{f}_0{k}_{s_}" if k else "hand_" + s_)
     h, k, a, t = LEG[s_]
     J["thigh_" + s_] = (h, k, "pelvis"); J["calf_" + s_] = (k, a, "thigh_" + s_); J["foot_" + s_] = (a, t, "calf_" + s_)
     J["ball_" + s_] = (t, (t[0], t[1] - 22, t[2] + 4), "foot_" + s_)
+
+# 흔들리는 뼈: 머리카락 끝과 재킷 자락. 움직임은 web/dungeon/runner_anim.js 가 그때그때 계산한다(동작 파일에는 없다)
+for n, x, sy in (("l", 24, 412), ("r", -24, 412), ("b", 0, 436)):
+    J["hair_" + n] = ((194.5 + x * .8, sy, 60), (194.5 + x, sy + (3 if n == "b" else 0), 112), "Head")
+for n, x, sy in (("l", 34, 396), ("r", -34, 396), ("b", 0, 444)):
+    J["jkt_" + n] = ((194.5 + x * .9, sy, 160), (194.5 + x, sy, 219), "spine_03")
 
 ad = bpy.data.armatures.new("RunnerRig"); RIG = bpy.data.objects.new("RunnerRig", ad); sc.collection.objects.link(RIG)
 bpy.context.view_layer.objects.active = RIG; bpy.ops.object.mode_set(mode="EDIT")
@@ -261,7 +267,7 @@ body.base = None
 WB = Part("waist", "x"); WB.loft(WAIST, "skin", TORSO, N=28)      # 허리 끈을 붙일 바탕(팔이 걸리지 않게 허리만)
 # 손가락: 기계 손가락보다 가는 둥근 통. 마디마다 그 뼈를 따른다
 for s in "lr":
-    for f in runner_motion.FINGERS:
+    for f in FINGERS:
         J_ = [Vector(q) for q in FING[s, f]]; r0 = 2.05 if f != "pinky" else 1.75
         if f == "thumb": r0 = 2.1
         pts = [(J_[0] - (J_[1] - J_[0]) * .35, 1.05, 0), (J_[0], 1.0, 0), (J_[0].lerp(J_[1], .5), .95, 0), (J_[1], .98, .5), (J_[1].lerp(J_[2], .5), .88, 1), (J_[2], .9, 1.5), (J_[2].lerp(J_[3], .45), .78, 2), (J_[2].lerp(J_[3], .7), .6, 2), (J_[2].lerp(J_[3], .8), .3, 2)]
@@ -505,7 +511,7 @@ def fingers(P_, s):
     P_.loft([(x0 + g * 1, 429, 306, 6, 7.6, 2.8), (x0 + g * 2.8, 428.5, 315, 6.8, 9.4, 2.8), (x0 + g * 6, 428, 326, 6.8, 11.2, 3), (kx + g * .2, 428, 334, 6.2, 11.8, 3), (kx + g * .2, 428, 339.5, 5.2, 11, 3)], "glove", rigid("hand_" + s), N=10, off=.5)
     P_.patch([(x0 + g * 6.4 - 1.8, 317), (x0 + g * 6.4 + 1.8, 317), (kx + g * 1.4 + 1.8, 330), (kx + g * 1.4 - 1.8, 330)], "front", "plate", h=1.0, tone=1)
     P_.patch([(435, 319), (438.5, 319), (438.8, 334), (436, 334)], "left" if s == "l" else "right", None, "neon_c", h=.9)
-    for f in runner_motion.FINGERS:
+    for f in FINGERS:
         J_ = FING[s, f]; wd = 5.4 if f != "pinky" else 4.6
         for k in range(3):
             a, b = Vector(J_[k]), Vector(J_[k + 1]); a = a - (b - a) * .06; bone = rigid(f"{f}_0{k + 1}_{s}"); w0 = wd * (1 - .07 * k); d0 = wd * (1.02 - .1 * k)
@@ -675,12 +681,31 @@ for s, cx, g in (("r", 153.2, -1), ("l", 294.5, 1)):
 OBJS = [p.build(MATS, RIG) for p in PARTS]
 print("조각", len(OBJS), "삼각형", sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in OBJS))
 SOLE = {s: [P3(cx + a, sy, 656.5) for a in (-14, 14) for sy in (374, 460)] for s, cx in (("l", 294.5), ("r", 153.2))}
-ACTS = runner_motion.make_actions(RIG, SOLE)
-RIG.animation_data.action = ACTS["idle"]; sc.frame_set(1)
+
+
+def sway(name, parents, bones, part):
+    """자락 쪽 점을 흔들리는 뼈로 나눠 묶는다. part(x, sy, y) → (흔들릴 정도 0~1, 왼, 오른, 뒤 몫)"""
+    o = next(o for o in OBJS if o.name.startswith(name)); g = {b: o.vertex_groups.get(b) or o.vertex_groups.new(name=b) for b in bones}; idx = {o.vertex_groups[p].index: o.vertex_groups[p] for p in parents if p in o.vertex_groups}
+    for v in o.data.vertices:
+        x, sy, y = v.co.x / S, 412 + v.co.y / S, GROUND - v.co.z / S; k, *w = part(x, sy, y)
+        if k <= .02: continue
+        have = [(e.group, e.weight) for e in v.groups if e.group in idx]; t = sum(a for _, a in have) * k
+        for gi, a in have: idx[gi].add([v.index], a * (1 - k), "REPLACE")
+        w = [a if a > .12 else 0 for a in w]; n = sum(w) or 1
+        for b, a in zip(bones, w):
+            if a: g[b].add([v.index], t * a / n, "REPLACE")
+
+
+def three(x, back, half):                                                # 옆으로 간 정도와 뒤로 간 정도 → 왼·오른·뒤 몫
+    b = ss(back); l = ss(.5 + x / half); return (l * (1 - b), (1 - l) * (1 - b), b)
+
+
+sway("slot_hair", ("Head",), ("hair_l", "hair_r", "hair_b"), lambda x, sy, y: (ss((y - 56) / 52) * (.45 + .55 * ss((sy - 388) / 16)), *three(x, (sy - 414) / 18, 26)))
+sway("slot_jacket", ("spine_01", "spine_02", "spine_03"), ("jkt_l", "jkt_r", "jkt_b"), lambda x, sy, y: (.85 * ss((y - 150) / 66) * (1 - ss((abs(x) - 44) / 8)), *three(x, (sy - 420) / 16, 20)))
 if not args.no_glb:
     gp = os.path.join(OUT, "runner.glb")
-    export_glb(gp, [RIG] + OBJS, anim=True, extras=True)
-    runner_motion.strip_lower(gp)
+    export_glb(gp, [RIG] + OBJS, anim=False, extras=True)
+    build_runner_motion.inject(gp)                                      # 동작 넣기(runner_clips.npz)
 
 # ───────── 렌더: 시트와 같은 크기의 평행 투영 ─────────
 if args.hide:
@@ -700,11 +725,7 @@ if views:
             lo.rotation_euler = (Vector((0, 0, .9)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     mid = (GROUND - 330) * S
     D = {"front": (0, -6, 0), "side": (6, 0, 0), "back": (0, 6, 0), "right": (-6, 0, 0), "q": (3.4, -4.9, .6), "qr": (-3.4, -4.9, .6), "qb": (3.6, 4.8, .6), "head": (2.2, -5.5, .3), "headr": (-3.8, -4.6, .3), "game": (0, -4.4, 5.2)}
-    A = ACTS.get(args.act)
-    if A: RIG.animation_data.action = A
-    for fno in [int(x) for x in args.frames.split(",")]:
-        sc.frame_set(fno)
-        for v in views:
-            hd = v.startswith("head"); tgt = Vector((0, -.01 if v in ("side", "right") else 0, 1.52 if hd else mid)); cam = camera("c_" + v, tuple(tgt + Vector(D[v])), tuple(tgt), 85)
-            cam.data.type = "ORTHO"; cam.data.ortho_scale = (150 if hd else H_) * S; sc.camera = cam
-            sc.render.filepath = os.path.join(OUT, f"sheet_{v}{'_bare' if args.hide else ''}{'_' + args.act + '_' + str(fno) if A else ''}.png"); bpy.ops.render.render(write_still=True)
+    for v in views:
+        hd = v.startswith("head"); tgt = Vector((0, -.01 if v in ("side", "right") else 0, 1.52 if hd else mid)); cam = camera("c_" + v, tuple(tgt + Vector(D[v])), tuple(tgt), 85)
+        cam.data.type = "ORTHO"; cam.data.ortho_scale = (150 if hd else H_) * S; sc.camera = cam
+        sc.render.filepath = os.path.join(OUT, f"sheet_{v}{'_bare' if args.hide else ''}.png"); bpy.ops.render.render(write_still=True)

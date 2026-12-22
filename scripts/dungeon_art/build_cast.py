@@ -383,9 +383,34 @@ def hand(m, c, d, up, w, col, k=1.0, curl=.5):
     o = c + d * .03 * k + s * .036 * k; m.tube([o, o + d * .03 * k + s * .022 * k - u * .010, o + d * .058 * k + s * .018 * k - u * .022], (.013 * k, .012 * k, .008 * k), w, "toon", N=6, col=col, line=.004)
 
 
-def talk_idle(m, extra=lambda t: {}, sway=1.0):
-    br = lambda t, k=1: {"spine": dict(r=[("x", .012 * k * sin(2 * pi * t)), ("z", .012 * k * sway * sin(2 * pi * t))]), "chest": dict(s=1 + .006 * sin(2 * pi * t)), "head": dict(r=[("y", .10 * k * sin(2 * pi * t + .5)), ("x", .02 * sin(4 * pi * t))])}
-    m.anim("Idle", 4.0, lambda t: mix(br(t), extra(t))); return br
+PEOPLE = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cast_idle.npz"))      # 사람을 기록한 서 있는 동작(build_runner_motion.py 가 만든다)
+def inv(q): return A(-q[0], -q[1], -q[2], q[3])
+def ax_ang(q): s = float(np.linalg.norm(q[:3])); return [(tuple(q[:3] / s), 2 * math.atan2(s, float(q[3])))] if s > 1e-7 else []
+
+
+def people(m, who, extra=lambda t: {}, arms=.8, gain=1.0):
+    """사람이 가만히 서 있을 때의 무게 옮기기·숨·고갯짓을 이 사람의 자세 위에 얹는다. 발은 바닥에 붙박고 골반이 움직인 만큼 무릎을 굽힌다. fn(t 0~1) = 8초"""
+    par = dict(root=None, spine="root", chest="spine", neck="chest", head="neck", arml="chest", forel="arml", armr="chest", forer="armr"); par = {b: p for b, p in par.items() if b in m.bn}; at = lambda b: m.bp[m.bn.index(b)]
+    def scaled(q, k): r = ax_ang(q); return quat(r[0][0], r[0][1] * k) if r else A(0, 0, 0, 1)
+    def legs(mv, Q):                                                    # 엉덩이가 옮겨 간 자리에서 제자리 발목까지 두 마디로 잇는다
+        out = {}; hips = {n: at("root") + mv + rotq(Q, at("leg" + n) - at("root")) for n in "lr"}; foot = {n: at("shin" + n) * (1, 0, 1) + A(0, .09, -.005) for n in "lr"}
+        L = {n: (np.linalg.norm(at("shin" + n) - at("leg" + n)), np.linalg.norm(foot[n] - at("shin" + n))) for n in "lr"}; dn = max(0, max(np.linalg.norm(hips[n] - foot[n]) - sum(L[n]) * .9985 for n in "lr")) * 1.02
+        for n in "lr":
+            h = hips[n] - A(0, dn, 0); a, b = L[n]; v = foot[n] - h; d = min(np.linalg.norm(v), (a + b) * .9995); v = nrm(v); f = nrm(A(0, 0, 1) - v * v[2]); c = (a * a + d * d - b * b) / (2 * a * d); k = h + a * (v * c + f * math.sqrt(max(0, 1 - c * c)))
+            q1 = between(at("shin" + n) - at("leg" + n), k - h); q2 = between(foot[n] - at("shin" + n), foot[n] - k); out["leg" + n] = dict(r=ax_ang(qmul(inv(Q), q1))); out["shin" + n] = dict(r=ax_ang(qmul(inv(q1), q2)))
+        return dn, out
+    def body(t, k=1.0):
+        x = t * 120; i = min(119, int(x)); f = x - i; g = lambda key: PEOPLE[f"{who}.{key}"][i] * (1 - f) + PEOPLE[f"{who}.{key}"][i + 1] * f
+        W = {b: scaled(g(b), gain * k * (.6 if b == "root" else 1)) for b in par}; mv = A(*g("move")) * gain; dn, out = legs(mv, W["root"])
+        for b, p in par.items(): q = qmul(inv(W[p]), W[b]) if p else W[b]; out[b] = dict(r=ax_ang(scaled(q, arms) if b[:3] in ("arm", "for") else q))
+        out["root"]["m"] = tuple(mv - A(0, dn, 0)); out["chest"]["s"] = 1 + .006 * sin(4 * pi * t); return out
+    m.anim("Idle", 8.0, lambda t: mix(body(t), extra(t * 2 % 1 if t < 1 else 1))); return body
+
+
+def rotq(q, v): u, w = q[:3], q[3]; return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+def between(a, b): a, b = nrm(a), nrm(b); q = np.append(np.cross(a, b), 1 + a @ b); return q / np.linalg.norm(q)
+def beat(t, a, up, hold, dn):                                           # 손짓 한 번(초): a 에 시작해 up 동안 올리고 hold 만큼 머물다 dn 동안 내린다. 올리기 전에 살짝 반대로 뺀다
+    s = t * 8 - a; return ss(s / up) * (1 - ss((s - up - hold) / dn)) - .10 * sin(pi * min(1, max(0, (s + .22) / .22))) * (s < 0)
 
 
 # ── 정비공 미로: 용접면, 등에 진 기계 팔 둘 ──
@@ -429,7 +454,8 @@ def miro():
             o = c + d * .20; m.plate([(.055 * cos(k * 1.047), .055 * sin(k * 1.047)) for k in range(6)], .035, "tube", w_, o, (1, 0, 0), (0, .8, -.5), grad=1); m.ball(o, .028, w_, "core", 8)
         else: m.sweep([c, c + d * .10, c + d * .17, c + d * .22], [(.032, .032), (.030, .030), (.018, .018), (.012, .012)], "toon", w_, 10, col="amber", line=.006, caps=True); m.ball(c + d * .235, .020, w_, "hot", 8); m.tube([c + d * .24, c + d * .30], (.009, .001), w_, "core", N=6)
     rig = lambda t, k=1: {**{f"rigl{i}": dict(r=[("x", .06 * k * sin(2 * pi * t + i)), ("z", .05 * k * sin(4 * pi * t + i))]) for i in range(4)}, **{f"rigr{i}": dict(r=[("x", .07 * k * sin(4 * pi * t + i * 1.3)), ("z", .05 * k * cos(2 * pi * t + i))]) for i in range(4)}, "forel": dict(r=[("x", .05 * sin(4 * pi * t))])}
-    br = talk_idle(m, rig); m.anim("Talk", 2.4, lambda t: mix(br(t, 1.4), rig(t, 1.6), {"head": dict(r=[("x", .10 * sin(4 * pi * t))]), "armr": dict(r=[("x", -.35 * sin(pi * t) ** 2)]), "forer": dict(r=[("x", -.7 * sin(pi * t) ** 2)])})); return m
+    br = people(m, "miro", rig)                                         # 말할 때: 고개를 먼저 들고, 손으로 두 번 짚어 가며 설명한다
+    m.anim("Talk", 8.0, lambda t: (lambda a, b, h: mix(br(t), rig(t * 3 % 1 if t < 1 else 1, 1.3), {"head": dict(r=[("x", -.10 * h + .12 * b), ("z", .07 * a), ("y", -.12 * b)]), "chest": dict(r=[("y", .08 * a - .06 * b), ("x", .03 * b)]), "armr": dict(r=[("x", -.42 * a), ("z", -.12 * a)]), "forer": dict(r=[("x", -.62 * a - .10 * sin(8 * pi * t) * a), ("y", .35 * a)]), "arml": dict(r=[("x", -.22 * b)]), "forel": dict(r=[("x", -.40 * b)])}))(max(beat(t, .7, .45, .9, .7), .8 * beat(t, 5.1, .40, .5, .8)), beat(t, 3.0, .45, .8, .7), max(beat(t, .45, .4, 1.1, .8), beat(t, 4.9, .4, .6, .8)))); return m
 
 
 # ── 쉼터지기 하랑: 연꽃 우산, 김 나는 찻잔, 여민 긴 옷 ──
@@ -465,7 +491,8 @@ def harang():
         for i in range(n): petal(m, top + A(0, .035 + .02 * k, 0), (i + off) / n * 2 * pi, .015, L, wd, lift, "canopy", curl=.95 if k == 0 else .5, cup=-.12 if k == 0 else .1, grad=((.95, .05), (.7, 0), (.3, 0))[k], ribs=7, rows=11, cols=7)
     for i in range(9): a = (i + .5) / 9 * 2 * pi; d = A(sin(a), 0, cos(a)); m.tube([top + A(0, .01, 0), top + d * .30 + A(0, .02, 0), top + d * .52 + A(0, -.09, 0)], .005, "canopy", "toon", N=5, n=7, col="steel"); e = top + d * .535 + A(0, -.10, 0); m.tube([e, e + A(0, -.07, 0)], .004, "canopy", n=2, grad=1); m.ball(e + A(0, -.085, 0), .013, "canopy", "hot", 6)
     ex = lambda t: {"canopy": dict(r=[("y", 2 * pi / 9 * t)]), "umb": dict(r=[("z", .025 * sin(2 * pi * t))]), "hem": dict(r=[("z", .02 * sin(2 * pi * t)), ("x", .015 * cos(2 * pi * t))]), "steam": dict(m=(0, .018 * sin(4 * pi * t), 0), r=[("y", 2 * pi * t)])}
-    br = talk_idle(m, ex); m.anim("Talk", 2.4, lambda t: mix(br(t, 1.3), ex(t), {"spine": dict(r=[("x", .13 * sin(pi * t) ** 2)]), "head": dict(r=[("x", .12 * sin(pi * t) ** 2)]), "forel": dict(r=[("x", -.16 * sin(pi * t) ** 2)])})); return m
+    br = people(m, "harang", ex, arms=.35)                    # 말할 때: 찻잔을 권하며 고개를 숙이고, 천천히 두 번 끄덕인다
+    m.anim("Talk", 8.0, lambda t: (lambda a, n: mix(br(t), ex(t * 2 % 1 if t < 1 else 1), {"spine": dict(r=[("x", .10 * a)]), "chest": dict(r=[("x", .06 * a), ("y", -.07 * a)]), "neck": dict(r=[("x", .05 * a)]), "head": dict(r=[("x", .10 * a + .13 * n), ("z", -.08 * a)]), "arml": dict(r=[("x", -.26 * a)]), "forel": dict(r=[("x", -.14 * a)])}))(beat(t, .8, .8, 1.2, 1.0), beat(t, 4.6, .28, .04, .35) + .7 * beat(t, 5.4, .28, .04, .40))); return m
 
 
 # ── 소식꾼 비토: 옥상의 두건 인물 + 소식이 흐르는 얼굴 화면 + 소식 종이비행기 ──
@@ -505,7 +532,8 @@ def vito():
         for g in (1, -1): m.plate([(-.044, -h * .8), (.044, -h * .8), (.044, h * .8), (-.044, h * .8)], .002, "sign", b, c + A(g * .007, 0, 0), (0, 0, -g), uvbox=glyph_uv((0, 1, 3)[k], 2 + k))
     m.plate([(-.075, 0), (.075, 0), (.075, .045), (-.075, .045)], .008, "toon", "orbit", (-.42, 1.60, .25), (.86, 0, .5), col="frame", line=.004); m.plate([(-.068, .006), (.068, .006), (.068, .039), (-.068, .039)], .003, "sign", "orbit", (-.42, 1.60, .25) + A(-.003, 0, .006), (.86, 0, .5), uvbox=(2 / 8 + .02, .02, 2 / 8 + .10, .13))
     ex = lambda t: {"orbit": dict(r=[("y", -2 * pi * t)], m=(0, .04 * sin(4 * pi * t), 0)), "plane": dict(r=[("z", .30 + .12 * sin(4 * pi * t)), ("x", -.14 * cos(4 * pi * t))]), "trail": dict(r=[("y", .28 + .16 * sin(6 * pi * t - .8)), ("x", .10 * sin(4 * pi * t))]), "trail2": dict(r=[("y", .28 + .24 * sin(6 * pi * t - 1.8))]), "hem": dict(r=[("x", .03 * sin(2 * pi * t)), ("z", .025 * cos(2 * pi * t))]), "tail": dict(r=[("x", .06 * sin(2 * pi * t - .8))]), "mast": dict(r=[("z", .012 * sin(4 * pi * t))])}
-    br = talk_idle(m, ex); m.anim("Talk", 3.0, lambda t: mix(br(t, 1.3), ex(t), {"spine": dict(r=[("x", .10 * sin(pi * t) ** 2)]), "arml": dict(r=[("x", -.30 * sin(2 * pi * t) ** 2)]), "head": dict(r=[("z", .08 * sin(4 * pi * t))])})); return m
+    br = people(m, "vito", ex, arms=.7)                                 # 말할 때: 소식을 건네듯 손을 내밀고, 비밀 얘기처럼 몸을 기울인다
+    m.anim("Talk", 8.0, lambda t: (lambda a, b: mix(br(t), ex(t * 2 % 1 if t < 1 else 1), {"spine": dict(r=[("x", .11 * b)]), "chest": dict(r=[("y", -.14 * a + .10 * b), ("x", .05 * b)]), "head": dict(r=[("z", .10 * a - .09 * b), ("y", .12 * a), ("x", .06 * b)]), "arml": dict(r=[("x", -.38 * a - .20 * b), ("z", .10 * a)]), "handl": dict(r=[("x", -.25 * a)])}))(max(beat(t, .6, .5, .9, .8), .7 * beat(t, 5.6, .45, .4, .8)), beat(t, 3.0, .7, 1.0, .8))); return m
 
 
 CAST = {"mob_glyph": glyph, "mob_lantern": lantern, "mob_rush": rush, "mob_lotus": lotus, "mob_giant": giant, "mob_dragon": dragon, "npc_miro": miro, "npc_harang": harang, "npc_vito": vito}

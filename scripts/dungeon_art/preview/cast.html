@@ -30,9 +30,10 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { holoize, holoTime } from "../../../web/dungeon/holo.js";      // 게임과 같은 재질(저장소의 web/dungeon)
+import { RunnerAnim } from "../../../web/dungeon/runner_anim.js";      // 게임과 같은 러너 재생기
 
 const CAST = [
-  ["runner", "러너", "나", "아래 단추로 부품을 하나씩 떼어 보세요. 떼면 기본 몸이 나옵니다.", 4, 1.72],
+  ["runner", "러너", "나", "달리기를 누른 채 쏘기·구르기를 눌러 보세요. 셋째 줄 단추로 부품을 떼면 기본 몸이 나옵니다.", 4, 1.72],
   ["mob_glyph", "네온 글자 떼", "적 · 무리", "간판에서 떨어진 네온 글자들. 획을 접었다 펴며 떼 지어 날아온다.", 0, 1.0],
   ["mob_lantern", "떠도는 연등", "적 · 추격", "야시장 처마에서 끊어진 연등 사슬. 얼굴 자리에 깨진 간판 글자를 달고 물결치며 쫓아온다.", 1, 1.6],
   ["mob_rush", "잔상 폭주차", "적 · 돌진", "광고 속에서 뛰쳐나온 비행차. 너무 빨라 제 잔상을 겹겹이 끌고 들이받는다.", 3, 1.7],
@@ -45,7 +46,8 @@ const CAST = [
 ];
 const TINT = [["분홍", 0xff2bd6, 0x19f0ff], ["하늘", 0x19d8ff, 0xff4be0], ["보라", 0x9a5bff, 0x19f0ff], ["주황", 0xff7a3a, 0x19f0ff], ["초록", 0x5dff6a, 0x19f0ff], ["은빛", 0xa9b8e8, 0x19f0ff]];
 const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0 };
-const ME = { idle: "Idle", walk: "Walking", run: "Running", sweep: "Punch", roll: "Roll", down: "Death" };      // 러너의 온몸 동작 → 여기 단추 이름
+// 러너는 재생기가 동작을 잇는다: 걸음(가만히·걷기·달리기)을 고른 채 한 번 하는 동작을 누르면 그 위에 겹친다
+const ME = [["Idle", "가만히", "idle"], ["Walking", "걷기", "walk"], ["Running", "달리기", "run"], ["Punch", "쏘기", "shot"], ["Wave", "파동", "wave"], ["Trap", "잔상", "trap"], ["Guard", "반격막", "guard"], ["Sweep", "휩쓸기", "sweep"], ["Roll", "구르기", "roll"], ["Hurt", "맞음", "hurt"], ["Drink", "물약", "drink"], ["Death", "쓰러짐", "down"]];
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
 const R = new THREE.WebGLRenderer({ canvas: $("#view"), antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2));
 R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;                       // 게임(view.js)과 같은 값
@@ -62,12 +64,13 @@ async function load(url) { for (const u of [url, url + ".wasm"]) { const q = awa
 await Promise.all(CAST.map(async ([id]) => {
   try {
     const me = id === "runner", g = await load(me ? "runner.glb" : `cast/${id}.glb`), h = me ? { tint() {} } : holoize(g.scene), mx = new THREE.AnimationMixer(g.scene), box = new THREE.Box3().setFromObject(g.scene);
-    if (me) { g.scene.traverse((o) => { o.frustumCulled = false; }); g.animations = g.animations.filter((a) => ME[a.name.toLowerCase()]); g.animations.forEach((a) => (a.name = ME[a.name.toLowerCase()])); }
-    if (id in DEF) h.tint(TINT[DEF[id]][1], TINT[DEF[id]][2]); all[id] = { root: g.scene, holo: h, mx, clips: g.animations, h: box.max.y, w: Math.max(box.max.x, -box.min.x) }; group.add(g.scene);
+    let run = null; if (me) { g.scene.traverse((o) => { o.frustumCulled = false; }); run = new RunnerAnim(mx, Object.fromEntries(g.animations.map((a) => [a.name.toLowerCase(), a])), { inPlace: true }); g.animations = ME.map(([name, text]) => ({ name, text })); }
+    if (id in DEF) h.tint(TINT[DEF[id]][1], TINT[DEF[id]][2]); all[id] = { root: g.scene, holo: h, mx: run || mx, run, clips: g.animations, h: box.max.y, w: Math.max(box.max.x, -box.min.x) }; group.add(g.scene);
   } catch (e) { if (!/ 404/.test(String(e))) console.error(id, e?.stack || String(e)); }
 }));
 let cur = null;
-function play(name) { const list = cur ? [all[cur]] : Object.values(all); for (const o of list) { const c = o.clips.find((x) => x.name === name) || o.clips[0]; if (!c) continue; o.mx.stopAllAction(); const a = o.mx.clipAction(c); if (name === "Death") { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } a.reset().play(); } document.querySelectorAll("#act button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === name)); }
+function runner(o, name) { const n = (ME.find((m) => m[0] === name) || ME[0])[2]; if (o.run.act?.n === "down") o.run.reset(); if (["idle", "walk", "run"].includes(n)) { o.run.locomote(n); o.gait = name; } else o.run.fire(n); }
+function play(name) { const list = cur ? [all[cur]] : Object.values(all); for (const o of list) { if (o.run) { runner(o, name); continue; } const c = o.clips.find((x) => x.name === name) || o.clips[0]; if (!c) continue; o.mx.stopAllAction(); const a = o.mx.clipAction(c); if (name === "Death") { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } a.reset().play(); } document.querySelectorAll("#act button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === name)); }
 function look(id, az = 35, el = 14, k = 1, aim = null) {
   const o = all[id], h = o ? o.h : 2.2, d = o ? Math.max(h * 1.15, o.w * 1.5, 1.1) / Math.tan(16 * Math.PI / 180) * .62 * k * Math.max(1, .95 / cam.aspect) : 17 * k * Math.max(1, 1.45 / cam.aspect), a = az * Math.PI / 180, e = el * Math.PI / 180, ty = o ? h * .5 : 1.7;
   const [ox, oy, oz] = aim || [0, ty, 0]; ctl.target.set(ox, oy, oz); cam.position.set(ox + Math.sin(a) * Math.cos(e) * d, oy + Math.sin(e) * d, oz + Math.cos(a) * Math.cos(e) * d); ctl.update();
@@ -83,7 +86,7 @@ function show(id) {
   if (id) { for (const k of ids) { all[k].root.visible = k === id; all[k].root.position.set(0, k === "runner" && !worn("boots") ? -0.031 : 0, 0); } }
   else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_lantern: [-1.75, .6], mob_lotus: [1.8, .5], mob_glyph: [.2, 2.0], npc_miro: [-5.6, .4], npc_harang: [5.6, .5], npc_vito: [-4, 1.5], runner: [-1.6, 3.0] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
   const c = CAST.find((x) => x[0] === id); $("#name").textContent = c ? `${c[1]} — ${c[2]}` : "NEON-V 러너·적·동네 사람"; $("#desc").textContent = c ? c[3] : "빨강 = 적, 주황 = 동네 사람. 아래에서 하나를 골라 돌려 보세요.";
-  $("#act").innerHTML = ""; const names = id ? all[id].clips.map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", ACT[n] || n, () => play(n), n);
+  $("#act").innerHTML = ""; const names = id ? all[id].clips.map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", (id && all[id].clips.find((x) => x.name === n)?.text) || ACT[n] || n, () => play(n), n);
   $("#tone").innerHTML = ""; if (id === "runner") { btn("#tone", "모두 떼기", () => PARTS.forEach(([k]) => part(k, false)), "-"); btn("#tone", "모두 입기", () => PARTS.forEach(([k]) => part(k, true)), "+"); for (const [k, t] of PARTS) btn("#tone", t, () => part(k, !worn(k)), k); PARTS.forEach(([k]) => part(k, worn(k))); }
   if (id && id.startsWith("mob")) TINT.forEach(([t, a, b]) => btn("#tone", t, () => all[id].holo.tint(a, b)));
   document.querySelectorAll("#who button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === (id || ""))); play("Idle"); size(); look(id);

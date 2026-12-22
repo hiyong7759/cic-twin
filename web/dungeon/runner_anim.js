@@ -1,68 +1,220 @@
-// 러너 동작 재생기 — 걷는 중에도 쏘고, 맞고, 물약을 마시게 한다. 규칙은 계산하지 않는다(DGE-09).
-// 존재 이유: 러너 glb 에는 걷기·달리기·서 있기(온몸) 말고 윗몸 동작(shot·wave·trap·guard·hurt·drink)과
-//   온몸 동작(sweep·roll·down)이 따로 들어 있다. 이름 그대로 한 번 재생하는 일을 한 곳에 모아, 화면(view.js)은
-//   사건이 났을 때 fire('shot') 한 줄과 매 프레임 locomote('run') 한 줄만 부른다.
-// 방식: 걷기·달리기·서 있기 클립을 아랫몸 / 윗몸 두 벌로 쪼개 따로 재생한다. 윗몸 동작이 오면 윗몸 쪽만 갈아 끼우고
-//   발은 그대로 걷게 두며, 온몸 동작(sweep·roll·down)이 오면 둘 다 비운다. (같은 뼈에 두 동작을 겹치면 반반 섞이므로 쪼개서 쓴다)
-// 동작 이름과 사건(규칙부 note)의 짝은 scripts/dungeon_art/README.md 「러너 동작」 표.
-import * as THREE from 'three';
+// 러너 동작 재생기 — 사람처럼 무게를 싣고 움직이게 한다. 규칙은 계산하지 않는다(DGE-09).
+// 존재 이유: 동작 파일을 번갈아 틀기만 하면 발이 미끄러지고, 멈출 때 뚝 서고, 뛰는 쪽과 쏘는 쪽이 따로 논다
+//   (사용자 2026-12-22 "캐릭터 애니메이션이 너무 부자연스럽거든"). 그래서 러너가 실제로 움직인 거리와 방향을 매 프레임 재서 자세를 맞춘다.
+// 하는 일(순서대로)
+//   1. 걸음: 서 있기·걷기·가벼운 달리기·달리기·전력 질주를 속도에 맞춰 섞고, 보폭만큼만 발을 굴린다(발이 미끄러지지 않음)
+//   2. 싸움 동작: 달리는 중이면 윗몸만, 서 있으면 다리까지 쓴다. 쏘는 쪽으로 윗몸을 돌리고, 등 뒤를 쏘면 뒷걸음질한다
+//   3. 이어짐: 동작이 바뀌는 순간의 자세와 빠르기를 이어받아 부드럽게 넘긴다(관성 이음)
+//   4. 무게: 출발·정지·방향 전환 때 몸이 쏠리고, 멈추면 무릎이 눌린다. 맞으면 맞은 만큼 밀린다
+//   5. 발: 디딘 발은 땅에 붙어 있고, 서서 몸을 돌리면 발을 떼어 옮겨 딛는다
+//   6. 머리카락·재킷(hair_*, jkt_* 뼈가 있으면)은 몸을 따라 늦게 흔들린다
+// 화면(view.js)은 예전처럼 locomote(이름)·fire(이름)·update(dt)·reset() 만 부른다. 바라보는 방향은 러너의 회전에서 읽는다
+//   (더 정확히 하려면 update 전에 ra.face = 게임이 정한 방향(라디안) 을 넣는다). 동작 이름과 사건의 짝은 scripts/dungeon_art/README.md 「러너 동작」.
+export const UPPER_ONLY = ['shot', 'shot_l', 'wave', 'trap', 'guard', 'hurt', 'drink'];   // 달리는 중에는 윗몸만 쓰는 동작
+export const FULL_BODY = ['sweep', 'roll', 'down'];                                        // 늘 온몸을 쓰는 동작
+const GAITS = ['walk', 'trot', 'jog', 'run'], AIMED = new Set(['shot', 'shot_l', 'wave', 'trap', 'guard']), HOLD = new Set(['down']);
+const NOMINAL = { idle: 0, walk: 0.92, run: 6 };                                           // 제자리 미리 보기에서 쓰는 속도(m/s)
+const PI = Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const wrap = (a) => { a = (a + PI) % (2 * PI); return (a < 0 ? a + 2 * PI : a) - PI; }, ease = (dt, tau) => 1 - Math.exp(-dt / tau);
 
-const UPPER = /^(spine_0[123]|neck_01|Head|clavicle_|upperarm_|lowerarm_|hand_|(index|middle|ring|pinky|thumb)_0)/;
-const trackBone = (t) => t.name.split('.')[0];
-const part = (clip, upper) => new THREE.AnimationClip(clip.name + (upper ? '@up' : '@low'), clip.duration, clip.tracks.filter((t) => UPPER.test(trackBone(t)) === upper));
+// ── 사원수·벡터(배열 [x,y,z,w]) ──
+const qm = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const qi = (a) => [-a[0], -a[1], -a[2], a[3]], qn = (a) => { const l = Math.hypot(a[0], a[1], a[2], a[3]) || 1; return [a[0] / l, a[1] / l, a[2] / l, a[3] / l]; };
+const qr = (q, v) => { const [x, y, z, w] = q, a = 2 * (y * v[2] - z * v[1]), b = 2 * (z * v[0] - x * v[2]), c = 2 * (x * v[1] - y * v[0]); return [v[0] + w * a + y * c - z * b, v[1] + w * b + z * a - x * c, v[2] + w * c + x * b - y * a]; };
+const qy = (a) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
+const qmix = (a, b, t) => { if (t <= 0) return a; const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -t : t, u = 1 - t; return qn([a[0] * u + b[0] * s, a[1] * u + b[1] * s, a[2] * u + b[2] * s, a[3] * u + b[3] * s]); };
+const qvec = (v) => { const l = Math.hypot(v[0], v[1], v[2]); if (l < 1e-7) return [0, 0, 0, 1]; const s = Math.sin(l / 2) / l; return [v[0] * s, v[1] * s, v[2] * s, Math.cos(l / 2)]; };       // 회전 벡터 → 회전
+const qlog = (q) => { const g = q[3] < 0 ? -1 : 1, s = Math.hypot(q[0], q[1], q[2]); if (s < 1e-7) return [0, 0, 0]; const k = g * 2 * Math.atan2(s, Math.abs(q[3])) / s; return [q[0] * k, q[1] * k, q[2] * k]; };
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(a[0], a[1], a[2]);
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const qto = (a, b) => { const k = 1 / ((len(a) * len(b)) || 1); return qn([(a[1] * b[2] - a[2] * b[1]) * k, (a[2] * b[0] - a[0] * b[2]) * k, (a[0] * b[1] - a[1] * b[0]) * k, 1 + dot(a, b) * k]); };   // a 를 b 로 보내는 회전
 
-export const UPPER_ONLY = ['shot', 'wave', 'trap', 'guard', 'hurt', 'drink'];      // 걷는 중에 겹쳐 쓰는 윗몸 동작
-export const FULL_BODY = ['sweep', 'roll', 'down'];                                  // 발까지 쓰는 온몸 동작
-const HOLD = new Set(['down']);                                                       // 끝 자세를 유지(쓰러짐)
+/** 스프링 하나(값·빠르기). 무게가 있는 것처럼 목표를 따라간다 */
+class Spring { constructor(hz, damp) { this.k = (2 * PI * hz) ** 2; this.c = 2 * damp * 2 * PI * hz; this.x = 0; this.v = 0; } step(to, dt) { const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; for (let i = 0; i < n; i++) { this.v += (this.k * (to - this.x) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 
 export class RunnerAnim {
-  /** mixer: 러너 AnimationMixer, clips: {이름(소문자): AnimationClip} */
-  constructor(mixer, clips) {
-    this.mixer = mixer; this.clips = clips;
-    this.low = {}; this.up = {};
-    for (const n of ['idle', 'walk', 'run']) if (clips[n]) { this.low[n] = mixer.clipAction(part(clips[n], false)); this.up[n] = mixer.clipAction(part(clips[n], true)); }
-    this.loco = null; this.shot = null; this.full = null; this.busyUntil = 0; this.fullUntil = 0; this.t = 0;
-    mixer.addEventListener('finished', (e) => { if (e.action === this.full && !HOLD.has(e.action._nv)) this._restore(); });      // 온몸 동작이 끝나면 걷기로 돌아온다
+  /** mixer: 러너 AnimationMixer(뼈를 찾는 데만 쓴다), clips: {이름(소문자): AnimationClip}, inPlace: 제자리에서 보여 주는 미리 보기인지 */
+  constructor(mixer, clips, { inPlace = false } = {}) {
+    this.mixer = mixer; this.clips = clips; this.root = mixer.getRoot(); this.inPlace = inPlace; this.t = 0;
+    this.root.updateWorldMatrix(true, true);
+    const B = this.B = [], ix = this.ix = {}; let top = null;
+    this.root.traverse((o) => { if (!o.isBone && o.name !== 'pelvis') return; if (o.name === 'pelvis') top = o.parent; if (o.name === 'pelvis' || ix[o.parent.name] !== undefined) { ix[o.name] = B.length; B.push(o); } });
+    this.par = B.map((b) => (b.name === 'pelvis' ? -1 : ix[b.parent.name])); this.off = B.map((b) => b.position.toArray()); this.rest = B.map((b) => b.quaternion.toArray());
+    // 골반 위의 노드(뼈대 틀)가 가진 변환. 러너 뿌리를 기준으로 잰다
+    const m = this.root.matrixWorld.clone().invert().multiply(top.matrixWorld), T = m.elements, s = Math.hypot(T[0], T[1], T[2]); this.r0 = qn(matq(T, s)); this.p0 = [T[12], T[13], T[14]]; this.s0 = s;
+    this.C = {}; for (const [n, c] of Object.entries(clips)) this.C[n] = this._compile(c);
+    this.side = ['l', 'r'].map((x) => ({ h: ix['thigh_' + x], k: ix['calf_' + x], a: ix['foot_' + x], b: ix['ball_' + x], on: false, x: 0, z: 0, yaw: 0, off: [0, 0, 0], oyaw: 0, step: null }));
+    const F = this._fk(this.rest, this.off[0].slice()); this.floor = this.side.map((f) => [F.P[f.a][1], F.P[f.b][1]]); this.L = this.side.map((f) => [len(sub(F.P[f.k], F.P[f.h])), len(sub(F.P[f.a], F.P[f.k]))]);
+    this.gait = GAITS.filter((n) => this.C[n]).map((n) => ({ n, v: this._speed(this.C[n]), dur: this.C[n].dur }));
+    this.grp = B.map((b) => { const n = b.name; return /^(thigh|calf|foot|ball)_/.test(n) ? 'leg' : n === 'pelvis' ? 'pelvis' : /^(spine|neck|Head)/.test(n) ? 'torso' : /^(hair|jkt)_/.test(n) ? 'dyn' : n.endsWith('_l') ? 'armL' : 'armR'; });
+    this.dyn = B.map((b, i) => i).filter((i) => this.grp[i] === 'dyn').map((i) => ({ i, tip: null, v: [0, 0, 0], hair: B[i].name.startsWith('hair') }));
+    this.leanX = new Spring(3.2, 0.62); this.leanZ = new Spring(3.2, 0.62); this.dip = new Spring(3.6, 0.55); this.tw = new Spring(4.5, 0.95); this.yawS = new Spring(5.5, 1);
+    this._init();
   }
-  /** 매 프레임 dt 와 함께 부른다 */
-  update(dt) { this.t += dt; this.mixer.update(dt); }
-  /** 서 있기·걷기·달리기 중 하나. 온몸 동작이 도는 중에는 무시한다 */
-  locomote(name) {
-    if (this.full || !this.low[name] || this.loco === name) return;
-    const prev = this.loco; this.loco = name;
-    for (const set of [this.low, this.up]) {
-      const next = set[name]; next.enabled = true;
-      if (set === this.up && this.shot) { next.setEffectiveWeight(0); next.play(); continue; }      // 윗몸 동작 중이면 윗몸은 아직 비워 둔다
-      next.reset().play(); if (prev && set[prev]) set[prev].crossFadeTo(next, 0.2, false); else next.setEffectiveWeight(1);
+  _init() {
+    this.act = null; this.hit = null; this.want = 'idle'; this.ph = 0; this.gs = 0; this.w0 = 0; this.idleT = 0; this.rdy = 0; this.fightT = -9; this.v = [0, 0, 0]; this.slow = [0, 0, 0]; this.prev = null; this.drift = [0, 0]; this.byaw = null; this.back = 0;
+    this.io = null; this.last = null; this.last2 = null; this.half = 0.05; this.face = null; this.aim = null; this.lastShot = null; for (const f of this.side) { f.on = false; f.off = [0, 0, 0]; f.oyaw = 0; f.step = null; }
+  }
+  get full() { return this.act && FULL_BODY.includes(this.act.n) ? this.act : null; }
+  get shot() { return this.act && !this.full ? this.act : null; }
+
+  // ── 동작 자료 ──
+  _compile(clip) {
+    const tr = this.B.map(() => null); let pos = null;
+    for (const t of clip.tracks) { const k = t.name.lastIndexOf('.'), b = this.ix[t.name.slice(0, k)], p = t.name.slice(k + 1); if (b === undefined) continue; if (p === 'quaternion') tr[b] = t; else if (p === 'position' && b === 0) pos = t; }
+    return { dur: clip.duration, tr, pos };
+  }
+  _key(t, time, w) { const T = t.times; if (T.length === 1 || time <= T[0]) return [0, 0, 0]; const e = T.length - 1; if (time >= T[e]) return [e * w, e * w, 0]; let i = Math.min(e - 1, Math.floor((time / T[e]) * e)); while (T[i] > time) i--; while (T[i + 1] < time) i++; return [i * w, (i + 1) * w, (time - T[i]) / (T[i + 1] - T[i])]; }
+  _sample(c, time, loop) {
+    if (loop) time = ((time % c.dur) + c.dur) % c.dur;
+    const q = this.B.map((b, i) => { const t = c.tr[i]; if (!t) return this.rest[i]; const [a, d, f] = this._key(t, time, 4), V = t.values, x = [V[a], V[a + 1], V[a + 2], V[a + 3]]; return f ? qmix(x, [V[d], V[d + 1], V[d + 2], V[d + 3]], f) : x; });
+    let p = this.off[0].slice(); if (c.pos) { const [a, d, f] = this._key(c.pos, time, 3), V = c.pos.values; p = mix3([V[a], V[a + 1], V[a + 2]], [V[d], V[d + 1], V[d + 2]], f); }
+    return { q, p };
+  }
+  _blend(a, b, w) { return w <= 0 ? a : w >= 1 ? b : { q: a.q.map((x, i) => qmix(x, b.q[i], w)), p: mix3(a.p, b.p, w) }; }
+  _fk(q, p, W = null, pre = null) {                                                       // 뼈의 러너 기준 회전 M·위치 P. W = 온몸에 더할 회전(발밑이 중심), pre = 뼈마다 더할 회전
+    const M = [], P = [];
+    for (let i = 0; i < q.length; i++) {
+      const j = this.par[i], Mj = j < 0 ? this.r0 : M[j]; let m = qm(Mj, q[i]), o = j < 0 ? add(this.p0, mul(qr(this.r0, p), this.s0)) : add(P[j], mul(qr(Mj, this.off[i]), this.s0));
+      if (j < 0 && W) { m = qm(W, m); o = qr(W, o); } if (pre && pre[i]) m = qm(pre[i], m); M.push(m); P.push(o);
     }
+    return { M, P };
   }
+  _speed(c) {                                                                               // 디딘 발이 뒤로 가는 빠르기 = 그 걸음에 맞는 이동 속도
+    const v = [], N = 48; let pr = null; const lo = [9, 9], fr = [];
+    for (let i = 0; i <= N; i++) { const s = this._sample(c, (c.dur * i) / N - (i === N ? 1e-4 : 0)), F = this._fk(s.q, s.p); fr.push(this.side.map((f) => F.P[f.b])); }
+    fr.forEach((f) => f.forEach((p, k) => { lo[k] = Math.min(lo[k], p[1]); }));
+    fr.forEach((f) => { if (pr) f.forEach((p, k) => { if (p[1] < lo[k] + 0.012 && pr[k][1] < lo[k] + 0.012) v.push((pr[k][2] - p[2]) * N / c.dur); }); pr = f; });
+    v.sort((a, b) => a - b); return Math.max(0.3, v[v.length >> 1] || 1);
+  }
+
+  // ── 바깥에서 부르는 것 ──
+  /** 서 있기·걷기·달리기 중 하나. 게임에서는 참고만 하고(실제 움직인 속도를 쓴다), 제자리 미리 보기에서는 그 속도로 걷는다 */
+  locomote(name) { this.want = name; }
   /** 한 번 재생하는 동작을 시작한다. 없는 이름은 false */
   fire(name, { speed = 1 } = {}) {
-    const clip = this.clips[name]; if (!clip) return false;
-    const a = this.mixer.clipAction(clip); a._nv = name;
-    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = HOLD.has(name); a.timeScale = speed; a.enabled = true;
-    if (UPPER_ONLY.includes(name)) {
-      if (this.shot && this.shot !== a) this.shot.fadeOut(0.08);
-      a.setEffectiveWeight(1).fadeIn(0.06).play(); this.shot = a;
-      if (this.loco && this.up[this.loco]) this.up[this.loco].fadeOut(0.06);                        // 윗몸 걷기 팔 흔들기는 잠시 끈다
-      const dur = clip.duration / speed;
-      clearTimeout(this._to); this._to = setTimeout(() => this._upperDone(a), Math.max(0, (dur - 0.15) * 1000));
-    } else {                                                                                       // 온몸: 걷기를 모두 비운다
-      if (this.full) this.full.stop();
-      for (const set of [this.low, this.up]) Object.values(set).forEach((x) => x.fadeOut(0.05));
-      if (this.shot) { this.shot.fadeOut(0.05); this.shot = null; }
-      a.setEffectiveWeight(1).fadeIn(0.05).play(); this.full = a;
-    }
+    if (!this.C[name]) return false;
+    if (name === 'hurt') { this.hit = { t: 0 }; this.dip.v -= 0.5; this.kick = -1.5; this.fightT = this.t; return true; }
+    if (this.act && HOLD.has(this.act.n)) return true;
+    if (name === 'shot' && this.C.shot_l && this.lastShot && this.t - this.lastShot.t < 1.3 && this.lastShot.n === 'shot') name = 'shot_l';     // 이어서 쏘면 두 팔을 번갈아 쓴다
+    if (name.startsWith('shot')) this.lastShot = { n: name, t: this.t };
+    if (name !== 'drink') this.fightT = this.t;
+    if (AIMED.has(name)) this.aim = { t: this.t, yaw: null };
+    this.act = { n: name, c: this.C[name], t: 0, rate: name === 'roll' ? speed * 0.86 : speed }; this._cut(name === 'roll' ? 0.028 : name === 'down' ? 0.06 : 0.035);
+    if (name === 'roll') for (const f of this.side) { f.on = false; f.step = null; }
     return true;
   }
-  _upperDone(a) {
-    if (this.shot !== a) return;
-    a.fadeOut(0.15); this.shot = null;
-    const u = this.loco && this.up[this.loco]; if (u && !this.full) { u.enabled = true; u.reset().fadeIn(0.15).play(); }
-  }
-  _restore() {
-    const l = this.loco; this.full = null; this.loco = null; if (l) this.locomote(l);
-  }
   /** 다시 서게 한다(쓰러짐에서 일어날 때) */
-  reset() { if (this.full) { this.full.stop(); this.full = null; } this.shot = null; const l = this.loco || 'idle'; this.loco = null; this.locomote(l); }
+  reset() { this.act = null; this.hit = null; this._cut(0.12); }
+  _cut(half) { this.cut = half; }
+
+  // ── 매 프레임 ──
+  update(dt) {
+    if (!(dt > 0)) return; this.t += dt; const h = Math.min(dt, 0.05), R = this.root, pos = R.position, yaw = R.rotation.y; let teleport = false;
+    // 바라보는 방향: 화면이 넣어 주면 그 값, 아니면 화면의 회전 따라가기(초당 12)를 거꾸로 풀어 게임이 정한 방향을 되찾는다
+    let face = this.face; if (face == null) { const d = this.prev ? wrap(yaw - this.prev.yaw) : 0; face = this.prev && Math.abs(d) > 1e-4 ? this.prev.yaw + clamp(d / Math.min(1, dt * 12), -PI, PI) : yaw; }
+    let v = [0, 0, 0];
+    if (this.inPlace) { const n = NOMINAL[this.want] ?? 0; v = [Math.sin(yaw) * n, 0, Math.cos(yaw) * n]; this.drift[0] += v[0] * dt; this.drift[1] += v[2] * dt; }
+    else if (this.prev) { const dx = pos.x - this.prev.x, dz = pos.z - this.prev.z; if (Math.hypot(dx, dz) > 0.8 + 30 * dt) teleport = true; else v = [dx / dt, 0, dz / dt]; }
+    this.prev = { x: pos.x, z: pos.z, yaw }; if (teleport) { this.v = [0, 0, 0]; this.slow = [0, 0, 0]; for (const f of this.side) { f.on = false; f.step = null; f.off = [0, 0, 0]; } }
+    this.v = mix3(this.v, v, ease(h, 0.035)); const sp = len(this.v), was = this.gs; this.slow = mix3(this.slow, this.v, ease(h, 0.17));
+    this.gs += (sp - this.gs) * ease(h, sp > this.gs ? 0.06 : 0.085); const s = this.gs, moving = sp > 0.5, heading = moving ? Math.atan2(this.v[0], this.v[2]) : face;
+    if (was > 2.5 && sp < 1 && !this.stopped) { this.stopped = true; this.dip.v -= 1.0 * Math.min(1, was / 5); this.stopT = this.t; } if (sp > 1.5) this.stopped = false;
+    // 조준: 쏜 직후 잠깐 동안 게임이 정한 방향(쏘는 쪽)을 기억한다
+    const A = this.aim; if (A) { if (this.t - A.t < 0.075 && (A.yaw === null || Math.abs(wrap(face - heading)) > Math.abs(wrap(A.yaw - heading)))) A.yaw = face; if (this.t - A.t > 0.85) this.aim = null; }
+    const act = this.act, aiming = this.aim && this.aim.yaw !== null && (!act || !this.full), da = aiming ? wrap(this.aim.yaw - heading) : 0;
+    if (!moving || !aiming) this.back = 0; else if (Math.abs(da) > 2.1) this.back = 1; else if (Math.abs(da) < 1.75) this.back = 0;        // 등 뒤를 쏘면 그쪽을 보고 뒷걸음질
+    // 몸이 향하는 쪽
+    const goal = this.back ? heading + PI : !moving && aiming ? this.aim.yaw : heading; if (this.byaw === null || teleport) { this.byaw = goal; this.yawS.x = this.yawS.v = 0; }
+    { const d = wrap(goal - this.byaw), S = this.yawS; S.x = 0; S.k = (2 * PI * (this.full ? 9 : moving ? 4.2 : 3.2)) ** 2; S.c = 2 * Math.sqrt(S.k); const v0 = S.v, cap = this.full ? 40 : 17, jerk = (this.full ? 1200 : 330) * h; S.step(d, h); S.v = clamp(clamp(S.v, v0 - jerk, v0 + jerk), -cap, cap); this.byaw = wrap(this.byaw + S.v * h); }      // 사람이 몸을 트는 빠르기를 넘지 않게
+    const turn = wrap(this.byaw - yaw);
+    // 걸음의 위상: 움직인 거리를 보폭으로 나눈 만큼만 나아간다
+    const g = this._gait(s); this.ph = (this.ph + (this.back ? -1 : 1) * (s / g.stride) * h + 1) % 1; this.idleT += h;
+    const fight = this.t - this.fightT < 3.5 || this.t - (this.stopT ?? -9) < 0.45; this.rdy += ((fight ? 1 : 0) - this.rdy) * ease(h, fight ? 0.07 : 0.28);
+    if (was < 0.3 && sp > 1) { this.ph = 0.12; this._cut(0.06); } const wt = sm(0.05, g.a.v * 0.95, s); this.w0 += (wt - this.w0) * ease(h, 0.04); if (Math.abs(wt - this.w0) < 0.004) this.w0 = wt;      // 서 있다가 박차고 나가는 첫 발
+    // 동작이 끝났는지
+    if (act) { act.t += h * act.rate; const D = act.c.dur, tail = act.n === 'roll' ? (moving ? 0.12 : 0.02) : act.n === 'drink' ? 0.06 : moving ? 0.1 : 0.03; if (act.t >= D - tail) { if (HOLD.has(act.n)) act.t = Math.min(act.t, D); else { this.act = null; this._cut(act.n === 'roll' ? 0.06 : 0.085); if (act.n === 'roll') { this.dip.v -= 0.5; if (moving) this.ph = 0.1; } } } }
+    // 자세 → 관성 이음
+    let T = this._target(s, 0);
+    if (this.cut && this.last) { const T1 = this._target(s, h), L = this.last, L2 = this.last2 || L; this.half = this.cut; this.io = T.q.map((q, i) => { const x = qlog(qm(L.q[i], qi(q))), w = sub(mul(qlog(qm(L.q[i], qi(L2.q[i]))), 1 / L2.dt || 0), mul(qlog(qm(q, qi(T1.q[i]))), 1 / h)), k = Math.min(1, 14 / (len(w) + 1e-6)); return { x, v: mul(w, k) }; }); this.ip = { x: sub(L.p, T.p), v: [0, 0, 0] }; } this.cut = 0;
+    if (this.io) { const y = 0.6931 / this.half, e = Math.exp(-y * h), dec = (o) => { const j = add(o.v, mul(o.x, y)); o.x = mul(add(o.x, mul(j, h)), e); o.v = mul(sub(o.v, mul(j, y * h)), e); }; let big = 0; T = { q: T.q.map((q, i) => { const o = this.io[i]; dec(o); big = Math.max(big, len(o.x)); return qn(qm(qvec(o.x), q)); }), p: (dec(this.ip), add(T.p, this.ip.x)) }; if (big < 1e-3) this.io = null; }
+    if (this.last) this.last.dt = h; this.last2 = this.last; this.last = { q: T.q, p: T.p, dt: h };
+    this._finish(T, { h, s, sp, yaw, turn, da: this.back ? wrap(this.aim.yaw - heading - PI) : moving && aiming ? da : aiming ? wrap(this.aim.yaw - this.byaw) : 0, look: wrap(goal - this.byaw), pos });
+  }
+  _gait(s) { const G = this.gait; if (s <= G[0].v) return { a: G[0], b: G[0], w: 0, stride: G[0].v * G[0].dur * (0.55 + 0.45 * (s / G[0].v)) }; for (let i = 0; i < G.length - 1; i++) if (s < G[i + 1].v) { const w = (s - G[i].v) / (G[i + 1].v - G[i].v); return { a: G[i], b: G[i + 1], w, stride: G[i].v * G[i].dur * (1 - w) + G[i + 1].v * G[i + 1].dur * w }; } const e = G[G.length - 1]; return { a: e, b: e, w: 0, stride: e.v * e.dur }; }
+  _target(s, ago) {                                                                         // ago 초 전의 목표 자세(이음의 빠르기를 구할 때 쓴다)
+    const g = this._gait(s), ph = this.ph - (s / g.stride) * ago * (this.back ? -1 : 1), C = this.C, at = (x) => this._sample(C[x.n], ph * x.dur, true); let base;
+    const w0 = this.w0; if (w0 < 1) { base = C.idle ? this._sample(C.idle, this.idleT - ago, true) : at(g.a); if (C.ready && this.rdy > 0.002) base = this._blend(base, this._sample(C.ready, this.idleT - ago, true), this.rdy); } if (w0 > 0) { const m = g.w > 0 ? this._blend(at(g.a), at(g.b), g.w) : at(g.a); base = w0 < 1 ? this._blend(base, m, w0) : m; }
+    const a = this.act; if (a) {
+      const c = this._sample(a.c, clamp(a.t - ago * a.rate, 0, a.c.dur)), full = FULL_BODY.includes(a.n), side = a.n === 'shot' ? 'armR' : a.n === 'shot_l' ? 'armL' : null, low = full ? 1 : side || a.n === 'drink' ? 0 : 1 - sm(0.5, 1.8, s);
+      if (full) return c; const run = sm(1, 3, s), sp1 = this.ix.spine_01, pel = qmix(base.q[0], c.q[0], low), keep = 0.65;
+      const q = base.q.map((b, i) => { const G = this.grp[i], w = G === 'leg' || G === 'pelvis' ? low : G === 'torso' ? (a.n === 'drink' ? 0.45 : 1) : side ? (G === side ? 1 : 0.55 * (1 - run)) : a.n === 'drink' ? (G === 'armL' ? 1 : 0) : 1; let x = c.q[i]; if (i === sp1 && low < 1) x = qm(qi(pel), qmix(qm(pel, x), qm(c.q[0], x), keep)); return w ? qmix(b, x, w) : b; });
+      base = { q, p: mix3(base.p, c.p, low) };
+    }
+    return base;
+  }
+  _finish(T, o) {
+    const { h, s, yaw, turn, pos } = o, ix = this.ix, q = T.q, p = T.p.slice(), inAir = this.full; let hurt = 0;
+    if (this.hit) { const c = this.C.hurt, H = this.hit; H.t += h * 0.95; if (H.t >= c.dur) this.hit = null; else { const a = this._sample(c, H.t), e = this._endHurt ||= this._sample(c, c.dur); hurt = 1; for (let i = 1; i < q.length; i++) if (this.grp[i] === 'torso' || this.grp[i][0] === 'a') q[i] = qm(q[i], qmix([0, 0, 0, 1], qm(qi(e.q[i]), a.q[i]), 0.999)); } }
+    // 쏠림: 속도가 바뀌는 쪽으로 몸이 기운다(러너 기준 좌표로)
+    const k = inAir ? 0 : 0.062, ax = (this.v[0] - this.slow[0]) * k, az = (this.v[2] - this.slow[2]) * k, l = Math.hypot(ax, az), f = l > 0.3 ? 0.3 / l : 1, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    if (this.kick) { this.leanZ.v += this.kick * Math.cos(turn); this.leanX.v += this.kick * Math.sin(turn); this.kick = 0; }
+    const lx = this.leanX.step((ax * cy - az * sy) * f, h), lz = this.leanZ.step((ax * sy + az * cy) * f, h), W0 = qy(turn), W = qm(qvec([lz, 0, -lx]), W0); this.dip.step(0, h); const dip = inAir ? 0 : clamp(this.dip.x, -0.13, 0.04);
+    // 조준하는 쪽으로 윗몸 돌리기 + 고개는 가려는 쪽을 먼저 본다
+    const tw = this.tw.step(clamp(o.da, -1.9, 1.9) * (inAir ? 0 : 1), h), hd = clamp(o.look * 0.55, -0.7, 0.7) * (inAir ? 0 : 1), pre = []; const P = (n, a) => { if (ix[n] !== undefined && Math.abs(a) > 1e-4) pre[ix[n]] = pre[ix[n]] ? qm(qy(a), pre[ix[n]]) : qy(a); };
+    P('pelvis', tw * 0.16); P('spine_01', tw * 0.2 + hd * 0.1); P('spine_02', tw * 0.26 + hd * 0.1); P('spine_03', tw * 0.26 + hd * 0.1); P('neck_01', hd * 0.3); P('Head', tw * 0.1 + hd * 0.4);
+    if (!inAir) { const i = ix.Head, c = qvec([-lz * 0.7, 0, lx * 0.7]); pre[i] = pre[i] ? qm(c, pre[i]) : c; }   // 몸이 기울어도 눈높이는 지킨다
+    const F0 = this._fk(q, p, W0); p[1] += 0; const F = this._fk(q, p, W, pre); if (dip) for (const x of F.P) x[1] += dip;
+    if (!inAir) this._feet(F, F0, o); else for (const x of this.side) { x.on = false; x.step = null; x.off = [0, 0, 0]; x.oyaw = 0; }
+    // 뼈에 적기
+    for (let i = 0; i < q.length; i++) { const j = this.par[i]; if (this.grp[i] === 'dyn') continue; const m = qn(qm(qi(j < 0 ? this.r0 : F.M[j]), F.M[i])); this.B[i].quaternion.set(m[0], m[1], m[2], m[3]); }
+    const pp = mul(qr(qi(this.r0), sub(F.P[0], this.p0)), 1 / this.s0); this.B[0].position.set(pp[0], pp[1], pp[2]); if (this.dyn.length) this._sway(F, o);
+  }
+  /** 디딘 발을 땅에 붙인다. 달릴 때는 디딘 동안만, 서 있을 때는 몸이 멀어지면 발을 떼어 옮긴다 */
+  _feet(F, F0, { h, s, yaw, turn, pos }) {
+    const cx = pos.x + this.drift[0], cz = pos.z + this.drift[1], c = Math.cos(yaw), n = Math.sin(yaw), toW = (p) => [cx + p[0] * c + p[2] * n, p[1], cz - p[0] * n + p[2] * c], toM = (w) => { const x = w[0] - cx, z = w[2] - cz; return [x * c - z * n, w[1], x * n + z * c]; };
+    const stand = s < 0.55, by = yaw + turn;
+    this.side.forEach((f, i) => {
+      const A = F0.P[f.a], w = toW(A), low = A[1] < this.floor[i][0] + 0.055 && F0.P[f.b][1] < this.floor[i][1] + 0.028; let out = w, dy = 0, fy = 0; const other = this.side[1 - i];
+      if (f.step) { const S = f.step; S.t += h / S.d; if (!stand && S.t < 0.9) { f.step = null; f.on = false; f.off = sub([S.cx, 0, S.cz], [w[0], 0, w[2]]); f.oyaw = wrap(S.cyaw - by); } else { const e = sm(0, 1, S.t); S.cx = S.x + (w[0] - S.x) * e; S.cz = S.z + (w[2] - S.z) * e; S.cyaw = by + wrap(S.yaw - by) * (1 - e); out = [S.cx, w[1], S.cz]; dy = Math.sin(PI * clamp(S.t, 0, 1)) * S.up; fy = wrap(S.cyaw - by); if (S.t >= 1) { f.step = null; f.on = true; f.x = S.cx; f.z = S.cz; f.yaw = S.cyaw; } } }
+      if (!f.step) {
+        const e = Math.exp(-0.6931 / 0.045 * h); f.off = mul(f.off, e); f.oyaw *= e; const cur = [w[0] + f.off[0], w[1], w[2] + f.off[2]];
+        if (f.on) {
+          const err = Math.hypot(w[0] - f.x, w[2] - f.z), ey = Math.abs(wrap(by - f.yaw));
+          if (!low || (!stand && (err > 0.2 || ey > 0.9))) { f.on = false; f.off = [f.x - w[0], 0, f.z - w[2]]; const l = Math.hypot(f.off[0], f.off[2]); if (l > 0.45) f.off = mul(f.off, 0.45 / l); f.oyaw = clamp(wrap(f.yaw - by), -0.8, 0.8); out = [w[0] + f.off[0], w[1], w[2] + f.off[2]]; fy = f.oyaw; }
+          else if (stand && !other.step && (err > 0.07 || ey > 0.45) && err >= (other.on ? other.err || 0 : 0) * 0.98) { const big = clamp(err / 0.4 + ey / 1.6, 0, 1); f.step = { t: 0, d: 0.26 - 0.08 * big, x: f.x, z: f.z, yaw: f.yaw, up: 0.035 + 0.05 * big, cx: f.x, cz: f.z, cyaw: f.yaw }; out = [f.x, w[1], f.z]; fy = wrap(f.yaw - by); }
+          else { out = [f.x, w[1], f.z]; fy = wrap(f.yaw - by); }
+          f.err = err;
+        } else { out = cur; fy = f.oyaw; if (low) { f.on = true; f.x = cur[0]; f.z = cur[2]; f.yaw = by + f.oyaw; f.err = 0; } }
+      }
+      out = [out[0], out[1] + dy, out[2]]; const t = toM(out), rot = qm(qy(clamp(fy, -1.2, 1.2)), F0.M[f.a]), toe = qm(qi(F.M[f.a]), F.M[f.b]); t[1] += Math.max(0, -this._sole(i, t, rot)); this._ik(F, f, this.L[i], t); F.M[f.a] = rot; F.M[f.b] = qm(rot, toe);
+    });
+  }
+  _sole(i, a, rot) {                                                                        // 발목이 a 에 있고 발이 rot 만큼 돌았을 때 밑창(앞코·뒤꿈치)의 가장 낮은 높이
+    const f = this.side[i], S = f.sole ||= (() => { const R = this._fk(this.rest, this.off[0]), A = R.P[f.a], q = qi(R.M[f.a]); return [0.092, -0.138].map((z) => qr(q, sub([A[0], 0, z], A))); })();
+    return Math.min(...S.map((v) => a[1] + qr(rot, v)[1]));
+  }
+  _ik(F, f, L, t) {                                                                         // 허벅지·종아리 두 마디로 발목을 t 에 놓는다. 무릎은 지금 굽은 쪽을 지킨다
+    const H = F.P[f.h], K = F.P[f.k], A = F.P[f.a], [a, b] = L; let v = sub(t, H), d = clamp(len(v), 0.25, (a + b) * 0.9985); const n = mul(v, 1 / (len(v) || 1)); let pole = add(sub(K, H), mul(qr(F.M[f.h], f.kf ||= this._knee(f)), 0.12)); pole = sub(pole, mul(n, dot(pole, n))); pole = mul(pole, 1 / (len(pole) || 1));
+    const c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), K2 = add(H, add(mul(n, a * c), mul(pole, a * Math.sqrt(1 - c * c)))), A2 = add(H, mul(n, d));
+    F.M[f.h] = qm(qto(sub(K, H), sub(K2, H)), F.M[f.h]); F.M[f.k] = qm(qto(sub(A, K), sub(A2, K2)), F.M[f.k]); F.P[f.k] = K2; F.P[f.a] = A2;
+  }
+  _knee(f) { const R = this._fk(this.rest, this.off[0]); return qr(qi(R.M[f.h]), [0, 0, 1]); }
+  /** 머리카락·재킷 자락: 끝점을 세상 좌표에서 스프링으로 따라오게 한다 */
+  _sway(F, { h, yaw, pos }) {
+    const cx = pos.x + this.drift[0], cz = pos.z + this.drift[1], c = Math.cos(yaw), n = Math.sin(yaw), toW = (p) => [cx + p[0] * c + p[2] * n, p[1], cz - p[0] * n + p[2] * c];
+    for (const D of this.dyn) {
+      const i = D.i, j = this.par[i], Mj = F.M[j], m0 = qm(Mj, this.rest[i]), o = add(F.P[j], qr(Mj, this.off[i])), tipR = this._tip(D), o2 = toW(o), goal = toW(add(o, qr(m0, tipR))); const L = len(tipR);
+      if (!D.tip || Math.hypot(...sub(D.tip, goal)) > 0.6) { D.tip = goal; D.v = [0, 0, 0]; }
+      const K = D.hair ? 210 : 260, Cc = D.hair ? 13 : 17, N = Math.max(1, Math.ceil(h / 0.006)), st = h / N, g0 = D.goal || goal; for (let s = 1; s <= N; s++) { const g = mix3(g0, goal, s / N), ac = add(mul(sub(g, D.tip), K), mul(D.v, -Cc)); D.v = add(D.v, mul(ac, st)); D.tip = add(D.tip, mul(D.v, st)); const r = sub(D.tip, o2), l = len(r); D.tip = add(o2, mul(r, L / l)); } D.goal = goal;
+      const wd = sub(goal, o2); let td = sub(D.tip, o2); const cosm = dot(wd, td) / (L * L), lim = D.hair ? 0.8 : 0.88; if (cosm < lim) { const pr = sub(td, mul(wd, cosm)), pl = len(pr) || 1; td = add(mul(wd, lim), mul(pr, (L * Math.sqrt(1 - lim * lim)) / pl)); D.tip = add(o2, td); }
+      { const oz = qr(Mj, D.out ||= this._outward(D)), ow = [oz[0] * c + oz[2] * n, oz[1], -oz[0] * n + oz[2] * c], u = dot(sub(td, wd), ow); if (u < 0) { td = sub(td, mul(ow, u * (D.hair ? 0.7 : 0.95))); td = mul(td, L / (len(td) || 1)); D.tip = add(o2, td); } }      // 몸 안쪽으로는 거의 밀리지 않는다
+      const back = (d) => [d[0] * c - d[2] * n, d[1], d[0] * n + d[2] * c], M = qm(qto(back(wd), back(td)), m0), q = qn(qm(qi(Mj), M)); this.B[i].quaternion.set(q[0], q[1], q[2], q[3]); F.M[i] = M; F.P[i] = o;
+    }
+  }
+  _outward(D) {                                                                              // 자락이 몸에서 멀어지는 쪽(붙은 뼈 기준)
+    const n = this.B[D.i].name, v = n.endsWith('_b') ? [0, 0, -1] : [n.endsWith('_l') ? 0.7 : -0.7, 0, D.hair ? 0 : 0.7], l = len(v); return qr(qi(this._fk(this.rest, this.off[0]).M[this.par[D.i]]), mul(v, 1 / l));
+  }
+  _tip(D) { return D.r ||= [0, D.hair ? 0.14 : 0.16, 0]; }                                  // 뼈는 자기 +Y 쪽으로 뻗는다(블렌더 약속)
 }
+function matq(m, s) { const a = m[0] / s, b = m[4] / s, c = m[8] / s, d = m[1] / s, e = m[5] / s, f = m[9] / s, g = m[2] / s, h = m[6] / s, i = m[10] / s, w = Math.sqrt(Math.max(0, 1 + a + e + i)) / 2, x = Math.sqrt(Math.max(0, 1 + a - e - i)) / 2, y = Math.sqrt(Math.max(0, 1 - a + e - i)) / 2, z = Math.sqrt(Math.max(0, 1 - a - e + i)) / 2; return [h < f ? -x : x, c < g ? -y : y, d < b ? -z : z, w]; }
