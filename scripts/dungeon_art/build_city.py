@@ -1126,9 +1126,6 @@ for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1)):
         p, t = along(ls, s); sg = drng.choice((-1, 1)); o = wd * sg + drng.uniform(-.4, .4)
         put_car(p.x - t[1] * o, p.y + t[0] * o, z, math.atan2(t[1], t[0]) + (math.pi if sg > 0 else 0)); s += drng.uniform(18, 46)
 print("땅 차량", ncar)
-if NEON:      # 실시간 화면에서 차가 달릴 줄(preview/city_look.js 의 CityProps): 큰길 안쪽 차로와 고가 두 줄. lat = 가운데에서 차까지 옆 거리(m)의 최대, v = 빠르기(m/s, 근거 없음)
-    _w, _med, _nl, _lw = next((w, med, nl, lw) for ls, w, med, nl, lw in LANES if w == 34); _r = lambda ps: [[round(p[0], 1), round(p[1], 1)] for p in ps]
-    json.dump({"paths": [{"pts": _r([(x, avenue_y(x)) for x in (-HALF, HALF) if abs(avenue_y(x)) <= HALF * 1.2]), "z": 0, "lat": round(_med + (_nl - 1) * _lw, 2), "v": 11}] + [{"pts": _r(hw), "z": z, "lat": wd + 1.2, "v": 18} for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1))]}, open(os.path.join(OUT, "traffic.json"), "w"), separators=(",", ":"))
 for _ in range(46):      # 공중 차량 + 꼬리 빛
     ang = rng.choice([AVE, AVE + math.pi / 2]) + rng.choice([0, math.pi]) + rng.uniform(-.05, .05)
     x, y, z = rng.uniform(-HALF, HALF), rng.uniform(-HALF, HALF), rng.uniform(25, 170)
@@ -1313,6 +1310,23 @@ def bake_light(path, px=2048):
 
 
 bake_light(os.path.join(OUT, "light.jpg"))
+if NEON:      # 실시간 화면에서 차가 달릴 줄(preview/city_look.js 의 CityProps): 큰길 안쪽 차로와 고가 두 줄. lat = 가운데에서 차까지 옆 거리(m)의 최대, v = 빠르기(m/s, 근거 없음)
+    _w, _med, _nl, _lw = next((w, med, nl, lw) for ls, w, med, nl, lw in LANES if w == 34); _r = lambda ps: [[round(p[0], 1), round(p[1], 1)] for p in ps]
+    # 걷는 사람: 바라보는 쪽 앞뒤로 건물·차도·물건에 닿지 않고 갈 수 있는 거리(m). 둘을 합쳐 4 m 가 안 되면 그대로 서 있다
+    _ob = [(q[1], q[2], 2.4 if q[0].startswith("stall") else 1.0) for q in K.INST if q[2] is not None and not q[0].startswith(("man_", "car_", "off_")) and q[3] < 2]; _wk = []
+    def reach(x, y, c, d):
+        r = 0.0
+        while r < 22:
+            p = (x + c * (r + .6), y + d * (r + .6))
+            if not free(p, .55) or RD.contains(Point(p)) or max(map(abs, p)) > HALF or any(abs(p[0] - u) < e and abs(p[1] - v) < e and math.hypot(p[0] - u, p[1] - v) < e for u, v, e in _ob): break
+            r += .5
+        return r
+    for q in K.INST:
+        if q[0][:4] == "man_" and q[0][4] in "abcdhi" and not RD.contains(Point(q[1], q[2])):
+            c_, d_ = math.cos(q[4]), math.sin(q[4]); f_, b_ = reach(q[1], q[2], c_, d_), reach(q[1], q[2], -c_, -d_)
+            if f_ + b_ >= 4: _wk.append([round(q[1], 2), round(q[2], 2), round(q[4], 3), b_, f_])
+    print("걷는 사람", len(_wk))
+    json.dump({"walk": _wk, "paths": [{"pts": _r([(x, avenue_y(x)) for x in (-HALF, HALF) if abs(avenue_y(x)) <= HALF * 1.2]), "z": 0, "lat": round(_med + (_nl - 1) * _lw, 2), "v": 11}] + [{"pts": _r(hw), "z": z, "lat": wd + 1.2, "v": 18} for hw, z, wd in ((HW1, VZ, 3.6), (HW2, 27.0, 3.1))]}, open(os.path.join(OUT, "traffic.json"), "w"), separators=(",", ":"))
 lm_ = bpy.data.objects["lamp"].data; seen_ = {}
 for p in lm_.polygons:
     if p.normal.z < -.9 and p.area > .5: seen_[tuple(round(c) for c in p.center)] = [round(c, 1) for c in p.center]

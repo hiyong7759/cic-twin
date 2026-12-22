@@ -150,7 +150,7 @@ export class WetMirror {
 // 멀어서 뺀 차는 앞등·꼬리등 점으로 남아 먼 길의 차 흐름이 보인다. 거리(m)는 화면에서 몇 화소로 보이는지 눈으로 맞춘 값(근거 없음)
 const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|acunit|escape)/, 260], [/^(moto|man_|kiosk|vending|dumpster)/, 150], [/./, 110]], NEAR = 70;
 export class CityProps {
-  constructor(root, traffic = null) {
+  constructor(root, traffic = null, walk = null, look = null) {
     root.updateMatrixWorld(true); const by = new Map(), gone = [], paths = (traffic?.paths || []).map(track), mid = {};
     root.traverse((o) => {
       if (!o.isInstancedMesh) return; let p = o; while (p && !/^i_/.test(p.name)) p = p.parent; if (!p) return;
@@ -163,11 +163,13 @@ export class CityProps {
         o.getMatrixAt(q, M); M.premultiply(o.matrixWorld); c.copy(heart).applyMatrix4(M); if (/^man_/.test(name) && paths.some((p) => p.on(c, 1.2))) continue;      // 차가 달리는 차로 위의 사람은 뺀다
         M.toArray(mat, i * 16); c.toArray(pos, i * 3); rad = Math.max(rad, g.boundingSphere.radius * M.getMaxScaleOnAxis());
         if (car) { const e = M.elements, l = Math.hypot(e[0], e[2]) || 1, d = [e[0] / l, e[2] / l], p = paths.find((x) => x.on(c, 0.8)), mv = p ? p.join(c, d) : null; if (mv) { mv.i = i; mv.m = M.clone(); mv.h0 = Math.atan2(d[1], d[0]); mv.y = c.y; mv.c = c.clone(); if (kit) mv.li = cars.length; move.push(mv); } if (kit) cars.push([c.x, c.y, c.z, ...d]); }
+        if (/^man_/.test(name) && traffic?.walk) { const e = M.elements, l = Math.hypot(e[0], e[2]), w = traffic.walk.find((q) => Math.hypot(q[0] - c.x, -q[1] - c.z) < 0.35 && Math.cos(q[2]) * e[0] / l - Math.sin(q[2]) * e[2] / l > 0.98); if (w) move.push({ i, foot: 1, m: M.clone(), c: c.clone(), dx: e[0] / l, dz: e[2] / l, back: w[3], len: w[3] + w[4], v: 1.15 + (i * 0.37 % 1) * 0.45 }); }
         i++;
       }
       mesh.name = 'p_' + name; mesh.castShadow = src[0].castShadow; mesh.receiveShadow = src[0].receiveShadow; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       let shade = null; if (kit && /^(car|off|man|moto|stall|kiosk|vending|dumpster|bench)/.test(name)) { shade = new THREE.InstancedMesh(footShade(g, /^man/.test(name) ? 0.12 : 0.05), SHADE, 0); shade.instanceMatrix = mesh.instanceMatrix; shade.frustumCulled = false; shade.renderOrder = 1; shade.name = 's_' + name; this.group.add(shade); }
-      this.group.add(mesh); this.sets.push({ mesh, shade, mat, pos, n: i, rad, move, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
+      let ph = null; const kd = walk?.kinds[/^man_(.)/.exec(name)?.[1]]; if (kd && kit && look) { ph = new Float32Array(n0); this.walker(mesh, kd, walk, look); }
+      this.group.add(mesh); this.sets.push({ mesh, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
     }
     gone.forEach((o) => { o.removeFromParent(); o.dispose(); }); root.add(this.group);
     this.lights = carLights(cars); this.sky = traffic ? skyLanes() : null; if (this.sky) root.add(this.sky); root.add(this.lights); this.last = new THREE.Matrix4(); this.f = new THREE.Frustum(); this.s = new THREE.Sphere(); this.dirty = true;
@@ -176,7 +178,13 @@ export class CityProps {
   step(dt) {
     this.t += dt; if (this.sky) { this.sky.material.uniforms.t.value = this.t; this.sky.visible = this.night !== false; } const P = this.lights.geometry.attributes.position, D = this.lights.geometry.attributes.dir, o = [0, 0, 0, 0]; let any = false;
     for (const s of this.sets) for (const v of s.move) {
-      any = true; v.path.at(v.s0 + v.dir * v.v * this.t, v.lat, v.dir, o); const e = v.m.elements, a = Math.atan2(o[3], o[2]) - v.h0, C = Math.cos(a), N = Math.sin(a), k = v.i * 16, m = s.mat;
+      any = true;
+      if (v.foot) {      // 걷는 사람: 정해진 구간을 오가고, 끝에서 반 초쯤 돌아선다. 걸음은 간 거리에 맞춘다(발이 미끄러지지 않게)
+        const T = 0.55, L = v.len, D = L / v.v + T, tt = (this.t + v.i * 7.7 + v.back / v.v) % (2 * D), out = tt < D, u = out ? tt : tt - D, go = Math.min(L, u * v.v), r = go - v.back, sgn = out ? 1 : -1, along = out ? r : L - go - v.back, turn = Math.min(1, Math.max(0, (u - L / v.v) / T)), a = (out ? 0 : Math.PI) + turn * Math.PI, C = Math.cos(a), N = Math.sin(a), e = v.m.elements, k = v.i * 16, m = s.mat;
+        for (let q = 0; q < 12; q += 4) { m[k + q] = e[q] * C - e[q + 2] * N; m[k + q + 1] = e[q + 1]; m[k + q + 2] = e[q] * N + e[q + 2] * C; m[k + q + 3] = 0; }
+        const ox = v.c.x + v.dx * along, oz = v.c.z + v.dz * along, rx = e[12] - v.c.x, rz = e[14] - v.c.z; m[k + 12] = ox + rx * C - rz * N; m[k + 13] = e[13]; m[k + 14] = oz + rx * N + rz * C; s.pos[v.i * 3] = ox; s.pos[v.i * 3 + 2] = oz; if (s.ph) s.ph[v.i] = go / 1.45; continue;
+      }
+      v.path.at(v.s0 + v.dir * v.v * this.t, v.lat, v.dir, o); const e = v.m.elements, a = Math.atan2(o[3], o[2]) - v.h0, C = Math.cos(a), N = Math.sin(a), k = v.i * 16, m = s.mat;
       for (let q = 0; q < 12; q += 4) { m[k + q] = e[q] * C - e[q + 2] * N; m[k + q + 1] = e[q + 1]; m[k + q + 2] = e[q] * N + e[q + 2] * C; m[k + q + 3] = 0; }
       const rx = e[12] - v.c.x, rz = e[14] - v.c.z; m[k + 12] = o[0] + rx * C - rz * N; m[k + 13] = e[13]; m[k + 14] = o[1] + rx * N + rz * C; s.pos[v.i * 3] = o[0]; s.pos[v.i * 3 + 2] = o[1];
       if (v.li !== undefined) for (let q = 0; q < 4; q++) { const f = q < 2 ? 1 : -1, w = q % 2 ? 0.62 : -0.62; P.setXYZ(v.li * 4 + q, o[0] + o[2] * 2.4 * f - o[3] * w, v.y, o[1] + o[3] * 2.4 * f + o[2] * w); D.setXY(v.li * 4 + q, o[2] * f, o[3] * f); }
@@ -191,13 +199,29 @@ export class CityProps {
       if (still && !s.move.length) continue;
       const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0;
       for (let i = 0; i < s.n; i++) {
-        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.move.length && d < (s.tall ? 64 : 30))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다
+        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 64 : 30))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
-        if (near) out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); else far.push(i);
+        if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);
       }
-      s.near = k; for (const i of far) out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
+      s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
       const a = s.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, k * 16); a.needsUpdate = true;
     }
+  }
+  // 걷기 자료(preview/walk.json: 걷기 한 바퀴 12장의 점 이동)를 그림에 담아 붙인다. GPU 가 점마다 읽어 옮긴다
+  walker(mesh, kd, walk, look) {
+    const g = mesh.geometry, P = g.attributes.position, n = P.count, F = walk.frames, W = 1024, rows = Math.ceil(n / W), src = kd.v, raw = Uint8Array.from(atob(kd.o), (c) => c.charCodeAt(0)), data = new Uint8Array(W * rows * F * 4), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; g.computeBoundingBox(); const b = g.boundingBox;
+    for (const p of src) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); } const ext = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), one = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / ext;
+    for (let i = 0; i < n; i++) {
+      const x = (P.getX(i) - b.min.x) / one + lo[0], y = (P.getY(i) - b.min.y) / one + lo[1], z = (P.getZ(i) - b.min.z) / one + lo[2]; let bi = 0, bd = 1e9; for (let q = 0; q < src.length; q++) { const d = (src[q][0] - x) ** 2 + (src[q][1] - y) ** 2 + (src[q][2] - z) ** 2; if (d < bd) { bd = d; bi = q; } }
+      for (let f = 0; f < F; f++) { const o = ((f * rows + Math.floor(i / W)) * W + i % W) * 4, r = (f * src.length + bi) * 3; data[o] = raw[r]; data[o + 1] = raw[r + 1]; data[o + 2] = raw[r + 2]; }
+    }
+    const t = new THREE.DataTexture(data, W, rows * F); t.needsUpdate = true; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1).setUsage(THREE.DynamicDrawUsage));
+    const m = mesh.material.clone(); m.userData = {}; m.onBeforeCompile = (sh) => {
+      sh.uniforms.uVt = { value: t }; sh.uniforms.uVs = { value: one * ext / walk.scale };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPh; uniform sampler2D uVt; uniform float uVs;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  { float f = fract(aPh) * ${F}.0; int a = int(f), b = (a + 1) % ${F}, u = gl_VertexID % ${W}, r = gl_VertexID / ${W};
+    transformed += (mix(texelFetch(uVt, ivec2(u, a * ${rows} + r), 0).rgb, texelFetch(uVt, ivec2(u, b * ${rows} + r), 0).rgb, fract(f)) * 255.0 - 128.0) * uVs; }`);
+    }; m.customProgramCacheKey = () => 'walk' + rows; patchLook(m, look, { reflect: true }); mesh.material = m;
   }
   nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
 }
