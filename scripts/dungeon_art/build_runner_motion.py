@@ -10,8 +10,8 @@ import numpy as np
 from runner_mocap import *
 
 HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.join(HERE, "out", "motion_src"); NPZ = os.path.join(HERE, "runner_clips.npz")
-CREDIT = "Runner motion: walk/trot/idle adapted from 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, 2022, CC BY 4.0, https://www.ianxmason.com/100style/); other clips adapted from Mesh2Motion (CC0)"
-LOOPS = ("idle", "ready", "walk", "trot", "jog", "run")
+CREDIT = "Runner motion: idle adapted from 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, 2022, CC BY 4.0, https://www.ianxmason.com/100style/); other clips adapted from Mesh2Motion (CC0)"
+LOOPS = ("idle", "ready", "walk", "jog", "run")
 
 
 def keys(t, ks):
@@ -85,7 +85,7 @@ def build(rig):
     # ── 서 있기·이동(숫자는 원본의 프레임) ──
     add_loop("idle", look(bvh("ID", 420, 960), .13), 15)
     add_loop("ready", (lambda c: Clip(np.concatenate([c.D, c.D[1:31]]), np.concatenate([c.pel, c.pel[1:31]]), {x: np.concatenate([v, v[1:31]]) for x, v in c.ank.items()}, 60))(m2m("fighting-idle")), 20)
-    add_gait("walk", bvh("FW", 1167, 1249), 1.10); add_gait("trot", bvh("FR", 500, 548), .76)
+    add_gait("walk", cycle("walk-female"), 1.02, 1.2);
     add_gait("jog", cycle("run-female"), .76); add_gait("run", cycle("run-female").mix(cycle("sprint"), .82), .68, 1.03)
     # ── 한 번 하는 동작: (원본, 시작 초, 끝 초, 나올 길이) ──
     late = lambda u: u ** 1.5; early = lambda u: 1 - (1 - u) ** 2

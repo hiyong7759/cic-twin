@@ -80,7 +80,7 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | 동작 | 종류 | 길이 | 규칙부 사건(`note`) |
 |---|---|---|---|
 | `idle` · `ready` | 반복 | 8.53 · 1.65초 | 서 있기(무게 옮기기·둘러보기) · 싸운 직후 자세 |
-| `walk` `trot` `jog` `run` | 반복 | 0.68~1.10초 | 실제로 움직인 빠르기에 맞춰 재생기가 섞는다 |
+| `walk` `jog` `run` | 반복 | 0.68~1.02초 | 실제로 움직인 빠르기에 맞춰 재생기가 섞는다(초속 2 m 쯤까지 걷고 3 m 부터 달린다) |
 | `shot` · `shot_l` | 윗몸 | 0.57초 | `skill` 중 id = 기본 공격(재생기가 오른팔·왼팔을 번갈아 쓴다) |
 | `wave` | 윗몸 | 0.57초 | `skill` 중 id = 파동 |
 | `trap` | 윗몸 | 0.67초 | `skill` 중 id = 잔상 |
@@ -103,7 +103,7 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 
 | 자료 | 쓴 곳 | 사용 조건 |
 |---|---|---|
-| [100STYLE](https://www.ianxmason.com/100style/) — Ian Mason, Sebastian Starke, Taku Komura. `Neutral_{ID,FW,FR}.bvh` → `out/motion_src/100style/` | 서 있기·걷기·가볍게 뛰기, 동네 사람 | CC BY 4.0(출처 표시. 러너 몸에 맞게 고쳐 썼다) |
+| [100STYLE](https://www.ianxmason.com/100style/) — Ian Mason, Sebastian Starke, Taku Komura. `Neutral_ID.bvh` → `out/motion_src/100style/` | 서 있기, 동네 사람 | CC BY 4.0(출처 표시. 러너 몸에 맞게 고쳐 썼다) |
 | [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app/tree/main/static/assets/human/animations) → `out/motion_src/m2m/` | 달리기와 싸움 동작 | CC0 |
 
 1. Mesh2Motion 파일은 압축돼 있어 한 번 푼다: `node scripts/dungeon_art/unpack_meshopt.mjs scripts/dungeon_art/out/motion_src/m2m`

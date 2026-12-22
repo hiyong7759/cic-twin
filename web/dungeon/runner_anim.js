@@ -2,7 +2,7 @@
 // 존재 이유: 동작 파일을 번갈아 틀기만 하면 발이 미끄러지고, 멈출 때 뚝 서고, 뛰는 쪽과 쏘는 쪽이 따로 논다
 //   (사용자 2026-12-22 "캐릭터 애니메이션이 너무 부자연스럽거든"). 그래서 러너가 실제로 움직인 거리와 방향을 매 프레임 재서 자세를 맞춘다.
 // 하는 일(순서대로)
-//   1. 걸음: 서 있기·걷기·가벼운 달리기·달리기·전력 질주를 속도에 맞춰 섞고, 보폭만큼만 발을 굴린다(발이 미끄러지지 않음)
+//   1. 걸음: 서 있기·걷기·달리기·전력 질주를 속도에 맞춰 섞고, 보폭만큼만 발을 굴린다(발이 미끄러지지 않음)
 //   2. 싸움 동작: 달리는 중이면 윗몸만, 서 있으면 다리까지 쓴다. 쏘는 쪽으로 윗몸을 돌리고, 등 뒤를 쏘면 뒷걸음질한다
 //   3. 이어짐: 동작이 바뀌는 순간의 자세와 빠르기를 이어받아 부드럽게 넘긴다(관성 이음). 몸 위치·온몸 관절·발은 빠르기가 한 장면 만에 바뀌지 않게 가속하며 따라간다(Chase)
 //   4. 무게: 출발·정지·방향 전환 때 몸이 쏠리고, 멈추면 무릎이 눌린다. 맞으면 맞은 만큼 밀린다
@@ -12,8 +12,8 @@
 //   (더 정확히 하려면 update 전에 ra.face = 게임이 정한 방향(라디안) 을 넣는다). 동작 이름과 사건의 짝은 scripts/dungeon_art/README.md 「러너 동작」.
 export const UPPER_ONLY = ['shot', 'shot_l', 'wave', 'trap', 'guard', 'hurt', 'drink'];   // 달리는 중에는 윗몸만 쓰는 동작
 export const FULL_BODY = ['sweep', 'roll', 'down'];                                        // 늘 온몸을 쓰는 동작
-const GAITS = ['walk', 'trot', 'jog', 'run'], AIMED = new Set(['shot', 'shot_l', 'wave', 'trap', 'guard']), HOLD = new Set(['down']), LOOPS = new Set(['idle', 'ready', ...GAITS]);
-const NOMINAL = { idle: 0, walk: 0.92, run: 6 };                                           // 제자리 미리 보기에서 쓰는 속도(m/s)
+const GAITS = ['walk', 'jog', 'run'], AIMED = new Set(['shot', 'shot_l', 'wave', 'trap', 'guard']), HOLD = new Set(['down']), LOOPS = new Set(['idle', 'ready', ...GAITS]);
+const NOMINAL = { idle: 0, walk: 1.27, run: 6 };                                           // 제자리 미리 보기에서 쓰는 속도(m/s)
 const PI = Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const wrap = (a) => { a = (a + PI) % (2 * PI); return (a < 0 ? a + 2 * PI : a) - PI; }, ease = (dt, tau) => 1 - Math.exp(-dt / tau);
 
@@ -161,7 +161,7 @@ export class RunnerAnim {
     if (moving || this.inPlace) { this.bs = was < 0.6 && !this.inPlace ? Math.max(this.bs, this.raw) : this.bs + (s - this.bs) * ease(h, 0.09); this.haltT = null; } else if (this.haltT == null) { this.haltT = this.t; this.haltW = this.w0; }      // bs: 걸음 자세를 고르는 빠르기. 멈출 때는 달리던 자세를 그대로 두고 서 있는 자세로 곧장 넘어간다(걷기 자세를 훑고 지나가면 다리가 튄다)
     const g = this._gait(this.bs); this.ph = (this.ph + (this.back ? -1 : 1) * (s / g.stride) * h + 1) % 1; this.idleT += h;
     const fight = this.t - this.fightT < 3.5 ; this.rdy += ((fight ? 1 : 0) - this.rdy) * ease(h, fight ? 0.07 : 0.28);
-    if (was < 0.3 && this.raw > 1 && !this.going) { this.ph = 0.12; this._cut(0.08); this.going = true; } if (!moving) this.going = false; if (this.haltT != null) this.w0 = this.haltW * (1 - sm(0, 0.3, this.t - this.haltT)); else { const wt = sm(0.05, this.gait[0].v * 0.95, s); this.w0 += (wt - this.w0) * ease(h, 0.06); if (Math.abs(wt - this.w0) < 0.004) this.w0 = wt; }      // 서 있다가 박차고 나가는 첫 발
+    if (was < 0.3 && this.raw > 1 && !this.going) { this.ph = 0.12; this._cut(0.08); this.going = true; this.dip.v -= 0.45; } if (!moving) this.going = false; if (this.haltT != null) this.w0 = this.haltW * (1 - sm(0, 0.3, this.t - this.haltT)); else { const wt = sm(0.05, this.gait[0].v * 0.95, s); this.w0 += (wt - this.w0) * ease(h, 0.06); if (Math.abs(wt - this.w0) < 0.004) this.w0 = wt; }      // 서 있다가 박차고 나가는 첫 발
     // 동작이 끝났는지
     if (act) { act.t += h * act.rate * (act.n === 'roll' ? 1.3 - 0.62 * sm(0.42, 0.62, act.t / act.c.dur) : 1);      // 구르기: 뛰어드는 앞부분은 빠르게, 발을 딛고 일어나는 뒷부분은 천천히(고르게 빨리 돌리면 발이 바닥에 내리꽂힌다)
       const D = act.c.dur, tail = act.n === 'roll' ? (moving ? 0.12 : 0.02) : act.n === 'drink' ? 0.06 : moving ? 0.1 : 0.03; if (act.t >= D - tail) { if (HOLD.has(act.n)) act.t = Math.min(act.t, D); else { this.act = null; this._cut(act.n === 'roll' ? 0.06 : 0.085); if (act.n === 'roll') { this.dip.v -= 0.5; if (moving) this.ph = 0.1; } } } }
@@ -174,7 +174,8 @@ export class RunnerAnim {
   }
   /** 어긋난 만큼(x)과 어긋나는 빠르기(v)를 꺾임 없이 0 으로 줄이는 곡선의 계수 */
   _fade(x, v, half = this.half) { const y = 1.6 / half, b = add(v, mul(x, y)); return [x, b, sub(mul(b, y), mul(x, y * y / 2))]; }
-  _gait(s) { const G = this.gait; if (s <= G[0].v) return { a: G[0], b: G[0], w: 0, stride: G[0].v * G[0].dur * (0.55 + 0.45 * (s / G[0].v)) }; for (let i = 0; i < G.length - 1; i++) if (s < G[i + 1].v) { const w = (s - G[i].v) / (G[i + 1].v - G[i].v); return { a: G[i], b: G[i + 1], w, stride: G[i].v * G[i].dur * (1 - w) + G[i + 1].v * G[i + 1].dur * w }; } const e = G[G.length - 1]; return { a: e, b: e, w: 0, stride: e.v * e.dur }; }
+  _gait(s) { const G = this.gait; if (s <= G[0].v) return { a: G[0], b: G[0], w: 0, stride: G[0].v * G[0].dur * (0.55 + 0.45 * (s / G[0].v)) }; for (let i = 0; i < G.length - 1; i++) if (s < G[i + 1].v) { let w = (s - G[i].v) / (G[i + 1].v - G[i].v); if (!i) w = sm(0.3, 0.95, w);      // 빨라져도 한동안은 걷다가 초속 2~3 m 에서 달리기로 넘어간다
+      return { a: G[i], b: G[i + 1], w, stride: G[i].v * G[i].dur * (1 - w) + G[i + 1].v * G[i + 1].dur * w }; } const e = G[G.length - 1]; return { a: e, b: e, w: 0, stride: e.v * e.dur }; }
   _target(s, ago) {                                                                         // ago 초 전의 목표 자세(이음의 빠르기를 구할 때 쓴다)
     const g = this._gait(this.bs), ph = this.ph - (s / g.stride) * ago * (this.back ? -1 : 1), C = this.C, at = (x) => this._sample(C[x.n], ph * x.dur, true); let base;
     const w0 = this.w0; if (w0 < 1) { base = C.idle ? this._sample(C.idle, this.idleT - ago, true) : at(g.a); if (C.ready && this.rdy > 0.002) base = this._blend(base, this._sample(C.ready, this.idleT - ago, true), this.rdy); } if (w0 > 0) { const m = g.w > 0 ? this._blend(at(g.a), at(g.b), g.w) : at(g.a); base = w0 < 1 ? this._blend(base, m, w0) : m; }
@@ -226,7 +227,7 @@ export class RunnerAnim {
       }
       const ty = qy(clamp(fy, -1.2, 1.2)), rot = qm(ty, F0.M[f.a]), ol = qr(qi(F0.M[f.a]), O), toe = qm(qi(F.M[f.a]), F.M[f.b]);
       // 붙고 떨어지는 순간에도 발의 빠르기가 끊기지 않게 잇는다
-      f.cp.a = f.cr.a = f.on && !f.step ? FOOT * 1.8 : FOOT; const bp = f.cp.step([out[0], F0.P[f.b][1] + dy, out[2]], h), R = qm(Yi, f.cr.step(qm(Y, rot), h)), t = sub(toM(bp), qr(R, ol)), u = -this._sole(i, t, R); t[1] += (u + Math.sqrt(u * u + 1.6e-5)) / 2; return { t, R, toe };
+      f.cp.a = f.cr.a = f.on && !f.step && !(this.raw > 1 && s < 3) ? FOOT * 1.8 : FOOT * (this.raw > 1 && s < 3 ? 0.75 : 1); const bp = f.cp.step([out[0], F0.P[f.b][1] + dy, out[2]], h), R = qm(Yi, f.cr.step(qm(Y, rot), h)), t = sub(toM(bp), qr(R, ol)), u = -this._sole(i, t, R); t[1] += (u + Math.sqrt(u * u + 1.6e-5)) / 2; return { t, R, toe };
     });
     // 디딘 발에 다리가 닿지 않으면 다리를 억지로 펴지 않고 골반을 낮춘다
     let need = 0; this.side.forEach((f, i) => { if (!f.on) return; const H = F.P[f.h], t = goal[i].t, L = (this.L[i][0] + this.L[i][1]) * 0.982, r2 = (H[0] - t[0]) ** 2 + (H[2] - t[2]) ** 2; need = Math.max(need, H[1] - t[1] - Math.sqrt(Math.max(0, L * L - r2))); });
