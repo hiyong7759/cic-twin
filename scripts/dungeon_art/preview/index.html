@@ -113,7 +113,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, nearFirst, loadRooms, loadWalls, envFit } from "./city_look.js";
+import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, depthFirst, nearFirst, loadRooms, loadWalls, envFit } from "./city_look.js";
 import { castStage } from "./cast_colors.js";
 
 const $ = (s) => document.querySelector(s);
@@ -286,6 +286,7 @@ try {
   const seen = new Set();
   gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
   gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); if (CITY === "neon" && o.isMesh && /^neon_/.test(o.material?.name || "") && !neons.includes(o.material)) neons.push(o.material); });
+  depthFirst(gc.scene);
   setView("walk");
   await renderer.compileAsync(cityScene, camCity).catch(() => {});      // 첫 장면에서 멈칫하지 않게 미리 준비
   msg.hidden = true; loadRunners().catch((e) => { runnerFail = true; msg.textContent = "러너를 불러오지 못했습니다"; console.error(e); });      // 도시부터 보여 주고 러너는 뒤에서 읽는다
