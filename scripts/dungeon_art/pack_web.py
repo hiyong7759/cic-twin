@@ -1,7 +1,7 @@
 """glb 안의 그림을 WebP 로 바꾸고 pack_web.mjs 로 모양 자료를 압축한다. 왜·언제 쓰는지는 pack_web.mjs 머리말.
 실행: python pack_web.py 들어갈.glb 나올.glb
 """
-import io, json, os, struct, subprocess, sys
+import gzip, io, json, os, struct, subprocess, sys
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,3 +28,4 @@ def webp(src, dst):
 
 if __name__ == "__main__":
     s, d = sys.argv[1:3]; t = d + ".tmp"; webp(s, t); subprocess.run(["node", os.path.join(HERE, "pack_web.mjs"), t, d], check=True); os.remove(t)
+    if d.endswith(".glb.gz"): b = open(d, "rb").read(); open(d, "wb").write(gzip.compress(b, 9, mtime=0)); print("gzip", len(b) // 1024, "→", os.path.getsize(d) // 1024, "KB")      # 나올 이름이 .glb.gz 면 한 번 더 줄인다(화면이 푼다)

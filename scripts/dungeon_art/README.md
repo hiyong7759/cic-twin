@@ -15,6 +15,7 @@
 | `build_crowd.py` → `assets/crowd.json` | 행인 원형 10명. `preview/runner.glb`(공개 CC0 몸)를 걷는 자세로 굳혀 옷을 입힘. `--hi` = 렌더용 고해상도(`out/crowd_hi.npz`, 저장소에 안 올림. 없으면 렌더도 저해상도 행인을 쓴다) |
 | `build_near.py` → `preview/crowd_near.bin`·`cars_near.bin`·`props_near.bin` | 가까이 왔을 때만 바꿔 그릴 정교한 모형. 행인 `nv_folk.py`(옷을 한 겹씩), 차 `nv_cars.py`, 노점·오토바이·자판기 등 `nv_props_near.py`. `NV_THEME=neon` 으로 돌리고, 하나만 만들려면 `--folk`·`--cars`·`--props` |
 | `build_rooms.py` → `preview/rooms.webp`·`rooms_z.webp` | 네온시티 가게 유리 안쪽 9종의 색과 깊이. 방 크기·보는 자리를 바꾸면 `city_look.js` 의 `ROOM` 값도 같이 바꾼다. `--only 0,3` 으로 몇 개만, `--pack` 으로 밝기만 다시 |
+| `build_walls.py` → `preview/walls.jpg` | 네온시티 벽·셔터를 가까이서 볼 때 겹치는 잔무늬(높낮이·물때·긁힘) |
 | `nv_film.py` | 렌더 찍는 법: 진짜 안개(부피 산란)·가로등 아래 빛·앞등·색 보정 |
 | `city_theme.py` | 도시 색 고르기(기본·네온시티). 아래 「도시 색 두 벌」 |
 | `preview/city_look.js` | 실시간 화면(미리 보기·`/dungeon`)의 밤빛: 구운 바닥 빛·빛줄기·젖은 길 반사·색 보정. `web/dungeon/city_look.js` 는 이 파일의 바로가기 |
@@ -72,13 +73,13 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | | 기본(4차, 청록 밤거리) | 네온시티 색 |
 |---|---|---|
 | 만들기 | `build_city.py` | `run_city_neon.sh`(= `NV_THEME=neon build_city.py`) |
-| 파일 | `preview/`(게임이 씀) | `preview/neon/`(도시는 `city_zone_web.glb`) |
+| 파일 | `preview/`(게임이 씀) | `preview/neon/`(도시는 `city_zone_web.glb.gz`) |
 | 보기 | `preview/index.html` | `preview/index.html#neon` 또는 조작판의 「네온시티 색」 |
 코드는 한 벌이고 색이 다른 자리만 `city_theme.two(기본, 네온시티)` 로 적는다. 건물 배치는 두 쪽이 같다(장식 난수를 따로 둠).
 네온시티만의 표시: 모서리를 꿰맨 점선 네온(솔기), 꼭대기에서 풀리는 네모 올, 중심탑에서 탑들로 건 빛의 실, 중심탑 속 외투 입은 홀로그램(`build_holo.py` → `assets/holo.json`).
 
 성능(실시간 화면): 거리 물건 4천여 개는 `city_look.js` 의 `CityProps` 가 종류별 한 묶음으로 합쳐 보이는 것만 그리고, 먼 차는 불빛 점으로 남긴다. 느린 기기는 `AutoRes` 가 해상도를 낮춘다. 그리는 양은 `node scripts/qa/neon_perf.cjs` 로 잰다.
-차가 달리는 줄은 `traffic.json`(build_city.py 가 네온시티일 때 냄)이고, 「색 구분 보기」에서는 차를 세워 둔다. 내려받는 파일은 `pack_web.py`(그림 WebP + 모양 meshopt 압축)로 줄인 `city_zone_web.glb` 다. 걷는 행인은 `build_walk.py` → `preview/walk.json`(`crowd.json` 을 바꾸면 다시 만든다). 가까이 온 행인용 정교한 모형은 `build_crowd.py --hi` → `build_near.py` → `preview/crowd_near.bin`, 가까운 차 세 대용은 `nv_cars.py` → `build_near.py --cars` → `preview/cars_near.bin`. 길의 금과 얼룩은 `build_wear.py` → `preview/wear.jpg`(네온시티만).
+차가 달리는 줄은 `traffic.json`(build_city.py 가 네온시티일 때 냄)이고, 「색 구분 보기」에서는 차를 세워 둔다. 내려받는 파일은 `pack_web.py`(그림 WebP + 모양 meshopt 압축)로 줄이고 gzip 까지 한 `city_zone_web.glb.gz` 다. 걷는 행인은 `build_walk.py` → `preview/walk.json.gz`(`crowd.json` 을 바꾸면 다시 만든다). 가까이 온 행인용 정교한 모형은 `build_crowd.py --hi` → `build_near.py` → `preview/crowd_near.bin`, 가까운 차 세 대용은 `nv_cars.py` → `build_near.py --cars` → `preview/cars_near.bin`. 길의 금과 얼룩은 `build_wear.py` → `preview/wear.jpg`(네온시티만).
 
 색의 뜻(피아식별): 도시는 남보라 바탕에 분홍·파랑만 쓰고 바닥 쪽은 회색에 가깝게 어둡게, 행인은 무채색 어두운 옷. **빨강(적)·주황(동네 사람)·노랑(위험 예고)은 도시가 쓰지 않는다.**
 러너·동네 사람·적은 이 문서의 범위가 아니다. 게임에 쓰는 모델을 그대로 불러와(`preview/cast_colors.js` 「색 구분 보기」) 도시 위에서 확인만 한다. 그 파일들이 없는 가지에서는 단추가 숨는다.

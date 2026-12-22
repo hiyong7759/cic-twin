@@ -1,10 +1,10 @@
-"""행인을 걷게 하는 자료 → preview/walk.json. 거리 행인 원형(assets/crowd.json)은 한 자세로 굳어 있어, 걷기 동작 한 바퀴의 점 이동을 12장으로 뽑아 둔다.
+"""행인을 걷게 하는 자료 → preview/walk.json.gz. 거리 행인 원형(assets/crowd.json)은 한 자세로 굳어 있어, 걷기 동작 한 바퀴의 점 이동을 12장으로 뽑아 둔다.
 
 왜: 차는 달리는데 사람이 멈춰 있으면 사진처럼 보인다. 뼈대를 수백 명에게 붙이면 휴대폰에서 무거워서, 점마다 어디로 움직이는지만 그림처럼 저장하고 GPU 가 읽는다.
 방법: 굳힌 자세의 몸에서 가까운 점 여덟 개의 뼈 무게를 빌려 와 다른 장면의 자세로 옮긴다. 몸은 build_crowd.py 와 같은 공개(CC0) 몸.
 실행: python build_walk.py   (crowd.json 을 바꾸면 다시)
 """
-import base64, json, math, os, sys
+import base64, gzip, json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
@@ -53,7 +53,7 @@ def main():
             fr.append(np.stack([-o[:, 1], o[:, 2], -o[:, 0]], -1))      # crowd(앞 -y) → glTF(앞 +x, 위 y)
         O = np.stack(fr); print(nm, len(V), "가장 큰 이동", round(float(np.abs(O).max()), 3), "첫 장", round(float(np.abs(O[0]).max()), 4)); O = np.clip(np.round(O * K) + 128, 0, 255).astype(np.uint8)
         out[nm] = {"v": np.round(np.stack([-V[:, 1], V[:, 2], -V[:, 0]], -1), 3).tolist(), "o": base64.b64encode(O.tobytes()).decode()}
-    p = os.path.join(HERE, "preview", "walk.json"); json.dump({"frames": F, "scale": K, "kinds": out}, open(p, "w"), separators=(",", ":")); print(os.path.getsize(p) // 1024, "KB")
+    p = os.path.join(HERE, "preview", "walk.json.gz"); open(p, "wb").write(gzip.compress(json.dumps({"frames": F, "scale": K, "kinds": out}, separators=(",", ":")).encode(), 9, mtime=0)); print(os.path.getsize(p) // 1024, "KB")
 
 
 if __name__ == "__main__":
