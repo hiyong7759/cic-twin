@@ -420,7 +420,9 @@ export class View {
       { const sg = this.seen.getContext('2d'), px = rx + c.half, py = c.n - (ry + c.half), RR = 34;
         if (alpha === 1) { sg.save(); sg.beginPath(); sg.arc(px, py, RR, 0, 7); sg.clip(); sg.drawImage(this.mapImg, px - RR, py - RR, RR * 2, RR * 2, px - RR, py - RR, RR * 2, RR * 2); sg.restore(); } }
       g.drawImage(this.seen, rx + c.half - span / 2, c.n - (ry + c.half) - span / 2, span, span, 0, 0, W, H);
-      for (const r of s.rifts) { const [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y)); g.fillStyle = '#ff2bd6'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill(); }
+      for (const r of s.rifts) { let [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y));
+        if (alpha === 1) { const dx = x - W / 2, dy = y - H / 2, q = Math.min(1, (W / 2 - 8) / (Math.hypot(dx, dy) || 1)); cx = W / 2 + dx * q; cy = H / 2 + dy * q; }   // 둥근 미니맵: 먼 균열은 테두리 안쪽에 점으로
+        g.fillStyle = '#ff2bd6'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill(); }
       for (const bd of c.buildings) {
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > span * span) continue;
         const got = s.surveyed[bd.id] || 0, n = ctx.C['fld.boxes'];
