@@ -14,14 +14,17 @@ export function setFxVol(v) { fvol = Math.max(0, Math.min(1, v)); save('dungeon.
 export const musVol = () => mvol;
 export function setMusVol(v) { mvol = Math.max(0, Math.min(1, v)); save('dungeon.mvol', String(mvol)); if (timer) band.gain.setTargetAtTime(0.42 * mvol + 0.0001, ac.currentTime, 0.05); }
 export const sfxOn = () => on, sfxVol = () => vol, musicOn = () => music;
-export function setVol(v) { vol = Math.max(0, Math.min(1, v)); save('dungeon.vol', String(vol)); if (main) main.gain.value = LOUD * vol; }
+export function setVol(v) { vol = Math.max(0, Math.min(1, v)); save('dungeon.vol', String(vol)); if (main) main.gain.value = heard ? LOUD * vol : 0; }
+let heard = true, one = false; const mono = () => { if (main) { main.channelCountMode = one ? 'explicit' : 'max'; main.channelCount = one ? 1 : 2; } };
+export function setMono(v) { one = !!v; mono(); }                        // 왼쪽·오른쪽을 합쳐 양쪽에 같은 소리
+export function setAway(here) { heard = !!here; if (main) main.gain.setTargetAtTime(heard ? LOUD * vol : 0, ac.currentTime, 0.08); }   // 다른 창을 보는 동안 조용히
 export function setSfx(v) { on = !!v; save('dungeon.sfx', v ? '1' : '0'); }
 export function setMusic(v) { music = !!v; save('dungeon.music', v ? '1' : '0'); if (!v) MUSIC.stop(); }
 function ready() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); const sr = ac.sampleRate;
     const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.knee.value = 10; lim.ratio.value = 8; lim.attack.value = 0.002; lim.release.value = 0.16; lim.connect(ac.destination);   // 여러 소리가 겹쳐도 찢어지지 않게
-    main = ac.createGain(); main.gain.value = LOUD * vol; main.connect(lim); master = ac.createGain(); master.gain.value = fvol; master.connect(main);
+    main = ac.createGain(); main.gain.value = heard ? LOUD * vol : 0; mono(); main.connect(lim); master = ac.createGain(); master.gain.value = fvol; master.connect(main);
     noiseBuf = ac.createBuffer(1, sr * 2, sr); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const ir = ac.createBuffer(2, sr * 1.3, sr); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < d.length; i++) { const q = i / d.length; lp += ((Math.random() * 2 - 1) - lp) * (0.75 - 0.6 * q); d[i] = lp * (1 - q) ** 3.2; } }
     const rev = ac.createConvolver(); rev.buffer = ir; wet = ac.createGain(); wet.gain.value = 0.5; wet.connect(rev); rev.connect(master);   // 빈 창고의 울림

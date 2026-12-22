@@ -9,6 +9,7 @@ import { City } from './city.js';
 import { Post } from './post.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { SIDE, setFoe } from './rim.js';
 import { holoize, holoTime } from './holo.js';
 import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift } from './engine/game.js';
 import { isRush, rushPlan, rushEdge, fitOf, RUSH_ROOM } from './engine/rush.js';
@@ -117,6 +118,7 @@ export class View {
   }
   // 설정의 그림 품질: 자동은 밀리면 스스로 낮추고, 고른 값이면 그대로 둔다
   setQuality(q) { this.paceOff = q !== 'auto'; this.budget = { auto: PX_BUDGET, low: PX_MIN, mid: 1.6e6, high: 4.2e6 }[q] || PX_BUDGET; this.slow = []; this.lastLate = 0; this.resize(); }
+  setFoe(k) { setFoe(k); this.instances.teleF.material.color.setHex(k === 'red' ? 0xff5a3a : SIDE.hot); }   // 적·위험 표시 색
   setCalm(on) { this.calm = on ? 0.35 : 1; if (this.fxv) this.fxv.uni.uDim.value = on ? 0.5 : 1; }   // 번쩍임 줄이기
   async load(base, onProgress) {
     const loader = new GLTFLoader();
@@ -359,7 +361,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       this.mobPlay(o, anim);
       o.mixer.update(dt);
       // 색: 성질 색, 상태(꺼짐·감전·과열)는 몸 빛으로. 약해지면 회색, 꺼지면 어둡게
-      o.holo.tint(m.weak ? 0x555a70 : TRAIT_COLOR[m.trait] ?? 0xff2bd6, m.weak ? 0x8a90a8 : m.trait === '드러난 회로' ? 0xff4be0 : 0x19f0ff);
+      o.holo.foe(); o.holo.tint(m.weak ? 0x555a70 : TRAIT_COLOR[m.trait] ?? 0xff2bd6, m.weak ? 0x8a90a8 : m.trait === '드러난 회로' ? 0xff4be0 : 0x19f0ff);
       const heat = m.st.heat > 0 ? Math.min(1, m.st.heat / ctx.C['cbt.heat_max']) : 0;
       o.holo.glow(m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : heat > 0 ? C.setHex(0xff3a00).multiplyScalar(0.3 + heat).getHex() : m.mark > 0 ? 0xe0b800 : m.st.inf > 0 ? 0x1f9a2a : m.seed ? 0x7fd62a : m.st.wet > 0 ? 0x1f4fc0 : 0x000000);
       o.holo.glitch(m.weak ? 1.6 : m.mode === 'tired' ? 1.4 : m.st.off > 0 || m.st.stun > 0 ? 1.2 : 0.35);   // 멈추거나 약해지면 크게 지직거린다
@@ -381,7 +383,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     // 탄
     { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300);
       const core = this.instances.shotCore; core.count = im.count;
-      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q.identity(), S.setScalar(b.r * 1.15))); im.setColorAt(i, C.setHex(0xff2a1c).multiplyScalar(1.6)); core.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q, S.setScalar(b.r * 0.35))); }
+      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q.identity(), S.setScalar(b.r * 1.15))); im.setColorAt(i, C.setHex(SIDE.hot).multiplyScalar(1.6)); core.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q, S.setScalar(b.r * 0.35))); }
       core.instanceMatrix.needsUpdate = true;
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // 바닥 예고(CBT-05): 테두리 + 차오르는 안쪽
@@ -582,7 +584,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     } else if (isRush(s)) {   // 방 하나가 다 보인다: 벽·기둥, 몹이 들어오는 문 넷, 위험한 바닥, 보상 상자
       const p = this.plan, [x0, y0] = P(-p.w, p.w), e = rushEdge(s, ctx), { w, h, gates, box } = RUSH_ROOM, dot = (x, y, c, q) => { const [a, b] = P(x, y); g.fillStyle = c; g.fillRect(a - q, b - q, q * 2, q * 2); };
       g.imageSmoothingEnabled = false; g.drawImage(this.riftImg, x0, y0, p.w * 2 * k, p.w * 2 * k);
-      if (e) { const [a, b] = P(-w / 2 + e / 2, h / 2 - e / 2); g.strokeStyle = 'rgba(255,58,34,.55)'; g.lineWidth = e * k; g.strokeRect(a, b, (w - e) * k, (h - e) * k); }
+      if (e) { const [a, b] = P(-w / 2 + e / 2, h / 2 - e / 2); g.save(); g.globalAlpha *= 0.55; g.strokeStyle = SIDE.map; g.lineWidth = e * k; g.strokeRect(a, b, (w - e) * k, (h - e) * k); g.restore(); }
       if (s.run.phase !== 'loot') for (const [x, y] of gates) dot(x, y, '#ff9a3c', 3); else if (!s.run.opened) dot(box[0], box[1], '#ffd24a', 5);
     } else {
       const p = this.plan, [x0, y0] = P(p.cx - p.w, p.cy + p.w), [ex, ey] = P(s.run.x, s.run.y), [bx, by] = P(p.boss[0], p.boss[1]);
@@ -591,7 +593,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       { const [x, y] = edge(ex, ey); g.strokeStyle = '#19f0ff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.stroke(); }                                                            // 입구(나가는 곳)
       if (s.run.phase !== 'done') { const [x, y] = edge(bx, by); g.fillStyle = '#ff9a3c'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y); g.lineTo(x, y + 7); g.lineTo(x - 6, y); g.closePath(); g.fill(); g.stroke(); }   // 보스 자리
     }
-    for (const m of mobs) { if (m.sealed || (!m.boss && len2(m.x - rx, m.y - ry) > 45 * 45)) continue; const [x, y] = P(m.x, m.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.fillStyle = m.weak ? '#ffd21f' : m.boss ? '#ff9a3c' : m.elite ? '#ffe66b' : '#ff3a5a'; g.fillRect(x - (m.boss ? 3 : 1.5), y - (m.boss ? 3 : 1.5), m.boss ? 6 : 3, m.boss ? 6 : 3); }
+    for (const m of mobs) { if (m.sealed || (!m.boss && len2(m.x - rx, m.y - ry) > 45 * 45)) continue; const [x, y] = P(m.x, m.y); if (x < 0 || y < 0 || x > W || y > H) continue; g.fillStyle = m.weak ? '#ffd21f' : m.boss ? '#ff9a3c' : m.elite ? '#ffe66b' : SIDE.map; g.fillRect(x - (m.boss ? 3 : 1.5), y - (m.boss ? 3 : 1.5), m.boss ? 6 : 3, m.boss ? 6 : 3); }
     for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode && (!d.road || len2(d.x - rx, d.y - ry) < 45 * 45))) { const [x, y] = P(d.x, d.y), r = d.kind === 'item' ? 3 : 2; g.fillStyle = groundColor(d); g.fillRect(x - r, y - r, r * 2, r * 2); }   // 바닥 보상(줍기 전) 점
     { const R = s.runner, fx = R.fx || 0, fy = R.fy || 1, a = Math.atan2(-fy, fx);   // 러너: 보는 쪽을 가리키는 화살표(장르 관례 — 지도에서 방향을 안다)
       const [x, y] = P(rx, ry); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#19f0ff'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.5;
@@ -695,7 +697,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     }
     const mobs = mobsOf(s);
     // 겨누는 원거리 몹: 쏠 쪽으로 붉은 줄이 점점 밝아진다(RSH-07)
-    for (const m of mobs) if (m.mode === 'aim' && nl < 600) { const q = Math.max(0.25, 1 - m.timer * 0.05 / 0.7), a = V(m.x, m.y, 0.9), b = V(m.x + m.dx * m.range, m.y + m.dy * m.range, 0.9); C.setHex(0xff2a1c).multiplyScalar(q * 2); pos.set([a.x, a.y, a.z, b.x, b.y, b.z], nl * 6); col.set([C.r, C.g, C.b, C.r * 0.1, 0, 0], nl * 6); nl++; }
+    for (const m of mobs) if (m.mode === 'aim' && nl < 600) { const q = Math.max(0.25, 1 - m.timer * 0.05 / 0.7), a = V(m.x, m.y, 0.9), b = V(m.x + m.dx * m.range, m.y + m.dy * m.range, 0.9); C.setHex(SIDE.hot).multiplyScalar(q * 2); pos.set([a.x, a.y, a.z, b.x, b.y, b.z], nl * 6); col.set([C.r, C.g, C.b, C.r * 0.1, C.g * 0.1, C.b * 0.1], nl * 6); nl++; }
     // 연결됨 몹끼리 이어진 선(KNW-07 생김새)
     const linked = mobs.filter((m) => m.trait === '연결됨' && !m.weak && len2(m.x - s.runner.x, m.y - s.runner.y) < 45 * 45);
     for (let i = 0; i < linked.length && nl < 600; i++) for (let j = i + 1; j < linked.length && nl < 600; j++) {

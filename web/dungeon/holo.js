@@ -32,8 +32,9 @@ export function holoize(root, { tint, tip } = {}) {
   const heart = (hex) => { if (foe) for (const [m, e] of solid) if (m.name === 'core' && e) { e.set(hex); m.emissive.copy(e); m.color.set(hex); } };   // 적의 심 = 성질 색
   // 어두운 색을 주면(약화·꺼짐) 불빛과 윤곽을 함께 낮춘다 — 쓰러진 적이 살아 있는 적과 같은 빨강으로 보이지 않게
   const dim = (hex) => { if (!foe) return; const c = new THREE.Color(hex), k = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.15 ? 0.3 : 1; if (k === u.uDim.value) return; u.uDim.value = k; rim.color(SIDE.foe); rim.material.uniforms.uCol.value.multiplyScalar(k); for (const [m] of solid) if (m.name === 'sign' || m.name === 'hot') m.emissiveIntensity = 1.7 * k; };
-  heart(tint);
+  heart(tint); let side0 = SIDE.foe;
   return {
+    foe() { if (!foe || side0 === SIDE.foe) return; side0 = SIDE.foe; rim.color(side0); rim.material.uniforms.uCol.value.multiplyScalar(u.uDim.value); },   // 설정에서 적의 색을 바꾸면 이미 나와 있는 적도 바뀐다
     uniforms: u, rim,
     tint(a, b) { u.uA.value.set(a); if (b !== undefined) u.uB.value.set(b); heart(a); dim(a); },
     glow(hex) { u.uGlow.value.set(hex); },                  // 상태 빛(감전·과열·젖음). 0 이면 없음

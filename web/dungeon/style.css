@@ -423,8 +423,10 @@ body.pad .centerbox .pf, .centerbox.kbnav .pf { outline: 3px solid #fff; outline
 .flask.need { border-color: #fff; animation: callme .9s ease-in-out infinite; } @keyframes callme { 50% { box-shadow: 0 0 16px 2px #ffe66b; border-color: #ffe66b; } } body.calm .flask.need { animation: none; border-color: #ffe66b; }
 #hits, #edges { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #hits i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)); animation: hitfade .7s ease-out forwards; }
-#hits i::before { content: ""; position: absolute; left: 74px; top: -46px; width: 26px; height: 92px; border-right: 7px solid #ff3355; border-radius: 0 60px 60px 0 / 0 46px 46px 0; filter: drop-shadow(0 0 5px #ff3355); }
+#hits i::before { content: ""; position: absolute; left: 74px; top: -46px; width: 26px; height: 92px; border-right: 7px solid var(--foe, #ff3355); border-radius: 0 60px 60px 0 / 0 46px 46px 0; filter: drop-shadow(0 0 5px var(--foe, #ff3355)); }
 @keyframes hitfade { 0% { opacity: 0; } 12% { opacity: .95; } 100% { opacity: 0; } }
-#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)); } #edges i::before { content: ""; position: absolute; left: -13px; top: -13px; border: 13px solid transparent; border-left: 22px solid #ff5a6e; border-right: 0; filter: drop-shadow(0 0 5px #ff5a6e); } #edges i.boss::before { border-left-color: #ff2a4a; transform: scale(1.4); }
+#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)); } #edges i::before { content: ""; position: absolute; left: -13px; top: -13px; border: 13px solid transparent; border-left: 22px solid var(--foe, #ff5a6e); border-right: 0; filter: drop-shadow(0 0 5px var(--foe, #ff5a6e)); } #edges i.boss::before { border-left-color: var(--foe, #ff2a4a); transform: scale(1.4); }
 #toasts .n { color: #ffe66b; }
 .loglist { display: grid; gap: 2px; } .loglist > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 7px 10px; border-bottom: 1px solid #2c2058; font-size: 15px; } .loglist small { color: var(--dim); }
+#menu .mhead { margin: 16px 0 4px; padding: 0 14px 4px; font-size: 13px; font-weight: 700; color: var(--cya); border-bottom: 1px solid #2c2058; }
+#msg.bad .lb, #msg.bad .tipline { visibility: hidden; } #msg.bad .lt { font-size: 15px; color: #fff; display: grid; gap: 10px; justify-items: center; } #msg.bad small { color: var(--dim); font-size: 12px; } #msg.bad button { padding: 9px 26px; font-size: 15px; }

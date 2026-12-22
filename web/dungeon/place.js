@@ -2,12 +2,13 @@
 // 존재 이유: 문은 그 건물 외벽에 붙은 진짜 입구처럼 보여야 하고(사용자 2026-12-19 "입구가 외벽이랑 언매칭"), 안은 바깥과 끊긴 그 건물만의 방이어야 한다.
 //   그래서 새 재질을 만들지 않고 도시 그림(네온시티)의 벽·바닥·소품을 그대로 빌려 짓는다. 벽·기둥 자리는 규칙부 RUSH_ROOM 과 같다(보이는 벽 = 부딪히는 벽).
 // 바뀌는 정보: 켜진 문 목록, 남은 시간 글자판, 문 불빛, 보상 상자, 위험한 바닥 너비 — 모두 state 를 읽기만 한다.
+import { SIDE } from './rim.js';
 import * as THREE from 'three';
 import { RUSH_ROOM, rushLeft, rushEdge } from './engine/rush.js';
 import { PLACE_NAME } from './engine/data.js';
 
 export const PLACE_COLOR = { rush: 0xff3fb4 };
-const GATE = 0xff7a2a, DANGER = 0xff3a22;
+const GATE = 0xff7a2a;
 const css = (c) => '#' + c.toString(16).padStart(6, '0');
 const FONT = '"Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 
@@ -123,7 +124,7 @@ export class RushRoom {
     for (const [name, x, y, h, r] of RUSH_ROOM.props) T.prop(name, X(x), Y(y), h, Math.PI / 2 * r);
     T.light(0xf2c0ff, 20, 14, 8, 130, 34); T.light(c, 5, 22, 4, 60, 18); T.light(0x7a5bff, 35, 6, 4, 60, 18); T.light(0x7a5bff, 5, 6, 4, 46, 18); T.light(c, 35, 22, 4, 60, 18); T.pool(0xd8a0ff, 20, 14, 13, 0.16);
     // 위험한 바닥(RSH-04): 네 변을 따라 넓어지는 띠
-    this.edgeM = new THREE.MeshBasicMaterial({ color: DANGER, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }); this.edges = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.edgeM))); this.edgeL = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 1), T.lit(DANGER)))); this.edge = 0;
+    this.edgeM = new THREE.MeshBasicMaterial({ color: SIDE.hot, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }); this.edges = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.edgeM))); this.edgeL = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 1), T.lit(SIDE.hot)))); this.edge = 0;
     // 보상 상자: 닫힌 것과 연 것을 둘 다 지어 두고 바꿔 보인다
     this.chests = [false, true].map((open) => { const g = new THREE.Group(); g.visible = false; G.add(g); chest(kit(view, g, 0, 0), box[0], box[1], 0xffc04a, open); return g; });
   }
@@ -145,7 +146,7 @@ export class RushRoom {
     if (txt !== this.clockTxt) { this.clockTxt = txt; const { cv, t: tex } = this.clock.userData; drawText(cv, txt, loot ? '#7dffb0' : left <= 30 ? '#ff5a4a' : left <= 60 ? '#ffe066' : '#ffffff', 210); tex.needsUpdate = true; }
     this.lights.visible = !loot; this.chest(loot, run.opened, t);
     const want = rushEdge(s, ctx), { w: W, h: H } = RUSH_ROOM; this.edge += (want - this.edge) * 0.08; if (Math.abs(want - this.edge) < 0.01) this.edge = want;
-    const e = this.edge, on = e > 0.05; this.edgeM.opacity = 0.3 + 0.12 * Math.sin(t * 5);
+    this.edgeM.color.setHex(SIDE.hot); const e = this.edge, on = e > 0.05; this.edgeM.opacity = 0.3 + 0.12 * Math.sin(t * 5);
     [[0, H / 2 - e / 2, W, e], [0, -H / 2 + e / 2, W, e], [-W / 2 + e / 2, 0, e, H - e * 2], [W / 2 - e / 2, 0, e, H - e * 2]].forEach(([x, y, w, h], i) => { const m = this.edges[i], l = this.edgeL[i], sx = i === 2 ? 1 : i === 3 ? -1 : 0, sy = i === 0 ? -1 : i === 1 ? 1 : 0; m.visible = l.visible = on; if (!on) return; m.position.set(x, 0.045, -y); m.scale.set(w, 1, h); l.position.set(x + sx * e / 2, 0.05, -(y + sy * e / 2)); l.scale.set(i < 2 ? W - e * 2 : 0.08, 1, i < 2 ? 0.08 : h); });
   }
 }

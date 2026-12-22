@@ -32,7 +32,7 @@ export const menu = {
     const p = pages[s.id], v = p.make(s.arg, p.tabs?.[s.tab]), keep = box.querySelector('.mbody')?.scrollTop || 0, same = box.dataset.k === s.id + s.tab; box.dataset.k = s.id + s.tab;
     rows = v.rows.filter(Boolean); s.at = Math.max(0, Math.min(rows.length - 1, s.at));
     const tabs = p.tabs && mk('div', 'mtabs', ...p.tabs.map((t, i) => { const b = mk('button', i === s.tab ? 'on' : '', t); b.onclick = () => { s.tab = i; s.at = 0; sound('move'); this.paint(); }; return b; }));
-    const body = mk('div', 'mbody', v.lead || null, mk('div', 'mrows', ...rows.map(draw)), v.after || null);
+    const body = mk('div', 'mbody', v.lead || null, mk('div', 'mrows', ...rows.flatMap((r, i) => [r.head ? mk('div', 'mhead', r.head) : null, draw(r, i)])), v.after || null);
     box.replaceChildren(mk('div', 'mwin', v.head || mk('h2', '', v.title), tabs || null, body, mk('p', 'mnote')));
     body.scrollTop = same ? keep : 0; focus(!same);
   },

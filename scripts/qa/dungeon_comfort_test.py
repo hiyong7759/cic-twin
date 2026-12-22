@@ -22,7 +22,8 @@ with sync_playwright() as p:
     page = b.new_page(viewport={"width": 1440, "height": 810}); page.set_default_timeout(180000)
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     page.add_init_script("if (!sessionStorage.qa) { sessionStorage.qa = 1; localStorage.clear(); } localStorage.setItem('dungeon.view', 'top');")
-    page.goto(URL); page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden")
+    page.goto(URL); page.wait_for_function("window.__dungeon && (document.querySelector('#msg').hidden || document.querySelector('#msg.bad'))")
+    if page.query_selector("#msg.bad"): print("✗ 게임을 불러오지 못함:", page.inner_text("#msg .lt")); sys.exit(1)
     js = page.evaluate
     def until(expr, limit=40):
         t = time.time()
@@ -75,6 +76,27 @@ with sync_playwright() as p:
     check("화면 밖 엘리트를 가장자리 화살표가 가리킴", until("document.querySelector('#edges i')", 5), js("[...document.querySelectorAll('#edges i')].length"))
     js(HOLD % "R.hp = 5; R.heal = []; R.flasks = [3, 3]"); check("체력이 낮고 물약이 있으면 물약 칸이 부름", until("document.querySelector('#flask0').classList.contains('need')", 3))
     if os.environ.get("SHOT2"): js(HOLD % "R.hp = 30; const m = st.cb.mobs[0]; m.x = 0.8; m.y = 0.5; m.cd = 0"); until("document.querySelector('#hits i')", 10); page.screenshot(path=os.environ["SHOT2"])
+
+    # ── 조작·접근성 설정 ──
+    ROW = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent === '%s')"
+    def tab(name):
+        key("Escape"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.startsWith('설정')).click()"); js(f"[...document.querySelectorAll('#menu .mtabs button')].find(e => e.textContent === '{name}').click()"); frames()
+    def leave(): key("Escape"); key("Escape"); frames()
+    js("window.__dungeon.patch(st => { st.runner.hp = 1e6; return st; })"); js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); time.sleep(0.5)
+    tab("조작"); js(f"({ROW % '앞으로'}).click()"); key("z")
+    check("이동 키도 바꿀 수 있음", js(f"({ROW % '앞으로'}).textContent").endswith("Z"), js(f"({ROW % '앞으로'}).textContent"))
+    js(f"({ROW % '가방'}).click()"); key("b"); js(f"({ROW % '큰 지도'}).click()"); key("Tab"); js(f"({ROW % '걷기 단추'}).querySelectorAll('button')[1].click()")
+    if os.environ.get("SHOT3"): page.screenshot(path=os.environ["SHOT3"])
+    leave(); y = js("window.__dungeon.state.runner.y"); page.keyboard.down("z"); moved = until(f"window.__dungeon.state.runner.y > {y} + 0.5", 8); page.keyboard.up("z")
+    check("바꾼 키로 걷고, 바꾼 키로 가방이 열림", moved and (key("b") or js("!document.querySelector('#panelR').hidden")), moved)
+    check("화면의 키 표시도 바뀐 키로 나옴", js("document.querySelector('.menus [data-panel=inv] .kc').textContent") == "B"); key("b")
+    key("Shift"); page.keyboard.down("z"); time.sleep(0.6); slow = js("window.__dungeon.state.runner.moving"); page.keyboard.up("z"); key("Shift"); page.keyboard.down("z"); time.sleep(0.6); fast = js("window.__dungeon.state.runner.moving"); page.keyboard.up("z")
+    check("걷기를 누를 때마다 바꾸게 둘 수 있음", 0 < slow < 3 < fast, (slow, fast))
+    tab("화면"); js(f"({ROW % '적·위험 표시 색'}).querySelectorAll('button')[1].click()"); check("적·위험 표시 색을 바꾸면 화면에도 먹음", js("getComputedStyle(document.documentElement).getPropertyValue('--foe')") == '#ffe600' and js("window.__dungeon.view.instances.teleF.material.color.getHex()") == 0xffc400)
+    if os.environ.get("SHOT4"):
+        leave(); js("window.__dungeon.act({ t: 'quick', tier: 5 })"); until("window.__dungeon.state.cb.mobs.length > 12", 60); time.sleep(3); page.screenshot(path=os.environ["SHOT4"]); js("window.__dungeon.act({ t: 'leave' })"); time.sleep(1); tab("화면")
+    leave()
+    tab("조작"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('처음 값으로')).click()"); check("처음 값으로 되돌리면 키도 돌아옴", js(f"({ROW % '앞으로'}).textContent").endswith("W")); leave()
 
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()

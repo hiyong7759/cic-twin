@@ -9,7 +9,7 @@ import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } fro
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
-import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol } from './sfx.js';
+import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
@@ -23,18 +23,21 @@ const FAM_NOTE = { 날: '재사용 시간 짧음', 충격: '피해 큼 · 재사
 const GRADE = ['일반', '마법', '희귀'];                       // 장비 등급 0·1·2 → 장르 관례 이름·색(r-0·r-1·r-2)
 const SLOT_KEYS = ['LMB', 'RMB', 'Q', 'E', 'R', 'T'];         // 스킬 칸: 0 = 기본 공격(팔 부품), 1~ = 장착 스킬
 const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
-// 키 바꾸기(PoE2 옵션의 키 설정): 스킬 넷·구르기·물약 둘만 바꿀 수 있다. 이동(WASD)·창 열기 키는 고정. 이 브라우저에만 저장
-const BIND_DEF = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', dodge: 'Space', flask0: 'Digit1', flask1: 'Digit2', pick: 'KeyF' };
-const BIND_NAME = { Q: '스킬 칸 Q', E: '스킬 칸 E', R: '스킬 칸 R', T: '스킬 칸 T', dodge: '구르기', flask0: '체력 물약', flask1: '마나 물약', pick: '줍기·말 걸기' };
-const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyV', 'KeyG', 'KeyH', 'ShiftLeft', 'ShiftRight', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
+// 키 바꾸기: 싸움·이동·창 여는 키까지 모두 바꿀 수 있다. Esc·Enter·화살표만 고정(메뉴에서 길을 잃지 않게). 이 브라우저에만 저장
+const BIND_DEF = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', walk: 'ShiftLeft', dodge: 'Space', pick: 'KeyF', Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', flask0: 'Digit1', flask1: 'Digit2', names: 'AltLeft',
+  map: 'Tab', view: 'KeyV', quick: 'KeyG', inv: 'KeyI', skills: 'KeyK', know: 'KeyL', grow: 'KeyC', job: 'KeyJ', help: 'KeyH', mute: 'KeyM' };
+const BIND_NAME = { up: '앞으로', left: '왼쪽으로', down: '뒤로', right: '오른쪽으로', walk: '걷기', dodge: '구르기', pick: '줍기·말 걸기', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', flask0: '체력 물약', flask1: '마나 물약', names: '몹 이름 모두 보기', map: '큰 지도', view: '보는 시점 바꾸기', quick: '바로 입장', inv: '가방', skills: '스킬', know: '지식·도감', grow: '행동 기록', job: '직업 지도', help: '도움말', mute: '소리 끄고 켜기' };
+const BIND_HEAD = { up: '움직이기', Q: '싸우기', map: '길·창' };
+const FIXED_KEYS = /^(Escape|Enter|NumpadEnter|Arrow|F\d|Meta|ContextMenu|CapsLock)/;
+const norm = (c) => c.replace(/^(Shift|Alt|Control)Right$/, '$1Left');   // 왼쪽·오른쪽 Shift 는 같은 키로 친다
 const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
-const codeLabel = (c) => c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '').replace(/^Arrow/, '→');
-const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
+const codeLabel = (c) => ({ ShiftLeft: 'Shift', AltLeft: 'Alt', ControlLeft: 'Ctrl', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backspace: '지우기' }[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '숫자판 '));
+const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === norm(c));
 // 설명서(manual.js)는 처음 키로 적혀 있다 — 보여 줄 때 바꾼 키로 갈아 끼운다
-const boundLabel = (k) => ({ Q: KEY_NAME.Q, E: KEY_NAME.E, R: KEY_NAME.R, T: KEY_NAME.T, Space: codeLabel(bind.dodge), 1: codeLabel(bind.flask0), 2: codeLabel(bind.flask1) }[k] ?? k);
+const boundLabel = (k) => { const w = /^[^( ]+/.exec(k)?.[0], a = Object.keys(BIND_DEF).find((q) => codeLabel(BIND_DEF[q]) === w); return a && (w === k || k[w.length] === '(') ? codeLabel(bind[a]) + k.slice(w.length) : k; };
 function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
 syncKeyNames();
-const KB_FIXED = { inv: 'I', skills: 'K', know: 'L', grow: 'C', job: 'J', help: 'H', esc: 'Esc', map: 'Tab', quick: 'G', view: 'V', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', up: 'Shift+클릭', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
+const KB_FIXED = { esc: 'Esc', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', up: 'Shift+클릭', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
 setKeyboardNames((a) => KEY_NAME[a] ?? (bind[a] ? codeLabel(bind[a]) : KB_FIXED[a]));   // 화면의 단추 표시(keys.js)에 지금 키보드 이름을 준다
 let rebindPad = null;   // 바꾸는 중인 패드 동작
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
@@ -54,7 +57,7 @@ let groundTip = null;   // 지금 설명을 띄운 바닥 장비 id
 const stage = { saved: null, show: null };   // 첫 화면 뒤에 보일 도시와, 이어할 저장
 let pendDodge = false, pendFlask = null, armedUpgrade = false, drag = null;
 
-boot().catch((e) => { $('#msg .lt').textContent = '불러오지 못했습니다: ' + (e?.message || e); console.error(e); });
+boot().catch((e) => { const m = $('#msg'); m.classList.add('bad'); m.querySelector('.lt').replaceChildren('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요. 진행은 지워지지 않습니다.', el('small', {}, String(e?.message || e)), el('button', { on: () => location.reload() }, '다시 시도')); m.querySelector('button').focus(); console.error(e); });
 // 불러오는 화면: 막대와 도움말 한 줄. 도움말은 이 게임에서 실제로 그런 것만 적는다
 const TIPS = ['불 켜진 문에 들어가면 그 건물만의 싸움이 시작된다. 길에서는 싸우지 않는다.', '기본 공격은 가까운 적에게 저절로 나간다. 구르기와 스킬에 집중해도 된다.', '노란 바닥은 곧 공격이 떨어질 자리다. 구르는 동안은 맞지 않는다.', '레벨은 없다. 걷기·때리기·피하기처럼 한 만큼 그 행동이 자란다.', '봉인을 이어서 하면 소리의 음이 올라간다.', '쓰러져도 가진 것과 숙련은 그대로다. 보상 상자만 없다.', '같은 등급 장비 셋을 모으면 한 등급 위 하나로 합칠 수 있다.', '눈이 피로하면 설정에서 번쩍임 줄이기를 켠다.'];
 const loading = { seen: new Map(), pct: 0, set(p, t) { this.pct = Math.max(this.pct, p); $('#msg .lb i').style.width = this.pct + '%'; $('#msg .lt').textContent = t || `불러오는 중 ${Math.round(this.pct)}%`; },
@@ -109,13 +112,13 @@ function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual
     kb('H'), ' 도움말(전체 조작표)');
 }
 function helpPanel() {
-  const kbs = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(boundLabel(k))]) : '—');   // 바꾼 키가 있으면 바뀐 키로 보임
+  const kbs = (a, raw) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(raw ? k : boundLabel(k))]) : '—');   // 바꾼 키가 있으면 바뀐 키로 보임
   const pads = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', padWord(k) || kb(k)]) : '—');
   return [head('도움말', () => { openL = null; renderPanels(); }),
-    el('p', { class: 'dim' }, `키보드·마우스와 컨트롤러를 둘 다 쓸 수 있고, 마지막에 만진 쪽에 맞춰 화면의 단추 그림이 바뀐다. 지금은 ${dev.pad ? BRAND_NAME[dev.brand] + ' 컨트롤러' : '키보드·마우스'}. 아래 표는 처음 배치다.`),
+    el('p', { class: 'dim' }, `키보드·마우스와 컨트롤러를 둘 다 쓸 수 있고, 마지막에 만진 쪽에 맞춰 화면의 단추 그림이 바뀐다. 지금은 ${dev.pad ? BRAND_NAME[dev.brand] + ' 컨트롤러' : '키보드·마우스'}.`),
     ...GROUPS.map((g) => el('div', { class: 'card manual' }, el('div', { class: 't' }, g),
       ...MANUAL.filter((m) => m.g === g).map((m) => el('div', { class: 'mrow' },
-        el('b', {}, m.name), el('div', { class: 'mk' }, ...((q) => (dev.pad ? q.reverse() : q))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, m.text)))))];
+        el('b', {}, m.name), el('div', { class: 'mk' }, ...((q) => (dev.pad ? q.reverse() : q))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb, /카드 클릭|화살표|→/.test(m.kb.join(''))))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, m.text)))))];
 }
 function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
   try { if (localStorage.getItem('dungeon.hint')) return; localStorage.setItem('dungeon.hint', '1'); } catch { return; }
@@ -187,6 +190,7 @@ function snapshot(s) {
   for (const o of mobsOf(s)) m.set(o.id, { x: o.x, y: o.y, rift });
   return m;
 }
+let walkOn = false;   // 걷기를 「누를 때마다 바꾸기」로 두었을 때 지금 걷는 중인지
 const WALK = 0.28;   // 걷기 = 달리기의 몇 배(6 m/s → 1.7 m/s, 걷는 동작의 발이 미끄러지지 않는 빠르기). 패드는 스틱을 살짝 기울이면 걷는다
 const typing = () => !$('#center').hidden && $('#center').dataset.kind === 'start';
 // 조금 일찍 누른 것도 받아 준다: 구르는 중에 누른 구르기, 톡 누르고 뗀 스킬은 0.25초 안에 할 수 있게 되면 나간다(누름이 씹힌 느낌이 없게)
@@ -194,9 +198,9 @@ const EARLY = 250; const tap = { k: null, t: 0 };
 const cannot = (R) => R.roll > 0 || R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
 function curInput(first) {
   let x = 0, y = 0;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) y += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) y -= 1;
-  const l = Math.hypot(x, y), pace = keys.has('ShiftLeft') || keys.has('ShiftRight') ? WALK : 1; if (l) { x *= pace / l; y *= pace / l; }   // Shift 를 누르는 동안 걷기(FLD-02). 기본은 달리기
+  if (keys.has(bind.left) || keys.has('ArrowLeft')) x -= 1; if (keys.has(bind.right) || keys.has('ArrowRight')) x += 1;
+  if (keys.has(bind.up) || keys.has('ArrowUp')) y += 1; if (keys.has(bind.down) || keys.has('ArrowDown')) y -= 1;
+  const l = Math.hypot(x, y), pace = (opt.walkT ? walkOn : keys.has(bind.walk)) ? WALK : 1; if (l) { x *= pace / l; y *= pace / l; }   // Shift 를 누르는 동안 걷기(FLD-02). 기본은 달리기
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
   const now = performance.now(), k = held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
@@ -302,8 +306,9 @@ function pollPad() {
     return;
   }
   if (!pad.on || pad.id !== gp.id) { pad.on = true; pad.id = gp.id; dev.brand = brandOf(gp.id); refreshKeys(); if (state) toast(`${BRAND_NAME[dev.brand]} 컨트롤러 연결됨`); }
-  const now = performance.now(), lx = dead(gp.axes[0]), ly = dead(gp.axes[1]), l = Math.hypot(lx, ly), sc = l > 1 ? 1 / l : 1;
-  let rx = dead(gp.axes[2]), ry = dead(gp.axes[3]);
+  const ax = opt.swap ? [2, 3, 0, 1] : [0, 1, 2, 3];
+  const now = performance.now(), lx = dead(gp.axes[ax[0]]), ly = dead(gp.axes[ax[1]]), l = Math.hypot(lx, ly), sc = l > 1 ? 1 / l : 1;
+  let rx = dead(gp.axes[ax[2]]), ry = dead(gp.axes[ax[3]]);
   if (lx || ly || rx || ry) setDev(true);
   pad.mx = lx * sc; pad.my = -ly * sc;
   const cur = padCursorStep(ry), box = menu.on || boxOpen(); if (menu.on && ry) menu.scroll(ry * 18);   // 창이 열려 있으면 스틱은 커서(걷지 않는다)
@@ -315,7 +320,7 @@ function pollPad() {
     const down = !!gp.buttons[i]?.pressed, was = !!pad.btn[i]; pad.btn[i] = down;
     if (down === was) continue;
     const a = Object.keys(padBind).find((k) => padBind[k] === i);
-    if (!down) { if (a) dropHeld(a); if (i === 11) view.altShow = false; if (i === 0 && pcur.down) padClick(false); continue; }
+    if (!down) { if (a) dropHeld(a); if (i === 11 && !opt.namesT) view.altShow = false; if (i === 0 && pcur.down) padClick(false); continue; }
     setDev(true);
     if (rebindPad) { if (i > 0 && i < 8) { setPadBind(rebindPad, i); SFX.ui(); } rebindPad = null; refreshKeys(); menu.paint(); continue; }
     if (menu.on) { padMenu(i); continue; }
@@ -325,7 +330,7 @@ function pollPad() {
     if (i === padOf('quick') && state.mode === 'field') { quickBox(); continue; }   // 도시에서는 스킬을 못 쓰므로 그 단추로 바로 입장(테스트 기간)
     if (a === 'dodge') pendDodge = performance.now();
     else if (a) { pushHeld(a); if (a !== 'LMB') noFight(); }
-    else if (i === 11) view.altShow = true;
+    else if (i === 11) view.altShow = opt.namesT ? !view.altShow : true;
     else if ((i === 14 || i === 15) && view.bigMap && state.mode === 'field') mapPick(i === 14 ? -1 : 1);
     else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
     else if (i === 12) togglePanel('inv');
@@ -466,7 +471,8 @@ function bindInput() {
   addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomT = Math.max(0.6, Math.min(1.5, view.zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); }, { passive: false });   // 휠: 카메라 가깝게·멀게
   addEventListener('keydown', (e) => {
-    if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) return;
+    if (e.repeat && !menu.on) { if (['Tab', 'Space', bind.names, bind.map].includes(norm(e.code))) e.preventDefault(); if (['up', 'down', 'left', 'right'].includes(bindOf(e.code))) keys.add(e.code); return; }   // 누르고 있는 키는 이동만 이어 받고, 메뉴에서는 값이 계속 바뀐다
+    if (e.repeat && !/^Arrow|^Key[WASD]$/.test(e.code)) return e.preventDefault();
     setDev(false);
     if (e.code === 'Enter' && e.altKey) { e.preventDefault(); return fullscreen(); }
     if (menu.on) {   // 메뉴: 화살표·WASD 로 줄과 값, Enter·Space 확인, Esc 뒤로, Q·E 갈래
@@ -480,10 +486,10 @@ function bindInput() {
       if (e.code === 'Enter' || (e.code === 'Space' && show.on)) { e.preventDefault(); return boxOk(); }
       if (e.code === 'Escape' && BACK[k]) return BACK[k]();
     }
-    keys.add(e.code);
+    keys.add(norm(e.code));
     if (!state || typing()) return;
     const c = e.code;
-    if (rebinding) { e.preventDefault(); keys.delete(c); finishRebind(c); return; }
+    if (rebinding) { e.preventDefault(); keys.delete(norm(c)); finishRebind(c); return; }
     if (state.run?.phase === 'pick' && !openL) {   // 카드 고르기(RSH-03): 1·2·3, 또는 ←→ 와 Enter
       const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(c); if (i >= 0) return takeCard(i);
       if (c === 'ArrowLeft' || c === 'ArrowRight') return cardMove(c === 'ArrowLeft' ? -1 : 1); if (c === 'Enter' || c === 'Space') { e.preventDefault(); return takeCard(cardI); }
@@ -495,21 +501,19 @@ function bindInput() {
     else if (b === 'flask0') pendFlask = 0;
     else if (b === 'flask1') pendFlask = 1;
     else if (b === 'pick') pickKey();
-    else if (c === 'KeyG') quickBox();
-    else if (c === 'KeyV') setChase(!view.chase.want);
-    else if (c === 'KeyI') togglePanel('inv');
-    else if (c === 'KeyK') togglePanel('skills');
-    else if (c === 'KeyL') togglePanel('know');
-    else if (c === 'KeyC') togglePanel('grow');
-    else if (c === 'KeyJ') togglePanel('job');
-    else if (c === 'KeyM') { setSfx(!sfxOn()); toast(sfxOn() ? '소리 켬' : '소리 끔'); if (sfxOn()) SFX.ui(); renderPanels(); }
-    else if (c === 'KeyH' || (c === 'Slash' && e.shiftKey)) togglePanel('help');
-    else if (c === 'AltLeft' || c === 'AltRight') { e.preventDefault(); view.altShow = true; }   // 누르는 동안 모든 몹 이름·체력 보기
-    else if (c === 'Tab') { e.preventDefault(); toggleMap(); }   // 큰 지도 겹쳐 보기
+    else if (b === 'quick') quickBox();
+    else if (b === 'view') setChase(!view.chase.want);
+    else if (['inv', 'skills', 'know', 'grow', 'job', 'help'].includes(b)) { e.preventDefault(); togglePanel(b); }
+    else if (b === 'walk') walkOn = !walkOn;
+    else if (b === 'mute') { setSfx(!sfxOn()); toast(sfxOn() ? '소리 켬' : '소리 끔'); if (sfxOn()) SFX.ui(); renderPanels(); }
+    else if (!b && c === 'Slash' && e.shiftKey) togglePanel('help');
+    else if (b === 'names') { e.preventDefault(); view.altShow = opt.namesT ? !view.altShow : true; }   // 누르는 동안 모든 몹 이름·체력 보기
+    else if (b === 'map') { e.preventDefault(); toggleMap(); }   // 큰 지도 겹쳐 보기
     else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
   });
-  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'AltLeft' || e.code === 'AltRight') view.altShow = false; const b = bindOf(e.code); if (b && b.length === 1) dropHeld(b); });
-  addEventListener('blur', () => { keys.clear(); held.length = 0; view.altShow = false; if (fighting() && !menu.on && state.run.phase !== 'pick') togglePanel('esc'); });   // 다른 창으로 가면 싸움을 멈춘다
+  addEventListener('keyup', (e) => { keys.delete(norm(e.code)); const b = bindOf(e.code); if (b === 'names' && !opt.namesT) view.altShow = false; if (b && b.length === 1) dropHeld(b); });
+  addEventListener('focus', () => setAway(true));
+  addEventListener('blur', () => { if (opt.away) setAway(false); keys.clear(); held.length = 0; view.altShow = false; if (fighting() && !menu.on && state.run.phase !== 'pick') togglePanel('esc'); });   // 다른 창으로 가면 싸움을 멈춘다
   for (const b of document.querySelectorAll('.menus button')) b.addEventListener('click', () => togglePanel(b.dataset.panel));
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
@@ -1234,7 +1238,7 @@ function knowPanel() {
 function finishRebind(c) {
   const a = rebinding; rebinding = null;
   if (c === 'Escape') { menu.paint(); return; }
-  if (FIXED_KEYS.includes(c)) { toast(`${codeLabel(c)} 는 바꿀 수 없는 키다`); menu.paint(); return; }
+  c = norm(c); if (FIXED_KEYS.test(c)) { toast(`${codeLabel(c)} 는 바꿀 수 없는 키다`); menu.paint(); return; }
   const other = bindOf(c); if (other && other !== a) bind[other] = bind[a];   // 맞바꿈
   bind[a] = c; try { localStorage.setItem('dungeon.keys', JSON.stringify(bind)); } catch {}
   syncKeyNames(); refreshKeys(); if (state) renderHud(true); menu.paint(); SFX.ui();
@@ -1242,13 +1246,14 @@ function finishRebind(c) {
 const PAD_NAME = { LMB: '기본 공격', RMB: '스킬 칸 1', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', dodge: '구르기' };
 // ───────── 메뉴 쪽(menu.js 가 그린다): 첫 화면 · 멈춤 · 설정 · 조작표 · 물음 ─────────
 const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = Object.values(q.research || {}).reduce((a, b) => a + b, 0), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
+const HOLD = [[false, '누르는 동안'], [true, '누를 때마다']];
 const ONOFF = [[false, '끔'], [true, '켬']];
 const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set, opts });
 const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get, set, min, max, step });
 const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['text', 'nums', 'calm', 'shake'], 화면: ['quality', 'bright', 'glow', 'fps'], 소리: [], 조작: ['sensM', 'sensP', 'invY', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['text', 'nums', 'calm', 'shake'], 화면: ['quality', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1263,17 +1268,21 @@ function optRows(tab) {
     optPick('quality', '그림 품질', '자동은 화면이 밀리면 스스로 낮춘다. 버벅이면 가볍게로 바꾼다.', [['auto', '자동'], ['low', '가볍게'], ['mid', '보통'], ['high', '선명하게']]),
     optNum('bright', '밝기', '어두운 골목이 겨우 보일 만큼이 알맞다. 바꾸면 뒤 화면이 바로 바뀐다.', 60, 160),
     optNum('glow', '빛 번짐', '네온과 스킬의 번지는 빛.', 0, 150, 10),
+    optPick('foe', '적·위험 표시 색', '적의 윤곽, 날아오는 탄, 위험한 바닥의 색. 빨강이 바닥과 잘 안 갈리면 바꾼다.', [['red', '빨강'], ['yellow', '노랑'], ['white', '하양'], ['sky', '하늘']]),
     optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'), back];
   if (tab === '소리') return [
     pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 M)', sfxOn, (v) => setSfx(v)),
     pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
-    pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)), back];
+    pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)),
+    optPick('away', '다른 창에서는 끄기', '다른 프로그램이나 탭을 보는 동안 소리를 끈다.'), optPick('mono', '양쪽에 같은 소리', '한쪽 귀로 들어도 놓치지 않게 왼쪽·오른쪽 소리를 합친다.'), back];
   const wait = (on, e) => (on ? '새 단추를 누르세요' : e);
-  const binds = dev.pad ? Object.keys(PAD_NAME).map((a) => ({ name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
-    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. 이동과 창 여는 키는 고정이다.', value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
+  const binds = dev.pad ? Object.keys(PAD_NAME).map((a, i) => ({ head: i ? '' : '단추 바꾸기', name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
+    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
   return [
     optNum('sensM', '마우스 시점 감도', '뒤따라가는 시점에서 마우스로 둘러보는 빠르기.', 20, 300, 10), optNum('sensP', '컨트롤러 시점 감도', '오른쪽 스틱으로 둘러보는 빠르기.', 20, 300, 10),
     optPick('invY', '위아래 뒤집기', '켜면 위로 밀 때 아래를 본다.'), optNum('dead', '스틱 무시 구간', '스틱을 놓았는데 저절로 움직이면 올린다. 살짝 밀어도 움직이게 하려면 내린다.', 5, 40, 1),
+    optPick('walkT', '걷기 단추', '누르고 있기 힘들면 「누를 때마다」로 바꾼다. 스틱은 살짝 기울이면 걷는다.', HOLD), optPick('namesT', '몹 이름 보기 단추', '누르고 있기 힘들면 「누를 때마다」로 바꾼다.', HOLD),
+    optPick('swap', '좌우 스틱 바꾸기', '컨트롤러의 이동 스틱과 조준 스틱을 서로 바꾼다.'),
     optNum('rumble', '진동 세기', '맞을 때·봉인할 때·보상을 받을 때 떤다. 0% 면 떨지 않는다.', 0, 100, 10), ...binds, back];
 }
 const PAGES = {
@@ -1299,6 +1308,7 @@ const PAGES = {
 function applyOpt(k, v) {
   const root = document.documentElement;
   if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') view.post.bright(v / 100); else if (k === 'glow') view.post.glow(v / 100);
+  else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;
 }
 
