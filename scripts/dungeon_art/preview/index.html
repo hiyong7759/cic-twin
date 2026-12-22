@@ -292,7 +292,8 @@ function group(id, slot, options, def) {
   const present = slot === "legs" ? !!curSlots.skin_legs : !!curSlots[slot];
   box.closest(".grp").style.display = present ? "" : "none";      // 이 캐릭터에 없는 칸(임시 캐릭터는 몸·머리뿐)은 숨긴다
   if (!present) return;
-  options.forEach(([val, label]) => {
+  const have = (slot === "legs" ? curSlots.skin_legs : curSlots[slot]) || {};
+  options.filter(([val]) => val === "none" || have[val]).forEach(([val, label]) => {      // 모델에 없는 변형은 단추를 만들지 않는다(누르면 그 부위가 사라져 보임)
     const b = document.createElement("button"); b.textContent = label; b.setAttribute("aria-pressed", val === def);
     b.addEventListener("click", () => { pick(slot, val); box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
     box.appendChild(b);
@@ -327,10 +328,10 @@ function buildRunnerUI(R) {
 function buildRunnerStage() {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(2.4, 64), new THREE.MeshStandardMaterial({ color: 0x0b0d22, roughness: .3, metalness: .5 }));
   floor.rotation.x = -Math.PI / 2; runScene.add(floor);
-  runScene.add(new THREE.HemisphereLight(0x6f78c8, 0x1a1030, 0.9));
-  const l1 = new THREE.PointLight(0x19f0ff, 40, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
-  const l2 = new THREE.PointLight(0xff2bd6, 40, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
-  const l3 = new THREE.PointLight(0xc8c8ff, 18, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
+  runScene.add(new THREE.HemisphereLight(0xc8c0ff, 0x4a3870, 1.7));
+  const l1 = new THREE.PointLight(0x19f0ff, 5, 12); l1.position.set(2.4, 2.0, 1.6); runScene.add(l1);
+  const l2 = new THREE.PointLight(0xff2bd6, 5, 12); l2.position.set(-2.4, 1.8, 1.4); runScene.add(l2);
+  const l3 = new THREE.PointLight(0xf0e8ff, 7, 12); l3.position.set(0.5, 2.2, 3.2); runScene.add(l3);
 }
 
 // 조작
@@ -342,7 +343,7 @@ function setMode(m) {
   $("#cityUI").style.display = m === "city" ? "grid" : "none";
   $("#runnerUI").style.display = m === "runner" ? "grid" : "none";
   $("#tabCity").setAttribute("aria-pressed", m === "city"); $("#tabRunner").setAttribute("aria-pressed", m === "runner");
-  bloom.strength = bBloomOn && !(m === "city" && dayOn) ? 0.5 : 0;
+  bloom.strength = !bBloomOn || (m === "city" && dayOn) ? 0 : m === "city" ? 0.5 : 0.12;   // 러너는 밝은 살색이 번지지 않게 약하게
 }
 let bBloomOn = true;
 $("#tabCity").onclick = () => setMode("city"); $("#tabRunner").onclick = () => setMode("runner");
