@@ -351,10 +351,10 @@ export class CityProps {
       for (let i = 0; i < s.n; i++) {
         const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (all && s.go?.has(i)) continue; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
-        if (near) close.push([d, i]); else if (d > L2) { if (s.loPh) s.loPh.array[ln] = s.ph[i]; s.lo.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), ln++ * 16); } else far.push(i);
+        if (near) close.push([d, i]); else if (d > L2) { if (s.loPh) s.loPh.array[ln] = s.ph ? s.ph[i] : 0; s.lo.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), ln++ * 16); } else far.push(i);
       }
       close.sort((a, b) => a[0] - b[0]); let hd = 0, nd = 0; for (const [d, i] of close) {      // 가까운 것부터: 앞의 물건이 뒤의 물건을 가려 색 계산이 준다
-        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < (s.hiD || 169) && hn < (s.hiN || 8))) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); if (hn === 1) hd = d; continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
+        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < (s.hiD || 169) && hn < (s.hiN || 8))) { if (s.hiPh) s.hiPh.array[hn] = s.ph ? s.ph[i] : 0; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); if (hn === 1) hd = d; continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로. 서 있는 사람은 걸음 값(ph)이 없다 — 그냥 읽으면 화면이 통째로 멎는다
         if (!k) nd = d; if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16);
       }
       if (!all && !s.mesh.material.transparent) { s.mesh.renderOrder = -10 + Math.min(8, Math.log2(1 + Math.sqrt(k ? nd : 1e4))); if (s.hi) s.hi.renderOrder = -10 + Math.min(8, Math.log2(1 + Math.sqrt(hd))); if (s.lo) s.lo.renderOrder = -1.5; }
