@@ -285,12 +285,13 @@ export function nearFirst(cam) {
   const n = cam.near, f = cam.far, bin = (z) => Math.floor(Math.log2(Math.max(1, 2 * n * f / Math.max(1e-6, f + n - z * (f - n)))) * 1.4);
   return (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (b.object.isInstancedMesh ? 1 : 0) - (a.object.isInstancedMesh ? 1 : 0) || bin(a.z) - bin(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
 }
+let DEPTH_I = null;
 const EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)); EMPTY.setIndex([]);
 
 // 거리 물건(차·사람·노점·말뚝 …) 4천여 개: 종류마다 한 묶음으로 합치고, 카메라가 움직일 때마다 보이는 것만 앞에서부터 채워 그린다.
 // 왜: 구역 칸마다 따로 그리면 호출이 900번이 넘고, 점만 하게 보이는 먼 물건까지 모두 그려 삼각형 절반이 낭비였다. 반사에는 가까운 것만 넣는다.
 // 멀어서 뺀 차는 앞등·꼬리등 점으로 남아 먼 길의 차 흐름이 보인다. 거리(m)는 화면에서 몇 화소로 보이는지 눈으로 맞춘 값(근거 없음)
-const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|acunit|escape)/, 260], [/^(moto|man_|kiosk|vending|dumpster)/, 150], [/./, 110]], NEAR = 70;
+const RANGE = [[/^car_/, 260], [/^off_/, 200], [/^stall/, 190], [/^(roof|dish|acunit|escape)/, 260], [/^(moto|man_|kiosk|vending|dumpster)/, 150], [/./, 110]], NEAR = LITE ? 50 : 70;
 export class CityProps {
   constructor(root, traffic = null, walk = null, look = null) {
     const far = new Map(); root.traverse((o) => { if (o.isMesh && (/^lod_/.test(o.name) || /^lod_/.test(o.parent?.name || ''))) far.set(o.geometry.attributes.position, o); }); for (const o of far.values()) o.removeFromParent();      // 먼 것용 판(pack_web.mjs): 점은 함께 쓰고 삼각형 목록만 짧다
@@ -361,6 +362,7 @@ export class CityProps {
       s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.hi) { s.hi.count = hn; s.hi.visible = hn > 0; s.hi.instanceMatrix.needsUpdate = true; if (s.hiPh) s.hiPh.needsUpdate = true; }
       if (s.lo) { s.lo.count = ln; s.lo.visible = ln > 0; const a = s.lo.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, ln * 16); a.needsUpdate = true; if (s.loPh) s.loPh.needsUpdate = true; }
       if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
+      if (s.dn) { s.dn.count = s.near; s.dn.visible = s.near > 0; } if (s.dh) { s.dh.count = hn; s.dh.visible = hn > 0; }
       const a = s.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, k * 16); a.needsUpdate = true;
     }
   }
@@ -374,16 +376,16 @@ export class CityProps {
     }
     this.vat(mesh, flat, F, one * ext / walk.scale, look);
   }
-  vat(mesh, raw, F, scale, look) {      // 점마다 12장의 이동(raw: 장 × 점 × 3)을 그림에 담는다
-    const g = mesh.geometry, n = g.attributes.position.count, W = 1024, rows = Math.ceil(n / W), data = new Uint8Array(W * rows * F * 4);
-    for (let f = 0; f < F; f++) for (let i = 0; i < n; i++) { const o = ((f * rows + Math.floor(i / W)) * W + i % W) * 4, r = (f * n + i) * 3; data[o] = raw[r]; data[o + 1] = raw[r + 1]; data[o + 2] = raw[r + 2]; }
-    const t = new THREE.DataTexture(data, W, rows * F); t.needsUpdate = true; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1).setUsage(THREE.DynamicDrawUsage));
+  vat(mesh, raw, F, scale, look, tex = null) {      // 점마다 12장의 이동(raw: 장 × 점 × 3)을 그림에 담는다
+    const g = mesh.geometry, n = g.attributes.position.count, W = 1024, rows = Math.ceil(n / W), data = tex ? null : new Uint8Array(W * rows * F * 4);
+    if (!tex) for (let f = 0; f < F; f++) for (let i = 0; i < n; i++) { const o = ((f * rows + Math.floor(i / W)) * W + i % W) * 4, r = (f * n + i) * 3; data[o] = raw[r]; data[o + 1] = raw[r + 1]; data[o + 2] = raw[r + 2]; }
+    const t = tex || new THREE.DataTexture(data, W, rows * F); if (!tex) t.needsUpdate = true; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1).setUsage(THREE.DynamicDrawUsage));
     const m = mesh.material.clone(); m.userData = {}; m.onBeforeCompile = (sh) => {
       sh.uniforms.uVt = { value: t }; sh.uniforms.uVs = { value: scale };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPh; uniform sampler2D uVt; uniform float uVs;').replace('#include <begin_vertex>', `#include <begin_vertex>
   { float f = fract(aPh) * ${F}.0; int a = int(f), b = (a + 1) % ${F}, u = gl_VertexID % ${W}, r = gl_VertexID / ${W};
     transformed += (mix(texelFetch(uVt, ivec2(u, a * ${rows} + r), 0).rgb, texelFetch(uVt, ivec2(u, b * ${rows} + r), 0).rgb, fract(f)) * 255.0 - 128.0) * uVs; }`);
-    }; m.customProgramCacheKey = () => 'walk' + rows; patchLook(m, look, { reflect: true }); mesh.material = m;
+    }; m.customProgramCacheKey = () => 'walk' + rows; patchLook(m, look, { reflect: true }); mesh.material = m; return t;
   }
   // 가까운 행인만 바꿔 그릴 정교한 모형(preview/crowd_near.bin, build_near.py). 첫 화면 뒤에 받아 붙인다. 가벼운 원형과 같은 좌표 기준이라 자리 행렬을 그대로 쓴다
   addNear(buf, look) {
@@ -392,8 +394,11 @@ export class CityProps {
       const e = h.kinds[/^man_(.)/.exec(s.mesh.name.slice(2))?.[1]]; if (!e) continue; const g = new THREE.BufferGeometry();
       const q = at(Uint16Array, e.q), c = at(Uint8Array, e.c), p = new Float32Array(q.length), uv = new Float32Array(e.n * 2); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; for (let i = 0; i < e.n; i++) { const t = h.uv[e.cols[c[i]]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; }
       g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix), 1));
-      const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.hiN = LITE ? 2 : 6; s.hiD = LITE ? 64 : 169;
-      if (e.o) this.vat(m, at(Uint8Array, e.o), h.frames, 1 / h.scale, look); this.group.add(m); s.hi = m; s.hiPh = g.getAttribute('aPh');
+      const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.hiN = LITE ? 2 : 5; s.hiD = LITE ? 25 : 64;
+      const raw = e.o && at(Uint8Array, e.o), tex = raw && this.vat(m, raw, h.frames, 1 / h.scale, look); this.group.add(m); s.hi = m; s.hiPh = g.getAttribute('aPh');
+      for (const [key, o, ph] of [['mid', s.mesh, 'phase'], ['far', s.lo, 'loPh']]) if (o && e[key] && !raw === !s.phase) {      // 중간·먼 행인도 같은 모형을 간추린 것으로
+        const q = new THREE.BufferGeometry(); for (const w of ['position', 'normal', 'uv']) q.setAttribute(w, g.attributes[w]); q.setIndex(new THREE.BufferAttribute(at(Uint16Array, e[key]), 1)); o.geometry = q; o.material = s.base; if (raw) { this.vat(o, raw, h.frames, 1 / h.scale, look, tex); s[ph] = q.getAttribute('aPh'); }
+      }
     }
     this.dirty = true;
   }
@@ -418,9 +423,17 @@ export class CityProps {
       const e = h.kinds[s.mesh.name.slice(2).replace(/_-?\d+_-?\d+$/, '')]; if (!e || s.base.name !== 'kit') continue; const g = new THREE.BufferGeometry(), q = at(Uint16Array, e.q, e.n * 3), a = at(Uint8Array, e.ao, e.n), p = new Float32Array(q.length), c = new Uint8Array(q.length);
       for (let i = 0; i < p.length; i++) { p[i] = (q[i] / 65535 - 0.1) / 0.8; c[i] = a[i / 3 | 0]; }
       g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr, e.n * 3), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, e.uv, e.n * 2), 2, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix, e.t), 1));
-      s.hiN = LITE ? 1 : 2; s.hiD = LITE ? 100 : 196; const k = new THREE.InstancedMesh(g, m, s.hiN); k.count = 0; k.visible = false; k.frustumCulled = false; k.castShadow = true; k.receiveShadow = true; k.name = 'n_' + s.mesh.name; k.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(k); s.hi = k;
+      s.hiN = LITE ? 1 : 2; s.hiD = LITE ? 36 : 81; const k = new THREE.InstancedMesh(g, m, s.hiN); k.count = 0; k.visible = false; k.frustumCulled = false; k.castShadow = true; k.receiveShadow = true; k.name = 'n_' + s.mesh.name; k.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(k); s.hi = k;
+      for (const [key, o] of [['mid', s.mesh], ['far', s.lo]]) if (o && e[key]) { const q = new THREE.BufferGeometry(); for (const w in g.attributes) q.setAttribute(w, g.attributes[w]); q.setIndex(new THREE.BufferAttribute(at(Uint16Array, ...e[key]), 1)); o.geometry = q; o.material = m; if (o === s.mesh && s.dn) s.dn.geometry = q; }      // 중간·먼 것도 같은 모형을 간추린 것으로: 다가갈 때 상자가 물건으로 바뀌어 보이지 않게
     }
     this.dirty = true;
+  }
+  // 노점과 코앞의 정교한 모형도 깊이를 먼저 찍는다(depthFirst 와 같은 까닭. 시장에서 10% 넘게 준다. 다른 작은 물건까지 하면 호출만 는다). 걷는 사람은 점이 움직여 깊이가 어긋나므로 뺀다
+  depth() {
+    if (LITE) return; const mat = DEPTH_I ||= new THREE.MeshBasicMaterial({ name: 'depth', colorWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+    for (const s of this.sets) for (const [k, o] of [['dn', /stall|awn/.test(s.mesh.name) ? s.mesh : null], ['dh', s.hi]]) if (o && !s[k] && !s.move.length && !s.phase && o.material.name === 'kit' && !o.material.transparent && !o.material.alphaTest) {
+      const d = s[k] = new THREE.InstancedMesh(o.geometry, mat, 1); d.instanceMatrix = o.instanceMatrix; d.count = 0; d.name = 'depth'; d.frustumCulled = false; d.renderOrder = -19; this.group.add(d);
+    }
   }
   nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.lo) s.lo.visible = !on && s.lo.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
 }

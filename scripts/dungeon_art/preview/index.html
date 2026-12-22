@@ -288,7 +288,7 @@ try {
   const seen = new Set();
   gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
   gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); if (CITY === "neon" && o.isMesh && /^neon_/.test(o.material?.name || "") && !neons.includes(o.material)) neons.push(o.material); });
-  depthFirst(gc.scene);
+  depthFirst(gc.scene); props.depth();
   setView("walk");
   await warm(cityScene, camCity); ready = true;
   msg.hidden = true; loadRunners().catch((e) => { runnerFail = true; msg.textContent = "러너를 불러오지 못했습니다"; console.error(e); });      // 도시부터 보여 주고 러너는 뒤에서 읽는다
@@ -303,7 +303,7 @@ async function warm(root, cam, scene = null) { const was = renderer.getRenderTar
 async function loadRunners() {
   if (CITY === "neon") for (const f of [loadWalls, loadRooms]) f(look).catch((e) => console.warn(e));      // 벽 잔무늬, 가게 안 그림과 깊이
   const near = CITY === "neon" && window.DecompressionStream ? (async () => { for (const [name, add] of [["cars_near", (b) => props.addCars(b)], ["props_near", (b) => props.addProps(b, look)], ["crowd_near", (b) => props.addNear(b, look)]]) for (const u of [name + ".wasm", name + ".bin"]) {      // 가까운 차·행인·노점용 정교한 모형: 없거나 못 풀면 가벼운 것 그대로
-    try { const r = await fetch(u); if (!r.ok) continue; const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); await add(buf); break; } catch (e) { console.warn(e); }
+    try { const r = await fetch(u); if (!r.ok) continue; const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); await add(buf); props.depth(); break; } catch (e) { console.warn(e); }
   } })() : null;      // 러너보다 먼저 시작한다: 거리에서 먼저 눈에 띄는 것부터
   for (const [g, file] of [["f", "runner.glb"], ["m", "runner_m.glb"]]) {
     let gr; try { gr = await load(file); } catch (e) { if (g === "f") throw e; const b = document.querySelector('[data-gen="m"]'); if (b) b.style.display = "none"; continue; }   // 남자는 아직 없을 수 있다
