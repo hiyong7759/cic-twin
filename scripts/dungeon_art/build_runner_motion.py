@@ -207,9 +207,47 @@ def inject(path, npz=NPZ):
     open(path, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(blob)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
 
 
+def slim(path):
+    """모델을 모양 그대로 가볍게 한다: 윤곽선 껍질은 면마다 따로 있던 같은 자리의 꼭짓점을 하나로 합치고(색이 하나라 무늬 좌표도 필요 없다), 뼈에 붙는 비율은 1바이트로 적는다. 휴대폰에서 읽고 그리는 양을 줄이려는 것이다"""
+    js, bin_ = glb_json(path); T = {5126: "<f4", 5123: "<u2", 5121: "u1", 5122: "<i2", 5125: "<u4"}; C = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}; blob = bytearray(); views = []; accs = []; done = {}
+    def read(i):
+        a = js["accessors"][i]; v = js["bufferViews"][a["bufferView"]]; t = np.dtype(T[a["componentType"]]); c = C[a["type"]]
+        return np.array(np.ndarray((a["count"], c), t, bytes(bin_), v.get("byteOffset", 0) + a.get("byteOffset", 0), (v.get("byteStride") or t.itemsize * c, t.itemsize)))
+    def view(b, target=None):
+        while len(blob) % 4: blob.append(0)
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(b), **({"target": target} if target else {})}); blob.extend(b); return len(views) - 1
+    def put(x, kind, target=None, norm=False):
+        ct = {"<f4": 5126, "<u2": 5123, "|u1": 5121, "<i2": 5122, "<u4": 5125}[x.dtype.str]; a = {"bufferView": view(x.tobytes(), target), "componentType": ct, "count": len(x), "type": kind, **({"normalized": True} if norm else {})}
+        if kind in ("VEC3", "SCALAR") and ct == 5126: a["min"], a["max"] = x.min(0).tolist(), x.max(0).tolist()
+        accs.append(a); return len(accs) - 1
+    def same(i):                                                         # 손대지 않는 자료는 그대로 옮긴다
+        if i not in done: a = js["accessors"][i]; done[i] = put(read(i), a["type"], None, a.get("normalized", False))
+        return done[i]
+    for m in js["meshes"]:
+        for p in m["primitives"]:
+            assert not p.get("targets"); at = p["attributes"]; X = {k: read(i) for k, i in at.items()}; ix = read(p["indices"])[:, 0]; w = X.get("WEIGHTS_0")
+            if w is not None and w.dtype.kind == "f":
+                q = np.floor(w / np.maximum(w.sum(1, keepdims=True), 1e-9) * 255 + .5).astype(int); q[np.arange(len(q)), q.argmax(1)] += 255 - q.sum(1); X["WEIGHTS_0"] = q.astype("u1"); X["JOINTS_0"] = np.where(q > 0, X["JOINTS_0"], 0).astype(X["JOINTS_0"].dtype)
+            if js["materials"][p["material"]].get("name") == "outline":
+                for k in [k for k in X if k.startswith("TEXCOORD")]: del X[k]
+                key = np.concatenate([np.round(X["POSITION"], 6)] + [X[k].astype(float) for k in ("JOINTS_0", "WEIGHTS_0") if k in X], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+                N = np.zeros((len(first), 3)); np.add.at(N, inv, X["NORMAL"]); X = {k: v[first] for k, v in X.items()}; X["NORMAL"] = (N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)).astype("<f4"); f = inv[ix].reshape(-1, 3)
+                ix = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])].ravel(); order = {}; ix = np.array([order.setdefault(i, len(order)) for i in ix.tolist()]); o = np.fromiter(order, int); X = {k: v[o] for k, v in X.items()}      # 쓰는 차례대로 다시 놓는다
+            kind = {"POSITION": "VEC3", "NORMAL": "VEC3", "TEXCOORD_0": "VEC2"}; p["attributes"] = {k: put(np.ascontiguousarray(v), kind.get(k, "VEC4"), 34962, k == "WEIGHTS_0" and v.dtype.kind == "u") for k, v in X.items()}
+            p["indices"] = put(ix.astype("<u2" if len(X["POSITION"]) < 65536 else "<u4")[:, None], "SCALAR", 34963)
+    for s in js.get("skins", []): s["inverseBindMatrices"] = same(s["inverseBindMatrices"])
+    for a in js.get("animations", []):
+        for s in a["samplers"]: s["input"], s["output"] = same(s["input"]), same(s["output"])
+    for im in js.get("images", []):
+        if "bufferView" in im: v = js["bufferViews"][im["bufferView"]]; o = v.get("byteOffset", 0); im["bufferView"] = view(bin_[o:o + v["byteLength"]])
+    while len(blob) % 4: blob.append(0)
+    js["accessors"], js["bufferViews"], js["buffers"] = accs, views, [{"byteLength": len(blob)}]; j = json.dumps(js, separators=(",", ":"), ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
+    open(path, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(blob)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--glb", default=os.path.join(HERE, "preview", "runner.glb")); ap.add_argument("--no-build", action="store_true"); a = ap.parse_args()
     if not a.no_build:
         rig = Rig(a.glb); clips, meta = build(rig); save(clips, meta); people(rig)
         for n, m in meta.items(): print(f"{n:8} {m['dur']:.2f}초  속도 {m['speed']}")
-    inject(a.glb); print("동작 자료", os.path.getsize(NPZ) // 1024, "KB, 모델", round(os.path.getsize(a.glb) / 1e6, 2), "MB")
+    inject(a.glb); slim(a.glb); print("동작 자료", os.path.getsize(NPZ) // 1024, "KB, 모델", round(os.path.getsize(a.glb) / 1e6, 2), "MB")
