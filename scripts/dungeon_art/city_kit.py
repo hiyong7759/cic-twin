@@ -26,9 +26,9 @@ def put(n, x, y, z=0.0, yaw=0.0, s=1.0):
     INST.append((n, x, y, z, yaw, s))
 
 
-def decal(mb, a, t, n, s, z, w, h, i, off=.03):
+def decal(mb, a, t, n, s, z, w, h, i, off=.03, flip=False):
     """벽에 붙은 벽보·낙서·물때. a 에서 t 방향으로 s m, 높이 z 에 가운데가 온다."""
-    u0, v0, u1, v1 = NS.decal_uv(i); P = lambda q, zz: (a[0] + t[0] * q + n[0] * off, a[1] + t[1] * q + n[1] * off, zz)
+    u0, v0, u1, v1 = NS.decal_uv(i); (u0, u1) = (u1, u0) if flip else (u0, u1); P = lambda q, zz: (a[0] + t[0] * q + n[0] * off, a[1] + t[1] * q + n[1] * off, zz)
     mb.quad("decal", [P(s - w / 2, z - h / 2), P(s + w / 2, z - h / 2), P(s + w / 2, z + h / 2), P(s - w / 2, z + h / 2)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
 
 
@@ -236,8 +236,8 @@ def pier(mb, f, w, rng=None):
         for sd in (-1, 1):                                                  # 앞뒤 면(차가 보는 쪽)에 낙서·벽보·물때, 아래에 노란·검은 띠
             tn, nn = (n[0] * -sd, n[1] * -sd), (t[0] * sd, t[1] * sd); a = (x + t[0] * sd * 1.09, y + t[1] * sd * 1.09)
             decal(mb, a, tn, nn, 0, z - 6.5, 2.6, 6, rng.choice((21, 22)), .05)
-            if rng.random() < .75: decal(mb, a, tn, nn, rng.uniform(-.2, .2), 1.9, 2.4, 2.4, rng.randrange(8, 15), .06)
-            else: [decal(mb, a, tn, nn, q, 1.7, .95, .95, rng.randrange(8), .06) for q in (-.6, .5)]
+            if rng.random() < .75: decal(mb, a, tn, nn, rng.uniform(-.2, .2), 1.9, 2.4, 2.4, rng.randrange(8, 15), .06, NEON)      # 기둥 면은 옆 방향이 거꾸로라 글자가 뒤집힌다. 기본 도시는 그대로 두고 네온시티만 바로잡는다
+            else: [decal(mb, a, tn, nn, q, 1.7, .95, .95, rng.randrange(8), .06, NEON) for q in (-.6, .5)]
             for k in range(6): c = a[0] + tn[0] * (-1.05 + k * .42) + nn[0] * .03, a[1] + tn[1] * (-1.05 + k * .42) + nn[1] * .03; mb.box("mark_y" if k % 2 else "trim_d", (*c, .55), (.42, .05, .22), math.atan2(tn[1], tn[0]))
 
 

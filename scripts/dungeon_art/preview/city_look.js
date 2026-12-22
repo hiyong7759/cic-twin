@@ -41,8 +41,8 @@ export function patchLook(m, look, { reflect = false } = {}) {
   if (!m || m.isMeshBasicMaterial || m.userData.look) return;
   m.userData.look = true;
   if (FLOOR.test(m.name || '')) m.envMapIntensity = 0.3;                 // 둘레 그림이 바닥에 큰 얼룩으로 비치지 않게
-  const live = look.theme.live ? { led: 1, blade: 2, signs: 2 }[m.name] : 0;      // 전광판은 줄이 훑고 가끔 어긋나고, 간판 몇 개는 깜빡인다
-  const shiny = !!look.theme.gloss && /^(kit|glass|hull)$/.test(m.name || '');      // 차체·유리·매끈한 물건: 둘레 거리 불빛이 비친다
+  const live = look.theme.live ? { led: 1, blade: 2, signs: 2, shop: 3 }[m.name] : 0;      // 전광판은 줄이 훑고 가끔 어긋나고, 간판 몇 개는 깜빡이고, 가게 유리에는 얼룩이 있다. crisp = 가까이서 확대될 때 그림 경계를 또렷하게
+  const shiny = !!look.theme.gloss && /^(kit|glass|hull|shop)$/.test(m.name || '');      // 차체·유리·매끈한 물건: 둘레 거리 불빛이 비친다
   const worn = !!look.theme.wear && /^(ground|walk|mark_|curb)/.test(m.name || ''), air = !!look.theme.air;
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
@@ -64,7 +64,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 ${bare && !cheap ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
-varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }' : ''} ${worn || cheap ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
+varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }\nvec3 crisp(sampler2D t, vec2 uv){ vec2 z = vec2(textureSize(t, 0)), p = uv * z, w = fwidth(p); vec3 c = texture2D(t, uv).rgb; if (max(w.x, w.y) > 0.7) return c; vec2 q = p - 0.5, f = fract(q); f = clamp((f - 0.5) / max(w, vec2(0.30)) + 0.5, 0.0, 1.0); return textureLod(t, (floor(q) + 0.5 + f) / z, 0.0).rgb; }' : ''} ${worn || cheap || live === 3 ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (cheap ? `
   { vec3 dx = dFdx(vLp), dy = dFdy(vLp), an = abs(cross(dx, dy)); vec2 t, tx, ty; if (an.y >= an.x && an.y >= an.z) { t = vLp.xz; tx = dx.xz; ty = dy.xz; } else if (an.x > an.z) { t = vLp.zy; tx = dx.zy; ty = dy.zy; } else { t = vLp.xy; tx = dx.xy; ty = dy.xy; }      // 면이 바라보는 쪽에 맞춰 붙인다
     float lv = 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 9.0, a = textureLod(uWe, t * 0.105, lv - 3.25).g; vec3 b = textureLod(uWe, t * 0.43 + 0.5, lv - 1.22).rgb;      // 흐림 단계를 직접 구한다(textureGrad 는 훨씬 느리다)
@@ -77,7 +77,9 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
       .replace('#include <emissivemap_fragment>', (live === 1 ? `
   { float id = floor(vLw.x / 14.0) * 7.0 + floor(vLw.z / 14.0) * 31.0, tk = floor(uT * 11.0), on = step(0.985, lvH(floor(uT * 0.7) + id)), band = floor(vLw.y * 2.2);
     vec2 lu = vEmissiveMapUv + vec2((lvH(band + tk) - 0.5) * 0.02 * on * step(0.6, lvH(band * 1.7 + tk)), 0.0);
-    totalEmissiveRadiance *= texture2D(emissiveMap, lu).rgb * (0.90 + 0.10 * sin(vLw.y * 9.0 - uT * 5.0)) * (1.0 + 0.35 * smoothstep(0.97, 1.0, sin(vLw.y * 0.32 - uT * 1.1 + id))); }` : '#include <emissivemap_fragment>') + (live === 2 ? `
+    totalEmissiveRadiance *= texture2D(emissiveMap, lu).rgb * (0.90 + 0.10 * sin(vLw.y * 9.0 - uT * 5.0)) * (1.0 + 0.35 * smoothstep(0.97, 1.0, sin(vLw.y * 0.32 - uT * 1.1 + id))); }` : live ? `
+  totalEmissiveRadiance *= crisp(emissiveMap, vEmissiveMapUv);` : '#include <emissivemap_fragment>') + (live === 3 ? `
+  { vec2 g = vec2(vLw.x + vLw.z, vLw.y); vec3 a = texture2D(uWe, g / 2.6).rgb, b = texture2D(uWe, g / 0.9 + 0.3).rgb; totalEmissiveRadiance *= 1.06 - 0.22 * a.g * b.b - 0.10 * b.b; }      // 유리의 손자국과 물때` : '') + (live === 2 ? `
   { float id = floor(vLw.x / 5.0) * 7.0 + floor(vLw.z / 5.0) * 31.0; if (lvH(id) > 0.90) totalEmissiveRadiance *= mix(1.0, 0.12, step(0.72, lvH(floor(uT * 13.0) + id)) * step(0.45, lvH(floor(uT * 0.8) + id * 1.3))); }` : '') + `
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5;
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
@@ -196,7 +198,7 @@ export class CityProps {
       mesh.name = 'p_' + name; mesh.castShadow = src[0].castShadow; mesh.receiveShadow = src[0].receiveShadow; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       let shade = null; if (kit && /^(car|off|man|moto|stall|kiosk|vending|dumpster|bench)/.test(name)) { shade = new THREE.InstancedMesh(footShade(g, /^man/.test(name) ? 0.12 : 0.05), SHADE, 0); shade.instanceMatrix = mesh.instanceMatrix; shade.frustumCulled = false; shade.renderOrder = 1; shade.name = 's_' + name; this.group.add(shade); }
       let ph = null; const kd = walk?.kinds[/^man_(.)/.exec(name)?.[1]]; if (kd && kit && look) { ph = new Float32Array(n0); this.walker(mesh, kd, walk, look); }
-      this.group.add(mesh); this.sets.push({ mesh, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
+      this.group.add(mesh); this.sets.push({ mesh, base: src[0].material, shade, ph, phase: mesh.geometry.getAttribute('aPh'), mat, pos, n: i, rad, move, man: /^man_/.test(name), car: car && move.length > 0, tall: /van|pickup/.test(name), range: RANGE.find(([r]) => r.test(name))[1], near: 0, total: 0 });
     }
     gone.forEach((o) => { o.removeFromParent(); o.dispose(); }); root.add(this.group);
     this.lights = carLights(cars); this.sky = traffic ? skyLanes() : null; if (this.sky) root.add(this.sky); root.add(this.lights); this.last = new THREE.Matrix4(); this.f = new THREE.Frustum(); this.s = new THREE.Sphere(); this.dirty = true;
@@ -224,31 +226,49 @@ export class CityProps {
     this.last.copy(PV); this.dirty = all; this.f.setFromProjectionMatrix(PV); const e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], z = Math.min(2.2, Math.max(1, 0.9 / Math.tan(cam.fov * Math.PI / 360) / 1.6));      // 망원일수록 멀리까지
     for (const s of this.sets) {
       if (still && !s.move.length) continue;
-      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0;
+      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, far = []; let k = 0, hn = 0;
       for (let i = 0; i < s.n; i++) {
-        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 64 : 30) || s.man && d < 2)) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
+        const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (!all && (d > R2 || s.car && d < (s.tall ? 64 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
+        if (!all && s.hi && d < 169 && hn < 8) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
         if (near) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } else far.push(i);
       }
-      s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
+      s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.hi) { s.hi.count = hn; s.hi.visible = hn > 0; s.hi.instanceMatrix.needsUpdate = true; if (s.hiPh) s.hiPh.needsUpdate = true; }
+      if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
       const a = s.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, k * 16); a.needsUpdate = true;
     }
   }
   // 걷기 자료(preview/walk.json: 걷기 한 바퀴 12장의 점 이동)를 그림에 담아 붙인다. GPU 가 점마다 읽어 옮긴다
   walker(mesh, kd, walk, look) {
-    const g = mesh.geometry, P = g.attributes.position, n = P.count, F = walk.frames, W = 1024, rows = Math.ceil(n / W), src = kd.v, raw = Uint8Array.from(atob(kd.o), (c) => c.charCodeAt(0)), data = new Uint8Array(W * rows * F * 4), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; g.computeBoundingBox(); const b = g.boundingBox;
+    const g = mesh.geometry, P = g.attributes.position, n = P.count, F = walk.frames, src = kd.v, raw = Uint8Array.from(atob(kd.o), (c) => c.charCodeAt(0)), flat = new Uint8Array(F * n * 3), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; g.computeBoundingBox(); const b = g.boundingBox;
     for (const p of src) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); } const ext = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), one = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / ext;
     for (let i = 0; i < n; i++) {
       const x = (P.getX(i) - b.min.x) / one + lo[0], y = (P.getY(i) - b.min.y) / one + lo[1], z = (P.getZ(i) - b.min.z) / one + lo[2]; let bi = 0, bd = 1e9; for (let q = 0; q < src.length; q++) { const d = (src[q][0] - x) ** 2 + (src[q][1] - y) ** 2 + (src[q][2] - z) ** 2; if (d < bd) { bd = d; bi = q; } }
-      for (let f = 0; f < F; f++) { const o = ((f * rows + Math.floor(i / W)) * W + i % W) * 4, r = (f * src.length + bi) * 3; data[o] = raw[r]; data[o + 1] = raw[r + 1]; data[o + 2] = raw[r + 2]; }
+      for (let f = 0; f < F; f++) { const o = (f * n + i) * 3, r = (f * src.length + bi) * 3; flat[o] = raw[r]; flat[o + 1] = raw[r + 1]; flat[o + 2] = raw[r + 2]; }
     }
+    this.vat(mesh, flat, F, one * ext / walk.scale, look);
+  }
+  vat(mesh, raw, F, scale, look) {      // 점마다 12장의 이동(raw: 장 × 점 × 3)을 그림에 담는다
+    const g = mesh.geometry, n = g.attributes.position.count, W = 1024, rows = Math.ceil(n / W), data = new Uint8Array(W * rows * F * 4);
+    for (let f = 0; f < F; f++) for (let i = 0; i < n; i++) { const o = ((f * rows + Math.floor(i / W)) * W + i % W) * 4, r = (f * n + i) * 3; data[o] = raw[r]; data[o + 1] = raw[r + 1]; data[o + 2] = raw[r + 2]; }
     const t = new THREE.DataTexture(data, W, rows * F); t.needsUpdate = true; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1).setUsage(THREE.DynamicDrawUsage));
     const m = mesh.material.clone(); m.userData = {}; m.onBeforeCompile = (sh) => {
-      sh.uniforms.uVt = { value: t }; sh.uniforms.uVs = { value: one * ext / walk.scale };
+      sh.uniforms.uVt = { value: t }; sh.uniforms.uVs = { value: scale };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPh; uniform sampler2D uVt; uniform float uVs;').replace('#include <begin_vertex>', `#include <begin_vertex>
   { float f = fract(aPh) * ${F}.0; int a = int(f), b = (a + 1) % ${F}, u = gl_VertexID % ${W}, r = gl_VertexID / ${W};
     transformed += (mix(texelFetch(uVt, ivec2(u, a * ${rows} + r), 0).rgb, texelFetch(uVt, ivec2(u, b * ${rows} + r), 0).rgb, fract(f)) * 255.0 - 128.0) * uVs; }`);
     }; m.customProgramCacheKey = () => 'walk' + rows; patchLook(m, look, { reflect: true }); mesh.material = m;
+  }
+  // 가까운 행인만 바꿔 그릴 정교한 모형(preview/crowd_near.bin, build_near.py). 첫 화면 뒤에 받아 붙인다. 가벼운 원형과 같은 좌표 기준이라 자리 행렬을 그대로 쓴다
+  addNear(buf, look) {
+    const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = (T, [o, c]) => new T(buf, 4 + n + o, c), MAX = 8;
+    for (const s of this.sets) {
+      const e = h.kinds[/^man_(.)/.exec(s.mesh.name.slice(2))?.[1]]; if (!e) continue; const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, e.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.nr), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(at(Float32Array, e.uv), 2)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.ix), 1));
+      const m = new THREE.InstancedMesh(g, s.base, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.name = 'n_' + s.mesh.name; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (e.o) this.vat(m, at(Uint8Array, e.o), h.frames, 1 / h.scale, look); this.group.add(m); s.hi = m; s.hiPh = g.getAttribute('aPh');
+    }
+    this.dirty = true;
   }
   nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
 }
