@@ -15,7 +15,7 @@ const tierAt = (ctx, x, y) => { const [sx, sy] = startPoint(ctx); return Math.mi
 function spotsOf(ctx) {
   if (ctx.cache.spots) return ctx.cache.spots;
   const R = reachable(ctx), B = ctx.city.buildings, out = {};
-  for (const [x, y, nx, ny, b] of ctx.city.spots) if (B[b].area >= ctx.C['rsh.area_m2'] && R.at(x + nx * 3, y + ny * 3)) (out[tierAt(ctx, x, y)] ||= []).push({ x, y, nx, ny, b });
+  for (const [x, y, nx, ny, b] of ctx.city.spots) if (B[b].area >= ctx.C['rsh.area_m2'] && R.at(x + nx * 3, y + ny * 3) && [2, 2.5, 3].every((d) => !ctx.city.prop(x + nx * d, y + ny * d))) (out[tierAt(ctx, x, y)] ||= []).push({ x, y, nx, ny, b });
   return (ctx.cache.spots = out);
 }
 // 등급마다 문 하나씩 켠다. 하나를 끝내면 그 문이 꺼지고 같은 거리의 다른 건물에 켜진다. 첫 1등급 문은 시작 자리에서 가장 가까운 곳
@@ -47,11 +47,15 @@ export function fitOf(s, ctx, tier) {
 
 // ───────── 방(RSH-02) ─────────
 // 늘 같은 모양이라 state 에 넣지 않는다. 가운데가 (0, 0), 기둥 넷, 몹이 들어오는 문 넷(북·남·서·동)
-export const RUSH_ROOM = { w: 40, h: 28, n: 64, pillars: [[-10, -6], [10, -6], [-10, 6], [10, 6]], pillarR: 1, gates: [[0, 14, 1, 0], [0, -14, 1, 0], [-20, 0, 0, 1], [20, 0, 0, 1]], box: [0, 3.6] };
+export const RUSH_ROOM = { w: 40, h: 28, n: 64, pillars: [[-10, -6], [10, -6], [-10, 6], [10, 6]], pillarR: 1, gates: [[0, 14, 1, 0], [0, -14, 1, 0], [-20, 0, 0, 1], [20, 0, 0, 1]], box: [0, 3.6],
+  // 벽에 붙은 물건: [그림 이름, x, y, 높이, 돌린 90도 수, 막는 칸 x0, y0, x1, y1]. 그림(place.js)과 막는 자리가 어긋나지 않게 한 표를 같이 쓴다
+  props: [['vending', -17, 13.4, 2, 3, -18, 13, -15, 14], ['vending', -15.7, 13.4, 2, 3], ['vending', 15.7, 13.4, 2, 3, 15, 13, 18, 14], ['vending', 17, 13.4, 2, 3],
+    ['bench', -19.4, -8, 0.8, 0, -20, -9, -19, -7], ['bench', 19.4, 8, 0.8, 0, 19, 7, 20, 9], ['barrier', -15, -13.4, 0.9, 0, -16, -14, -14, -13], ['barrier', 14, -13.4, 0.9, 0, 13, -14, 15, -13], ['bags2', -19, 10, 0.9, 0, -20, 9, -18, 11]] };
 export function rushPlan(ctx) {
   if (ctx.cache.rushPlan) return ctx.cache.rushPlan;
   const { w, h, n, pillars, pillarR: r } = RUSH_ROOM, g = new Int32Array(n * n).fill(1), put = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[(y + n / 2) * n + x + n / 2] = v; };
   put(-w / 2, -h / 2, w / 2, h / 2, 0); for (const [x, y] of pillars) put(x - r, y - r, x + r, y + r, 1);
+  for (const [, , , , , x0, y0, x1, y1] of RUSH_ROOM.props) if (x0 !== undefined) put(x0, y0, x1, y1, 1);
   const land = makeLand(g, n, -n / 2, -n / 2), at = distMap(land, 0, 0);
   return (ctx.cache.rushPlan = { cx: 0, cy: 0, w: n / 2, land, from: at, back: at, boss: [0, 0], front: [0, 0], homes: [], length: 0 });
 }

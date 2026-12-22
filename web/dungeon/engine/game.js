@@ -8,7 +8,7 @@
 // 숫자는 모두 ctx.C(coef.json = 설계 문서 「구현」 표)에서 읽는다(DG-08). 규칙 원문은 docs/games/dungeon/.
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { isRush, lightDoors, atDoor, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf } from './rush.js';
+import { isRush, lightDoors, atDoor, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
@@ -41,7 +41,7 @@ export function boxesOf(ctx, seed, bid) {
   for (let k = 0, tries = 0; out.length < nb && tries < 200; tries++) {
     const x = x0 + Math.floor(rng(seed, 'survey', bid, 'bx', tries) * (x1 - x0 + 1)) + 0.5 - ctx.city.half;
     const y = y0 + Math.floor(rng(seed, 'survey', bid, 'by', tries) * (y1 - y0 + 1)) + 0.5 - ctx.city.half;
-    if (ctx.city.at(x, y) !== 2 + bid) continue;
+    if (ctx.city.at(x, y) !== 2 + bid || ctx.city.prop(x, y)) continue;
     if (out.some((o) => len(o[0] - x, o[1] - y) < 2)) continue;
     out.push([x, y]); k++;
   }
@@ -196,10 +196,12 @@ export function note(s, k, o = {}) { s.fx.push({ k, ...o }); }
 // 시작 자리에서 걸어서 닿는 칸(건물 안을 지나는 것 포함). 갇힌 마당에 입구·자원을 두지 않으려고
 export function reachable(ctx) {
   if (ctx.cache.reach) return ctx.cache.reach;
-  const { g, n, x0, y0 } = ctx.city, ok = new Uint8Array(n * n), q = new Int32Array(n * n), [sx, sy] = startPoint(ctx);
-  let h = 0, t = 0; const put = (i) => { if (!ok[i] && g[i] !== 1) { ok[i] = 1; q[t++] = i; } };
+  const { g, n, x0, y0, prop } = ctx.city, ok = new Uint8Array(n * n), q = new Int32Array(n * n), [sx, sy] = startPoint(ctx);
+  // 칸 가운데와, 건너온 칸과의 사이가 모두 거리 물건에 막히지 않아야 닿는다
+  let h = 0, t = 0; const put = (i, from = i) => { if (ok[i] || g[i] === 1) return; const x = x0 + i % n + 0.5, y = y0 + Math.floor(i / n) + 0.5, d = from - i, ux = d === 1 ? 1 : d === -1 ? -1 : 0, uy = d === n ? 1 : d === -n ? -1 : 0;
+    if (prop(x, y) || prop(x + ux * 0.25, y + uy * 0.25) || prop(x + ux * 0.5, y + uy * 0.5) || prop(x + ux * 0.75, y + uy * 0.75)) return; ok[i] = 1; q[t++] = i; };
   put(Math.floor(sy - y0) * n + Math.floor(sx - x0));
-  while (h < t) { const i = q[h++], x = i % n; if (x > 0) put(i - 1); if (x < n - 1) put(i + 1); if (i >= n) put(i - n); if (i < n * n - n) put(i + n); }
+  while (h < t) { const i = q[h++], x = i % n; if (x > 0) put(i - 1, i); if (x < n - 1) put(i + 1, i); if (i >= n) put(i - n, i); if (i < n * n - n) put(i + n, i); }
   return (ctx.cache.reach = { at: (x, y) => ok[Math.floor(y - y0) * n + Math.floor(x - x0)] === 1 });
 }
 // 입구가 될 수 있는 자리(RFT-01): 가운데에서 가로나 세로로 rft.outer_m 넘게 떨어진 바깥 띠의 트인 바닥
@@ -207,7 +209,7 @@ function gateSpots(ctx) {
   if (ctx.cache.gates) return ctx.cache.gates;
   const C = ctx.C, h = ctx.city.half - 20, out = [], R = reachable(ctx);
   for (let y = -h; y < h; y += 4) for (let x = -h; x < h; x += 4) {
-    if (Math.max(Math.abs(x), Math.abs(y)) < C['rft.outer_m'] || !ctx.city.open(x + 0.5, y + 0.5, C['rft.open_m']) || !R.at(x, y)) continue;
+    if (Math.max(Math.abs(x), Math.abs(y)) < C['rft.outer_m'] || !ctx.city.openWall(x + 0.5, y + 0.5, C['rft.open_m']) || !R.at(x, y)) continue;
     out.push([x + 0.5, y + 0.5]);
   }
   return (ctx.cache.gates = out);
@@ -394,7 +396,7 @@ export function step(state, action, ctx) {
       leaveRun(s, ctx);
       break;
     }
-    case 'pick': {                                                      // 줍기(FLD-07): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만
+    case 'pick': {                                                      // 줍기(RFT-09): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만
       const d = (s.ground || []).find((x) => x.id === a.id && (x.where || 'field') === s.mode);
       if (!ok(d, '이미 없는 보상')) break;
       if (!ok(len(d.x - s.runner.x, d.y - s.runner.y) <= C['fld.pick_r'], '너무 멀다 — 가까이 가서 줍기')) break;
@@ -620,8 +622,8 @@ function tick(s, stick, ctx) {
   if (R.iframe > 0) R.iframe--;
   if (R.ow > 0) R.ow--;
   if (R.guard > 0) R.guard--;
-  if (R.roll > 0) { R.roll--; moveBody(s, ctx, R, R.rdx, R.rdy, C['cbt.runner_r']); if (R.roll === 0) R.iframe = sec(ctx, growBonus(s, ctx, '피하기')); }   // 피하기 보상: 구르기 뒤 맞지 않는 시간(SKL-15)
-  else moveBody(s, ctx, R, sx * sp, sy * sp, C['cbt.runner_r']);
+  if (R.roll > 0) { R.roll--; moveRunner(s, ctx, R.rdx, R.rdy); if (R.roll === 0) R.iframe = sec(ctx, growBonus(s, ctx, '피하기')); }   // 피하기 보상: 구르기 뒤 맞지 않는 시간(SKL-15)
+  else moveRunner(s, ctx, sx * sp, sy * sp);
   const moved = len(R.x - ox, R.y - oy);
   R.moving = R.roll > 0 ? 0 : moved / dt;
   grow(s, ctx, '걷기', moved);   // 어디서든 움직인 만큼(SKL-15)
@@ -661,6 +663,24 @@ function moveBody(s, ctx, b, dx, dy, r0) {
   if (dx && dy && free(b.x + dx, b.y + dy)) { b.x += dx; b.y += dy; return; }   // 비스듬히 먼저: 엇갈린 골목에서 두 축이 서로 막지 않게
   if (free(b.x + dx, b.y)) b.x += dx;
   if (free(b.x, b.y + dy)) b.y += dy;
+}
+// 러너는 벽 말고도 거리 물건·동네 사람·보상 상자에 막힌다(FLD-08). 정면으로 막히면 비스듬히 비켜 간다 — 볼라드 하나에 멈춰 서지 않게
+//   이미 겹친 자리(예전 저장, 발밑에 생긴 상자)에서는 막지 않아 언제나 빠져나올 수 있다
+function moveRunner(s, ctx, dx, dy) {
+  const R = s.runner, C = ctx.C, c = landOf(s, ctx), r = C['cbt.wall_r'], f = C['fld.body_r'], rush = s.mode === 'rift' && s.run?.kind === 'rush';
+  if (!dx && !dy) return;
+  const prop = s.mode !== 'rift' && !ctx.city.prop(R.x, R.y) ? ctx.city.prop : null;
+  const round = s.mode !== 'rift' ? npcSpots(ctx).map((n) => [n.x, n.y]) : rush && s.run.phase === 'loot' ? [RUSH_ROOM.box] : [];
+  const free = (x, y) => !c.solid(x - r, y - r) && !c.solid(x + r, y - r) && !c.solid(x - r, y + r) && !c.solid(x + r, y + r) && !prop?.(x, y)
+    && !round.some(([bx, by]) => { const d = len(bx - x, by - y); return d < f && d < len(bx - R.x, by - R.y); });
+  const go = (x, y) => free(R.x + x, R.y + y) && (R.x += x, R.y += y, true);
+  if (go(dx, dy)) return;
+  // 옆으로 1 m 안에 앞이 트인 자리가 있으면 가까운 쪽으로 비켜 간다. 노점·차처럼 넓은 것 앞에서는 멈춘다
+  if (prop || round.length) {
+    const l = len(dx, dy), ux = dx / l, uy = dy / l;
+    for (let w = 0.25; w <= 1; w += 0.25) for (const q of [1, -1]) { const x = R.x - uy * w * q, y = R.y + ux * w * q; if (free(x, y) && free(x + ux * 0.25, y + uy * 0.25) && free(x + ux * 0.5, y + uy * 0.5) && go(-uy * l * q, ux * l * q)) return; }
+  }
+  if (dx) go(dx, 0); if (dy) go(0, dy);
 }
 const blocked = (s, ctx, x0, y0, x1, y1) => landOf(s, ctx).blocked(x0, y0, x1, y1);
 const solidAt = (s, ctx, x, y) => landOf(s, ctx).solid(x, y);

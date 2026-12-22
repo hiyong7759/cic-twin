@@ -66,6 +66,7 @@
  ],
  "cty.tiers": 5.0,
  "cty.zone_tier": 1.0,
+ "fld.body_r": 0.9,
  "fld.box_r": 1.2,
  "fld.boxes": 3.0,
  "fld.drop_ring": 3.2,

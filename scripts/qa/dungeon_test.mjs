@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
 import { isRush, doorFront, atDoor, fitOf, rushPlan, rushEdge, rushLeft, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 
@@ -49,6 +49,17 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   s.runner.hp = 40; s.runner.st.inf = 100; s.runner.st.infDps = 50;
   s = advance(s, Array.from({ length: 60 }, () => ({ x: 0, y: 0, ax: s.runner.x + 5, ay: s.runner.y, cast: '기본 공격' })), ctx);
   ok(!s.fx.some((f) => f.k === 'skill' || f.k === 'dead') && s.runner.hp >= 1 && s.mode === 'field', '도시에서는 공격이 나가지 않고 쓰러지지 않음');
+  // 보이는 물건은 막힌다(FLD-08): 여러 방향으로 달리고 굴러도 물건 속에 들어가지 않고, 문·동네 사람·자원은 걸어서 닿는다
+  { let w = begin('qa-solid'), bad = 0; const R = reachable(ctx), DIR = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
+    for (let i = 0; i < 160; i++) { const [x, y] = DIR[(i * 5 + (i >> 3)) % 8]; w = advance(w, Array.from({ length: 30 }, (_, k) => ({ x, y, ax: 0, ay: 0, dodge: k === 0 && i % 4 === 0 })), ctx); const q = w.runner; if (ctx.city.prop(q.x, q.y) || ctx.city.solid(q.x, q.y)) bad++; }
+    ok(bad === 0, '여기저기 달리고 굴러도 거리 물건 속에 들어가지 않음');
+    let n0 = 0, stop = 0; const P = ctx.city.prop, wide = (x, y) => [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].every((d) => P(x + 0.5, y + d) && !P(x - 0.25, y + d) && ctx.city.at(x - 0.5, y + d) === 0 && ctx.city.at(x + 2, y + d) === 0);
+    for (let y = -200; y < 200 && n0 < 20; y += 0.5) for (let x = -200; x < 200 && n0 < 20; x += 0.25) if (wide(x, y) && !P(x, y)) { n0++; w.runner.x = x; w.runner.y = y; w = advance(w, Array.from({ length: 20 }, () => ({ x: 1, y: 0, ax: 0, ay: 0 })), ctx); if (w.runner.x < x + 1.5 && !P(w.runner.x, w.runner.y)) stop++; x += 5; }
+    ok(n0 >= 8 && stop === n0, `넓은 물건(차·노점) 은 지나가지 못함 ${stop}/${n0}곳`);
+    ok(w.places.every((p) => { const [x, y] = doorFront(p, 3); return R.at(x, y) && !ctx.city.prop(...doorFront(p)); }) && npcSpots(ctx).every((n) => R.at(n.x, n.y)) && w.ground.every((d) => R.at(d.x, d.y)), '문·동네 사람·길가 자원은 물건에 막히지 않고 닿음');
+    const n = npcSpots(ctx)[0]; w.runner.x = n.x - 3; w.runner.y = n.y; w = advance(w, Array.from({ length: 8 }, () => ({ x: 1, y: 0, ax: 0, ay: 0 })), ctx); let near = 9; for (let i = 0; i < 40; i++) { w = advance(w, [{ x: 1, y: 0, ax: 0, ay: 0 }], ctx); near = Math.min(near, Math.hypot(w.runner.x - n.x, w.runner.y - n.y)); }
+    ok(near > ctx.C['fld.body_r'] - 0.01 && w.runner.x > n.x, '동네 사람을 뚫지 않고 비켜 감');
+    const pl = rushPlan(ctx); ok(RUSH_ROOM.props.every(([, x, y]) => pl.land.solid(x, y)), '폭주 방의 물건은 그림 자리에서 막힘'); }
   const x0 = s.runner.x; s = advance(s, [{ x: 1, y: 0, ax: 0, ay: 0, dodge: true }, ...still(9)], ctx);
   ok(s.fx.some((f) => f.k === 'roll') && Math.abs(s.runner.x - x0) > 2, '구르기는 도시에서도 됨');
   ok((s.acts['걷기'] || 0) === 0, '도시 걷기는 걷기 행동 수치에 세지 않음(SKL-02)');

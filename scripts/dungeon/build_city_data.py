@@ -4,13 +4,14 @@
 존재 이유: 게임 규칙부(web/dungeon/engine)는 그림 파일을 읽지 않는다(DGE-08). 러너가 어디를 걸을 수 있고,
     어느 칸이 건물 벽·건물 안인지, 문이 어디인지를 미리 격자 한 장으로 만들어 둔다. 건물 모양은 그림(city_zone.glb)과 같다.
 만드는 것: 1 m 격자(구역 800 m × 800 m). 칸 값 0 = 바깥 바닥, 1 = 벽·가구(못 지나감), 2+i = i 번 건물 안.
-    싸움터 문을 달 수 있는 외벽 자리(CTY-08)도 함께 고른다. 건물마다 문 칸(FLD-06 "문으로 걸어 들어가고 걸어 나온다")과 안의 가구(원거리 탄을 막는다)를 정해 넣는다.
+    거리 물건(차·노점·볼라드·행인 …)에 막히는 자리는 0.25 m 격자로 따로 담는다(FLD-08). 싸움터 문을 달 수 있는 외벽 자리(CTY-08)도 함께 고른다. 건물마다 문 칸(FLD-06 "문으로 걸어 들어가고 걸어 나온다")과 안의 가구(원거리 탄을 막는다)를 정해 넣는다.
     건물 용도(KNW-02 의 속성과 짝)는 그림에 없어서 건물 번호로 고르게 나눈다(결정 전 임시, PR 보고 「결정할 것」).
 사용: python3 scripts/dungeon/build_city_data.py [--check]   (numpy 필요. 결과는 직접 고치지 않고 이 스크립트로 다시 만든다)
     도시 그림(city_zone.glb)은 다른 작업에서 계속 고쳐진다. 그림이 바뀌면 다시 돌린다. --check 는 그림과 어긋났으면 실패(검수에서 돈다).
 """
 import json, struct, sys, hashlib
 from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 
@@ -21,6 +22,8 @@ HALF = 400                      # 그림의 구역 반쪽 크기(m) — scripts/
 N = HALF * 2                    # 격자 한 변 칸 수(1 m 칸)
 USES = ["상가", "주거", "공장", "업무", "공공", "교육"]   # KNW-02 표의 건물 용도
 MIN_ROOM = 12                   # 이보다 작은 닫힌 칸 묶음은 기둥(못 지나감)으로 본다(m²) — 근거 없음(그림의 기둥·난간 크기 눈대중)
+PROP_K, PROP_Z, PROP_R = 4, (0.4, 1.8), 0.4   # 거리 물건: 1 m 를 몇 칸으로, 몸에 걸리는 높이(m, 보도 턱 0.2 m 는 넘어간다), 러너 몸 반지름(m, 그림 속 어깨 폭쯤 — cbt.runner_r 보다 조금 작아 좁은 틈도 지난다)
+WALK_H = 0.08                   # 보도가 길바닥보다 솟은 높이(m, 그림에서 잰 값. 두 단이면 0.16)
 GATE_W, GATE_H, GATE_FRONT = 5.4, 5.0, 8   # 싸움터 문 자리: 벽 폭·높이, 앞에 트여야 하는 길이(m) — 간판 폭 5.4 m·높이 5 m(place.js)에 맞춤
 DOOR_W = 3                      # 문 폭(칸 = m) — 근거 없음(러너 몸 폭 1 m 의 세 배)
 
@@ -30,7 +33,8 @@ def h32(*k):
     return int.from_bytes(hashlib.sha256("|".join(map(str, k)).encode()).digest()[:4], "little")
 
 
-def load_tris(path, walls=True):
+def load_tris(path, walls=True, small=""):
+    """walls: 건물 벽만 / walls=False: 그림에 있는 것 모두. small="body": 벽을 빼고 사람·고깔·봉투까지, small="walk": 보도와 연석만."""
     b = path.read_bytes()
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20:20 + n])
@@ -51,14 +55,14 @@ def load_tris(path, walls=True):
     for nd in j["nodes"]:
         name = nd.get("name", "")
         # 벽이 되는 것: 건물 겉면(fac_*), 콘크리트(conc: 원통 중심탑·띠), 뼈대 건물(skel). 먼 배경(far_*)·공중 유리 다리(fac_glass)는 뺀다
-        if "mesh" not in nd or name.startswith("far") or (walls and (name == "fac_glass" or not (name.startswith("fac_") or name in ("conc", "skel")))):
+        if "mesh" not in nd or name.startswith("far") or (small == "walk" and name not in ("walk", "curb")) or (small and (name in ("conc", "skel", "decal") or name.startswith("fac_"))) or (walls and (name == "fac_glass" or not (name.startswith("fac_") or name in ("conc", "skel")))):
             continue
         for p in j["meshes"][nd["mesh"]]["primitives"]:
             pos = acc(p["attributes"]["POSITION"]).astype(np.float64)
             idx = acc(p["indices"]).astype(np.int64).reshape(-1, 3)
             pos = place(pos, nd.get("translation", (0, 0, 0)), nd.get("rotation", (0, 0, 0, 1)), nd.get("scale", (1, 1, 1)))
             many = nd.get("extensions", {}).get("EXT_mesh_gpu_instancing")                 # 같은 모양을 여러 자리에 놓은 것(노점·자판기)
-            if many and name.startswith(("i_man", "i_roof", "i_dish", "i_bags", "i_cone")): continue   # 사람·지붕 위·낮은 소품은 문을 가리지 않는다
+            if many and not small and name.startswith(("i_man", "i_roof", "i_dish", "i_bags", "i_cone")): continue   # 사람·지붕 위·낮은 소품은 문을 가리지 않는다
             if many: A = many["attributes"]; out += [place(pos, t, r, s)[idx] for t, r, s in zip(acc(A["TRANSLATION"]), acc(A["ROTATION"]), acc(A["SCALE"]))]
             else: out.append(pos[idx])
     return np.concatenate(out)
@@ -96,6 +100,49 @@ def overhang(tris, z0, z1):
             p = np.einsum("kj,njc->nkc", w, q[c:c + max(1, 2_000_000 // len(w))]).reshape(-1, 3); p = p[(p[:, 1] > z0) & (p[:, 1] < z1)]
             grid[((-p[:, 2] + HALF) * 2).astype(int).clip(0, N * 2 - 1), ((p[:, 0] + HALF) * 2).astype(int).clip(0, N * 2 - 1)] = True
     return lambda x, y: grid[int((y + HALF) * 2), int((x + HALF) * 2)]
+
+
+def stamp(t, z0, z1):
+    """삼각형들이 높이 z0~z1 m 에서 지나는 자리를 0.25 m 칸에 찍는다."""
+    M = N * PROP_K; g = np.zeros((M, M), bool)
+    t = t[(t[:, :, 1].max(axis=1) > z0) & (t[:, :, 1].min(axis=1) < z1)]; b = t[:, :, ::2]
+    t = t[(b.max(axis=1) > -HALF).all(axis=1) & (b.min(axis=1) < HALF).all(axis=1)]
+    k = 2 ** np.ceil(np.log2(np.ceil(np.ptp(t, axis=1).max(axis=1) * PROP_K / 0.9).clip(1, 4096))).astype(int)   # 점 간격을 칸보다 촘촘하게
+    for n in np.unique(k):
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1)); m = i + j <= n; w = np.stack([i[m], j[m], n - i[m] - j[m]], axis=1) / n; q = t[k == n]; step = max(1, 2_000_000 // len(w))
+        for c in range(0, len(q), step):
+            p = np.einsum("kj,njc->nkc", w, q[c:c + step]).reshape(-1, 3); p = p[(p[:, 1] > z0) & (p[:, 1] < z1) & (np.abs(p[:, ::2]) < HALF).all(axis=1)]
+            g[((HALF - p[:, 2]) * PROP_K).astype(int).clip(0, M - 1), ((p[:, 0] + HALF) * PROP_K).astype(int)] = True
+    return g
+
+
+def runs(g):
+    """줄 단위 길이 부호화 [값, 개수, …]"""
+    f = g.ravel().astype(np.int8); at = np.concatenate([[0], np.flatnonzero(np.diff(f)) + 1]); return np.stack([f[at], np.diff(np.append(at, len(f)))], axis=1).ravel().tolist()
+
+
+def street_props(buildings):
+    """거리 물건에 막히는 자리: 차·오토바이·노점·자판기·볼라드·벤치·행인·가게 앞 턱처럼 몸 높이에 있는 것을 0.25 m 칸에 찍고 러너 몸 반지름만큼 부풀린다.
+    그래서 규칙부는 러너 가운데 한 점만 보면 된다. 건물 벽은 1 m 격자가 맡으므로 뺀다. 걸어 들어가는 건물 문 앞은 비운다."""
+    g = stamp(load_tris(SRC, False, "body"), *PROP_Z); M = len(g); out = g.copy(); R = int(PROP_R * PROP_K + 0.5)
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            if (dx or dy) and np.hypot(dx, dy) <= PROP_R * PROP_K + 0.25:
+                out[max(0, dy):M + min(0, dy), max(0, dx):M + min(0, dx)] |= g[max(0, -dy):M + min(0, -dy), max(0, -dx):M + min(0, -dx)]
+    for b in buildings:
+        for x, y, dx, dy in b["doors"]:
+            hx, hy = (3, DOOR_W / 2) if dx else (DOOR_W / 2, 3)
+            out[int((y - hy + HALF) * PROP_K):int((y + hy + HALF) * PROP_K), int((x - hx + HALF) * PROP_K):int((x + hx + HALF) * PROP_K)] = False
+    return runs(out)
+
+
+def raised_floor():
+    """보도처럼 길바닥보다 솟은 바닥: 칸 값 × WALK_H m. 화면에서 러너·발밑 표시·동네 사람을 그만큼 올려 바닥에 묻히지 않게 한다."""
+    t = load_tris(SRC, False, "walk"); t = t[np.abs(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])[:, 1]) > 1e-5]; out = np.zeros((N * PROP_K,) * 2, np.int8)
+    for v in (1, 2):
+        g = np.pad(stamp(t[np.ptp(t[:, :, 1], axis=1) < 0.02], WALK_H * v - 0.03, WALK_H * v + 0.03), 1); near = sum(g[1 + a:g.shape[0] - 1 + a, 1 + b:g.shape[1] - 1 + b].astype(np.int8) for a in (-1, 0, 1) for b in (-1, 0, 1))
+        out[g[1:-1, 1:-1] | (near >= 6)] = v       # 점 사이로 빠진 칸은 둘레를 보고 메운다
+    return runs(out)
 
 
 def lit_door_spots(tris, G):
@@ -224,7 +271,8 @@ def main():
                     for c in cells: G[c] = 2 + bid
         b["area"] = int((G == 2 + bid).sum())
         buildings.append(b)
-    spots = lit_door_spots(tris, G)
+    with ProcessPoolExecutor(2) as ex:                      # 서로 상관없는 세 계산을 함께 돌린다
+        props, floor = ex.submit(street_props, buildings), ex.submit(raised_floor); spots = lit_door_spots(tris, G)
     # 칸 값을 줄 단위 길이 부호화(값, 개수 …)
     flat = G.ravel(); rle = []
     i = 0
@@ -233,7 +281,7 @@ def main():
         while j < len(flat) and flat[j] == flat[i]:
             j += 1
         rle += [int(flat[i]), j - i]; i = j
-    out = json.dumps({"half": HALF, "cell": 1, "n": N, "rle": rle, "buildings": buildings, "spots": spots,
+    out = json.dumps({"half": HALF, "cell": 1, "n": N, "rle": rle, "buildings": buildings, "spots": spots, "props": {"k": PROP_K, "runs": props.result(), "floor": floor.result(), "step": WALK_H},
                       "src": "scripts/dungeon_art/preview/city_zone.glb"}, ensure_ascii=False, separators=(",", ":"))
     if "--check" in sys.argv:
         same = OUT.exists() and OUT.read_text() == out

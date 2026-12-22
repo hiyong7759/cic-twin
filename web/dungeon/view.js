@@ -125,7 +125,8 @@ export class View {
   if (vWp.y > uRoom.w && distance(vWp.xz, uRoom.xy) < uRoom.z) discard;
   if (uRoom.w < 900.0 && distance(vWp.xz, uRoom.xy) > uRoom.z + 0.8) discard;   // 건물 안에서는 바깥 도시를 지운다(단절)
   vec2 a = uRun.xz, b = uCam.xz, p = vWp.xz, ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-  if (vWp.y > 2.6 && t > 0.02) { float rr = 2.6 + t * 9.0, dd = distance(p, a + ab * t); float f = smoothstep(rr, rr * 0.45, dd);
+  bool hi = vWp.y > 2.6;   // 높은 것은 넓게, 낮은 것(노점 뒷판·벽 아래쪽)은 카메라에서 러너 몸까지의 눈길을 막는 만큼만 좁게
+  if ((hi || vWp.y > 0.3 + uCam.y * t) && t > 0.02) { float rr = hi ? 2.6 + t * 9.0 : 1.7 + t * 6.0, dd = distance(p, a + ab * t); float f = smoothstep(rr, rr * 0.45, dd);
     ivec2 bi = ivec2(mod(gl_FragCoord.xy, 4.0)); float bm = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.)[bi.x + bi.y * 4];
     if (f * 0.88 > (bm + 0.5) / 16.0) discard; }`);   // 러너→카메라 사이 건물은 가운데일수록 성기게(반투명) 걷어 낸다 — 딱 잘리지 않고 가장자리는 서서히 보인다(사용자 2026-12-19 "건물 반투명")
     };
@@ -229,8 +230,12 @@ export class View {
     this.riftG.visible = inRift && !rush; this.cityG.visible = !rush; if (this.rushRoom) { this.rushRoom.G.visible = rush; if (rush) this.rushRoom.update(s, ctx, performance.now() / 1000); } this.scene.fog.density = inRift ? 0.01 : 0.006;
     const lerp = (o, key) => { const p = prev && prev.get(key); return p && !inRift === !p.rift ? [p.x + (o.x - p.x) * a, p.y + (o.y - p.y) * a] : [o.x, o.y]; };
     const R = s.runner, [rx, ry] = lerp(R, 'runner');
+    // 바닥 높이: 도시의 보도는 길보다 솟아 있다(FLD-08). 납작한 표시는 둘레에서 가장 높은 바닥에 맞춰 턱에 걸쳐도 묻히지 않게 한다
+    const gh = (x, y) => (inRift ? 0 : ctx.city.height(x, y)), flat = (x, y, r) => Math.max(gh(x, y), gh(x - r, y), gh(x + r, y), gh(x, y - r), gh(x, y + r)) + 0.05;
+    this.flatAt = flat; const far = Math.hypot(rx - (this.hx ?? 1e9), ry - (this.hy ?? 1e9)) > 3; this.hx = rx; this.hy = ry;
+    const rh = this.gyR = far ? gh(rx, ry) : (this.gyR || 0) + (gh(rx, ry) - (this.gyR || 0)) * Math.min(1, dt * 18);   // 턱을 오르내릴 때 튀지 않게
     // 러너
-    this.runner.position.copy(V(rx, ry));
+    this.runner.position.copy(V(rx, ry, rh));
     const face = Math.atan2(R.fx, -R.fy);   // 모델 앞 = +Z, 게임 북쪽(+y) = 세상 -Z 라서 y 부호를 뒤집는다(전에는 남북이 거꾸로 보였음)
     this.runner.rotation.y = this.runner.rotation.y + angDiff(this.runner.rotation.y, face) * Math.min(1, dt * 12);
     this.rollS = ctx.C['cbt.roll_s'];
@@ -246,7 +251,7 @@ export class View {
     this.runner.rotation.order = 'YXZ'; this.runner.rotation.x = rollK * 0.9 + atkK * 0.22;
     this.runner.scale.set(1, 1 - rollK * 0.35, 1);
     if (atkK > 0) { this.runner.position.x += Math.sin(face) * atkK * 0.25; this.runner.position.z += Math.cos(face) * atkK * 0.25; }
-    this.foot.position.copy(V(rx, ry, 0.05)); this.runLight.position.copy(V(rx, ry, 3));
+    this.foot.position.copy(V(rx, ry, flat(rx, ry, 0.7))); this.runLight.position.copy(V(rx, ry, 3));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
     // 카메라: 러너를 따라 남쪽 위에서
@@ -334,7 +339,7 @@ export class View {
     if (!inRift && !b) {
       for (const bd of ctx.city.buildings) {
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 70 * 70) continue;
-        for (const d of bd.doors) if (nd < 128) { Q.setFromEuler(new THREE.Euler(0, Math.atan2(d[2], d[3]) + Math.PI / 2, 0)); { const dm = M.compose(V(d[0], d[1]), Q, S.set(1, 1, 1)); doorI.setMatrixAt(nd, dm); padI.setMatrixAt(nd, dm); beamI.setMatrixAt(nd, dm); nd++; } }
+        for (const d of bd.doors) if (nd < 128) { Q.setFromEuler(new THREE.Euler(0, Math.atan2(d[2], d[3]) + Math.PI / 2, 0)); { const dm = M.compose(V(d[0], d[1], flat(d[0], d[1], 1.4) - 0.05), Q, S.set(1, 1, 1)); doorI.setMatrixAt(nd, dm); padI.setMatrixAt(nd, dm); beamI.setMatrixAt(nd, dm); nd++; } }
         const got = s.surveyed[bd.id] || 0;
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 45 * 45) continue;
         boxesOf(ctx, s.seed, bd.id).forEach(([x, y], i) => { if (!(got & (1 << i)) && nb < 64) boxI.setMatrixAt(nb++, M.compose(V(x, y, 0.3 + Math.abs(Math.sin(t * 3 + i)) * 0.15), Q.setFromEuler(new THREE.Euler(0, t + i, 0)), S.set(1, 1, 1))); });
@@ -342,7 +347,7 @@ export class View {
     }
     boxI.count = nb; doorI.count = padI.count = beamI.count = nd; boxI.instanceMatrix.needsUpdate = doorI.instanceMatrix.needsUpdate = padI.instanceMatrix.needsUpdate = beamI.instanceMatrix.needsUpdate = true;
     const ri = this.instances.rift, rr = this.instances.riftRing; let nr = 0;
-    this.doors.update(s.places || [], rx, ry, !inRift && !b);
+    this.doors.update(s.places || [], rx, ry, !inRift && !b, ctx.city);
     if (!b && !rush) for (const r of inRift ? [s.run] : s.rifts) { Q.setFromEuler(new THREE.Euler(0, t * 0.6 + nr, 0)); ri.setMatrixAt(nr, M.compose(V(r.x, r.y), Q, S.set(1 + 0.1 * Math.sin(t * 4 + nr), 1, 1))); rr.setMatrixAt(nr, M.compose(V(r.x, r.y, 0.06), Q.identity(), S.set(1, 1, 1))); nr++; }
     ri.count = rr.count = nr; ri.instanceMatrix.needsUpdate = rr.instanceMatrix.needsUpdate = true;
     // 발밑 화살표: 도시에서는 가장 가까운 입구 쪽(탐지, FLD-05), 균열에서는 보스까지 길을 따라(RFT-05)
@@ -350,7 +355,7 @@ export class View {
     if (near && len2(near.x - rx, near.y - ry) > 100) { const l = Math.hypot(near.x - rx, near.y - ry); ad = [(near.x - rx) / l, (near.y - ry) / l]; }
     else if (inRift && !rush && s.run.phase === 'go' && len2(this.plan.boss[0] - rx, this.plan.boss[1] - ry) > 100) ad = this.plan.back.dir(rx, ry);
     this.arrow.visible = !!ad;
-    if (ad) { const k = this.arrowD = this.arrowD ? [this.arrowD[0] + (ad[0] - this.arrowD[0]) * Math.min(1, dt * 6), this.arrowD[1] + (ad[1] - this.arrowD[1]) * Math.min(1, dt * 6)] : ad, l = Math.hypot(k[0], k[1]) || 1; this.arrow.position.copy(V(rx + k[0] / l * 2.2, ry + k[1] / l * 2.2, 0.08)); this.arrow.rotation.y = Math.atan2(-k[0], k[1]); }   // 화살 앞 = -Z
+    if (ad) { const k = this.arrowD = this.arrowD ? [this.arrowD[0] + (ad[0] - this.arrowD[0]) * Math.min(1, dt * 6), this.arrowD[1] + (ad[1] - this.arrowD[1]) * Math.min(1, dt * 6)] : ad, l = Math.hypot(k[0], k[1]) || 1; this.arrow.position.copy(V(rx + k[0] / l * 2.2, ry + k[1] / l * 2.2, flat(rx + k[0] / l * 2.8, ry + k[1] / l * 2.8, 0.8))); this.arrow.rotation.y = Math.atan2(-k[0], k[1]); }   // 화살 앞 = -Z
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);
     this.renderer.render(this.scene, this.cam);
@@ -545,7 +550,7 @@ export class View {
   // 동네 사람: 시작 자리 둘레(필드에서만). 러너가 말 걸 만큼 다가오면 말하는 몸짓을 한다
   drawNpcs(ctx, dt, inRift, rx, ry) {
     if (!this.npcs) this.npcs = npcSpots(ctx).map((n) => {
-      const o = this.castObj(NPC_CAST[n.role]); o.root.position.copy(V(n.x, n.y)); this.mobPlay(o, 'Idle'); o.mixer.update(Math.random() * 2);   // 남쪽(카메라 쪽)을 본다
+      const o = this.castObj(NPC_CAST[n.role]); o.root.position.copy(V(n.x, n.y, ctx.city.height(n.x, n.y))); this.mobPlay(o, 'Idle'); o.mixer.update(Math.random() * 2);   // 남쪽(카메라 쪽)을 본다
       return { ...n, root: o.root, mixer: o.mixer, o };
     });
     for (const n of this.npcs) {
@@ -591,8 +596,8 @@ export class View {
     let ni = 0, nl = 0, nd = 0, nb = 0;
     this.flashes = this.flashes.filter((f) => (f.t -= dt) > 0);
     for (const f of this.flashes) {
-      if (f.kind === 'ring' && ni < 80) { const r = f.grow ? (f.T ? f.r * (0.5 + 0.6 * (1 - f.t / f.T)) : f.r * (1.4 - f.t)) : f.r; im.setMatrixAt(ni, M.compose(V(f.x, f.y, 0.12), Q, S.set(r, 1, r))); im.setColorAt(ni++, C.setHex(f.c)); }
-      if (f.kind === 'disc' && nd < 120) { const k = f.t / f.T, r = f.shrink ? f.r * (0.6 + 0.6 * (1 - k)) : f.r; this.discMesh.setMatrixAt(nd, M.compose(V(f.x, f.y, 0.15), Q.identity(), S.set(r, 1, r))); this.discMesh.setColorAt(nd++, C.setHex(f.c).multiplyScalar(0.55 * k)); }
+      if (f.kind === 'ring' && ni < 80) { const r = f.grow ? (f.T ? f.r * (0.5 + 0.6 * (1 - f.t / f.T)) : f.r * (1.4 - f.t)) : f.r; im.setMatrixAt(ni, M.compose(V(f.x, f.y, 0.07 + (this.flatAt?.(f.x, f.y, r) || 0)), Q, S.set(r, 1, r))); im.setColorAt(ni++, C.setHex(f.c)); }
+      if (f.kind === 'disc' && nd < 120) { const k = f.t / f.T, r = f.shrink ? f.r * (0.6 + 0.6 * (1 - k)) : f.r; this.discMesh.setMatrixAt(nd, M.compose(V(f.x, f.y, 0.1 + (this.flatAt?.(f.x, f.y, r) || 0)), Q.identity(), S.set(r, 1, r))); this.discMesh.setColorAt(nd++, C.setHex(f.c).multiplyScalar(0.55 * k)); }
       if ((f.kind === 'bolt' || f.kind === 'beam') && nb < 120) {
         const dx = f.x1 - f.x0, dy = f.y1 - f.y0, L = Math.hypot(dx, dy) || 1, k = 1 - f.t / f.T;
         Q.setFromEuler(new THREE.Euler(0, Math.atan2(dx, -dy), 0));

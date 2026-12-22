@@ -75,7 +75,8 @@ export class Doors {
     this.view = view; this.G = new THREE.Group(); view.scene.add(this.G); this.key = '';
     this.light = new THREE.PointLight(0xffffff, 0, 14, 1.6); view.scene.add(this.light);   // 불빛은 하나를 가장 가까운 문에 옮겨 단다(문마다 달면 도시 전체가 느려진다)
   }
-  update(places, rx, ry, show) {
+  update(places, rx, ry, show, city) {
+    this.city = city;
     const key = places.map((p) => p.id).join();
     if (key !== this.key) { this.key = key; this.G.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); } }); this.G.clear(); for (const p of places) this.G.add(this.make(p)); }
     let near = null, bd = 60;
@@ -85,7 +86,8 @@ export class Doors {
   }
   make(p) {
     const g = new THREE.Group(), T = kit(this.view, g), c = PLACE_COLOR[p.kind], out = this.proud(p); g.userData.p = p;
-    g.position.set(p.x + p.nx * out, 0, -(p.y + p.ny * out)); g.rotation.y = Math.atan2(p.nx, -p.ny);
+    g.position.set(p.x + p.nx * out, Math.max(...[1, 2, 3, 4, 5].map((d) => this.city.height(p.x + p.nx * d, p.y + p.ny * d))) + 0.03, -(p.y + p.ny * out));   // 앞 보도 위에: 바닥 빛이 보도에 묻히지 않게
+    g.rotation.y = Math.atan2(p.nx, -p.ny);
     T.box('trim_d', 0, 0.1, 0, 4.4, 0.9, 3.7); T.gate(c, 0, -0.4, 3.4, 3, 0); for (const q of [-1.7, 1.7]) T.post(c, q, -0.46, 0, 3, 0.12); T.neon(c, -1.7, -0.46, 1.7, -0.46, 3, 0.12);
     T.box('metal_d', 0, -0.3, 3.5, 5.4, 0.7, 1.5); T.sign(PLACE_NAME[p.kind], c, 0, -0.68, 4.25, 5, 1.3, 190); T.neon(c, -2.7, -0.66, 2.7, -0.66, 3.5); T.neon(c, -2.7, -0.66, 2.7, -0.66, 5); T.pool(c, 0, -3, 5.4, 0.75);
     return g;
@@ -113,7 +115,7 @@ export class RushRoom {
     this.lights = new THREE.Group(); G.add(this.lights); const L = kit(view, this.lights, -W / 2, -H / 2);
     for (const [gx, gy, dx, dy] of gates) { const x = X(gx), y = Y(gy), ix = -Math.sign(gx) * 0.3, iy = -Math.sign(gy) * 0.3, z = gy < 0 ? 0.9 : 3, wx = dx * 2.4, wy = dy * 2.4, rot = dx ? 0 : Math.PI / 2; T.gate(0x101318, x + ix * 0.4, y + iy * 0.4, 4.8, z, rot); L.gate(0xff6a1e, x + ix * 0.6, y + iy * 0.6, 4.8, z, rot); L.neon(GATE, x + ix - wx, y + iy - wy, x + ix + wx, y + iy + wy, z, 0.12); for (const s of [-1, 1]) L.post(GATE, x + ix + wx * s, y + iy + wy * s, 0, z, 0.12); L.pool(GATE, x + ix * 7, y + iy * 7, 4, 0.75); }
     T.sign(PLACE_NAME.rush, c, 11.6, H - 0.15, 2.3, 7.6, 1.9); this.clock = T.sign('90', 0xffffff, 27.6, H - 0.15, 2.3, 4.6, 2.3, 210); this.clockTxt = '';
-    for (const [x, r] of [[3, 3], [5, 3], [35, 3], [37, 3]]) T.prop('vending', x, H - 0.9, 2, Math.PI / 2 * r); T.prop('bench', 1.2, 6, 0.8); T.prop('bench', 38.8, 22, 0.8); T.prop('barrier', 5, 1.6, 0.9); T.prop('barrier', 34, 1.6, 0.9); T.prop('bags2', 1.8, 24, 0.9);
+    for (const [name, x, y, h, r] of RUSH_ROOM.props) T.prop(name, X(x), Y(y), h, Math.PI / 2 * r);
     T.light(0xf2c0ff, 20, 14, 8, 130, 34); T.light(c, 5, 22, 4, 60, 18); T.light(0x7a5bff, 35, 6, 4, 60, 18); T.light(0x7a5bff, 5, 6, 4, 46, 18); T.light(c, 35, 22, 4, 60, 18); T.pool(0xd8a0ff, 20, 14, 13, 0.16);
     // 위험한 바닥(RSH-04): 네 변을 따라 넓어지는 띠
     this.edgeM = new THREE.MeshBasicMaterial({ color: DANGER, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }); this.edges = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.edgeM))); this.edgeL = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 1), T.lit(DANGER)))); this.edge = 0;
