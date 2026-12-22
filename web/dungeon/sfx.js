@@ -3,26 +3,29 @@
 //   그래서 소리마다 세 겹을 쌓는다 — 딱 하는 첫머리(잡음), 몸통(낮게 떨어지는 음), 꼬리(방 울림). 스킬은 모양마다 다른 소리, 봉인은 이어서 할수록 음이 올라간다.
 //   90초 폭주에서는 낮은 박자가 깔리고 30초마다 한 겹씩 두꺼워진다(MUSIC).
 // 바뀌는 정보: 효과음·음악의 켬/끔과 소리 크기만 이 브라우저 저장소(localStorage)에 둔다. 보안·개인정보: 해당 없음(바깥으로 나가는 것 없음).
-let ac = null, master = null, wet = null, band = null, noiseBuf = null, last = {};
+let ac = null, main = null, master = null, wet = null, band = null, noiseBuf = null, last = {};
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let on = load('dungeon.sfx', '1') !== '0', music = load('dungeon.music', '1') !== '0', vol = (() => { const v = parseFloat(load('dungeon.vol', '1')); return v >= 0 && v <= 1 ? v : 1; })();   // vol = 소리 크기 0~1
 const LOUD = 0.55;
 let mvol = (() => { const v = parseFloat(load('dungeon.mvol', '1')); return v >= 0 && v <= 1 ? v : 1; })();   // 음악만의 크기
+let fvol = (() => { const v = parseFloat(load('dungeon.fvol', '1')); return v >= 0 && v <= 1 ? v : 1; })();   // 효과음만의 크기
+export const fxVol = () => fvol;
+export function setFxVol(v) { fvol = Math.max(0, Math.min(1, v)); save('dungeon.fvol', String(fvol)); if (master) master.gain.value = fvol; }
 export const musVol = () => mvol;
 export function setMusVol(v) { mvol = Math.max(0, Math.min(1, v)); save('dungeon.mvol', String(mvol)); if (timer) band.gain.setTargetAtTime(0.42 * mvol + 0.0001, ac.currentTime, 0.05); }
 export const sfxOn = () => on, sfxVol = () => vol, musicOn = () => music;
-export function setVol(v) { vol = Math.max(0, Math.min(1, v)); save('dungeon.vol', String(vol)); if (master) master.gain.value = LOUD * vol; }
+export function setVol(v) { vol = Math.max(0, Math.min(1, v)); save('dungeon.vol', String(vol)); if (main) main.gain.value = LOUD * vol; }
 export function setSfx(v) { on = !!v; save('dungeon.sfx', v ? '1' : '0'); }
 export function setMusic(v) { music = !!v; save('dungeon.music', v ? '1' : '0'); if (!v) MUSIC.stop(); }
 function ready() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); const sr = ac.sampleRate;
     const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.knee.value = 10; lim.ratio.value = 8; lim.attack.value = 0.002; lim.release.value = 0.16; lim.connect(ac.destination);   // 여러 소리가 겹쳐도 찢어지지 않게
-    master = ac.createGain(); master.gain.value = LOUD * vol; master.connect(lim);
+    main = ac.createGain(); main.gain.value = LOUD * vol; main.connect(lim); master = ac.createGain(); master.gain.value = fvol; master.connect(main);
     noiseBuf = ac.createBuffer(1, sr * 2, sr); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const ir = ac.createBuffer(2, sr * 1.3, sr); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < d.length; i++) { const q = i / d.length; lp += ((Math.random() * 2 - 1) - lp) * (0.75 - 0.6 * q); d[i] = lp * (1 - q) ** 3.2; } }
     const rev = ac.createConvolver(); rev.buffer = ir; wet = ac.createGain(); wet.gain.value = 0.5; wet.connect(rev); rev.connect(master);   // 빈 창고의 울림
-    band = ac.createGain(); band.gain.value = 0.0001; band.connect(master);
+    band = ac.createGain(); band.gain.value = 0.0001; band.connect(main);
   }
   if (ac.state === 'suspended') ac.resume();   // 브라우저는 첫 누름 뒤에야 소리를 허락한다
   return ac.state !== 'closed';
@@ -77,6 +80,7 @@ export const SFX = {
   token: (i) => { if (free('token', 0.1)) { osc(0, { f0: 160, f1: 60, d: 0.12, v: 0.4 }); for (const [j, q] of [0, 4, 7].entries()) chime(j * 0.045, 660 * 2 ** ((q + i * 2) / 12), { d: 0.4, v: 0.1, send: 0.4 }); } },
   stamp: () => { if (free('stamp', 0.2)) { osc(0, { f0: 210, f1: 45, d: 0.16, v: 0.75 }); air(0, { d: 0.07, v: 0.45, f0: 1800, f1: 700, send: 0.2 }); chime(0.05, 1760, { d: 0.6, v: 0.1, send: 0.6 }); } },
   prize: (g) => { if (free('prize', 0.4)) { osc(0, { f0: 110, f1: 28, d: 0.8, v: 0.85 }); air(0, { d: 0.4, v: 0.3, f0: 800, f1: 7000, a: 0.05, q: 1.2, send: 0.5 }); [[440, 554.4, 659.3], [440, 554.4, 659.3, 880], [554.4, 659.3, 880, 1108.7, 1318.5]][g].forEach((f, i) => { osc(i * 0.07, { f0: f, d: 0.9, type: 'sawtooth', v: 0.09, cut: 5000, cut1: 900, det: 7, send: 0.6 }); chime(i * 0.07, f * 2, { d: 1.2, v: 0.09, send: 0.8 }); }); } },
+  menuOk: () => { if (free('ui', 0.04)) { osc(0, { f0: 620, f1: 930, d: 0.09, v: 0.12, type: 'triangle', send: 0.25 }); osc(0.045, { f0: 1240, d: 0.12, v: 0.07, send: 0.4 }); air(0, { d: 0.015, v: 0.09, type: 'highpass', f0: 4000 }); } },
   panel: (open) => { if (free('panel', 0.08)) air(0, { d: 0.12, v: 0.14, f0: open ? 700 : 2600, f1: open ? 3000 : 600, a: 0.02, q: 1.3 }); },
   tick: (n) => { if (free('tick', 0.5)) osc(0, { f0: n <= 3 ? 1320 : 990, d: 0.09, type: 'triangle', v: 0.16, send: 0.3 }); },   // 끝 10초 초읽기
 };

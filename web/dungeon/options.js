@@ -1,0 +1,15 @@
+// 설정 값 — 화면·소리·조작을 사람마다 맞추는 값 한 벌. 규칙(피해·보상)은 여기 없다.
+// 존재 이유: 큰 게임이라면 있어야 할 설정(시점 감도, 상하 반전, 밝기, 글자 크기, 번쩍임 줄이기 등)이 없었다
+//   (사용자 2026-12-23 "이런 자잘한 것들 일반적인 게임들하고 비슷한 수준으로 맞춰줘", "일반 게임이란 AAA게임을 뜻한다").
+// 바뀌는 정보: 아래 값(이 브라우저 localStorage 에만). 보안·개인정보: 해당 없음(바깥으로 나가는 것 없음).
+export const DEF = {
+  text: 100, nums: true, calm: false, shake: false,              // 글자 크기 %, 피해 숫자, 번쩍임 줄이기, 화면 흔들림(처음은 끔: 사용자 2026-12-22 "왜 이렇게 흔들려 화면이")
+  quality: 'auto', bright: 100, glow: 100, fps: false,           // 그림 품질, 밝기 %, 빛 번짐 %, 초당 장면 수 보기
+  sensM: 100, sensP: 100, invY: false, dead: 22, rumble: 100,    // 마우스·패드 시점 감도 %, 상하 반전, 스틱이 반응하기 시작하는 기울기 %, 진동 세기 %
+};
+const KEY = 'dungeon.opt';
+export const opt = { ...DEF };
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in DEF) if (typeof s[k] === typeof DEF[k]) opt[k] = s[k]; if (localStorage.getItem('dungeon.rumble') === '0' && s.rumble === undefined) opt.rumble = 0; } catch { /* 저장소를 못 쓰면 처음 값으로 */ }
+let hook = () => {};
+export const onOpt = (fn) => { hook = fn; for (const k in DEF) fn(k, opt[k]); };   // 값을 화면·카메라에 실제로 먹이는 곳(main.js applyOpt)
+export function setOpt(k, v) { opt[k] = v; try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { /* 이번에만 적용 */ } hook(k, v); }

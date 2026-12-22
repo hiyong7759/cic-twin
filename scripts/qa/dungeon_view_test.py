@@ -33,6 +33,7 @@ with sync_playwright() as p:
     pg.add_init_script("localStorage.getItem('dungeon.view') || localStorage.setItem('dungeon.view', 'top')")   # 먼저 위에서 보는 시점을 검사한다
     pg.goto('http://localhost:8000/dungeon/')
     pg.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
+    pg.evaluate("document.querySelector('#menu .mrow').click()")   # 첫 화면의 「새로 시작」
     pg.evaluate("document.querySelector('.fam').click()")   # 화면이 느리면 마우스 누르기가 「움직임이 멎을 때」를 30초 넘게 기다리다 실패한다
     pg.wait_for_function('__dungeon.view.occ', timeout=60000)
 
@@ -78,6 +79,7 @@ with sync_playwright() as p:
     x, y = pg.evaluate("()=>{const c=__dungeon.ctx.city;for(let r=5;r<200;r+=3)for(let a=0;a<6.3;a+=.3){const x=Math.cos(a)*r,y=Math.sin(a)*r;let ok=true;for(let d=-8;d<12&&ok;d++)ok=c.open(x+d,y,1.5);if(ok)return [x,y]}}")
     go(x, y)
     pg.evaluate('__dungeon.view.chase.yaw=0')
+    run(.6)   # 방금 돌린 시점이 다 돌 때까지
     # 떨림: 서 있으면 카메라가 전혀 움직이지 않아야 한다(시점 전환 계산이 끝값에서 오르내려 화면이 떨린 적이 있다)
     j = pg.evaluate("()=>new Promise(r=>{const v=__dungeon.view,p=v.cam.position.clone(),n={k:0,m:0};const f=()=>{n.m=Math.max(n.m,v.cam.position.distanceTo(p));p.copy(v.cam.position);if(++n.k<60)requestAnimationFrame(f);else r(n.m)};requestAnimationFrame(f)})")
     ck('서 있을 때 화면이 떨리지 않는다', j < 0.001, j)

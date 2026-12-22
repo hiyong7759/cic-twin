@@ -16,7 +16,7 @@ const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random
 const DECAL_V = `attribute vec4 iP, iS, iC; attribute vec2 iT; uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vKind, vL;
 void main() { float k = (uTime - iT.x) / iT.y; vK = k; vC = iC; vKind = iS.w; vP = position.xz; vL = iS.y; if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 q = position.xz * iS.xy * mix(iS.z, 1.0, 1.0 - pow(1.0 - k, 3.0)); float c = cos(iP.w), s = sin(iP.w); gl_Position = projectionMatrix * viewMatrix * vec4(iP.x + q.x * c + q.y * s, iP.y, iP.z - q.x * s + q.y * c, 1.0); }`;
-const DECAL_F = `uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vKind, vL;
+const DECAL_F = `uniform float uDim; uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vKind, vL;
 float h(float n) { return fract(sin(n * 91.7) * 43758.5); } float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void main() { float r = length(vP), a = atan(vP.y, vP.x), k = vK, o = 0.0, hot = 0.0; int kind = int(vKind + 0.5); if (kind != 5 && r > 1.0) discard; float out1 = 1.0 - k;
   if (kind == 0) { float w = mix(0.22, 0.05, k), e = max(0.0, 1.0 - abs(r - (1.0 - w)) / w), n = h(floor(a * 14.0) + vC.a * 60.0); o = (e * e * (0.55 + 0.9 * n) + pow(r, 5.0) * 0.3 * out1) * pow(out1, 1.3); hot = pow(e, 6.0) * out1; }
@@ -29,22 +29,22 @@ void main() { float r = length(vP), a = atan(vP.y, vP.x), k = vK, o = 0.0, hot =
   else if (kind == 5) { float u = 0.5 - vP.y * 0.5, x = abs(vP.x), head = k * 1.5, d = head - u, t = step(0.0, d) * exp(-d * 4.5), ch = smoothstep(0.72, 1.0, fract(u * vL * 1.4 + x * 0.55)) * (1.0 - x), ed = smoothstep(0.16, 0.0, abs(x - 0.84)); o = t * (0.20 * (1.0 - x) + 0.9 * ch + 0.65 * ed); hot = step(0.0, d) * exp(-d * 26.0) * (1.0 - x * x); float f = 1.0 - smoothstep(0.7, 1.0, k); o *= f; hot *= f * 0.7; }
   else { vec2 g = vP * 4.5, id = floor(g), f = fract(g) - 0.5; float n = h2(id + floor(vC.a * 90.0)), q = fract(k * 2.2 + n) , e = smoothstep(0.09, 0.0, abs(length(f) - q * 0.46)); o = (e * (1.0 - q) + 0.05) * smoothstep(1.0, 0.86, r) * (1.0 - smoothstep(0.7, 1.0, k)); hot = e * (1.0 - q) * 0.25; o += smoothstep(0.03, 0.0, abs(r - 0.97)) * out1; }
   vec3 c = vC.rgb * o * 0.95 + (vC.rgb * 0.85 + 0.15) * hot * 1.25;   // 하얗게 타지 않고 스킬 색이 남게
-  gl_FragColor = vec4(c, 1.0); }`;
+  gl_FragColor = vec4(uDim * (c), 1.0); }`;
 const WALL_V = `attribute vec4 iP, iS, iC; attribute vec4 iT; uniform float uTime; varying vec2 vU; varying vec4 vC; varying float vK, vArc;
 void main() { float k = (uTime - iT.x) / iT.y; vK = k; vC = iC; vU = uv; vArc = iS.w; if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float g = mix(iS.z, 1.0, 1.0 - pow(1.0 - k, 2.4)), a = (uv.x - 0.5) * 6.28318 + iP.w, y = position.y * iS.y * (1.0 - 0.5 * k); vec2 q = vec2(sin(a), cos(a)) * iS.x * g * (1.0 + 0.16 * position.y); if (iS.w < 3.0) q -= vec2(sin(iP.w), cos(iP.w)) * iS.x * g;   // 초승달은 앞머리가 기준 자리에 오게
   gl_Position = projectionMatrix * viewMatrix * vec4(iP.x + q.x + iT.z * k, iP.y + y, iP.z + q.y + iT.w * k, 1.0); }`;
-const WALL_F = `uniform float uTime; varying vec2 vU; varying vec4 vC; varying float vK, vArc; float h(float n) { return fract(sin(n * 91.7) * 43758.5); }
+const WALL_F = `uniform float uDim; uniform float uTime; varying vec2 vU; varying vec4 vC; varying float vK, vArc; float h(float n) { return fract(sin(n * 91.7) * 43758.5); }
 void main() { float d = abs(vU.x - 0.5) * 6.28318; if (d > vArc) discard; float side = vArc > 3.0 ? 1.0 : pow(max(0.0, 1.0 - d / vArc), 0.8), v = clamp(vU.y, 0.0, 0.999), n = h(floor(vU.x * 150.0) + vC.a * 40.0), st = smoothstep(v, v + 0.05, 0.25 + 0.75 * n), out1 = vArc > 3.0 ? pow(1.0 - vK, 1.5) : 1.0 - smoothstep(0.65, 1.0, vK);
-  float o = (pow(1.0 - v, 1.6) * (0.35 + 0.65 * st) + 0.8 * smoothstep(0.10, 0.0, v)) * side * out1; gl_FragColor = vec4(vC.rgb * (o * 0.75 + smoothstep(0.07, 0.0, v) * side * out1 * 1.1), 1.0); }`;
+  float o = (pow(1.0 - v, 1.6) * (0.35 + 0.65 * st) + 0.8 * smoothstep(0.10, 0.0, v)) * side * out1; gl_FragColor = vec4(uDim * (vC.rgb * (o * 0.75 + smoothstep(0.07, 0.0, v) * side * out1 * 1.1)), 1.0); }`;
 const DUST_V = `attribute vec3 iP, iV, iC; attribute vec4 iX; attribute vec2 iY; uniform float uTime; uniform vec3 uRun; varying vec2 vP; varying vec3 vC; varying float vK, vKind;
 vec3 at(float t, float k) { if (iY.x > 0.5 && iY.x < 1.5) { float e = k * k * (3.0 - 2.0 * k); return mix(iP + iV * t * (1.0 - k), uRun, e * e); } if (iY.x > 1.5) return iP + iV * t; vec3 q = iP + iV * (1.0 - exp(-3.2 * t)) / 3.2; q.y = max(0.06, q.y - 0.5 * iY.y * t * t); return q; }
 void main() { float t = uTime - iX.x, k = t / iX.y; vK = k; vC = iC; vKind = iY.x; vP = position.xy * 2.0; if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 a = viewMatrix * vec4(at(t, k), 1.0); float s = iX.z; if (iY.x > 2.5) { s *= 0.35 + 0.9 * (1.0 - pow(1.0 - k, 3.0)); a.xy += position.xy * 2.0 * s; gl_Position = projectionMatrix * a; return; }
   float t0 = max(0.0, t - 0.035); vec4 b = viewMatrix * vec4(at(t0, t0 / iX.y), 1.0); vec2 d = a.xy - b.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(0.0, 1.0); s *= iY.x > 1.5 ? 1.0 : 1.0 - 0.75 * k; vec2 m = (a.xy + b.xy) * 0.5; m += d * position.y * (l * iX.w + s * 2.0) + vec2(-d.y, d.x) * position.x * s * 2.0; gl_Position = projectionMatrix * vec4(m, a.z, 1.0); }`;
-const DUST_F = `varying vec2 vP; varying vec3 vC; varying float vK, vKind;
+const DUST_F = `uniform float uDim; varying vec2 vP; varying vec3 vC; varying float vK, vKind;
 void main() { float o; if (vKind > 2.5) { float r = length(vP), a = atan(vP.y, vP.x); o = (exp(-r * r * 16.0) * 1.6 + pow(max(0.0, 1.0 - r), 2.0) * (0.25 + pow(abs(cos(a * 2.0 + 0.6)), 26.0) * 2.2)) * pow(1.0 - vK, 1.5); }
-  else { float x = 1.0 - abs(vP.x), y = 1.0 - abs(vP.y); o = pow(max(0.0, x), 1.6) * smoothstep(0.0, 0.5, y) * (vKind > 1.5 ? 1.0 : 1.0 - vK * vK); } gl_FragColor = vec4(vC * o * 1.35 + min(1.0, pow(o, 4.0)) * 0.35, 1.0); }`;
+  else { float x = 1.0 - abs(vP.x), y = 1.0 - abs(vP.y); o = pow(max(0.0, x), 1.6) * smoothstep(0.0, 0.5, y) * (vKind > 1.5 ? 1.0 : 1.0 - vK * vK); } gl_FragColor = vec4(uDim * (vC * o * 1.35 + min(1.0, pow(o, 4.0)) * 0.35), 1.0); }`;
 
 // 한 벌: 같은 모양을 여러 자리에. 넣을 때마다 가장 오래된 자리를 덮어쓴다
 class Batch {
@@ -58,7 +58,7 @@ class Batch {
 
 export class Vfx {
   constructor(scene, flat) {
-    this.flat = flat; this.t = 10; this.c = new THREE.Color(); this.uni = { uTime: { value: 10 }, uRun: { value: new THREE.Vector3() } };
+    this.flat = flat; this.t = 10; this.c = new THREE.Color(); this.uni = { uTime: { value: 10 }, uDim: { value: 1 }, uRun: { value: new THREE.Vector3() } };
     const plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), da = { iP: 4, iS: 4, iC: 4, iT: 2 };
     this.decal = new Batch(scene, plane, 120, da, DECAL_V, DECAL_F, this.uni, 4); this.zone = new Batch(scene, plane, 40, da, DECAL_V, DECAL_F, this.uni, 4); this.zone.g.instanceCount = 0;
     this.wall = new Batch(scene, new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0), 28, { iP: 4, iS: 4, iC: 4, iT: 4 }, WALL_V, WALL_F, this.uni, 5);

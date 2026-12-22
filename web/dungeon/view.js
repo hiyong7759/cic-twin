@@ -115,6 +115,9 @@ export class View {
     if (late < 20 || this.budget <= PX_MIN) { this.lastLate = 0; return; }
     this.lastLate = late; this.lastPx = this.budget; this.budget = Math.max(PX_MIN, this.budget * 0.75); this.resize();
   }
+  // 설정의 그림 품질: 자동은 밀리면 스스로 낮추고, 고른 값이면 그대로 둔다
+  setQuality(q) { this.paceOff = q !== 'auto'; this.budget = { auto: PX_BUDGET, low: PX_MIN, mid: 1.6e6, high: 4.2e6 }[q] || PX_BUDGET; this.slow = []; this.lastLate = 0; this.resize(); }
+  setCalm(on) { this.calm = on ? 0.35 : 1; if (this.fxv) this.fxv.uni.uDim.value = on ? 0.5 : 1; }   // 번쩍임 줄이기
   async load(base, onProgress) {
     const loader = new GLTFLoader();
     const get = (u) => new Promise((res, rej) => loader.load(base + u, res, (e) => onProgress?.(u, e.loaded, e.total), rej));
@@ -323,6 +326,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.top.lerp(want, Math.min(1, dt * 6)); const jump = this.top.distanceTo(want) > 40; if (jump) this.top.copy(want);
     this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, inRift ? -1 : inNo, jump || cutTo, dt); this.cut.hole.value = sill ? this.chase.dist + 0.8 : this.chase.hole;
     const chase = this.chase.on;
+    if (this.shake > 0 && !this.shakeOn) this.shake = 0;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); const k = this.shake * this.shake * 0.35; this.cam.position.x += (Math.random() - .5) * k; this.cam.position.y += (Math.random() - .5) * k; }   // 흔들림(보기 전용, 규칙부와 무관)
     const b = inNo >= 0 && !inRift ? ctx.city.buildings[inNo] : null;
     if (b) { const w = (b.box[2] - b.box[0]) / 2, h = (b.box[3] - b.box[1]) / 2; this.cut.room.value.set(b.c[0], -b.c[1], Math.sqrt(w * w + h * h) + 2, 3.2); const [ux, uz] = chase ? [-Math.cos(this.chase.yaw), Math.sin(this.chase.yaw)] : [0, 1], e = Math.abs(ux) * w + Math.abs(uz) * h; this.cut.roomZ.value.set(ux, uz, ux * b.c[0] - uz * b.c[1] - e, Math.max(1, e * 2)); this.cut.near.value = chase ? 1 : 0; }   // 위에서 볼 때는 카메라 쪽 벽을 낮추고, 뒤따라갈 때는 카메라와 방 사이의 벽만 지운다
@@ -361,7 +365,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       o.holo.glitch(m.weak ? 1.6 : m.mode === 'tired' ? 1.4 : m.st.off > 0 || m.st.stun > 0 ? 1.2 : 0.35);   // 멈추거나 약해지면 크게 지직거린다
       // 맞으면 몸 전체가 잠깐 하얗게 번쩍(장르 관례: 때린 손맛)
       const ht = this.hitT.get(m.id) || 0; if (ht > 0) this.hitT.set(m.id, ht - dt);
-      o.holo.flash(ht > 0 ? (rush ? 0.5 : 0.8) * Math.min(1, ht / 0.12) : 0);
+      o.holo.flash(ht > 0 ? (this.calm ?? 1) * (rush ? 0.5 : 0.8) * Math.min(1, ht / 0.12) : 0);
       // 큰 몹(보스·엘리트)이 러너와 카메라 사이에 서면 반쯤 비친다 — 러너와 바닥 예고가 가려지지 않게
       const big = m.boss || m.elite;
       if (big) { const cover = y < ry && y > ry - (m.boss ? 9 : 5) && Math.abs(x - rx) < (m.boss ? 3.5 : 2); o.op = (o.op ?? 1) + ((cover ? 0.3 : 1) - (o.op ?? 1)) * Math.min(1, dt * 8); o.holo.opacity(o.op); }
@@ -657,7 +661,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
       else if (f.k === 'weak') this.fxv.weak(f);
       else if (f.k === 'seal') this.fxv.seal(f);   // 봉인 = 강제 재부팅(CBT-03)
-      else if (f.k === 'boom') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); if (!isRush(s)) this.shake = Math.min(1, (this.shake || 0) + 0.5); }
+      else if (f.k === 'boom') { this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + (isRush(s) ? 0.3 : 0.5)); }
       else if (f.k === 'groupClear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
       else if (f.k === 'clear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
       else if (f.k === 'itemDrop') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.6, t: 0.5, T: 0.5, c: [0xd8d8e8, 0x8f9bff, 0xffe66b][f.grade] ?? 0xffffff, grow: true });   // 장비가 떨어지는 순간 등급 색 고리

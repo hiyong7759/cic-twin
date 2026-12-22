@@ -9,7 +9,9 @@ import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } fro
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
-import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol } from './sfx.js';
+import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol } from './sfx.js';
+import { opt, setOpt, onOpt, DEF } from './options.js';
+import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
 import { loadSave, writeSave, clearSave } from './store.js';
 
@@ -32,7 +34,7 @@ const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
 const boundLabel = (k) => ({ Q: KEY_NAME.Q, E: KEY_NAME.E, R: KEY_NAME.R, T: KEY_NAME.T, Space: codeLabel(bind.dodge), 1: codeLabel(bind.flask0), 2: codeLabel(bind.flask1) }[k] ?? k);
 function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
 syncKeyNames();
-const KB_FIXED = { inv: 'I', skills: 'K', know: 'L', grow: 'C', job: 'J', help: 'H', esc: 'Esc', map: 'Tab', quick: 'G', view: 'V', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
+const KB_FIXED = { inv: 'I', skills: 'K', know: 'L', grow: 'C', job: 'J', help: 'H', esc: 'Esc', map: 'Tab', quick: 'G', view: 'V', tabL: 'Q', tabR: 'E', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
 setKeyboardNames((a) => KEY_NAME[a] ?? (bind[a] ? codeLabel(bind[a]) : KB_FIXED[a]));   // 화면의 단추 표시(keys.js)에 지금 키보드 이름을 준다
 let rebindPad = null;   // 바꾸는 중인 패드 동작
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
@@ -49,22 +51,28 @@ let ctx, view, state, prevPos = new Map(), acc = 0, last = performance.now(), sa
 const keys = new Set(), held = [];                          // held: 누르고 있는 스킬 칸 키(마지막에 누른 것이 우선)
 const mouse = { x: innerWidth / 2, y: innerHeight / 2, gx: 0, gy: 0, overUi: false };
 let groundTip = null;   // 지금 설명을 띄운 바닥 장비 id
+const stage = { saved: null, show: null };   // 첫 화면 뒤에 보일 도시와, 이어할 저장
 let pendDodge = false, pendFlask = null, armedUpgrade = false, drag = null;
 
-boot().catch((e) => { $('#msg').textContent = '불러오지 못했습니다: ' + (e?.message || e); console.error(e); });
+boot().catch((e) => { $('#msg .lt').textContent = '불러오지 못했습니다: ' + (e?.message || e); console.error(e); });
+// 불러오는 화면: 막대와 도움말 한 줄. 도움말은 이 게임에서 실제로 그런 것만 적는다
+const TIPS = ['불 켜진 문에 들어가면 그 건물만의 싸움이 시작된다. 길에서는 싸우지 않는다.', '기본 공격은 가까운 적에게 저절로 나간다. 구르기와 스킬에 집중해도 된다.', '노란 바닥은 곧 공격이 떨어질 자리다. 구르는 동안은 맞지 않는다.', '레벨은 없다. 걷기·때리기·피하기처럼 한 만큼 그 행동이 자란다.', '봉인을 이어서 하면 소리의 음이 올라간다.', '쓰러져도 가진 것과 숙련은 그대로다. 보상 상자만 없다.', '같은 등급 장비 셋을 모으면 한 등급 위 하나로 합칠 수 있다.', '눈이 피로하면 설정에서 번쩍임 줄이기를 켠다.'];
+const loading = { seen: new Map(), pct: 0, set(p, t) { this.pct = Math.max(this.pct, p); $('#msg .lb i').style.width = this.pct + '%'; $('#msg .lt').textContent = t || `불러오는 중 ${Math.round(this.pct)}%`; },
+  file(u, a, b) { this.seen.set(u, b ? Math.min(1, a / b) : 0.5); let q = 0; for (const v of this.seen.values()) q += v; this.set((q / Math.max(8, this.seen.size)) * 86); }, tips() { let i = Math.floor(Math.random() * TIPS.length); const n = () => { $('#msg .tipline').textContent = TIPS[i++ % TIPS.length]; }; n(); this.timer = setInterval(n, 4500); } };
 
 async function boot() {
   const [coef, city] = await Promise.all([fetch('./data/coef.json').then((r) => r.json()), fetch('./data/city.json').then((r) => r.json())]);
   ctx = makeCtx(coef, city);
   view = new View($('#view'), $('#over'), $('#minimap'));
   window.__dungeon = { get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
-  await view.load('./', (u, a, b) => { $('#msg').textContent = `불러오는 중… ${u} ${b ? Math.round(a / b * 100) + '%' : ''}`; });
-  $('#msg').textContent = '거의 다 됐습니다…'; await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx);
+  loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
+  loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); loading.set(100);
+  onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { document.body.classList.toggle('ontitle', menu.has('title')); hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const saved = await loadSave();
-  if ([1, 2, 3].includes(saved?.state?.v) && saved.state.mode !== 'start') { state = upgradeSave(saved.state, ctx); enterPlay(); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
-  else startScreen();
+  if ([1, 2, 3].includes(saved?.state?.v) && saved.state.mode !== 'start') stage.saved = upgradeSave(saved.state, ctx);   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
+  showTitle();
   bindInput(); dressHud();
-  $('#msg').hidden = true;   // 저장까지 읽은 뒤에 끈다 — 먼저 끄면 느린 컴퓨터에서 빈 화면이 잠깐 보인다
+  clearInterval(loading.timer); $('#msg').hidden = true;   // 저장까지 읽은 뒤에 끈다 — 먼저 끄면 느린 컴퓨터에서 빈 화면이 잠깐 보인다
   requestAnimationFrame(frame);
 }
 
@@ -78,14 +86,20 @@ function dressHud() {
 // 처음 시작(흐름 1~3): 팔 부품 하나를 고른다(SKL-14)
 // 현실 지도(/)로 나가기 — 메뉴(Esc)와 첫 화면의 단추. 하던 판을 저장한 뒤 링크로만 넘어간다. 지도의 상태·함수는 부르지 않는다(DG-04)
 async function goMap() { if (state) await writeSave(state); location.href = '../'; }
+// 첫 화면: 살아 있는 도시를 천천히 도는 카메라 앞에 메뉴를 띄운다. 첫 누름 뒤에야 소리가 나는 브라우저 규칙도 여기서 풀린다
+function showTitle() {
+  stage.show = stage.saved?.mode === 'field' ? stage.saved : step(newGame('title', ctx), { t: 'pickArm', family: '날' }, ctx);   // 싸움터에서 저장했으면 배경은 처음 자리의 도시로(저장하지 않는다)
+  state = null; $('#hud').hidden = true; closeCenter(); closePanels(); view.chase.yaw = Math.atan2(stage.show.runner.fy, stage.show.runner.fx) + 2.4; view.chase.pitch = 0.12; menu.show('title');
+}
+async function toTitle() { await writeSave(state); stage.saved = structuredClone(state); stage.saved.fx = []; showTitle(); }
 function startScreen() {
-  state = null;
+  state = null; menu.close();
   $('#hud').hidden = true; closePanels();
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
     el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'),
     el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
-    keyHelp(), el('button', { style: 'margin-top:12px', on: goMap }, '현실 지도로 돌아가기'));
+    keyHelp(), el('button', { style: 'margin-top:12px', on: showTitle }, '뒤로'));
 }
 const kb = (k) => el('kbd', {}, k);
 function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual.js 한 곳에서 온다
@@ -116,13 +130,13 @@ function act(a) {
   state = step(state, a, ctx);
   handleFx(state.fx);
   renderHud(true);
-  writeSave(state);
+  const q = writeSave(state); if (SAVE_AT.includes(a.t)) q.then(savedMark);
 }
 
 // ───────── 고정 틱(CBT-07): 화면 프레임과 따로 tick_ms 마다. 가방·스킬 같은 창을 열어도 멈추지 않는다 ─────────
 // 메뉴(Esc)를 보는 동안만 멈춘다 — PoE2 를 혼자 할 때 메뉴를 열면 멈추는 것처럼. 설정을 바꾸는 사이에 맞지 않게
 // (도움말 H 는 창처럼 흐른다: 표를 띄워 둔 채 해 보며 익히는 사람이 있다)
-const pausedNow = () => openL === 'esc';
+const pausedNow = () => menu.on;
 // 폭주 박자(sfx.js MUSIC): 싸우는 동안만 깔리고, 30초마다 두꺼워지고, 카드를 고르는 동안 작아진다. 끝 10초는 초읽기
 let tickAt = 0;
 function beat() {
@@ -131,7 +145,10 @@ function beat() {
   const n = Math.ceil(rushLeft(state, ctx)); if (n <= 10 && n > 0 && n !== tickAt) { tickAt = n; SFX.tick(n); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) MUSIC.stop(); });
-function frame(now) {
+// 한 장을 그리다 잘못돼도 다음 장은 그린다 — 소품 하나 때문에 게임이 통째로 멎은 적이 있다(2026-12-23). 잘못은 숨기지 않고 한 번씩 알린다
+const wrong = new Set();
+function frame(now) { requestAnimationFrame(frame); try { draw(now); } catch (e) { const k = String(e?.message || e); if (!wrong.has(k)) { wrong.add(k); reportError(e); } } }
+function draw(now) {
   if (state) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   lookStep();
@@ -154,9 +171,15 @@ function frame(now) {
       if (now > saveAt) { saveAt = now + 5000; writeSave(state); }
     }
   }
+  curtain(); if (opt.fps) fpsStep(now);
+  if (!state && stage.show) { view.chase.on = true; if (!document.body.classList.contains('calm')) view.chase.yaw += dt * 0.045; view.render(stage.show, null, ctx, 1, dt); return; }
   view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), paused ? 0 : dt, hoverMob());   // 멈춘 동안은 효과·흔들림도 그 자리에
-  requestAnimationFrame(frame);
 }
+// 장소가 바뀌는 순간은 검게 덮었다가 연다 — 화면이 툭 바뀌지 않게
+let placeKey = '';
+function curtain() { const k = !state ? 'title' : state.mode + (state.run?.place ?? state.run?.rift ?? ''); if (k === placeKey) return; const first = !placeKey; placeKey = k; if (first) return; const f = $('#fade'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+const fps = { n: 0, t: 0 }; function fpsStep(now) { fps.n++; if (now - fps.t < 500) return; $('#fps').textContent = `초당 ${Math.round((fps.n * 1000) / (now - fps.t))}장`; fps.n = 0; fps.t = now; }
+let savedT = 0; const SAVE_AT = ['pickArm', 'box', 'leave', 'quick', 'travel']; function savedMark() { const e = $('#saved'); e.classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => e.classList.remove('on'), 1400); }
 function snapshot(s) {
   const m = new Map(); if (!s?.runner) return m;
   const rift = s.mode === 'rift';
@@ -254,17 +277,16 @@ function hoverMob() {
 // 왼쪽 스틱 이동 · 오른쪽 스틱 조준(놓으면 가까운 몹 자동 조준) · RT 기본 공격 · RB 오른 스킬 · X/Y/LB/LT = Q/E/R/T · B 구르기
 // D-pad 좌·우 물약 · 위 가방 · 아래 스킬 · A 말 걸기·균열 입구·창의 기본 버튼 · Select 큰 지도 · Start 메뉴 · R3 몹 이름 모두
 const pad = { mx: 0, my: 0, ax: 0, ay: 0, btn: [], on: false, nav: 0, rep: 0 };
-const dead = (v, d = 0.22) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+const dead = (v, d = opt.dead / 100) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
 // 패드 진동: 맞거나 봉인할 때 손에 느껴지게(PoE2 패드 판의 진동). 패드가 없거나 진동 장치가 없으면 아무 일도 안 한다
-let rumbleOn = (() => { try { return localStorage.getItem('dungeon.rumble') !== '0'; } catch { return true; } })();   // 진동 켬/끔(이 브라우저에만 저장)
 function rumble(strong, weak, ms) {
-  if (!rumbleOn) return;
+  const k = opt.rumble / 100; if (!k) return; strong *= k; weak *= k;
   try { const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected); gp?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch {}
 }
 // 마지막에 만진 기기에 맞춰 화면의 단추 그림·커서·안내를 바꾼다. pad.aiming 은 「지금 패드를 쥐고 있다」와 같은 말이다
 function setDev(on) {
   if (dev.pad === !!on) return; dev.pad = !!on; document.body.classList.toggle('pad', dev.pad); refreshKeys(); hideTip();
-  if (state && (openL === 'help' || openL === 'esc')) renderPanels();
+  if (menu.on) menu.paint(); if (state && openL === 'help') renderPanels();
 }
 Object.defineProperty(pad, 'aiming', { get: () => dev.pad, set: setDev });
 const panelOpen = () => !!state && !!(openL || openR), boxOpen = () => !$('#center').hidden && !panelOpen();
@@ -273,7 +295,7 @@ function pollPad() {
   const L = [...(navigator.getGamepads?.() || [])].filter((g) => g && g.connected), gp = L.find((g) => g.mapping === 'standard') || L[0];
   if (!gp) {
     if (!pad.on) return; pad.on = false; pad.mx = pad.my = 0; pad.btn = []; pad.stick = false; for (const k of Object.keys(padBind)) dropHeld(k);
-    if (dev.pad) { setDev(false); toast('컨트롤러 연결이 끊겼다'); if (fighting() && !panelOpen()) togglePanel('esc'); }   // 싸우는 중에 끊기면 멈춘다
+    if (dev.pad) { setDev(false); toast('컨트롤러 연결이 끊겼다'); if (fighting() && !menu.on) togglePanel('esc'); }   // 싸우는 중에 끊기면 멈춘다
     return;
   }
   if (!pad.on || pad.id !== gp.id) { pad.on = true; pad.id = gp.id; dev.brand = brandOf(gp.id); refreshKeys(); if (state) toast(`${BRAND_NAME[dev.brand]} 컨트롤러 연결됨`); }
@@ -281,10 +303,10 @@ function pollPad() {
   let rx = dead(gp.axes[2]), ry = dead(gp.axes[3]);
   if (lx || ly || rx || ry) setDev(true);
   pad.mx = lx * sc; pad.my = -ly * sc;
-  const cur = padCursorStep(ry), box = boxOpen();   // 창이 열려 있으면 스틱은 커서(걷지 않는다)
+  const cur = padCursorStep(ry), box = menu.on || boxOpen(); if (menu.on && ry) menu.scroll(ry * 18);   // 창이 열려 있으면 스틱은 커서(걷지 않는다)
   if (box) boxStick(lx, ly, now);
   if (cur || box) { pad.mx = pad.my = 0; rx = ry = 0; }
-  if (looking()) { view.chase.turn(rx * 18, ry * 11); rx = ry = 0; }   // 도시에서 뒤따라갈 때 오른쪽 스틱은 둘러보기
+  if (looking()) { view.chase.turn(rx * 18 * opt.sensP / 100, ry * 11 * opt.sensP / 100 * (opt.invY ? -1 : 1)); rx = ry = 0; }   // 도시에서 뒤따라갈 때 오른쪽 스틱은 둘러보기
   if (rx || ry) { const n = Math.hypot(rx, ry); pad.ax = rx / n; pad.ay = -ry / n; pad.stick = true; } else pad.stick = false;
   for (let i = 0; i < 17; i++) {
     const down = !!gp.buttons[i]?.pressed, was = !!pad.btn[i]; pad.btn[i] = down;
@@ -292,7 +314,8 @@ function pollPad() {
     const a = Object.keys(padBind).find((k) => padBind[k] === i);
     if (!down) { if (a) dropHeld(a); if (i === 11) view.altShow = false; if (i === 0 && pcur.down) padClick(false); continue; }
     setDev(true);
-    if (rebindPad) { if (i > 0 && i < 8) { setPadBind(rebindPad, i); SFX.ui(); } rebindPad = null; refreshKeys(); renderPanels(); continue; }
+    if (rebindPad) { if (i > 0 && i < 8) { setPadBind(rebindPad, i); SFX.ui(); } rebindPad = null; refreshKeys(); menu.paint(); continue; }
+    if (menu.on) { padMenu(i); continue; }
     if (panelOpen()) { padPanel(i); continue; }
     if (boxOpen()) { padBox(i); continue; }
     if (!state || state.mode === 'start') continue;
@@ -318,6 +341,7 @@ function padPanel(i) {
   else if (i === 4 || i === 5) { const at = TABS.indexOf(openL || 'inv'); if (at < 0) return; const t = TABS[(at + (i === 4 ? -1 : 1) + TABS.length) % TABS.length]; openL = t === 'inv' ? null : t; openR = t === 'inv' ? 'inv' : null; pcur.fresh = false; hideTip(); renderPanels(); SFX.ui(); }
   else if (i >= 12 && i <= 15) padSnap(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0);
 }
+function padMenu(i) { if (i === 0) menu.ok(); else if (i === 1 || (i === 9 && menu.page !== 'title')) i === 9 ? (menu.has('title') ? menu.back() : menu.close()) : menu.back(); else if (i === 4 || i === 5) menu.tab(i === 4 ? -1 : 1); else if (i >= 12 && i <= 15) menu.nav(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0); }
 const mid = (e) => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
 // 그 방향에서 가장 곧고 가까운 칸
 function nextTo(list, x, y, dx, dy) { let best = null, bs = 1e9; for (const e of list) { const [a, b] = mid(e), f = (a - x) * dx + (b - y) * dy, q = Math.abs((a - x) * dy) + Math.abs((b - y) * dx); if (f < 6) continue; const v = f + q * 2.2; if (v < bs) { bs = v; best = e; } } return best; }
@@ -329,10 +353,11 @@ function padSnap(dx, dy) {
   e.scrollIntoView({ block: 'nearest' }); const p = e.closest('.panel'), top = p ? p.getBoundingClientRect().top + 56 : 0; if (p && mid(e)[1] < top) p.scrollTop -= top - mid(e)[1] + 20; [pcur.x, pcur.y] = mid(e); SFX.ui();
 }
 // 가운데 상자(등급 고르기·보상·쓰러짐 등): 스틱·방향키로 단추를 옮겨 다니고 A 로 누르고 B 로 닫는다
-const BACK = { npc: closeCenter, exit: closeCenter, rift: closeCenter, quick: () => quickShut(), clear: () => { if (!show.skip()) closeCenter(); } };
+const BACK = { start: showTitle, npc: closeCenter, exit: closeCenter, rift: closeCenter, quick: () => quickShut(), clear: () => { if (!show.skip()) closeCenter(); } };
 const focusList = () => [...$('#center').querySelectorAll('button:not(:disabled), .fam')].filter((e) => !e.closest('.wait'));
 function focusOn(e) { for (const o of $('#center').querySelectorAll('.pf')) o.classList.remove('pf'); e?.classList.add('pf'); }
 function boxNav(dx, dy) {
+  if (menu.on) return menu.nav(dx, dy);
   if ($('#center').dataset.kind === 'grow') { if (dx) cardMove(dx); return; }
   const L = focusList(), at = L.find((e) => e.classList.contains('pf')) || L[0]; if (!at) return; const e = nextTo(L, ...mid(at), dx, dy); if (e) { focusOn(e); e.scrollIntoView({ block: 'nearest' }); SFX.ui(); }
 }
@@ -348,7 +373,7 @@ function padBox(i) {
 function boxOk() { if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
 // 아래 가운데 단추 안내(패드를 쥐고 창·상자·큰 지도를 볼 때)
 function legend() {
-  const k = !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? '{lr} 문 고르기 · {ok} 바로 이동 · {map} 닫기' : '';
+  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? '{lr} 문 고르기 · {ok} 바로 이동 · {map} 닫기' : '';
   const e = $('#legend'); if (e.dataset.t === k) return; e.dataset.t = k; e.hidden = !k; e.replaceChildren(...rich(k)); document.body.classList.toggle('lg', !!k);
 }
 // 조준 자리: 오른쪽 스틱이 있으면 그 방향 8 m, 아니면 가까운 몹(14 m 안), 없으면 가는 쪽
@@ -378,7 +403,7 @@ function mapPick(d) { const L = gatesOf(state).filter((r) => r.found); if (!L.le
 // 창(가방·스킬 등)이 열려 있으면 왼쪽 스틱이 화면 커서가 되고 A 가 마우스 왼쪽 단추, B 가 창 닫기다.
 // 새 창을 만들어도 마우스 이벤트만 쓰면 패드로 저절로 된다(커서가 같은 이벤트를 보낸다).
 const pcur = { x: 0, y: 0, el: null, down: null, hover: null, t: performance.now() };
-function padCursorOn() { return pad.on && dev.pad && panelOpen(); }   // 진짜 마우스를 쓰는 중이면 커서를 숨김
+function padCursorOn() { return pad.on && dev.pad && panelOpen() && !menu.on; }   // 진짜 마우스를 쓰는 중이면 커서를 숨김
 function padCursorStep(ry = 0) {
   const now = performance.now(), dt = Math.min(0.1, (now - pcur.t) / 1000); pcur.t = now;
   if (!pcur.el) { pcur.el = el('div', { id: 'padcur' }); document.body.append(pcur.el); }
@@ -440,6 +465,11 @@ function bindInput() {
     if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) return;
     setDev(false);
     if (e.code === 'Enter' && e.altKey) { e.preventDefault(); return fullscreen(); }
+    if (menu.on) {   // 메뉴: 화살표·WASD 로 줄과 값, Enter·Space 확인, Esc 뒤로, Q·E 갈래
+      e.preventDefault(); if (rebinding) return finishRebind(e.code);
+      const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
+      if (d) menu.nav(...d); else if (e.code === 'Enter' || e.code === 'Space') menu.ok(); else if (e.code === 'Escape' || e.code === 'Backspace') menu.back(); else if (e.code === 'KeyQ' || e.code === 'KeyE') menu.tab(e.code === 'KeyQ' ? -1 : 1); return;
+    }
     if (boxOpen() && $('#center').dataset.kind !== 'grow' && !rebinding) {   // 상자: 화살표로 옮기고 Enter 로 누르고 Esc 로 닫는다(패드와 같은 길)
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code], k = $('#center').dataset.kind;
       if (d) { e.preventDefault(); $('#center').classList.add('kbnav'); return boxNav(...d); }
@@ -475,7 +505,7 @@ function bindInput() {
     else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
   });
   addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'AltLeft' || e.code === 'AltRight') view.altShow = false; const b = bindOf(e.code); if (b && b.length === 1) dropHeld(b); });
-  addEventListener('blur', () => { keys.clear(); held.length = 0; view.altShow = false; if (fighting() && !panelOpen() && state.run.phase !== 'pick') togglePanel('esc'); });   // 다른 창으로 가면 싸움을 멈춘다
+  addEventListener('blur', () => { keys.clear(); held.length = 0; view.altShow = false; if (fighting() && !menu.on && state.run.phase !== 'pick') togglePanel('esc'); });   // 다른 창으로 가면 싸움을 멈춘다
   for (const b of document.querySelectorAll('.menus button')) b.addEventListener('click', () => togglePanel(b.dataset.panel));
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
@@ -483,11 +513,11 @@ function bindInput() {
 // ───────── 뒤따라가는 시점(FLD-10): V 로 위에서 보는 시점과 오간다. 어느 장소에서 켜지는지는 engine/data.js viewOf ─────────
 // 마우스를 화면에 잡아 두고(커서가 사라진다) 움직인 만큼 둘러본다. 창·큰 지도를 열면 놓고, 닫으면 다시 잡는다
 const look = { free: true, mode: '', ours: false, deg: null, skip: false, held: false, asking: false };   // skip: 막 잡은 순간의 첫 움직임은 커서가 옮겨진 만큼 튀므로 버린다
-const looking = () => view.chase.on, lookLocked = () => document.pointerLockElement === $('#view');
-const lookWant = () => looking() && !openL && !openR && !view.bigMap && $('#center').hidden && !rebinding && !pad.aiming;
+const looking = () => !!state && view.chase.on, lookLocked = () => document.pointerLockElement === $('#view');
+const lookWant = () => looking() && !menu.on && !openL && !openR && !view.bigMap && $('#center').hidden && !rebinding && !pad.aiming;
 const lootNear = () => (state.ground || []).some((d) => (d.where || 'field') === state.mode && Math.hypot(d.x - state.runner.x, d.y - state.runner.y) <= ctx.C['fld.pick_r']);
 function lookLock() { if (lookLocked() || look.asking || !lookWant()) return; look.asking = true; const end = () => { look.asking = false; }; try { const q = $('#view').requestPointerLock(); if (q?.then) q.then(end, end); else end(); } catch { end(); } }   // 브라우저가 거절하면(클릭 전) 안내 글이 남아 클릭을 기다린다
-function setChase(on) { view.chase.want = on; try { localStorage.setItem('dungeon.view', on ? 'chase' : 'top'); } catch {} lookStep(); lookLock(); toast(on ? (dev.pad ? '뒤따라가는 시점 — {rs} 둘러보기' : '뒤따라가는 시점 — 마우스로 둘러보기 {view}') : '위에서 보는 시점 {view}'); renderPanels(); }
+function setChase(on, quiet) { view.chase.want = on; try { localStorage.setItem('dungeon.view', on ? 'chase' : 'top'); } catch {} lookStep(); lookLock(); if (!quiet) toast(on ? (dev.pad ? '뒤따라가는 시점 — {rs} 둘러보기' : '뒤따라가는 시점 — 마우스로 둘러보기 {view}') : '위에서 보는 시점 {view}'); renderPanels(); }
 function lookStep() {
   const c = view.chase; if (c.want === undefined) { try { c.want = localStorage.getItem('dungeon.view') !== 'top'; } catch { c.want = true; } }
   const mode = state?.mode || 'start'; c.on = c.want && viewOf(state) === 'chase';
@@ -500,7 +530,7 @@ function lookStep() {
 function bindLook(cv) {
   document.body.append(el('div', { id: 'lookHint', hidden: true }, '화면을 클릭하면 마우스로 둘러볼 수 있다 · V 위에서 보기'));
   let px = 0, py = 0;
-  addEventListener('pointermove', (e) => { if (!looking() || !e.isTrusted) return; if (lookLocked()) { if (look.skip) look.skip = false; else view.chase.turn(e.movementX, e.movementY); } else if (e.buttons && e.target === cv && !view.bigMap) view.chase.turn(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; });   // 잡지 못하는 브라우저에서는 끌어서
+  addEventListener('pointermove', (e) => { if (!looking() || !e.isTrusted) return; if (lookLocked()) { if (look.skip) look.skip = false; else view.chase.turn(e.movementX * opt.sensM / 100, e.movementY * opt.sensM / 100 * (opt.invY ? -1 : 1)); } else if (e.buttons && e.target === cv && !view.bigMap) view.chase.turn(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; });   // 잡지 못하는 브라우저에서는 끌어서
   document.addEventListener('pointerlockchange', () => { if (lookLocked()) { look.skip = look.held = true; return; } if (look.held && !look.ours && lookWant()) togglePanel('esc'); look.ours = look.held = false; });   // Esc 는 브라우저가 먼저 가져가 마우스만 놓는다. 그때 메뉴를 연다
 }
 // 전체 화면(메뉴 단추, Alt+Enter). Esc 를 게임 메뉴로 쓰게 잡아 둔다 — 막는 브라우저에서는 Esc 가 전체 화면을 끈다
@@ -508,7 +538,7 @@ async function fullscreen() {
   try { if (document.fullscreenElement) return await document.exitFullscreen(); await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']); }
   catch { toast('전체 화면은 마우스나 키보드로 켤 수 있다'); }
 }
-document.addEventListener('fullscreenchange', () => { if (openL === 'esc') renderPanels(); });
+document.addEventListener('fullscreenchange', () => { if (menu.on) menu.paint(); });
 function noFight() { if (state?.mode === 'field') toast('도시는 안전지대 — 싸움은 불 켜진 문 안에서만'); }   // 스킬 키가 고장 난 줄 알지 않게(FLD-01)
 function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); }
 function dropHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); }
@@ -569,7 +599,7 @@ case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
 }
 const DMG_COLOR = { 전기: '#8fe6ff', 물: '#7fa8ff', 열: '#ff9a5a', 바이러스: '#8dff8d' };
 function num(x, y, text, color, small) {
-  const box = $('#nums'); if (box.childElementCount > 30) return;
+  const box = $('#nums'); if (box.childElementCount > 30 || (small && !opt.nums)) return;
   const [sx, sy, ok] = view.toScreen(x, y, 2); if (!ok) return;
   const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.style.fontSize = '12px';
   box.append(e); setTimeout(() => e.remove(), 800);
@@ -844,6 +874,7 @@ function gained(f) {
 let openL = null, openR = null;
 function togglePanel(name) {
   if (!state) return;
+  if (name === 'esc') { SFX.panel(!menu.on); if (menu.on) return menu.close(); closePanels(); savedMark(); writeSave(state); return menu.show('pause'); }
   if (name === 'inv') openR = openR ? null : 'inv';
   else openL = openL === name ? null : name;
   SFX.panel(!!(openL || openR)); renderPanels();
@@ -852,7 +883,7 @@ function closePanels() { if (openL || openR) SFX.panel(false); openL = openR = n
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR;
-  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, esc: escPanel, help: helpPanel }[openL]().filter((e) => e));
+  if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, help: helpPanel }[openL]().filter((e) => e));
   if (openR) R.replaceChildren(...invPanel());
   for (const b of document.querySelectorAll('.menus button')) b.classList.toggle('on', b.dataset.panel === openL || (b.dataset.panel === 'inv' && !!openR));
   panelKey = liveKey();
@@ -1141,66 +1172,74 @@ function knowPanel() {
   out.push(mc);
   return out;
 }
-// 소리 크기 막대(0~100%) — 끌면 바로 바뀌고 놓으면 확인 소리가 한 번 난다
-const volumeRow = () => el('div', {}, volRow('전체', sfxVol, setVol), volRow('음악', musVol, setMusVol));
-function volRow(name, get, set) {
-  const pct = el('span', {}, Math.round(get() * 100) + '%'), r = el('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(get() * 100) });
-  r.addEventListener('input', () => { set(r.value / 100); pct.textContent = r.value + '%'; });
-  r.addEventListener('change', () => { if (sfxOn()) SFX.ui(); });
-  return el('label', { class: 'vol' }, el('b', {}, name), r, pct);
-}
 // 키 바꾸기 카드: 동작을 누르고 새 키를 누른다. 다른 동작이 쓰던 키면 서로 맞바꾼다. 고정 키(WASD·창 키)는 못 고른다
 function finishRebind(c) {
   const a = rebinding; rebinding = null;
-  if (c === 'Escape') { renderPanels(); return; }
-  if (FIXED_KEYS.includes(c)) { toast(`${codeLabel(c)} 는 바꿀 수 없는 키다`); renderPanels(); return; }
+  if (c === 'Escape') { menu.paint(); return; }
+  if (FIXED_KEYS.includes(c)) { toast(`${codeLabel(c)} 는 바꿀 수 없는 키다`); menu.paint(); return; }
   const other = bindOf(c); if (other && other !== a) bind[other] = bind[a];   // 맞바꿈
   bind[a] = c; try { localStorage.setItem('dungeon.keys', JSON.stringify(bind)); } catch {}
-  syncKeyNames(); refreshKeys(); renderHud(true); renderPanels(); SFX.ui();
+  syncKeyNames(); refreshKeys(); if (state) renderHud(true); menu.paint(); SFX.ui();
 }
 const PAD_NAME = { LMB: '기본 공격', RMB: '스킬 칸 1', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', dodge: '구르기' };
-function keysCard() {
-  if (dev.pad) return el('div', { class: 'card' }, el('div', { class: 't' }, '컨트롤러 단추 바꾸기'), el('p', {}, '동작을 고르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다. 이미 정해진 단추(줍기·메뉴·방향키)는 고정이다.'),
-    ...Object.keys(PAD_NAME).map((a) => el('div', { class: 'bindrow' }, el('span', {}, PAD_NAME[a]), el('button', { class: rebindPad === a ? 'primary' : '', on: () => { rebindPad = rebindPad === a ? null : a; renderPanels(); } }, rebindPad === a ? '새 단추를 누르세요' : keyEl(a)))),
-    el('button', { style: 'margin-top:6px', on: () => { setPadBind(); rebindPad = null; refreshKeys(); renderPanels(); } }, '처음대로'));
-  const rows = Object.keys(BIND_DEF).map((a) => el('div', { class: 'bindrow' }, el('span', {}, BIND_NAME[a]),
-    el('button', { class: rebinding === a ? 'primary' : '', on: () => { rebinding = rebinding === a ? null : a; renderPanels(); } }, rebinding === a ? '새 키를 누르세요 (Esc 취소)' : codeLabel(bind[a]))));
-  return el('div', { class: 'card' }, el('div', { class: 't' }, '키 바꾸기'), el('p', {}, '스킬 칸·구르기·물약 키. 이동(WASD)과 창 열기 키는 고정이다.'), ...rows,
-    el('button', { style: 'margin-top:6px', on: () => { Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} rebinding = null; syncKeyNames(); refreshKeys(); renderHud(true); renderPanels(); } }, '처음대로'));
+// ───────── 메뉴 쪽(menu.js 가 그린다): 첫 화면 · 멈춤 · 설정 · 조작표 · 물음 ─────────
+const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = Object.values(q.research || {}).reduce((a, b) => a + b, 0), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
+const ONOFF = [[false, '끔'], [true, '켬']];
+const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set, opts });
+const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get, set, min, max, step });
+const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
+const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
+const OPT_TABS = ['게임', '화면', '소리', '조작'];
+const OPT_KEYS = { 게임: ['text', 'nums', 'calm', 'shake'], 화면: ['quality', 'bright', 'glow', 'fps'], 소리: [], 조작: ['sensM', 'sensP', 'invY', 'dead', 'rumble'] };
+function optRows(tab) {
+  const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
+  if (tab === '게임') return [
+    state && pickRow('보조 모드', '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상과 숙련은 똑같다.', () => !!state.settings.assist, (v) => act({ t: 'assist', on: v })),
+    pickRow('도시에서 보는 시점', '뒤따라가기는 러너 등 뒤에서 둘러본다. 적이 몰려오는 곳은 언제나 위에서 본다.', () => view.chase.want !== false, (v) => setChase(v, true), [[true, '뒤따라가기'], [false, '위에서 보기']]),
+    optNum('text', '글자 크기', '창·알림·안내의 글자를 키운다.', 90, 130),
+    optPick('nums', '피해 숫자', '때릴 때마다 뜨는 숫자. 맞은 피해와 봉인 글자는 꺼도 보인다.'),
+    optPick('calm', '번쩍임 줄이기', '맞았을 때·스킬·보상의 번쩍임을 약하게 한다. 눈이 피로하거나 빛에 민감하면 켠다.'),
+    optPick('shake', '화면 흔들림', '크게 터질 때 화면이 흔들린다.'), back];
+  if (tab === '화면') return [
+    pickRow('전체 화면', '화면을 가득 채운다. 브라우저 규칙 때문에 켤 때는 마우스나 키보드가 필요하다. (Alt + Enter)', () => !!document.fullscreenElement, () => fullscreen()),
+    optPick('quality', '그림 품질', '자동은 화면이 밀리면 스스로 낮춘다. 버벅이면 가볍게로 바꾼다.', [['auto', '자동'], ['low', '가볍게'], ['mid', '보통'], ['high', '선명하게']]),
+    optNum('bright', '밝기', '어두운 골목이 겨우 보일 만큼이 알맞다. 바꾸면 뒤 화면이 바로 바뀐다.', 60, 160),
+    optNum('glow', '빛 번짐', '네온과 스킬의 번지는 빛.', 0, 150, 10),
+    optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'), back];
+  if (tab === '소리') return [
+    pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 M)', sfxOn, (v) => setSfx(v)),
+    pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
+    pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)), back];
+  const wait = (on, e) => (on ? '새 단추를 누르세요' : e);
+  const binds = dev.pad ? Object.keys(PAD_NAME).map((a) => ({ name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
+    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. 이동과 창 여는 키는 고정이다.', value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
+  return [
+    optNum('sensM', '마우스 시점 감도', '뒤따라가는 시점에서 마우스로 둘러보는 빠르기.', 20, 300, 10), optNum('sensP', '컨트롤러 시점 감도', '오른쪽 스틱으로 둘러보는 빠르기.', 20, 300, 10),
+    optPick('invY', '위아래 뒤집기', '켜면 위로 밀 때 아래를 본다.'), optNum('dead', '스틱 무시 구간', '스틱을 놓았는데 저절로 움직이면 올린다. 살짝 밀어도 움직이게 하려면 내린다.', 5, 40, 1),
+    optNum('rumble', '진동 세기', '맞을 때·봉인할 때·보상을 받을 때 떤다. 0% 면 떨지 않는다.', 0, 100, 10), ...binds, back];
 }
-// 기록 카드(PoE2 의 /played 처럼): 논 시간·봉인한 몹·쓰러진 수·연 직업·러너 격
-function recordCard() {
-  const sec = Math.floor((state.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60);
-  const sealed = Object.values(state.research || {}).reduce((a, b) => a + b, 0), jobs = Object.values(state.jobs || {}).filter((g) => g > 0).length;
-  const rk = ctx.C.tables.ranks[state.rank || 0]?.['칭호'] || '러너';
-  return el('div', { class: 'card' }, el('div', { class: 't' }, '기록'),
-    el('p', {}, `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${sealed} · 쓰러진 수 ${state.deaths || 0}`),
-    el('p', {}, `연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 러너 격 ${state.rank || 0} 「${rk}」`));
-}
-function escPanel() {
-  return [head('메뉴', () => { openL = null; renderPanels(); }),
-    el('p', { class: 'pausedline' }, '일시 정지 — 메뉴를 닫으면 이어진다'),
-    canQuick() ? el('div', { class: 'card' }, el('div', { class: 't' }, '바로 입장(테스트 기간)'), el('p', {}, ...rich('걸어가지 않고 등급을 골라 90초 폭주로 들어간다. 도시에서는 {quick}')), el('button', { class: 'primary', on: quickBox }, '바로 입장')) : null,
-    isRush(state) ? el('div', { class: 'card' }, el('div', { class: 't' }, '그만두기'), el('p', {}, '주운 것과 숙련은 그대로 가지고 도시로 나간다. 보상 상자는 받지 못한다.'), el('button', { on: leaveRun }, '도시로 나가기')) : null,
-    el('div', { class: 'card' }, el('div', { class: 't' }, '현실 지도'), el('p', {}, '지금 혁신도시를 보는 지도로 간다. 하던 판은 저장되어 돌아오면 이어진다.'),
-      el('button', { on: goMap }, '현실 지도로 가기')),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '조작'), keyHelp(), el('button', { style: 'margin-top:8px', on: () => { openL = 'help'; renderPanels(); } }, '전체 조작표')),
-    keysCard(),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '소리'), el('p', {}, '때리고 맞는 소리. 키보드 M 으로 한 번에 끄고 켠다.'),
-      el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
-      el('button', { class: musicOn() ? 'primary' : '', on: () => { setMusic(!musicOn()); renderPanels(); } }, musicOn() ? '박자 켜짐' : '박자 꺼짐'),
-      volumeRow()),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '전체 화면'), el('p', {}, '화면을 가득 채운다. 키보드로는 Alt + Enter.'), el('button', { class: document.fullscreenElement ? 'primary' : '', on: fullscreen }, document.fullscreenElement ? '켜짐' : '꺼짐')),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '보는 시점'), el('p', {}, '뒤따라가기는 도시와 보통 건물 안에서 러너 등 뒤를 따라가며 마우스(오른쪽 스틱)로 둘러본다. 적이 많이 몰려오는 90초 폭주는 위에서 본다.'),
-      el('button', { on: () => setChase(!view.chase.want) }, view.chase.want ? '뒤따라가기' : '위에서 보기')),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '패드 진동'), el('p', {}, '맞을 때·봉인할 때·쓰러질 때 패드가 떤다. 진동을 못 하는 패드에서는 아무 일도 없다.'),
-      el('button', { class: rumbleOn ? 'primary' : '', on: () => { rumbleOn = !rumbleOn; try { localStorage.setItem('dungeon.rumble', rumbleOn ? '1' : '0'); } catch {} if (rumbleOn) rumble(0.5, 0.5, 200); renderPanels(); } }, rumbleOn ? '켜짐' : '꺼짐')),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '보조 모드'), el('p', {}, '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상·숙련은 똑같다.'),
-      el('button', { class: state.settings.assist ? 'primary' : '', on: () => { act({ t: 'assist', on: !state.settings.assist }); renderPanels(); } }, state.settings.assist ? '켜짐' : '꺼짐')),
-    recordCard(),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '새로 시작'), el('p', {}, '이 브라우저에 저장된 진행을 지우고 처음부터 한다.'),
-      el('button', { on: async () => { if (!confirm('저장된 진행을 지우고 처음부터 할까요?')) return; await clearSave(); startScreen(); } }, '지우고 처음부터')),
-    el('p', {}, '저장은 이 브라우저 안에만 한다. 서버로 보내지 않는다.')];
+const PAGES = {
+  title: { stay: true, make: () => ({
+    head: el('div', { class: 'logo' }, el('small', {}, '충북혁신도시 디지털 이세계'), el('div', { class: 'title' }, 'NEON-V 균열')),
+    rows: [stage.saved && { name: '이어하기', cls: 'big', note: playedLine(stage.saved), run: () => { state = stage.saved; stage.saved = null; menu.close(); enterPlay(); } },
+      { name: '새로 시작', cls: 'big', note: stage.saved ? '저장된 진행을 지우고 처음부터 한다.' : '시작 팔 부품을 고르고 들어간다.', run: () => (stage.saved ? menu.push('ask', { title: '처음부터 할까요?', text: '저장된 진행이 지워지고 되돌릴 수 없다.', yes: '지우고 처음부터', run: async () => { await clearSave(); stage.saved = null; startScreen(); } }) : startScreen()) },
+      { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') }, { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
+      { name: '현실 지도로 돌아가기', cls: 'big quiet', note: '지금 혁신도시를 보는 지도로 간다.', run: goMap }] }) },
+  pause: { make: () => ({ title: '일시 정지', after: el('p', { class: 'played' }, playedLine(state)),
+    rows: [{ name: '이어하기', cls: 'big', note: '멈춘 자리에서 이어진다.', run: () => menu.close() }, { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') },
+      { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
+      canQuick() && { name: '바로 입장', cls: 'big', note: '걸어가지 않고 등급을 골라 90초 폭주로 들어간다(테스트 기간). 도시에서는 {quick}', run: () => { menu.close(); quickBox(); } },
+      isRush(state) && { name: '도시로 나가기', cls: 'big', note: '주운 것과 숙련은 가지고 나간다. 보상 상자는 받지 못한다.', run: () => { const go = () => { menu.close(); leaveRun(); }; if (state.run.phase === 'fight' || state.run.phase === 'pick') menu.push('ask', { title: '그만두고 나갈까요?', text: '보상 상자를 받지 못한다. 주운 것과 숙련은 그대로다.', yes: '도시로 나가기', run: go }); else go(); } },
+      { name: '첫 화면으로', cls: 'big quiet', note: '저장하고 첫 화면으로 간다.', run: toTitle }, { name: '현실 지도로 가기', cls: 'big quiet', note: '저장하고 지금 혁신도시를 보는 지도로 간다. 돌아오면 이어진다.', run: goMap }] }) },
+  opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },
+  keys: { make: () => ({ title: '조작표', rows: [], lead: el('div', { class: 'keysheet' }, ...helpPanel().slice(1)) }) },
+  ask: { make: (q) => ({ title: q.title, lead: el('p', { class: 'asktext' }, q.text), rows: [{ name: '아니요', cls: 'big', note: '돌아간다.', run: () => menu.back() }, { name: q.yes, cls: 'big warn', note: q.text, run: q.run }] }) },
+};
+// 설정 값을 화면·카메라·글자에 먹인다
+function applyOpt(k, v) {
+  const root = document.documentElement;
+  if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') view.post.bright(v / 100); else if (k === 'glow') view.post.glow(v / 100);
+  else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;
 }
 
 // ───────── 마우스를 올리면 뜨는 설명 ─────────

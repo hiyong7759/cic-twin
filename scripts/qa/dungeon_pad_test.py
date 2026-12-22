@@ -2,7 +2,7 @@
 존재 이유: 패드 조작은 사람이 매번 패드를 잡아 보지 않으면 고장을 모른다. 표준 매핑을 흉내 낸 가짜 패드로 같은 동작을 자동 검사한다.
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/dungeon_pad_test.py   (실패하면 0 아닌 값으로 끝남)
 """
-import sys, time
+import os, sys, time
 from playwright.sync_api import sync_playwright
 
 URL = "http://localhost:8000/dungeon/"
@@ -13,7 +13,7 @@ def check(name, ok):
     if not ok: fails.append(name)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] if sys.platform == "darwin" else ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    b = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] if sys.platform == "darwin" and not os.environ.get("QA_SOFT") else ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     page = b.new_page(viewport={"width": 1600, "height": 900})
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     page.add_init_script("""
@@ -22,7 +22,6 @@ with sync_playwright() as p:
       navigator.getGamepads = () => [window.__pad];
       localStorage.removeItem('dungeon.save'); localStorage.setItem('dungeon.view', 'top');
     """)
-    import os
     if os.environ.get("PAD_SLOW"): page.context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": int(os.environ["PAD_SLOW"])})   # 느린 컴퓨터 흉내(검사가 느려도 되는지)
     page.goto(URL, timeout=180000)
     page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
@@ -41,7 +40,8 @@ with sync_playwright() as p:
         page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"); time.sleep(0.2)
     def frames(n):   # 화면을 n 번 그릴 때까지 기다림 — 헤드리스는 입력이 없으면 화면을 안 그려 게임 시간도 안 흐르므로, 「멈춤」은 sleep 이 아니라 이걸로 본다
         page.evaluate(f"new Promise(r => {{ let k = 0; const f = () => (++k >= {n} ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }})")
-    if page.evaluate("!window.__dungeon.state"): press(0, 0.5); time.sleep(1)
+    check("첫 화면이 뜨고 새로 시작에 골라져 있음", page.evaluate("document.querySelector('#menu').classList.contains('p-title') && document.querySelector('#menu .mrow.at .mname').textContent === '새로 시작'"))
+    press(0, done="document.querySelector('#center').dataset.kind === 'start'"); press(0, done="!!window.__dungeon.state")
     check("A 로 시작 창의 첫 팔 부품 고르기", page.evaluate("!!window.__dungeon.state"))
     # 단추 표시: 패드를 쥐면 패드 그림, 키보드를 누르면 키보드 글자, 다른 회사 패드면 그 회사 그림(사용자 2026-12-23)
     slot = lambda: page.evaluate("document.querySelector('#skillBar .slot .kc[data-key=Q]').innerText + '|' + document.querySelector('#skillBar .slot .kc[data-key=RMB]').textContent")
@@ -140,10 +140,21 @@ with sync_playwright() as p:
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)   # 열린 창부터 닫고
     page.evaluate("document.querySelector('[data-panel=esc]').click()"); time.sleep(0.6)   # 메뉴 단추(≡)
     t_menu = page.evaluate("window.__dungeon.state.t"); frames(20)
-    menu_paused = page.evaluate("window.__dungeon.state.t") == t_menu and page.evaluate("document.querySelector('#panelL').textContent.includes('일시 정지')")
-    page.locator(".card", has_text="패드 진동").locator("button").click(); time.sleep(0.3)
-    press(1, done="document.querySelector('#panelL').hidden"); time.sleep(0.5)   # 닫힐 때까지 누른다 — 고정 시간이면 느린 CI 에서 눌림을 놓쳐 메뉴가 열린 채 남고 뒤 검사까지 실패했다
-    check("메뉴에서 진동을 끄면 더는 안 떪", page.evaluate("localStorage.getItem('dungeon.rumble')") == "0")
+    menu_paused = page.evaluate("window.__dungeon.state.t") == t_menu and page.evaluate("document.querySelector('#menu').textContent.includes('일시 정지')")
+    # 패드만으로 설정 → 조작 갈래 → 진동 세기를 0 까지(방향키 ← 로 한 칸씩)
+    AT = "document.querySelector('#menu .mrow.at .mname')?.textContent"
+    press(13, done=f"{AT} === '설정'"); press(0, done="document.querySelector('#menu').classList.contains('p-opt')")
+    press(4, done="document.querySelector('#menu .mtabs .on')?.textContent === '조작'")
+    for _ in range(12):
+        if page.evaluate(AT) == "진동 세기": break
+        was = page.evaluate(AT); press(13, done=f"{AT} !== '{was}'")
+    PCT = "document.querySelector('#menu .mrow.at .mpct').textContent"
+    for _ in range(12):
+        if page.evaluate(PCT) == "0%": break
+        was = page.evaluate(PCT); press(14, done=f"{PCT} !== '{was}'")
+    press(1, done="document.querySelector('#menu').classList.contains('p-pause')"); press(1, done="document.querySelector('#menu').hidden"); time.sleep(0.5)   # 닫힐 때까지 누른다 — 고정 시간이면 느린 CI 에서 눌림을 놓쳐 메뉴가 열린 채 남고 뒤 검사까지 실패했다
+    page.evaluate("window.__rumbles.length = 0"); page.evaluate("window.__dungeon.patch(st => { st.runner.iframe = 0; st.runner.hp = 1e6; return st; })")
+    check("패드만으로 설정에서 진동을 0% 로 낮춤", page.evaluate("JSON.parse(localStorage.getItem('dungeon.opt')).rumble") == 0)
     check("메뉴를 연 동안은 게임이 멈추고(일시 정지 표시), 닫으면 이어짐", menu_paused and until(f"window.__dungeon.state.t > {t_menu}", 20))
     # 바닥 장비: 오른쪽 스틱을 그쪽으로 기울이면 줍기 전에 설명이 뜬다(조준점 8 m 와 다른 4 m·15° 자리에 두어 방향으로 고르는지 본다)
     page.evaluate("""window.__dungeon.patch(st => { const R = st.runner, a = st.gear.arm;

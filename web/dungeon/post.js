@@ -11,7 +11,7 @@ vec3 s(vec2 o) { vec3 c = min(texture2D(t, u + o * px).rgb, vec3(12.0)); if (kne
 void main() { vec3 a = s(vec2(0.0)) * 4.0 + s(vec2(-1.0, -1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0)) + s(vec2(1.0, 1.0)); gl_FragColor = vec4(a / 8.0, 1.0); }`;
 const UP = `varying vec2 u; uniform sampler2D t; uniform vec2 px; uniform float k;
 void main() { vec3 a = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) a += texture2D(t, u + vec2(float(x), float(y)) * px).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0); gl_FragColor = vec4(a / 16.0 * k, 1.0); }`;
-const LAST = `varying vec2 u; uniform sampler2D t, b; uniform float k, sat, hurt, time; uniform vec3 sh, hi, lift;
+const LAST = `varying vec2 u; uniform sampler2D t, b; uniform float k, sat, hurt, time, gam; uniform vec3 sh, hi, lift;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec3 a = texture2D(t, u).rgb + texture2D(b, u).rgb * k; gl_FragColor = vec4(a, 1.0);
@@ -20,7 +20,7 @@ void main() {
   a = gl_FragColor.rgb; float L = dot(a, vec3(0.333)); a *= mix(sh, hi, clamp(L * 1.5, 0.0, 1.0)); L = dot(a, vec3(0.333)); a = clamp(L + (a - L) * sat, 0.0, 1.0);
   float p = 0.38, c = 1.24; a = mix(p * pow(a / p, vec3(c)), 1.0 - (1.0 - p) * pow((1.0 - a) / (1.0 - p), vec3(c)), step(p, a));
   vec2 d = u - 0.5; float rr = dot(d, d); a += lift * (1.0 - clamp(L * 3.0, 0.0, 1.0)); a *= 1.0 - 0.42 * rr; a += (h(u * 913.0 + time) - 0.5) * 0.012;
-  a = mix(a, a * vec3(1.0, 0.35, 0.4) + vec3(0.25, 0.0, 0.03) * rr, hurt * smoothstep(0.06, 0.42, rr)); gl_FragColor = vec4(a, 1.0); }`;
+  a = mix(a, a * vec3(1.0, 0.35, 0.4) + vec3(0.25, 0.0, 0.03) * rr, hurt * smoothstep(0.06, 0.42, rr)); gl_FragColor = vec4(pow(max(a, 0.0), vec3(gam)), 1.0); }`;
 
 export class Post {
   constructor(renderer, theme) {
@@ -30,9 +30,11 @@ export class Post {
     const mat = (fragmentShader, uniforms, more) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...more });
     this.down = mat(DOWN, { t: { value: null }, px: { value: new THREE.Vector2() }, knee: { value: 0 } });
     this.up = mat(UP, { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
-    this.last = mat(LAST, { t: { value: this.rt.texture }, b: { value: this.b[0].texture }, k: { value: STRENGTH }, sat: { value: theme.sat }, hurt: { value: 0 }, time: { value: 0 }, sh: { value: new THREE.Vector3(...theme.sh) }, hi: { value: new THREE.Vector3(...theme.hi) }, lift: { value: new THREE.Vector3(...theme.lift).multiplyScalar(0.6) } }, { toneMapped: true });
+    this.last = mat(LAST, { t: { value: this.rt.texture }, b: { value: this.b[0].texture }, k: { value: STRENGTH }, sat: { value: theme.sat }, hurt: { value: 0 }, gam: { value: 1 }, time: { value: 0 }, sh: { value: new THREE.Vector3(...theme.sh) }, hi: { value: new THREE.Vector3(...theme.hi) }, lift: { value: new THREE.Vector3(...theme.lift).multiplyScalar(0.6) } }, { toneMapped: true });
     this.q = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)).setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2)), this.last); this.q.frustumCulled = false; this.cam = new THREE.Camera();
   }
+  bright(v) { this.last.uniforms.gam.value = 1 / v; }                      // 설정의 밝기: 1 보다 크면 어두운 곳부터 밝아진다
+  glow(v) { this.last.uniforms.k.value = STRENGTH * v; }
   resize(w, h) { this.rt.setSize(w, h); let x = w, y = h; for (const b of this.b) b.setSize(x = Math.max(2, x >> 1), y = Math.max(2, y >> 1)); }
   pass(m, to, clear = true) { const r = this.r, was = r.autoClear; r.autoClear = clear; this.q.material = m; r.setRenderTarget(to); r.render(this.q, this.cam); r.autoClear = was; }
   render(scene, cam, dt = 0) {

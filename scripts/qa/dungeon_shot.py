@@ -30,6 +30,7 @@ with sync_playwright() as p:
     page.goto(URL, timeout=180000)
     page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
     shot(page, "1_start", 0.5)
+    page.evaluate("document.querySelector('#menu .mrow').click()")   # 첫 화면의 「새로 시작」
     page.locator(".fam", has_text="날").click()
     page.wait_for_function("window.__dungeon.state && window.__dungeon.state.mode === 'field'", timeout=30000)
     page.mouse.move(W / 2 + 200, H / 2 - 120)
