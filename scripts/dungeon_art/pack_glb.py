@@ -13,7 +13,7 @@ CT = {5123: np.uint16, 5125: np.uint32, 5126: np.float32, 5121: np.uint8}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 
-def pack(src, dst):
+def pack(src, dst, inst=(), decal=None, cell=133.0):
     b = open(src, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); B = memoryview(b)[28 + n:]
     raw = lambda i: bytes(B[j["bufferViews"][i].get("byteOffset", 0):][:j["bufferViews"][i]["byteLength"]])
     def arr(i):
@@ -25,8 +25,33 @@ def pack(src, dst):
         views.append({"buffer": 0, "byteOffset": len(out), "byteLength": len(data), **kw}); out.extend(data); return len(views) - 1
     def copy(i, target):
         a = dict(j["accessors"][i]); a["bufferView"] = put(arr(i).tobytes(), target=target); accs.append(a); return len(accs) - 1
+    def quant(p, uniform=False):
+        """좌표를 16비트로. uniform=True 면 세 축을 같은 비율로(복제 행렬에 합칠 수 있게). (accessor, 원점, 배율)"""
+        v = arr(p["attributes"]["POSITION"]); lo, hi = v.min(0), v.max(0); ext = np.maximum(hi - lo, 1e-3)
+        if uniform: ext = np.full(3, ext.max())
+        q = np.round((v - lo) / ext * 65535).astype(np.uint16); return q, lo, ext
+    def putv(a, comp, typ, stride=None, **kw):
+        accs.append({"bufferView": put(a.tobytes(), target=34962, **({"byteStride": stride} if stride else {})), "componentType": comp, "count": len(a), "type": typ, **kw}); return len(accs) - 1
+    protos = {}
+    for nd in [n for n in j["nodes"] if n.get("name", "").startswith("p_")]:           # 복제할 원형: 법선은 남기고(부드러운 차체) 모두 정수로
+        m = j["meshes"][nd["mesh"]]; allv = np.concatenate([arr(p["attributes"]["POSITION"]) for p in m["primitives"]]); lo, ext = allv.min(0), float((allv.max(0) - allv.min(0)).max())
+        for p in m["primitives"]:
+            at = p["attributes"]; v, nr = arr(at["POSITION"]), arr(at["NORMAL"]); q = np.zeros((len(v), 4), np.uint16); q[:, :3] = np.round((v - lo) / ext * 65535); n8 = np.zeros((len(v), 4), np.int8); n8[:, :3] = np.round(nr * 127)
+            na = {"POSITION": putv(q, 5123, "VEC3", 8, normalized=True, min=q[:, :3].min(0).tolist(), max=q[:, :3].max(0).tolist()), "NORMAL": putv(n8, 5120, "VEC3", 4, normalized=True)}
+            if "TEXCOORD_0" in at: na["TEXCOORD_0"] = putv(np.round(np.clip(arr(at["TEXCOORD_0"]), 0, 1) * 65535).astype(np.uint16), 5123, "VEC2", normalized=True)
+            ix = arr(p["indices"]).ravel().astype(np.uint16); accs.append({"bufferView": put(ix.tobytes(), target=34963), "componentType": 5123, "count": len(ix), "type": "SCALAR"}); p["attributes"], p["indices"] = na, len(accs) - 1
+        protos[nd["name"][2:]] = (nd["mesh"], lo, ext)
+    if protos:
+        keep = [i for i, n in enumerate(j["nodes"]) if not n.get("name", "").startswith("p_")]; mp = {o: i for i, o in enumerate(keep)}; j["nodes"] = [j["nodes"][i] for i in keep]; sc = j["scenes"][0]; sc["nodes"] = [mp[i] for i in sc["nodes"] if i in mp]
+        grp = {}
+        for (nm, x, y, z, yaw, k) in inst: grp.setdefault((nm, int(x // cell), int(y // cell)), []).append((x, z, -y, yaw, k))
+        for (nm, cx, cy), L in sorted(grp.items()):
+            mesh, lo, ext = protos[nm]; A = np.array(L, np.float64); c, s_ = np.cos(A[:, 3]), np.sin(A[:, 3]); o = lo[None] * A[:, 4:5]
+            T = np.stack([A[:, 0] + c * o[:, 0] + s_ * o[:, 2], A[:, 1] + o[:, 1], A[:, 2] - s_ * o[:, 0] + c * o[:, 2]], 1).astype(np.float32)
+            Q = np.stack([np.zeros(len(A)), np.sin(A[:, 3] / 2), np.zeros(len(A)), np.cos(A[:, 3] / 2)], 1).astype(np.float32); S = np.repeat((A[:, 4:5] * ext).astype(np.float32), 3, 1)
+            sc["nodes"].append(len(j["nodes"])); j["nodes"].append({"name": f"i_{nm}_{cx}_{cy}", "mesh": mesh, "extensions": {"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": putv(T, 5126, "VEC3"), "ROTATION": putv(Q, 5126, "VEC4"), "SCALE": putv(S, 5126, "VEC3")}}}})
     for nd in j["nodes"]:
-        if "mesh" not in nd: continue
+        if "mesh" not in nd or "extensions" in nd: continue
         m = j["meshes"][nd["mesh"]]; nm = nd["name"].removeprefix("far_")
         for p in m["primitives"]:
             at = p["attributes"]
@@ -51,15 +76,21 @@ def pack(src, dst):
             p["attributes"] = at2; p["indices"] = len(accs) - 1
             nd["translation"] = [float(x) for x in lo]; nd["scale"] = [float(x) for x in ext]
     for im in j.get("images", []):
-        im["bufferView"] = put(raw(im["bufferView"]))
+        if decal and im.get("name", "").startswith("decal"):                        # 투명 그림은 PNG 그대로(JPEG 는 투명이 없다)
+            im["bufferView"] = put(open(decal, "rb").read()); im["mimeType"] = "image/png"
+        else:
+            im["bufferView"] = put(raw(im["bufferView"]))
+    for m in j["materials"]:
+        if m["name"] == "decal": m["alphaMode"] = "MASK"; m["alphaCutoff"] = .4
     while len(out) % 4: out.append(0)
     j["bufferViews"], j["accessors"], j["buffers"] = views, accs, [{"byteLength": len(out)}]
     for k in ("extensionsUsed", "extensionsRequired"):
-        j[k] = sorted(set(j.get(k, [])) | {"KHR_mesh_quantization"})
+        j[k] = sorted(set(j.get(k, [])) | {"KHR_mesh_quantization"} | ({"EXT_mesh_gpu_instancing"} if protos else set()))
     js = json.dumps(j, separators=(",", ":"), ensure_ascii=False).encode(); js += b" " * (-len(js) % 4)
     with open(dst, "wb") as f:
         f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(out))); f.write(struct.pack("<I4s", len(js), b"JSON") + js); f.write(struct.pack("<I4s", len(out), b"BIN\0") + out)
     tri = sum(accs[p["indices"]]["count"] // 3 for m in j["meshes"] for p in m["primitives"])
+    tri += 0
     print("pack", round(len(b) / 1e6, 1), "→", round((len(js) + len(out)) / 1e6, 1), "MB · 삼각형", tri)
 
 

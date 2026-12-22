@@ -5,13 +5,13 @@
 <style>
 /* 배치: 화면 가득 3D 장면 + 아래 얇은 조작 띠. 단일 어두운 세계라 테마를 하나로 고정(선택). */
 :root {
-  --bg: #07041a;
-  --panel: rgba(14, 8, 38, .82);
-  --line: #3a2a7a;
-  --fg: #e6e4ff;
-  --dim: #8c86c0;
+  --bg: #06090a;
+  --panel: rgba(8, 12, 13, .74);
+  --line: #2f3d3e;
+  --fg: #e9ece6;
+  --dim: #93a09c;
   --mag: #ff2bd6;
-  --cya: #19f0ff;
+  --cya: #f4d53c;
   --vio: #9a5bff;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -26,11 +26,13 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--
 .tabs, .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); padding: 7px 12px; border-radius: 4px; cursor: pointer; }
 button:hover { border-color: var(--cya); }
-button[aria-pressed="true"] { border-color: var(--cya); color: var(--cya); box-shadow: 0 0 10px rgba(25, 240, 255, .35) inset; }
+button[aria-pressed="true"] { border-color: var(--cya); color: var(--cya); box-shadow: 0 0 10px rgba(244, 213, 60, .22) inset; }
 button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .title { font-weight: 600; letter-spacing: .06em; color: var(--cya); margin-right: 6px; }
 .note { color: var(--dim); font-size: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; backdrop-filter: blur(6px); }
+#bPanel { margin-bottom: 8px; }
+body.fold .panel { display: none !important; }
 .panel .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .panel .lab { color: var(--dim); min-width: 5.2em; font-size: 12px; }
 #runnerUI { display: none; max-height: 40vh; overflow: auto; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -53,15 +55,17 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 </div>
 
 <div class="bar bottom">
+  <button id="bPanel" aria-pressed="false">조작판</button>
   <div class="panel" id="cityUI">
     <div class="grp"><span class="lab">시점</span>
-      <button data-cam="hero" aria-pressed="true">옥상에서 중심탑</button>
+      <button data-cam="hero" aria-pressed="false">옥상에서 중심탑</button>
       <button data-cam="street" aria-pressed="false">거리 눈높이</button>
       <button data-cam="walk" aria-pressed="false">가게 앞</button>
       <button data-cam="aerial" aria-pressed="false">위에서 구역</button>
     </div>
     <div class="grp"><span class="lab">효과</span>
       <button id="bBloom" aria-pressed="true">빛 번짐</button>
+      <button id="bWet" aria-pressed="true">젖은 길 반사</button>
       <button id="bFog" aria-pressed="true">안개</button>
       <button id="bFar" aria-pressed="true">먼 배경</button>
       <button id="bSpin" aria-pressed="false">천천히 돌기</button>
@@ -99,12 +103,14 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv } from "./city_look.js";
 
 const $ = (s) => document.querySelector(s);
 const canvas = $("#view"), msg = $("#msg");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 // Blender(Z 위, -Y 앞) → glTF(Y 위) 좌표: (x, y, z) → (x, z, -y)
@@ -114,9 +120,9 @@ const cityScene = new THREE.Scene();
 const runScene = new THREE.Scene();
 // 거리 안개: Blender 렌더(build_city.py 의 NIGHT_MIST·DAY_MIST)처럼 가까운 곳부터 고르게(선형) 짙어진다.
 // 안개색 = 하늘 아래쪽(지평선) 색이라 먼 건물이 하늘에 이음 없이 녹는다. 시작·끝(m)은 렌더 값과 같다.
-const FOGC = new THREE.Color(0x263c4f), FOG_NEAR = 15, FOG_FAR = 1315, DAY_FOG_FAR = 2860;
+const FOGC = new THREE.Color(0x1b2c2f), FOG_D = [0.0034, 0.0010], DAY_FOG_D = [0.0010, 0.00045];
 cityScene.background = new THREE.Color(0x03060f);
-cityScene.fog = new THREE.Fog(FOGC, FOG_NEAR, FOG_FAR);
+cityScene.fog = new THREE.FogExp2(FOGC, FOG_D[0]);   // 거리에서는 짙게, 높이 올라가면 옅게(아래 그리기 고리에서 카메라 높이로 바꾼다)
 runScene.background = new THREE.Color(0x0b0a24);
 
 // 반사용 하늘빛 환경(유리 창·바닥이 하늘과 주변을 비추게). 밤/낮/러너용 세 가지를 미리 만든다.
@@ -131,8 +137,8 @@ function makeEnv(top, mid, bot) {
   })));
   return pmrem.fromScene(s).texture;
 }
-const ENV_NIGHT = makeEnv(0x0c1c30, 0x35586c, 0x1c1c1e), ENV_DAY = makeEnv(0x5c9edb, 0xe6dbc7, 0x6e6a62), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
-cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.9;
+const ENV_NIGHT = nightEnv(renderer), ENV_DAY = makeEnv(0x5c9edb, 0xe6dbc7, 0x6e6a62), ENV_RUN = makeEnv(0x1a1e50, 0x4a3a90, 0x0a0a20);
+cityScene.environment = ENV_NIGHT; cityScene.environmentIntensity = 0.4;
 runScene.environment = ENV_RUN; runScene.environmentIntensity = 0.55;
 
 const camCity = new THREE.PerspectiveCamera(55, 1, 0.5, 9000);
@@ -145,8 +151,9 @@ ctlRun.target.set(0, 0.95, 0); camRun.position.set(0, 1.2, 5.0);
 
 const composer = new EffectComposer(renderer);
 const rp = new RenderPass(cityScene, camCity);
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.35, 0.35);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.45, 0.6);
 composer.addPass(rp); composer.addPass(bloom); composer.addPass(new OutputPass());
+const gradeP = new ShaderPass(GradeShader); composer.addPass(gradeP);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -176,7 +183,7 @@ const sunHemi = new THREE.HemisphereLight(0xd6e6f5, 0x6e6860, 1.0), sunDir = new
 sunDir.position.set(-300, 500, 250); sunHemi.visible = sunDir.visible = false;
 cityScene.add(sunHemi, sunDir);
 // 밤: 구름에 비친 도시 빛과 가로등 아래 밝기를 고른 빛으로 대신한다(실시간 화면에서는 가로등 수백 개가 길을 비출 수 없다)
-const nightHemi = new THREE.HemisphereLight(0xb4d2e4, 0x4a4238, 1.5), nightDir = new THREE.DirectionalLight(0xffe2c0, 0.7);
+const nightHemi = new THREE.HemisphereLight(0x9cc8c4, 0x2a2622, 0.55), nightDir = new THREE.DirectionalLight(0xbfe6e0, 0.12);
 nightDir.position.set(-40, 80, 30); cityScene.add(nightHemi, nightDir);
 const NIGHT_BG = new THREE.Color(0x03060f), DAY_BG = new THREE.Color(0xd9d6cc), DAY_FOG = new THREE.Color(0xe6dbc7);
 // 하늘: 위는 짙은 남색, 지평선은 안개색(렌더의 sky_world 와 같은 색). 안개를 받지 않는 큰 공 안쪽에 칠한다
@@ -188,16 +195,16 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sha
 }));
 sky.frustumCulled = false; sky.renderOrder = -1;
 cityScene.add(sky);
-let emissives = [];
+let emissives = [], look = null, cones = null, mirror = null, wetOn = !matchMedia("(pointer: coarse)").matches;   // 휴대폰은 반사(두 번 그리기)를 꺼 둔 채 시작
 function setDay(on) {
   emissives.forEach(([m, v]) => { m.emissiveIntensity = on ? 0 : v; });
   sunHemi.visible = sunDir.visible = on; nightHemi.visible = nightDir.visible = !on;
   cityScene.background = on ? DAY_BG : NIGHT_BG;
-  skyU.top.value.set(on ? 0x5c9edb : 0x030612); skyU.hor.value.copy(on ? DAY_FOG : FOGC);
-  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.2 : 0.9;
-  if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); cityScene.fog.far = on ? DAY_FOG_FAR : FOG_FAR; }
-  renderer.toneMappingExposure = on ? 0.9 : 1.05;
-  bloom.strength = on ? 0 : (bBloomOn ? 0.5 : 0);
+  skyU.top.value.set(on ? 0x5c9edb : 0x030612); skyU.hor.value.copy(on ? DAY_FOG : FOGC); gradeP.uniforms.day.value = on ? 1 : 0; if (look) look.u.uLk.value = on ? 0 : 1; if (cones) cones.visible = !on;
+  cityScene.environment = on ? ENV_DAY : ENV_NIGHT; cityScene.environmentIntensity = on ? 1.0 : 0.4;
+  if (cityScene.fog) { cityScene.fog.color.copy(on ? DAY_FOG : FOGC); }
+  renderer.toneMappingExposure = on ? 0.95 : 1.45;
+  bloom.strength = on ? 0 : (bBloomOn ? 0.34 : 0);
 }
 const loader = new GLTFLoader();
 // 아티팩트는 .glb 를 올릴 수 없어 같은 파일을 .glb.wasm 로도 올린다. 바이트는 그대로라 arrayBuffer 로 읽어 parse 한다.
@@ -238,11 +245,15 @@ try {
   try { views = await (await fetch("views.json")).json(); } catch (e) { views = null; }
   const gc = await load("city_zone.glb");
   cityScene.add(gc.scene);
-  tune(gc.scene, { fac: 1.1, ground: 1.0, signs: 1.3, neon: 1.8 });
+  look = await loadLook("", renderer);
+  gc.scene.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => patchLook(m, look, { reflect: true })); });
+  cones = lampCones(look); cityScene.add(cones);
+  mirror = new WetMirror(look); mirror.collect(gc.scene);
+  tune(gc.scene, { fac: 1.0, ground: 1.0, signs: 1.5, neon: 2.4 });
   const seen = new Set();
   gc.scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.emissive && !seen.has(m) && m.name !== "led" && (m.emissiveMap || m.emissive.getHex() !== 0)) { seen.add(m); emissives.push([m, m.emissiveIntensity]); } });
   gc.scene.traverse((o) => { if (o.name && o.name.startsWith("far_")) far.push(o); });
-  setView("hero");
+  setView("walk");
   msg.textContent = "러너 불러오는 중…";
   for (const [g, file] of [["f", "runner.glb"], ["m", "runner_m.glb"]]) {
     let gr; try { gr = await load(file); } catch (e) { if (g === "f") throw e; const b = document.querySelector('[data-gen="m"]'); if (b) b.style.display = "none"; continue; }   // 남자는 아직 없을 수 있다
@@ -340,9 +351,11 @@ function setMode(m) {
   $("#cityUI").style.display = m === "city" ? "grid" : "none";
   $("#runnerUI").style.display = m === "runner" ? "grid" : "none";
   $("#tabCity").setAttribute("aria-pressed", m === "city"); $("#tabRunner").setAttribute("aria-pressed", m === "runner");
-  bloom.strength = bBloomOn && !(m === "city" && dayOn) ? 0.5 : 0;
+  bloom.strength = bBloomOn && !(m === "city" && dayOn) ? 0.34 : 0;
 }
 let bBloomOn = true;
+const fold = (v) => { document.body.classList.toggle("fold", v); $("#bPanel").setAttribute("aria-pressed", !v); };
+$("#bPanel").onclick = () => fold(!document.body.classList.contains("fold")); fold(false);
 $("#tabCity").onclick = () => setMode("city"); $("#tabRunner").onclick = () => setMode("runner");
 document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
 document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
@@ -350,7 +363,8 @@ document.querySelectorAll("[data-gen]").forEach((b) => b.addEventListener("click
 const tog = (id, fn) => { const b = $(id); b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); }); };
 tog("#bBloom", (on) => { bBloomOn = on; setMode(mode); });
 let dayOn = false;
-tog("#bFog", (on) => { cityScene.fog = on ? new THREE.Fog(dayOn ? DAY_FOG : FOGC, FOG_NEAR, dayOn ? DAY_FOG_FAR : FOG_FAR) : null; });
+tog("#bFog", (on) => { cityScene.fog = on ? new THREE.FogExp2(dayOn ? DAY_FOG : FOGC, 0.002) : null; });
+tog("#bWet", (on) => { wetOn = on; }); $("#bWet").setAttribute("aria-pressed", wetOn);
 tog("#bDay", (on) => { dayOn = on; setDay(on); });
 tog("#bFar", (on) => far.forEach((o) => { o.visible = on; }));
 tog("#bSpin", (on) => { ctlCity.autoRotate = on; ctlCity.autoRotateSpeed = 0.5; });
@@ -360,6 +374,11 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
   (mode === "city" ? ctlCity : ctlRun).update();
+  if (mode === "city") {
+    if (cityScene.fog) { const d = dayOn ? DAY_FOG_D : FOG_D, k = THREE.MathUtils.smoothstep(camCity.position.y, 20, 150); cityScene.fog.density = d[0] + (d[1] - d[0]) * k; }
+    if (mirror) { if (wetOn) mirror.render(renderer, cityScene, camCity, [cones]); else look.u.uRk.value = 0; }
+  }
+  gradeP.uniforms.t.value = (gradeP.uniforms.t.value + 0.37) % 10;
   composer.render();
 });
 </script>

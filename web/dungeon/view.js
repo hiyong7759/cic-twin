@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ARENA_SHAPES } from './engine/data.js';
 import { boxesOf } from './engine/game.js';
+import { loadLook, patchLook, lampCones, nightEnv } from './city_look.js';   // 구운 거리 빛·빛줄기(scripts/dungeon_art/preview 와 같이 씀)
 
 // 게임 좌표(x 동, y 북) → three(x, 높이, -y)
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -22,12 +23,13 @@ export class View {
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b1722);
-    this.scene.fog = new THREE.FogExp2(0x1a2f40, 0.006)      // 도시 렌더의 밤 안개(build_city.py NIGHT_FOG)와 같은 청록 남색 계열;
+    this.scene.background = new THREE.Color(0x0a1416);
+    this.scene.fog = new THREE.FogExp2(0x16282b, 0.006)      // 도시 렌더의 밤 안개(build_city.py NIGHT_FOG)와 같은 청록 남색 계열;
     this.cam = new THREE.PerspectiveCamera(CAM.fov, 1, 0.3, 1500);
-    this.scene.add(new THREE.HemisphereLight(0xb4d2e4, 0x3a3630, 2.0));
+    this.scene.add(new THREE.HemisphereLight(0xa8d0d0, 0x2e2a26, 1.15));
+    this.scene.environment = nightEnv(r); this.scene.environmentIntensity = 0.55;
     this.runLight = new THREE.PointLight(0xbfe8ff, 18, 8, 2); this.scene.add(this.runLight);   // 러너 둘레를 밝혀 어두운 옷도 보이게
-    const sun = new THREE.DirectionalLight(0xffe2c0, 1.1); sun.position.set(-40, 80, 30); this.scene.add(sun);
+    const sun = new THREE.DirectionalLight(0xffe2c0, 0.45); sun.position.set(-40, 80, 30); this.scene.add(sun);
     this.cityG = new THREE.Group(); this.arenaG = new THREE.Group(); this.fxG = new THREE.Group();
     this.scene.add(this.cityG, this.arenaG, this.fxG);
     // 건물 가리기: 러너와 카메라 사이, 들어간 건물의 지붕·위층을 잘라 안이 보이게(FLD-06 〔제안〕)
@@ -46,16 +48,17 @@ export class View {
   async load(base, onProgress) {
     const loader = new GLTFLoader();
     const get = (u) => new Promise((res, rej) => loader.load(base + u, res, (e) => onProgress?.(u, e.loaded, e.total), rej));
-    const [city, runner] = await Promise.all([get('assets/city_zone.glb'), get('assets/runner.glb')]);
+    const [city, runner, look] = await Promise.all([get('assets/city_zone.glb'), get('assets/runner.glb'), loadLook(base + 'assets/', this.renderer)]);
+    look.u.uLk.value = 1.15;
     city.scene.traverse((o) => {
       if (!o.isMesh) return;
       if (o.name.startsWith('far_')) o.visible = true;
       const m = o.material; if (!m) return;
       const n = m.name || '';
       if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) m.emissiveIntensity = n.startsWith('fac_') ? 1.1 : n === 'signs' || n === 'shop' || n === 'led' ? 1.2 : 1.8;
-            this.patchCut(m);
+      this.patchCut(m); patchLook(m, look);
     });
-    this.cityG.add(city.scene);
+    this.cityG.add(city.scene, lampCones(look, { strength: 0.05 }));
     // 러너: 칸 이름(slot_<칸>_<변형>, scripts/dungeon_art/README.md). 지금 모델에 없는 칸은 건너뛴다
     this.runner = runner.scene; this.slots = {}; this.gems = new Set();
     this.runner.traverse((o) => {
@@ -74,7 +77,12 @@ export class View {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uRun: u.runner, uCam: u.cam, uRoom: u.room });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+#ifdef USE_INSTANCING
+  vWp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+  vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec3 uRun; uniform vec3 uCam; uniform vec4 uRoom;')
         .replace('void main() {', `void main() {
   if (vWp.y > uRoom.w && distance(vWp.xz, uRoom.xy) < uRoom.z) discard;

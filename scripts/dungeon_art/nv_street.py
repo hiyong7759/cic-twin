@@ -8,6 +8,7 @@
 """
 import math, random, colorsys
 import numpy as np
+from scipy.ndimage import gaussian_filter
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 from nv_textures import _font, MAG, CYA, ORA, BLU, VIO, WHT
 
@@ -38,6 +39,17 @@ def _mix(a, b, t):
     return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
 
 
+def normal_map(h, k=1.0):
+    """높이 그림 → 굴곡 그림(노멀맵, OpenGL 방향). 가장자리가 이어 붙는다."""
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * k; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k
+    z = np.ones_like(h); l = np.sqrt(dx * dx + dy * dy + 1); n = np.stack([-dx / l, dy / l, z / l], -1)
+    return _img(n * 127.5 + 127.5)
+
+
+def _blur(a, r):
+    return gaussian_filter(a.astype(np.float32), r, mode="wrap")
+
+
 # ───────── 바닥 ─────────
 ASPH_M, PAVE_M, CONC_M = 16.0, 8.0, 6.0          # 그림 한 장이 덮는 크기(m) — 눈으로 맞춘 값(근거 없음)
 
@@ -59,10 +71,14 @@ def asphalt(px=1024, seed=31):
         for _ in range(rng.randint(12, 40)):
             nx, ny = x + 12 * math.cos(a), y + 12 * math.sin(a); cd.line([(x, y), (nx, ny)], fill=170, width=2); x, y = nx, ny; a += rng.uniform(-.6, .6)
     g = g - 22 * np.asarray(crack.filter(ImageFilter.GaussianBlur(.7)), np.float32) / 255
-    base = np.stack([g * .96, g * 1.0, g * 1.07], -1)
-    rough = 178 - 105 * np.clip((slick - .3) * 1.3, 0, 1) - 20 * p
+    wet = np.clip((slick - .66) * 4.0, 0, 1)                      # 물기가 고여 거의 거울인 곳(비가 아니라 씻긴 길의 물기)
+    g = g * (1 - .38 * wet); base = np.stack([g * .97, g * 1.0, g * 1.03], -1)
+    rough = 150 - 62 * np.clip((slick - .2) * 1.3, 0, 1) - 20 * p; rough = rough * (1 - wet) + 26 * wet
+    grit = np.random.RandomState(seed + 9).normal(0, 1, (px, px)).astype(np.float32)
+    h = _blur(grit, 1.1) * 1.6 + _blur(grit, 3) * 2.2 - np.asarray(crack.filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255 * 1.6 + _blur(p, 1.2) * .7
+    nm = normal_map(h * (1 - .93 * wet), .24)
     mr = np.stack([np.full((px, px), 255.), rough + np.random.RandomState(3).normal(0, 7, (px, px)), np.zeros((px, px))], -1)
-    return _img(base), _img(mr)
+    return _img(base), _img(mr), nm
 
 
 def paving(px=1024, seed=41):
@@ -82,7 +98,10 @@ def paving(px=1024, seed=41):
     J = np.asarray(j.filter(ImageFilter.GaussianBlur(.8)), np.float32) / 255
     a -= 42 * J
     rough = 190 - 60 * np.clip(_noise(px, 200, .6, seed + 5) + .3, 0, 1) + 30 * J
-    return _img(np.stack([a * 1.0, a * .99, a * .98], -1)), _img(np.stack([np.full((px, px), 255.), rough, np.zeros((px, px))], -1))
+    a = a * .80 + _noise(px, 100, 5, seed + 3)
+    nm = normal_map(_blur(np.random.RandomState(seed).normal(0, 1, (px, px)).astype(np.float32), 1.2) * .8 - 2.6 * _blur(J, 1), .6)
+    wet = np.clip((_noise(px, 150, .5, seed + 6) - .35) * 3, 0, 1); rough = rough * (1 - wet) + 60 * wet; a = a * (1 - .25 * wet)
+    return _img(np.stack([a * 1.0, a * .985, a * .96], -1)), _img(np.stack([np.full((px, px), 255.), rough, np.zeros((px, px))], -1)), nm
 
 
 def concrete(px=512, seed=51):
@@ -99,8 +118,11 @@ def concrete(px=512, seed=51):
     for x in range(px // 8, px, px // 4):
         for y in range(px // 8, px, px // 4):
             d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=230)
-    a -= 34 * np.asarray(m.filter(ImageFilter.GaussianBlur(1)), np.float32) / 255
-    return _img(np.stack([a, a * .985, a * .96], -1))
+    M = np.asarray(m.filter(ImageFilter.GaussianBlur(1)), np.float32) / 255; a -= 34 * M
+    run = np.random.RandomState(seed + 5).normal(0, 1, (1, px // 5)).astype(np.float32); run = np.asarray(Image.fromarray(np.repeat(run, 4, 0), mode="F").resize((px, px), Image.BICUBIC))
+    fall = np.linspace(1, .1, px)[:, None]; a = a * (1 - .30 * np.clip(run - .4, 0, 1) * fall) * .84                     # 위에서 흘러내린 검은 물때
+    nm = normal_map(_blur(np.random.RandomState(seed).normal(0, 1, (px, px)).astype(np.float32), 1.5) * .9 - 3 * M, .6)
+    return _img(np.stack([a, a * .985, a * .94], -1)), nm
 
 
 # ───────── 건물 벽(양식 넷) ─────────
@@ -152,6 +174,13 @@ def facade_tile(theme, seed=1):
     mr = Image.new("RGB", (px, px), (255, 178 if st["pat"] != "curtain" else 110, 10 if st["pat"] != "curtain" else 120)); md = ImageDraw.Draw(mr)
     GL = (255, 24, 225); dk = tuple(int(v * .5) for v in st["wall"]); lt = tuple(min(255, int(v * 1.28)) for v in st["wall"]); ink = (14, 15, 18)
     grime = Image.new("L", (px, px), 0); gd = ImageDraw.Draw(grime)
+    if theme in ("rust", "ora", "mag"):                         # 벽돌 줄눈
+        for y in range(0, px, 10):
+            bd.line([(0, y), (px, y)], fill=tuple(int(v * .78) for v in st["wall"]), width=1)
+            for x in range((y // 10 % 2) * 12, px, 24): bd.line([(x, y), (x, y + 10)], fill=tuple(int(v * .80) for v in st["wall"]), width=1)
+    elif st["pat"] in ("grid", "fins"):                          # 판 이음 + 나사
+        for y in range(0, px, 64): bd.line([(0, y), (px, y)], fill=tuple(int(v * .84) for v in st["wall"]), width=2)
+        for x in range(0, px, 128): bd.line([(x, 0), (x, px)], fill=tuple(int(v * .80) for v in st["wall"]), width=2)
     rowk = [rng.choice((.25, .7, 1.2, 1.9)) for _ in range(FC)]
     def pick():
         ks = list(st["cols"]); return rng.choices(ks, [st["cols"][k] for k in ks])[0]
@@ -198,11 +227,25 @@ def facade_tile(theme, seed=1):
                 bd.line([(x + 6, y), (x + 6, y + c)], fill=lt, width=6); bd.line([(x0 - 12, y), (x0 - 12, y + c)], fill=dk, width=5)
     if rng.random() < .6:         # 가는 네온 한 줄(건물에만, 가는 선으로)
         y = rng.randrange(FC) * c + 10; ed.line([(0, y), (px, y)], fill=tuple(int(v * .8) for v in st["band"]), width=2)
-    g = np.asarray(grime.filter(ImageFilter.GaussianBlur(4)), np.float32)[..., None] / 255
-    base = _img(np.asarray(base, np.float32) * (1 - .55 * g))
+    if st["pat"] == "grid":                                       # 세로 배관 + 가로 전선관
+        for _ in range(3):
+            x = rng.randrange(FC) * c + rng.choice((-6, 4)); w = rng.choice((5, 7, 10))
+            bd.rectangle([x, 0, x + w, px], fill=dk); bd.line([(x + 1, 0), (x + 1, px)], fill=lt, width=2); md.rectangle([x, 0, x + w, px], fill=(255, 120, 120))
+            for y in range(0, px, 128): bd.rectangle([x - 3, y + 60, x + w + 3, y + 66], fill=ink)
+        y = rng.randrange(FC) * c + 12; bd.line([(0, y), (px, y)], fill=ink, width=5)
+    for _ in range(26): x = rng.randrange(px); y = rng.randrange(px); gd.line([(x, y), (x, y + rng.randint(60, 320))], fill=rng.randint(40, 120), width=rng.randint(4, 16))
+    glass = np.asarray(mr, np.float32)[..., 2] / 255 * (np.asarray(mr, np.float32)[..., 1] < 60)
+    lum = np.asarray(base.convert("L"), np.float32); hp = (lum - _blur(lum, 6)) / 255
+    hgt = -_blur(glass, 1.6) * 4.2 + np.where(glass > .3, 0, hp * 9)
+    nm = normal_map(hgt, .7).resize((px // 2, px // 2), Image.BILINEAR)
+    g = np.asarray(grime.filter(ImageFilter.GaussianBlur(5)), np.float32)[..., None] / 255
+    ao = np.clip(_blur(glass, 9) - glass * 2, 0, 1)[..., None]                  # 창 둘레가 살짝 어둡다
+    B = np.asarray(base, np.float32); m_ = B.mean(-1, keepdims=True); B = m_ + (B - m_) * .82
+    big_ = 1 + _noise(px, 256, .10, seed + 21)[..., None]
+    base = _img(B * (1 - .62 * g) * (1 - .30 * ao) * big_ * .86)
     e = np.asarray(emi, np.float32); big = np.tile(e, (3, 3, 1))
     bl = np.asarray(_img(big).resize((px * 3 // 2, px * 3 // 2), Image.BILINEAR).filter(ImageFilter.GaussianBlur(4)).resize((px * 3, px * 3), Image.BILINEAR), np.float32)[px:2 * px, px:2 * px]
-    return base, _img(e + bl * .28), mr.resize((px // 2, px // 2), Image.BILINEAR)
+    return base, _img(e + bl * .28), mr.resize((px // 2, px // 2), Image.BILINEAR), nm
 
 
 # ───────── 1층 가게 앞면 ─────────
@@ -499,3 +542,59 @@ def led_atlas():
         _txt(d, (x, 230), AD_WIDE[i], 170, fg, maxw=450); d.rectangle([x - 150, 350, x + 150, 358], fill=fg)
         at.paste(panel(wd, 512, 256), ((i % 4) * 512, (i // 4) * 256))
     return at
+
+
+# ───────── 덧붙이는 그림(벽보·낙서·맨홀·얼룩). 바탕이 투명하다 ─────────
+DECAL_N = 5          # 가로·세로 다섯 칸, 한 칸 256 px
+DECALS = {"poster": range(0, 8), "graf": range(8, 15), "manhole": (15,), "grate": (16,), "oil": (17, 18), "paper": (19, 20), "leak": (21, 22), "arrow": (23,), "patch": (24,)}
+
+
+def decal_uv(i):
+    c, r = i % DECAL_N, i // DECAL_N; e = .004; return (c / DECAL_N + e, 1 - (r + 1) / DECAL_N + e, (c + 1) / DECAL_N - e, 1 - r / DECAL_N - e)
+
+
+def decal_atlas(seed=91):
+    rng = random.Random(seed); C = 256; im = Image.new("RGBA", (C * DECAL_N, C * DECAL_N), (0, 0, 0, 0)); R = np.random.RandomState(seed)
+    def put(i, c): im.paste(c, ((i % DECAL_N) * C, (i // DECAL_N) * C))
+    def rough_edge(c, amt=.5):                                       # 찢기고 바랜 가장자리
+        a = np.asarray(c, np.float32).copy(); n = _noise(C, 24, .5, rng.randrange(999), wrap=False) + _noise(C, 8, .3, rng.randrange(999), wrap=False); a[..., 3] *= (n > -amt - .35); a[..., :3] *= (.80 + .2 * np.clip(n + .6, 0, 1))[..., None]; return _img4(a)
+    txt = ["실종", "방 있음", "VOTE 0", "임플란트 반값", "LIVE 금요일", "구함", "NO DATA", "혁명?"]; pal = [((196, 186, 160), (30, 26, 24)), ((172, 44, 34), (236, 224, 196)), ((28, 60, 70), (214, 190, 90)), ((210, 170, 46), (24, 20, 18)), ((36, 34, 40), (210, 60, 120)), ((186, 190, 186), (150, 30, 26))]
+    for k, i in enumerate(DECALS["poster"]):
+        c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c)
+        for (x, y, w, h) in ((22 + rng.randint(-8, 8), 14, 118, 170), (128, 40 + rng.randint(-10, 20), 110, 160)) if k % 2 else ((40, 10, 170, 236),):
+            bg, fg = rng.choice(pal); d.rectangle([x, y, x + w, y + h], fill=bg + (255,)); t = rng.choice(txt); f = ImageFont.truetype(F_KR, 40)
+            sz = int(40 * min(2.2, (w - 14) / max(1, d.textlength(t, font=f)))); d.text((x + w / 2, y + h * .16), t, font=ImageFont.truetype(F_KR, sz), fill=fg + (255,), anchor="mm")
+            cx, cy = x + w / 2, y + h * .55; q = w * .28; d.ellipse([cx - q * .62, cy - q, cx + q * .62, cy + q * .5], fill=fg + (255,)); d.pieslice([cx - q * 1.3, cy + q * .3, cx + q * 1.3, cy + q * 2.6], 180, 360, fill=fg + (255,))
+            for j in range(3): d.rectangle([x + 10, y + h - 26 + j * 7, x + w - 10 - rng.randint(0, 40), y + h - 23 + j * 7], fill=fg + (230,))
+        put(i, rough_edge(c))
+    tags = ["NOVA", "V", "깨어나", "0x00", "RUN!", "신경", "ㅋㅋㅋ"]; ink = [(220, 60, 120), (60, 200, 190), (230, 190, 60), (225, 225, 220), (230, 90, 50), (120, 200, 90), (150, 110, 220)]
+    for k, i in enumerate(DECALS["graf"]):
+        c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c); w = tags[k]; f = ImageFont.truetype(F_BLACK if w.isascii() else F_KR, 100); sz = int(100 * min(1.6, 200 / max(1, d.textlength(w, font=f)))); f = ImageFont.truetype(F_BLACK if w.isascii() else F_KR, sz)
+        d.text((C / 2 + 5, C / 2 + 6), w, font=f, fill=(12, 12, 14, 235), anchor="mm", stroke_width=9, stroke_fill=(12, 12, 14, 235)); d.text((C / 2, C / 2), w, font=f, fill=ink[k] + (240,), anchor="mm", stroke_width=3, stroke_fill=tuple(min(255, v + 60) for v in ink[k]) + (240,))
+        for _ in range(7): x = rng.randint(40, 216); y = C // 2 + rng.randint(10, 40); d.line([(x, y), (x, y + rng.randint(20, 70))], fill=ink[k] + (190,), width=3)
+        c = c.rotate(rng.uniform(-9, 9), resample=Image.BICUBIC); a = np.asarray(c, np.float32).copy(); a[..., 3] *= np.clip(_noise(C, 10, .35, k, wrap=False) + 1.0, .2, 1); put(i, _img4(a))
+    c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c); d.ellipse([8, 8, 248, 248], fill=(48, 47, 46, 255)); d.ellipse([20, 20, 236, 236], outline=(18, 18, 18, 255), width=6)
+    for x in range(40, 220, 20):
+        for y in range(40, 220, 20):
+            if math.hypot(x - 128, y - 128) < 92: d.rectangle([x, y, x + 9, y + 9], fill=(74, 72, 70, 255))
+    put(15, c)
+    c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c); d.rectangle([6, 60, 250, 196], fill=(58, 57, 55, 255))
+    for x in range(16, 246, 14): d.rectangle([x, 72, x + 7, 184], fill=(6, 6, 7, 255))
+    put(16, c)
+    yy, xx = np.mgrid[0:C, 0:C] / C - .5
+    for i, col in ((17, (10, 10, 11)), (18, (16, 13, 10)), (21, (8, 8, 9)), (22, (52, 30, 16)), (24, (28, 28, 30))):
+        n = _noise(C, 40, .12, i, wrap=False) + _noise(C, 14, .05, i + 5, wrap=False)
+        if i in (17, 18): al = np.clip((.36 + n - np.hypot(xx, yy)) * 5, 0, .85)
+        elif i == 24: al = np.clip((.42 + n * .3 - np.maximum(abs(xx), abs(yy))) * 14, 0, .9)
+        else: st_ = np.asarray(Image.fromarray(np.repeat(R.normal(0, 1, (1, 40)).astype(np.float32), 4, 0), mode="F").resize((C, C), Image.BICUBIC)); al = np.clip(st_ * .5 + .1, 0, 1) * np.clip(.5 - yy, 0, 1) ** 1.3 * np.clip((.5 - abs(xx)) * 6, 0, 1) * .85
+        put(i, _img4(np.dstack([np.full((C, C), v, np.float32) for v in col] + [al * 255])))
+    for i in (19, 20):
+        c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c)
+        for _ in range(9):
+            x, y, a, w, h = rng.uniform(40, 216), rng.uniform(40, 216), rng.uniform(0, 3), rng.uniform(10, 26), rng.uniform(8, 18); q = [(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a)) for u, v in ((-w, -h), (w, -h), (w, h), (-w, h))]; g = rng.randint(90, 180); d.polygon(q, fill=(g, g, int(g * .93), 255))
+        put(i, c)
+    return im
+
+
+def _img4(a):
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")

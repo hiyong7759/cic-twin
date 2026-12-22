@@ -16,6 +16,25 @@ import nv_street as NS
 import nv_textures as NT
 
 FL = NT.WIN_H            # 한 층 높이(m)
+LIGHTS = []              # 실시간 화면용 바닥 빛 (x, y, 높이, r, g, b, 세기, 퍼짐 m). build_city.py 가 light.jpg 로 굽는다
+MEAN = {}                # 재질 이름 → 그림 칸 평균색 함수
+INST = []                # 복제해 놓을 물건 (원형 이름, x, y, z, yaw, 크기). 원형은 nv_props.py
+
+
+def put(n, x, y, z=0.0, yaw=0.0, s=1.0):
+    INST.append((n, x, y, z, yaw, s))
+
+
+def decal(mb, a, t, n, s, z, w, h, i, off=.03):
+    """벽에 붙은 벽보·낙서·물때. a 에서 t 방향으로 s m, 높이 z 에 가운데가 온다."""
+    u0, v0, u1, v1 = NS.decal_uv(i); P = lambda q, zz: (a[0] + t[0] * q + n[0] * off, a[1] + t[1] * q + n[1] * off, zz)
+    mb.quad("decal", [P(s - w / 2, z - h / 2), P(s + w / 2, z - h / 2), P(s + w / 2, z + h / 2), P(s - w / 2, z + h / 2)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+
+
+def decal_g(mb, x, y, yaw, w, h, i, z=.02):
+    """바닥에 깔린 맨홀·기름때·종이."""
+    u0, v0, u1, v1 = NS.decal_uv(i); c, d = math.cos(yaw), math.sin(yaw); P = lambda p, q: (x + p * c - q * d, y + p * d + q * c, z)
+    mb.quad("decal", [P(-w / 2, -h / 2), P(w / 2, -h / 2), P(w / 2, h / 2), P(-w / 2, h / 2)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
 
 
 # ───────── 기본 ─────────
@@ -187,12 +206,15 @@ def highway(mb, path, w, pier_ok, rng, pier_gap=32.0, lamp_gap=20.0, ads=0):
         if int(s / 10) % 2 == 0:
             for o in (-hw * .33, hw * .33):
                 ribbon(mb, "mark_w", [at(f, o, 0)[:2], at(g, o, 0)[:2]], .14, (f[0][2] + g[0][2]) / 2 + .02, dash=(4, 99))
+        for o, rr in ((-.20, .42), (-.10, .28), (.22, .5)):              # 밑면을 따라가는 배관
+            mb.beam("metal" if rr > .3 else "metal_d", at(f, hw * o, -2.5 - rr / 2 - .05), at(g, hw * o, -2.5 - rr / 2 - .05), rr)
+        if int(s / 10) % 2: c = at(f, 0, -2.62); mb.box("metal_d", c, (.12, hw * .62, .10), math.atan2(f[1][1], f[1][0]), bottom=True)
         yaw = math.atan2(f[1][1], f[1][0])
         if s >= nl:                                              # 밑면 막대 등
-            nl += lamp_gap; c = at(f, 0, -2.56); mb.box("lamp", (c[0], c[1], c[2]), (.3, 3.4, .1), yaw, bottom=True)
+            nl += lamp_gap; c = at(f, 0, -3.15); glow(c[0], c[1], c[2], (.86, 1.0, .93), 1.5, 7.0); mb.box("lamp", (c[0], c[1], c[2]), (.3, 3.4, .1), yaw, bottom=True)
         if s >= npier:
             if pier_ok(f[0]):
-                npier = s + pier_gap; pier(mb, f, w); k_ += 1
+                npier = s + pier_gap; pier(mb, f, w, rng); k_ += 1
                 if ads and k_ % ads == 0:                        # 기둥에 매단 세로 광고판(양면, 차가 오는 쪽을 본다)
                     for sd in (-1, 1):
                         pier_ad(mb, f, sd, rng)
@@ -201,7 +223,7 @@ def highway(mb, path, w, pier_ok, rng, pier_gap=32.0, lamp_gap=20.0, ads=0):
         s += L
 
 
-def pier(mb, f, w):
+def pier(mb, f, w, rng=None):
     """고가 기둥: 팔각 기둥이 위에서 양옆으로 벌어져 상자보를 받친다."""
     (x, y, z), t, n = f; top = z - 1.6
     def sec(hw, hd, h):
@@ -209,6 +231,13 @@ def pier(mb, f, w):
         return [(x + n[0] * a * hw + t[0] * b * hd, y + n[1] * a * hw + t[1] * b * hd, h) for a, b in ((-1, -c), (-1 + c * .6, -1), (1 - c * .6, -1), (1, -c), (1, c), (1 - c * .6, 1), (-1 + c * .6, 1), (-1, c))]
     mb.loft("conc", [sec(1.7, 1.1, 0), sec(1.6, 1.0, top - 5.5)], cap=False)
     mb.loft("conc", [sec(1.6, 1.0, top - 5.5), sec(2.6, 1.05, top - 3.0), sec(w * .36, 1.15, top - .9), sec(w * .36, 1.15, top)], cap=False)
+    if rng:
+        for sd in (-1, 1):                                                  # 앞뒤 면(차가 보는 쪽)에 낙서·벽보·물때, 아래에 노란·검은 띠
+            tn, nn = (n[0] * -sd, n[1] * -sd), (t[0] * sd, t[1] * sd); a = (x + t[0] * sd * 1.09, y + t[1] * sd * 1.09)
+            decal(mb, a, tn, nn, 0, z - 6.5, 2.6, 6, rng.choice((21, 22)), .05)
+            if rng.random() < .75: decal(mb, a, tn, nn, rng.uniform(-.2, .2), 1.9, 2.4, 2.4, rng.randrange(8, 15), .06)
+            else: [decal(mb, a, tn, nn, q, 1.7, .95, .95, rng.randrange(8), .06) for q in (-.6, .5)]
+            for k in range(6): c = a[0] + tn[0] * (-1.05 + k * .42) + nn[0] * .03, a[1] + tn[1] * (-1.05 + k * .42) + nn[1] * .03; mb.box("mark_y" if k % 2 else "trim_d", (*c, .55), (.42, .05, .22), math.atan2(tn[1], tn[0]))
 
 
 def pier_ad(mb, f, sd, rng, w=3.0):
@@ -218,6 +247,7 @@ def pier_ad(mb, f, sd, rng, w=3.0):
     for d, k in ((-.16, 1), (.16, -1)):
         a, b = P(o0, d), P(o0 + w, d); u0, v0, u1, v1 = NT.led_uv(16 + rng.randrange(16)); fw = (k * sd) < 0
         if not fw: a, b = b, a
+        glow((a[0] + b[0]) / 2 - t[0] * k * 3.2, (a[1] + b[1]) / 2 - t[1] * k * 3.2, z0, MEAN["led"]((u0, v0, u1, v1)) if "led" in MEAN else (1, 1, 1), 1.1, 3.6)
         mb.quad("led", [(*a, z0), (*b, z0), (*b, z0 + h), (*a, z0 + h)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
     c = P(o0 + w / 2, 0); yaw = math.atan2(n[1], n[0])
     for zz in (z0 - .08, z0 + h + .08):
@@ -253,7 +283,13 @@ def relief(mb, th, info, z0, z1, rng, tall, street=None):
                 s = rng.uniform(.6, 1.4); mb.beam("metal_d", (*[at(s)[q] + n[q] * .16 for q in (0, 1)], z0), (*[at(s)[q] + n[q] * .16 for q in (0, 1)], z1), .2)
                 for _ in range(min(4, int(L * H / 160)) if fr else 0):      # 실외기
                     p = at(rng.uniform(1.5, L - 1.5)); z = math.floor(rng.uniform(z0 + 2, z1 - 2) / FL) * FL + .5
-                    mb.box("metal", (p[0] + n[0] * .3, p[1] + n[1] * .3, z), (1.0, .55, .75), math.atan2(t[1], t[0]), bottom=True)
+                    put("acunit", p[0], p[1], z, math.atan2(n[1], n[0]))
+                if fr and L > 8 and z0 < 12 and rng.random() < .5:              # 비상계단: 길 쪽 벽을 따라 지그재그
+                    c = at(rng.uniform(2.8, L - 2.8)); f = max(2, math.ceil(z0 / FL)); top = min(z1 - 1, f * FL + 9 * FL)
+                    while f * FL < top:
+                        put("escape", c[0] + n[0] * .3, c[1] + n[1] * .3, f * FL, math.atan2(n[1], n[0])); f += 1
+                if fr:
+                    for _ in range(int(L / 7)): decal(mb, a, t, n, rng.uniform(1.5, L - 1.5), rng.uniform(z0 + 2, min(z1, z0 + 22)), 2.6, 5, rng.choice((21, 21, 22)), .02)
         elif pat == "ribbon":
             z = math.ceil(z0 / FL + 1) * FL
             while z < z1 - 1:
@@ -321,6 +357,7 @@ def clutter(mb, ring, z, rng, n=3):
         return
     p = max(p.geoms, key=lambda g: g.area) if hasattr(p, "geoms") else p
     x0, y0, x1, y1 = p.bounds; yaw = math.atan2(ring[1][1] - ring[0][1], ring[1][0] - ring[0][0])
+    big = p.area > 160
     for _ in range(n):
         for _t in range(8):
             q = Point(rng.uniform(x0, x1), rng.uniform(y0, y1))
@@ -328,23 +365,25 @@ def clutter(mb, ring, z, rng, n=3):
         else:
             continue
         k = rng.random()
-        if k < .45:
-            for i in range(rng.randint(1, 3)):
-                mb.box("metal", (q.x + math.cos(yaw) * 1.7 * i, q.y + math.sin(yaw) * 1.7 * i, z + .6), (1.4, 1.0, 1.1), yaw)
-        elif k < .62:
-            r = rng.uniform(.9, 1.5); h = rng.uniform(1.8, 3); mb.ring("metal", (q.x, q.y), z + .7, r, h, 10); mb.poly("metal", [(q.x + r * math.cos(a * math.pi / 5), q.y + r * math.sin(a * math.pi / 5), z + .7 + h) for a in range(10)])
-            for a in (0, 1.57, 3.14, 4.71): mb.beam("metal_d", (q.x + r * .7 * math.cos(a), q.y + r * .7 * math.sin(a), z), (q.x + r * .7 * math.cos(a), q.y + r * .7 * math.sin(a), z + .8), .14)
-        elif k < .8:
-            mb.box("trim_c", (q.x, q.y, z + 1.3), (3.2, 2.6, 2.6), yaw); mb.box("metal_d", (q.x + 1.62 * math.cos(yaw), q.y + 1.62 * math.sin(yaw), z + 1.0), (.06, 1.0, 2.0), yaw)
+        if k < .42 and p.buffer(-1).contains(q): put("roofac", q.x, q.y, z, yaw + rng.choice((0, math.pi / 2)))
+        elif k < .56 and big: put("rooftank", q.x, q.y, z, yaw)
+        elif k < .70: put("dish", q.x, q.y, z, rng.uniform(0, 6.28), rng.uniform(.8, 1.6))
+        elif k < .86: mb.box("trim_c", (q.x, q.y, z + 1.3), (3.2, 2.6, 2.6), yaw); mb.box("lamp_w", (q.x + 1.64 * math.cos(yaw), q.y + 1.64 * math.sin(yaw), z + 2.35), (.06, .5, .08), yaw)
         else:
-            L = min(8, math.sqrt(p.area) * .6); mb.box("metal", (q.x, q.y, z + .75), (L, .7, .6), yaw)
+            L = min(9, math.sqrt(p.area) * .6); mb.box("metal", (q.x, q.y, z + .75), (L, .7, .6), yaw); mb.box("metal", (q.x + math.cos(yaw) * L / 2, q.y + math.sin(yaw) * L / 2, z + .5), (.7, .7, 1.1), yaw)
 
 
 # ───────── 1층 · 간판 ─────────
+def glow(x, y, z, c, k, w):
+    LIGHTS.append((x, y, z, *c, min(k, 1.5), min(w, 8.0)))
+
+
 def panel(mb, mat, a, t, n, s0, s1, z0, z1, off, uv, back=None):
     """벽 앞에 띄운 그림 판 + 벽까지 닫는 옆면(상자 간판처럼 두께가 보인다)."""
     P = lambda s, o: (a[0] + t[0] * s + n[0] * o, a[1] + t[1] * s + n[1] * o)
     p, q = P(s0, off), P(s1, off); u0, v0, u1, v1 = uv
+    if mat in MEAN and z0 < 22 and s1 - s0 > 1.2:
+        d = 1.6 + z0 * .35; m = P((s0 + s1) / 2, off + d); glow(m[0], m[1], z0, MEAN[mat](uv), (s1 - s0) * (z1 - z0) / 24 * (1.0 if mat != 'signs' else .5), 2.2 + (s1 - s0) * .45 + z0 * .3)
     mb.quad(mat, [(*p, z0), (*q, z0), (*q, z1), (*p, z1)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
     if back:
         r, s = P(s0, 0), P(s1, 0)
@@ -369,11 +408,21 @@ def shopfront(mb, a, b, L, n, rng):
             uv = NT.led_uv(rng.randrange(16)) if led else NT.sign_uv(rng.randrange(32)); h = ww / 2 if led else ww / 4
             panel(mb, "led" if led else "signs", a, t, n, c - ww / 2, c + ww / 2, 4.5, 4.5 + h, .4, uv, back="trim_d")
     slab(mb, "trim_d", a, b, n, 4.0, .45, .34)
+    if L > 9:
+        z = 6.0; A = lambda q, o: (a[0] + t[0] * q + n[0] * o, a[1] + t[1] * q + n[1] * o, z)
+        if rng.random() < .6:
+            mb.beam("metal", A(.4, .42), A(L - .4, .42), .46); q = 1.5
+            while q < L: mb.beam("metal_d", A(q, .02), A(q, .72), .1); q += 3.0
+    for _ in range(int(L / 5)):
+        k = rng.random(); q = rng.uniform(1, L - 1)
+        if k < .55: decal(mb, a, t, n, round((q - s) / w) * w + s, 1.55, .9, .9, rng.randrange(8), .34)
 
 
 def blade(mb, p, n, z, w, rng, i=None):
     """벽에서 길 쪽으로 튀어나온 세로 네온 간판(양면)."""
-    u0, v0, u1, v1 = NS.blade_uv(rng.randrange(32) if i is None else i); h = w * 4; t = (-n[1], n[0]); o0, o1 = .35, .35 + w
+    u0, v0, u1, v1 = NS.blade_uv(rng.randrange(32) if i is None else i)
+    if z < 14 and "blade" in MEAN: glow(p[0] + n[0] * 1.6, p[1] + n[1] * 1.6, z, MEAN["blade"]((u0, v0, u1, v1)), w * .8, 3.5)
+    h = w * 4; t = (-n[1], n[0]); o0, o1 = .35, .35 + w
     P = lambda o, s: (p[0] + n[0] * o + t[0] * s, p[1] + n[1] * o + t[1] * s)
     a, b = P(o0, -.11), P(o1, -.11); c, d = P(o0, .11), P(o1, .11)
     mb.quad("blade", [(*a, z), (*b, z), (*b, z + h), (*a, z + h)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
@@ -442,6 +491,7 @@ def lamp(mb, p, n, rng):
     H = rng.choice((8.5, 9.0, 9.5)); yaw = math.atan2(n[1], n[0]); P = lambda o, z: (p[0] + n[0] * o, p[1] + n[1] * o, z)
     mb.box("metal_d", P(0, H / 2), (.24, .24, H), yaw); 
     mb.beam("metal_d", P(0, H - 1.4), P(1.3, H), .14); mb.box("metal_d", P(2.1, H), (4.4, .3, .16), yaw)
+    glow(*P(2.9, 0)[:2], H, (.86, 1.0, .93), 1.5, 5.6)
     mb.box("lamp", P(2.5, H - .14), (3.4, .4, .12), yaw, bottom=True)
 
 
@@ -462,7 +512,7 @@ def stall(mb, x, y, yaw, rng):
     c = A(.4, 0, .5); mb.box("trim_c", c, (.7, 3.2, 1.0), yaw); c = A(.4, 0, 1.04); mb.box("trim_d", c, (.85, 3.4, .08), yaw)
     for l in (-1.1, -.4, .4, 1.1):
         c = A(.35, l, 1.22); mb.box(rng.choice(("awn_r", "awn_y", "awn_t", "metal")), c, (.4, .5, .28), yaw)
-    c = A(.3, 0, 2.3); mb.box("lamp_w", c, (.12, 2.6, .08), yaw, bottom=True)
+    glow(*A(.6, 0, 0)[:2], 2.3, (1.0, .66, .36), 1.3, 2.4); c = A(.3, 0, 2.3); mb.box("lamp_w", c, (.12, 2.6, .08), yaw, bottom=True)
     for l in (-1, 0, 1):
         c = A(1.35, l, .45); mb.box("metal_d", c, (.32, .32, .06), yaw); mb.beam("metal_d", A(1.35, l, 0), A(1.35, l, .45), .08)
 
@@ -474,3 +524,37 @@ def cable(mb, a, b, sag, w=.05):
         t = i / 6; q = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t))
         if p: mb.beam("trim_d", p, q, w)
         p = q
+
+
+def footbridge(mb, p, q, z, rng):
+    """육교: 양쪽 인도의 계단탑 사이를 잇는 쇠 뼈대 다리 + 지붕 + 막대 등."""
+    L = math.dist(p, q); t = ((q[0] - p[0]) / L, (q[1] - p[1]) / L); n = (-t[1], t[0]); yaw = math.atan2(t[1], t[0]); w = 1.5
+    P = lambda s, o, h: (p[0] + t[0] * s + n[0] * o, p[1] + t[1] * s + n[1] * o, z + h); m = P(L / 2, 0, 0)
+    mb.box("trim_d", (*m[:2], z), (L, 2 * w, .35), yaw, bottom=True); mb.box("trim_d", (*m[:2], z + 3.0), (L, 2 * w + .5, .12), yaw, bottom=True)
+    k = max(2, int(L / 3))
+    for sd in (-w, w):
+        for h, b in ((.25, .22), (1.15, .08), (2.9, .2)): mb.beam("metal_d", P(0, sd, h), P(L, sd, h), b)
+        for i in range(k + 1): mb.beam("metal_d", P(L * i / k, sd, 0), P(L * i / k, sd, 3), .12)
+        for i in range(k): a, b = (0, 1) if i % 2 else (1, 0); mb.beam("metal_d", P(L * (i + a) / k, sd, .2), P(L * (i + b) / k, sd, 2.9), .09)
+        c = P(L / 2, sd * 1.03, -.05); mb.box("lamp_w", c, (L * .96, .05, .06), yaw)
+    for i in range(0, k, 2): mb.box("lamp", P(L * (i + .5) / k, 0, 2.86), (1.6, .14, .06), yaw, bottom=True)
+    for s0, d in ((0, -1), (L, 1)):                      # 계단
+        for sd in (-w, w): mb.beam("metal_d", P(s0, sd, -.05), P(s0 + d * .01, sd, -z), .3)
+        N = int(z / .19); u = n
+        for i in range(N):
+            f = i / N; c = P(s0 + d * .0, 0, 0); x, y = c[0] + u[0] * (w + f * z * 1.5), c[1] + u[1] * (w + f * z * 1.5); mb.box("trim_c", (x, y, z * (1 - f) - .09), (1.9, .3, .06), yaw)
+        for e in (-.95, .95): A = P(s0 + e, w, 0); B = (A[0] + u[0] * z * 1.5, A[1] + u[1] * z * 1.5, .1); mb.beam("trim_d", A, B, .22); mb.beam("metal_d", (A[0], A[1], A[2] + 1), (B[0], B[1], 1.1), .07)
+
+
+def gantry(mb, p, n, w, t, rng):
+    """차로 위 안내판 틀: 길 폭 w 를 가로지르는 쇠 틀 + 차로마다 전광 판. n = 길을 가로지르는 방향."""
+    yaw = math.atan2(n[1], n[0]); P = lambda o, z, d=0: (p[0] + n[0] * o + t[0] * d, p[1] + n[1] * o + t[1] * d, z); H = 6.6
+    for o in (0, w): mb.box("metal_d", P(o, H / 2), (.3, .3, H), yaw)
+    for h in (H, H + .9): mb.beam("metal_d", P(0, h), P(w, h), .14); mb.beam("metal_d", P(0, h, .6), P(w, h, .6), .14)
+    k = int(w / 1.2)
+    for i in range(k): mb.beam("metal_d", P(w * i / k, H + .9 * (i % 2)), P(w * (i + 1) / k, H + .9 * ((i + 1) % 2)), .07)
+    for i in range(max(1, int(w / 4))):
+        c = w * (i + .5) / max(1, int(w / 4)); mb.box("trim_d", P(c, H + .45, -.2), (3.0, .16, 1.5), yaw); a = P(c, 0, -.29)[:2]; tn = (-n[0], -n[1])
+        g = rng.choice(("neon_grn", "neon_grn", "neon_red", "neon_ylw"))
+        for q in range(3): mb.beam(g, P(c - .9, H + .15 + q * .28, -.30), P(c - .5 - .1 * abs(q - 1), H + .15 + q * .28, -.30), .05)
+        for q in range(2): mb.beam("lamp_w", P(c - .1, H + .28 + q * .34, -.30), P(c + 1.2 - q * .4, H + .28 + q * .34, -.30), .07)

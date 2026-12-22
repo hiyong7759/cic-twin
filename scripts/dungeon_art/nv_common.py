@@ -43,7 +43,7 @@ def load_img(path, srgb=True):
 
 
 def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_tex=None, emit_tex=None,
-             rough=0.6, metal=0.0, double=False, alpha=None, mr_tex=None):
+             rough=0.6, metal=0.0, double=False, alpha=None, mr_tex=None, nm_tex=None, nm_k=1.0, cut=False):
     """재질 하나. base/emit 은 sRGB 0~1. 그림이 있으면 그림이 색을 대신한다."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -56,6 +56,11 @@ def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_
         nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
     else:
         bsdf.inputs["Base Color"].default_value = (*srgb2lin(base), 1)
+    if base_tex and cut:     # 바탕이 투명한 그림(벽보·낙서)
+        nt.links.new(t.outputs["Alpha"], bsdf.inputs["Alpha"])
+    if nm_tex:      # 굴곡 그림
+        t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = load_img(nm_tex, False); nn = nt.nodes.new("ShaderNodeNormalMap"); nn.inputs["Strength"].default_value = nm_k
+        nt.links.new(t2.outputs["Color"], nn.inputs["Color"]); nt.links.new(nn.outputs["Normal"], bsdf.inputs["Normal"])
     if mr_tex:      # 금속·거칠기 그림(G=거칠기, B=금속): 벽은 거칠고 창은 유리처럼 반사
         t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(mr_tex, False)
         sep = nt.nodes.new("ShaderNodeSeparateColor")
@@ -201,9 +206,20 @@ class MB:
                     faces.append(b.faces.new(ring))
                 except ValueError:
                     pass
-        for f in faces:
-            for l in f.loops:
-                l[uvl].uv = (0.5, 0.5)
+        T = self.tile.get(mat)
+        if T:                       # 둘레·길이를 따라 그림을 되풀이(고가 기둥에 콘크리트 결이 보이게)
+            per = [0.0]
+            for j in range(n): per.append(per[-1] + (vs[0][(j + 1) % n].co - vs[0][j].co).length)
+            run = [0.0]
+            for i in range(len(vs) - 1): run.append(run[-1] + (vs[i + 1][0].co - vs[i][0].co).length)
+            for q, f in enumerate(faces[:(len(vs) - 1) * n]):
+                i, j = divmod(q, n)
+                for l, (a_, b_) in zip(f.loops, ((per[j], run[i]), (per[j + 1], run[i]), (per[j + 1], run[i + 1]), (per[j], run[i + 1]))):
+                    l[uvl].uv = (a_ / T, b_ / T)
+        else:
+            for f in faces:
+                for l in f.loops:
+                    l[uvl].uv = (0.5, 0.5)
         bmesh.ops.recalc_face_normals(b, faces=faces)
         return faces
 

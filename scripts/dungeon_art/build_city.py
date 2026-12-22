@@ -11,6 +11,7 @@ from nv_common import *
 import nv_textures as NT
 import nv_street as NS
 import city_kit as K
+import nv_props as NP
 from shapely.geometry import Polygon, MultiPolygon, Point, LineString, box as sbox
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
@@ -26,6 +27,7 @@ ap.add_argument("--seed", type=int, default=7)
 ap.add_argument("--no-glb", action="store_true")
 ap.add_argument("--day", action="store_true", help="낮 렌더: 네온·창·가로등 빛을 모두 끄고 해와 하늘빛만으로 그린다(사용자 \"낮에는 어떻게 되는지 … 조명 없는 상태\")")
 ap.add_argument("--tex", type=int, default=4096, help="바닥 그림 크기")
+ap.add_argument("--blend", default="", help="장면을 .blend 로 저장(빛·합성만 바꿔 다시 찍을 때)")
 ap.add_argument("--gpu", action="store_true", help="GPU(Mac 은 Metal)로 렌더. 없으면 CPU")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -56,9 +58,9 @@ t0 = time.time()
 sc = reset_scene()
 mats = {}
 for i, th in enumerate(NT.THEMES):
-    b, e, m = NS.facade_tile(th, seed=11 + i)
+    b, e, m, nm_ = NS.facade_tile(th, seed=11 + i); nm_.save(f"{TEX}/fac_{th}_n.png")
     b.save(f"{TEX}/fac_{th}_b.png"); e.save(f"{TEX}/fac_{th}_e.png"); m.save(f"{TEX}/fac_{th}_m.png")
-    mats["fac_" + th] = make_mat("fac_" + th, base_tex=f"{TEX}/fac_{th}_b.png", emit_tex=f"{TEX}/fac_{th}_e.png", mr_tex=f"{TEX}/fac_{th}_m.png")
+    mats["fac_" + th] = make_mat("fac_" + th, base_tex=f"{TEX}/fac_{th}_b.png", emit_tex=f"{TEX}/fac_{th}_e.png", mr_tex=f"{TEX}/fac_{th}_m.png", nm_tex=f"{TEX}/fac_{th}_n.png")
 NS.shop_signs().save(f"{TEX}/signs.png")
 for _t in NT.THEMES:
     mats["fac_" + _t]["nv_rb"] = 0.6     # 렌더 때 창 빛은 네온보다 약하게(그림처럼 어두운 벽 + 도드라지는 네온)
@@ -68,8 +70,8 @@ mats["led"]["nv_rb"] = 0.6
 mats["signs"] = make_mat("signs", base=(0.01, 0.01, 0.02), emit_tex=f"{TEX}/signs.png", rough=0.4, double=True)
 def tex2(name, pair, **kw):
     """(바탕, 금속·거칠기) 그림 두 장으로 재질 하나."""
-    pair[0].save(f"{TEX}/{name}_b.png"); pair[1].save(f"{TEX}/{name}_m.png")
-    mats[name] = make_mat(name, base_tex=f"{TEX}/{name}_b.png", mr_tex=f"{TEX}/{name}_m.png", **kw)
+    pair[0].save(f"{TEX}/{name}_b.png"); pair[1].save(f"{TEX}/{name}_m.png"); pair[2].save(f"{TEX}/{name}_n.png")
+    mats[name] = make_mat(name, base_tex=f"{TEX}/{name}_b.png", mr_tex=f"{TEX}/{name}_m.png", nm_tex=f"{TEX}/{name}_n.png", **kw)
 
 
 tex2("ground", NS.asphalt())                # 차도 아스팔트(16 m 마다 되풀이). 예전 4096 그림 한 장(보라 거울 바닥)을 대신한다
@@ -78,7 +80,12 @@ sb_, se_ = NS.shop_atlas(); sb_.save(f"{TEX}/shop_b.png"); se_.save(f"{TEX}/shop
 mats["shop"] = make_mat("shop", base_tex=f"{TEX}/shop_b.png", emit_tex=f"{TEX}/shop_e.png", rough=0.25); mats["shop"]["nv_rb"] = 0.6
 NS.blade_atlas().save(f"{TEX}/blade.png")
 mats["blade"] = make_mat("blade", base=(0.02, 0.02, 0.025), emit_tex=f"{TEX}/blade.png", rough=0.4); mats["blade"]["nv_rb"] = 0.8
-NS.concrete().save(f"{TEX}/conc_b.png")
+cb_, cn_ = NS.concrete(); cb_.save(f"{TEX}/conc_b.png"); cn_.save(f"{TEX}/conc_n.png")
+NS.decal_atlas().save(f"{TEX}/decal.png")
+mats["decal"] = make_mat("decal", base_tex=f"{TEX}/decal.png", rough=0.6, cut=True)
+kb_, km_, ke_ = NP.palette(TEX)
+mats["kit"] = make_mat("kit", base_tex=kb_, mr_tex=km_, emit_tex=ke_); mats["kit"]["nv_rb"] = 3.0
+mats["glass"] = make_mat("glass", base=(.05, .06, .065), rough=.04); mats["glass"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = .28      # 거의 투명한 차 유리
 for nm, c, r, m in (("curb", (.36, .36, .35), .85, 0), ("mark_w", (.80, .80, .76), .6, 0), ("mark_y", (.90, .60, .08), .6, 0),
                     ("trim_c", (.34, .33, .32), .8, 0), ("trim_d", (.075, .08, .09), .5, .3), ("trim_w", (.62, .60, .56), .6, 0), ("trim_g", (.42, .30, .15), .35, .7),
                     ("awn_r", (.48, .09, .07), .8, 0), ("awn_t", (.06, .33, .34), .8, 0), ("awn_y", (.66, .42, .08), .8, 0),
@@ -93,7 +100,7 @@ mats["roof"] = make_mat("roof", base_tex=f"{TEX}/roof_b.png", mr_tex=f"{TEX}/roo
 mats["metal"] = make_mat("metal", base=(0.30, 0.31, 0.36), rough=0.35, metal=0.8)              # 옥상 설비(실외기·물탱크·배관·난간)
 mats["metal_d"] = make_mat("metal_d", base=(0.06, 0.06, 0.09), rough=0.5, metal=0.6)           # 팬 안쪽·기둥처럼 어두운 쇠
 mats["hull"] = make_mat("hull", base=(0.40, 0.42, 0.52), rough=0.22, metal=0.6)                # 공중 차량 선체: 매끈해 도시 빛이 비친다
-mats["conc"] = make_mat("conc", base_tex=f"{TEX}/conc_b.png", rough=0.8)
+mats["conc"] = make_mat("conc", base_tex=f"{TEX}/conc_b.png", rough=0.8, nm_tex=f"{TEX}/conc_n.png")
 for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA), ("wht", WHT), ("blu", BLU), ("vio", VIO), ("red", RED), ("ylw", (1.0, 0.85, 0.3)), ("grn", (0.4, 1.0, 0.55))):
     mats["neon_" + nm] = make_mat("neon_" + nm, base=(0, 0, 0), emit=c, emit_strength=1.0, double=True)
 mats["rail"] = make_mat("rail", base=(0, 0, 0), emit=CYA, emit_strength=1.0, double=True)   # 옥상 난간 네온선: 가까이 있어 다른 네온보다 약하게
@@ -112,6 +119,17 @@ for nm, c in (("mag", MAG), ("cya", CYA), ("ora", ORA)):
     arr = np.repeat(g, 4, axis=0) * np.array(c)[None, None, :] * 255
     Image.fromarray(arr.astype(np.uint8)).save(f"{TEX}/trail_{nm}.png")
     mats["trail_" + nm] = make_mat("trail_" + nm, base=(0, 0, 0), emit_tex=f"{TEX}/trail_{nm}.png", double=True)
+def mean_of(path):
+    """간판 그림에서 칸마다 평균색을 뽑는다(그 간판이 길에 던지는 빛의 색)."""
+    im = np.asarray(Image.open(path).convert("RGB"), np.float32) / 255; H_, W_ = im.shape[:2]
+    def f(uv):
+        u0, v0, u1, v1 = uv; q = im[int((1 - v1) * H_):max(int((1 - v1) * H_) + 1, int((1 - v0) * H_)), int(u0 * W_):max(int(u0 * W_) + 1, int(u1 * W_))].mean((0, 1)) ** 1.6 * 1.6
+        return tuple(float(v) for v in q)
+    return f
+
+
+for _k, _f in (("led", "led"), ("shop", "shop_e"), ("signs", "signs"), ("blade", "blade")):
+    K.MEAN[_k] = mean_of(f"{TEX}/{_f}.png")
 print("재질·질감", round(time.time() - t0, 1), "s")
 
 FRONTS = ["neon_wht", "neon_wht", "neon_ylw", "neon_ora"]          # 앞등: 분홍·파랑에 묶지 않음(사용자 "조명색은 꼭 핑크나 블루가 아니어도")
@@ -292,7 +310,7 @@ def building(mb, poly, H, d, kind, setback, mega=False, skeleton=False):
         used = set()
         # 벽면 가득한 세로 LED(기준 사진 2). 너비 ≤ 벽의 75 %, 높이는 너비의 2배
         for k, (a, b, L, nrm) in enumerate(info):
-            if L > 9 and top - last > 20 and d < 430 and drng.random() < (.42 if kind == "tower" else .5 if street(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) else .1):
+            if L > 9 and top - last > 20 and d < 430 and drng.random() < (.55 if kind == "tower" else .78 if street(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) else .1):
                 w = min(L * .72, 26.0); hgt = min(2 * w, top - last - 6, 74.0); w = hgt / 2
                 t0 = drng.uniform(.08, max(.09, 1 - w / L - .08)); z = last + drng.uniform(2, max(2.1, top - last - hgt - 2)); used.add(k)
                 P = lambda q: (a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q)
@@ -580,17 +598,6 @@ for i, (ci, hi, pi) in enumerate(towers[:14]):
             MBN.box("fac_glass", (mx, my, z), (dd, 4.8, 4.2), yaw)
             MBN.box("conc", (mx, my, z - 2.4), (dd, 5.2, .35), yaw)
 print("공중 다리", len(done))
-
-# 홀로그램 고리: 가장 높은 탑 꼭대기
-for (c, h, p) in towers[:3]:
-    for k, (r, mat, tilt) in enumerate(((22, "neon_cya", 0.0), (30, "neon_mag", 0.0), (16, "neon_wht", 0.0))):
-        z = h + 18 + k * 9
-        N = 28
-        for s in range(N):
-            a0, a1 = 2 * math.pi * s / N, 2 * math.pi * (s + 1) / N
-            MBN.quad(mat, [(c.x + r * math.cos(a0), c.y + r * math.sin(a0), z), (c.x + r * math.cos(a1), c.y + r * math.sin(a1), z),
-                           (c.x + r * math.cos(a1), c.y + r * math.sin(a1), z + .16), (c.x + r * math.cos(a0), c.y + r * math.sin(a0), z + .16)])
-
 
 # ───────── 중심탑(원통) + 홀로그램 사람 + 군중 + 공중선 + 빛 공 ─────────
 def cyl(mb, mat, c, r, z0, z1, n=28, uoff=0.0):
@@ -939,8 +946,7 @@ K.highway(MBN, HW2, 13.0, lambda p: free(p) and not HB1.contains(Point(p[:2])), 
 
 # 공원 자리: 나무 없는 포장 광장(이 도시에는 나무 자료가 없다). 낮은 화단 턱·벤치·막대 등·노점만 둔다
 def bench(p, yaw):
-    A = K._at(p[0], p[1], CURB, yaw)
-    MBN.box("trim_c", A(0, 0, .22), (.5, 2.2, .44), yaw); MBN.box("metal_d", A(-.24, 0, .7), (.08, 2.2, .5), yaw)
+    K.put("bench", p[0], p[1], CURB, yaw)
 
 
 for p in PARKS:
@@ -965,12 +971,14 @@ for p in PARKS:
 
 # 차량: 차로에 맞춰 달리는 차 · 길가에 세운 차 · 고가 위 차
 taken = []
+CARN = [f"car_{k}_{p[6:]}" for k, p in NP.FLEET]; OFFN = [f"off_{k}_{p[6:]}" for k, p in NP.FLEET[::3]]
+MEN = ["man_" + c for c in "abcdefghij"]
 
 
-def put_car(x, y, z, yaw, r=4.6, lights=True):
+def put_car(x, y, z, yaw, r=6.4, lights=True):
     if any(abs(q[2] - z) < 2 and math.dist(q[:2], (x, y)) < r for q in taken):
         return False
-    taken.append((x, y, z)); K.sedan(MBN, x, y, z, yaw, drng, FRONTS, ["neon_red"] * 4 + ["neon_ora"], lights); return True
+    taken.append((x, y, z)); K.put(drng.choice(CARN if lights else OFFN), x, y, z, yaw); return True
 
 
 def along(ls, s):
@@ -1019,16 +1027,28 @@ def side_objects(ring_coords):
                 K.lamp(MBN, P(.7), n, drng)
             elif r < .13 and free(P(2.0), 1.6):
                 K.stall(MBN, *P(2.0), yaw + math.pi, drng); FOLK.append((*P(3.3 + drng.random()), yaw))
-            elif r < .22 and free(P(1.0), .6):
-                q = P(1.0); MBN.box("trim_d", (*q, 1.0 + CURB), (.8, 1.1, 2.0), yaw)          # 자판기: 앞면만 빛난다
-                u0, v0, u1, v1 = NS.shop_uv(5); K.panel(MBN, "shop", (q[0] - n[0] * .4 + n[1] * .5, q[1] - n[1] * .4 - n[0] * .5), (-n[1], n[0]), (-n[0], -n[1]), -.05, 1.05, .25, 2.0, .02, (u0 + .02, v0 + .04, u0 + (u1 - u0) * .2, v1 - .05))
-            elif r < .32:
+            elif r < .20 and free(P(1.0), .6):
+                K.put(drng.choice(("vending", "kiosk")), *P(1.1), CURB, yaw + math.pi)
+            elif r < .27:
                 bench(P(.9), yaw)
+            elif r < .36:
+                for l in (-3, -1.5, 0, 1.5, 3): K.put("bollard", *P(.45, l), CURB)
             elif r < .44:
-                for l in (-3, -1.5, 0, 1.5, 3):
-                    q = P(.45, l); MBN.box("metal", (*q, .45), (.16, .16, .8), yaw); MBN.box("mark_y", (*q, .72), (.18, .18, .1), yaw)
-            elif r < .54:
-                q = P(.9); MBN.box(drng.choice(("trim_d", "trim_c", "awn_t")), (*q, .65), (.7, 1.3, 1.25), yaw); q = P(.9, 1.4); MBN.box("metal_d", (*q, .5), (.6, .6, .95), yaw)
+                K.put("powerbox", *P(.9), CURB, yaw + math.pi)
+            elif r < .52:
+                K.put("moto", *P(.8), CURB, yaw + drng.uniform(-.5, .5)); K.put("moto", *P(.8, 1.1), CURB, yaw + drng.uniform(-.5, .5))
+            elif r < .60 and free(P(1.6), 1.2):
+                K.put("dumpster", *P(1.5), CURB, yaw + math.pi); K.put("bags%d" % drng.choice((1, 2, 3)), *P(1.3, 2.0), CURB, yaw)
+            elif r < .72:
+                K.put("bags%d" % drng.choice((1, 2, 3)), *P(drng.uniform(.8, 1.4)), CURB, yaw + 1.57)
+            elif r < .78:
+                K.put("hydrant", *P(.6), CURB)
+            elif r < .82:                                                       # 공사 구간: 차도 쪽으로 울타리와 고깔
+                K.put("barrier", *P(-1.0), 0, math.atan2(t[1], t[0])); [K.put("cone", *P(-1.4, l), 0) for l in (-2.2, 2.2, 3.4)]
+            if drng.random() < .22: q = P(-drng.uniform(1.2, 4.5), drng.uniform(-3, 3)); K.decal_g(MBN, *q, yaw, 1.0, 1.0, 15)
+            if drng.random() < .25: q = P(-.35, drng.uniform(-3, 3)); K.decal_g(MBN, *q, yaw + 1.57, 1.0, .75, 16)
+            if drng.random() < .5: q = P(drng.uniform(-6, 3), drng.uniform(-3, 3)); w_ = drng.uniform(1.6, 3.6); K.decal_g(MBN, *q, drng.uniform(0, 6), w_, w_, drng.choice((17, 18, 24)), .02 if RD.contains(Point(q)) else CURB + .012)
+            if drng.random() < .45: q = P(drng.uniform(-1.5, 3), drng.uniform(-3, 3)); K.decal_g(MBN, *q, drng.uniform(0, 6), 2.2, 2.2, drng.choice((19, 20)), .024 if RD.contains(Point(q)) else CURB + .016)
             if drng.random() < .5:
                 l = drng.uniform(-3, 3); q = P(drng.uniform(1.4, 3.2), l)
                 if free(q, .4):
@@ -1047,12 +1067,21 @@ for ls, w, *_ in LANES:                                                         
         for s in (0, ls.length):
             p, t = along(ls, s)
             for _ in range(drng.randint(0, 5)):
-                o = drng.uniform(-w / 2 + 1, w / 2 - 1); e = drng.uniform(-3, 0) * (1 if s == 0 else -1); FOLK.append((p.x - t[1] * o + t[0] * e, p.y + t[0] * o + t[1] * e, math.atan2(t[0], -t[1]) + drng.choice((0, math.pi))))
+                o = drng.uniform(-w / 2 + 1, w / 2 - 1); e = drng.uniform(-3.6, -1.4) * (1 if s == 0 else -1); FOLK.append((p.x - t[1] * o + t[0] * e, p.y + t[0] * o + t[1] * e, math.atan2(t[0], -t[1]) + drng.choice((0, math.pi))))
 FOLK = [f for f in FOLK if not any(q[2] == 0 and math.dist(q[:2], f[:2]) < 3 for q in taken)]
+_c = (-268 - 2.6, avenue_y(-268))      # 큰길 눈높이 시점 바로 앞은 비운다(사람이 화면을 가리지 않게)
+FOLK = [f for f in FOLK if math.dist(f[:2], _c) > 16]
 FOLK.sort(key=lambda f: math.dist(f[:2], C0) + drng.uniform(0, 260))
 for f in FOLK[:220]:
-    K.person(MBN, *f, drng)
+    K.put(drng.choice(MEN), f[0], f[1], CURB if not RD.contains(Point(f[:2])) else 0, f[2], drng.uniform(.95, 1.05))
 print("사람", min(220, len(FOLK)), "/", len(FOLK))
+# 큰길 위: 육교와 차로 안내판 틀
+for ls, w, *_ in [q for q in LANES if q[1] == 34]:
+    if ls.length > 70:
+        p, t = along(ls, ls.length * .5); n = (-t[1], t[0]); K.footbridge(MBN, (p.x - n[0] * 20.2, p.y - n[1] * 20.2), (p.x + n[0] * 20.2, p.y + n[1] * 20.2), 6.4, drng)
+    for s, sg in ((ls.length - 16, -1), (16, 1)):
+        if ls.length > 50:
+            p, t = along(ls, s); n = (-t[1] * sg, t[0] * sg); K.gantry(MBN, (p.x + n[0] * 3.0, p.y + n[1] * 3.0), n, 15.6, (t[0] * -sg, t[1] * -sg), drng)
 
 # 골목 전선: 좁은 길 양쪽 벽을 잇는다(벽이 14 m 안에 있을 때만)
 ncab = 0
@@ -1106,56 +1135,50 @@ for o in objs:      # 공중 차량 선체만 부드럽게(둥근 어깨에 빛�
 tri = sum(len(o.data.polygons) * (1 if len(o.data.polygons) and len(o.data.polygons[0].vertices) == 3 else 2) for o in objs)
 print("오브젝트", len(objs), "대략 삼각형", tri)
 
+def bake_light(path, px=2048):
+    """길바닥에 떨어지는 빛(가로등 웅덩이·가게·광고판)을 위에서 본 그림 한 장으로 굽는다. 실시간 화면이 등 수백 개를 계산하지 않고 이 그림만 읽는다."""
+    m = px / (2 * HALF); a = np.zeros((px, px, 3), np.float32)
+    for (x, y, z, cr, cg, cb, k, w) in K.LIGHTS:
+        cx, cy, R_ = (x + HALF) * m, (HALF - y) * m, w * 3 * m; x0, x1, y0, y1 = int(max(0, cx - R_)), int(min(px, cx + R_ + 1)), int(max(0, cy - R_)), int(min(px, cy + R_ + 1))
+        if x0 >= x1 or y0 >= y1: continue
+        yy, xx = np.mgrid[y0:y1, x0:x1]; d2 = ((xx + .5 - cx) ** 2 + (yy + .5 - cy) ** 2) / (w * m) ** 2; f = k / (1 + d2) ** 1.8 * np.clip(1.15 - d2 / 9, 0, 1)
+        a[y0:y1, x0:x1] += f[..., None] * np.array([cr, cg, cb], np.float32)
+    Image.fromarray((np.clip(a / 3.0, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(path, quality=88)      # 화면에서 (값^2.2)×3 으로 되돌린다
+
+
+bake_light(os.path.join(OUT, "light.jpg"))
+lm_ = bpy.data.objects["lamp"].data; seen_ = {}
+for p in lm_.polygons:
+    if p.normal.z < -.9 and p.area > .5: seen_[tuple(round(c) for c in p.center)] = [round(c, 1) for c in p.center]
+json.dump({"half": HALF, "lamps": list(seen_.values())}, open(os.path.join(OUT, "lights.json"), "w"), separators=(",", ":"))
+print("빛", len(K.LIGHTS), "가로등", len(seen_), os.path.getsize(os.path.join(OUT, "light.jpg")) // 1024, "KB")
+PROTO = {}
+for nm, sh in NP.props().items():
+    if any(q[0] == nm for q in K.INST):
+        PROTO[nm] = sh.mesh("p_" + nm, mats, 50 if nm.startswith("man") else 32)
+print("복제 물건", len(K.INST), "종류", len(PROTO), "삼각형", sum(len(PROTO[q[0]].polygons) for q in K.INST))
 zone_objs = [o for o in objs if not o.name.startswith("far_")]
 far_objs = [o for o in objs if o.name.startswith("far_") and o.name != "far_void"]
 if not args.no_glb:
     # 러너 자리 표시(빈 점): 게임이 히어로 옥상에 러너를 세울 곳. 앞(+X 로컬)이 중심탑 쪽
     spot = bpy.data.objects.new("spot_runner", None); sc.collection.objects.link(spot)
     spot.location = RUNNER; spot.rotation_euler = (0, 0, yawh)
-    export_glb(os.path.join(OUT, "city_zone_full.glb"), zone_objs + far_objs + [spot])
+    protos = []
+    for nm, me in PROTO.items():
+        o = bpy.data.objects.new("p_" + nm, me); sc.collection.objects.link(o); protos.append(o)
+    export_glb(os.path.join(OUT, "city_zone_full.glb"), zone_objs + far_objs + [spot] + protos)
+    for o in protos: bpy.data.objects.remove(o)
     from pack_glb import pack
-    pack(os.path.join(OUT, "city_zone_full.glb"), os.path.join(OUT, "city_zone.glb"))
+    pack(os.path.join(OUT, "city_zone_full.glb"), os.path.join(OUT, "city_zone.glb"), K.INST, f"{TEX}/decal.png")
+
+for (nm, x, y, z, yaw, k) in K.INST:          # 렌더용: 원형 메시를 함께 쓰는 복제
+    o = bpy.data.objects.new("i_" + nm, PROTO[nm]); o.location = (x, y, z); o.rotation_euler = (0, 0, yaw); o.scale = (k, k, k); sc.collection.objects.link(o)
+if args.blend:
+    bpy.ops.wm.save_as_mainfile(filepath=args.blend)
 
 # ───────── 렌더 ─────────
-# 거리 안개: 가까운 곳부터 고르게(LINEAR) 짙어져 멀수록 보랏빛으로 흐려진다(기준 그림의 깊이감). (시작 m, 깊이 m, 최대 세기)
-# 안개색 = 하늘의 지평선 색이라 먼 건물이 하늘에 이음 없이 녹는다. preview/index.html 의 three.js 안개도 이 값에 맞춘다.
-# 값은 렌더를 보고 맞춤(2026-12-16, 근거 없음)
-NIGHT_FOG, NIGHT_MIST = (0.15, 0.235, 0.31), (15, 1300, 1.0)      # 청록 섞인 남색(2077 밤거리 기준). 예전 보라 한 색에서 바꿈 2026-12-22
-DAY_FOG, DAY_MIST = (0.90, 0.86, 0.78), (60, 2800, 1.0)      # 낮: 해가 낮고 따뜻한 먼지 낀 하늘(2077 낮 도심)
 views = [v for v in args.views.split(",") if v]
-if views:
-    if args.day:
-        sky_world(sc, zenith=(0.36, 0.62, 0.86), horizon=DAY_FOG, strength=1.15)
-        setup_cycles(sc, args.w, args.h, args.samples, gpu=args.gpu)
-        set_mist(sc, *DAY_MIST[:2], falloff="LINEAR")
-        boost_emission(0.0)                      # 빛나는 재질 전부 끔(LED 화면만 낮에도 보이게 남김: 기준 사진처럼)
-        mats["led"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.0
-        sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 8.0; sun.angle = 0.02; sun.color = (1.0, 0.86, 0.66)
-        so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(52), 0, AVE + math.radians(-90 + 24)); sc.collection.objects.link(so)
-        gl = compositor_glow(sc, fog_color=DAY_FOG, fog_mist=DAY_MIST[2], bloom=0.0, threshold=2.0, keep_sky=True)
-    else:
-        sky_world(sc, zenith=(0.012, 0.024, 0.07), horizon=NIGHT_FOG, strength=1.0)
-        setup_cycles(sc, args.w, args.h, args.samples, gpu=args.gpu)
-        set_mist(sc, *NIGHT_MIST[:2], falloff="LINEAR")
-        boost_emission(4.0)
-        # 구름에 비친 도시 빛: 하늘 전체에서 고르게 내려오는 약한 청록빛. 벽·길 윤곽이 까맣게 묻히지 않게 한다
-        sl = bpy.data.lights.new("skyglow", "SUN"); sl.energy = 0.5; sl.angle = 2.6; sl.color = (0.55, 0.85, 1.0)
-        so = bpy.data.objects.new("skyglow", sl); so.rotation_euler = (math.radians(25), math.radians(15), 0); sc.collection.objects.link(so)
-        # 보조 빛(번짐 대신): 거리 높이에서 분홍·시안 은은한 면광 두 개
-        for loc, col, e in (((-300, -300, 220), (0.25, 0.75, 1.0), 5e5), ((350, 250, 260), (1.0, 0.55, 0.3), 5e5)):
-            ld = bpy.data.lights.new("fill", "POINT"); ld.energy = e; ld.color = col; ld.shadow_soft_size = 60
-            lo = bpy.data.objects.new("fill", ld); lo.location = loc; sc.collection.objects.link(lo)
-        # 앞 옥상의 러너와 바닥이 까맣게 묻히지 않도록 약한 차가운 보조 빛(빛줄이 아니라 조명)
-        ld = bpy.data.lights.new("roof", "POINT"); ld.energy = 3200; ld.color = (0.5, 0.55, 1.0); ld.shadow_soft_size = 10   # 세게 하면 옥상 바닥에 회색 얼룩이 진다
-        # 도시 빛 번짐(하늘에 비친 네온): 히어로 앞 공중 차량 길 위의 넓고 약한 면광. 선체 윗면이 이 빛을 받아 윤곽이 산다(렌더 전용)
-        ad = bpy.data.lights.new("cityglow", "AREA"); ad.shape = "DISK"; ad.size = 260; ad.energy = 60000; ad.color = (0.6, 0.45, 1.0)
-        ao = bpy.data.objects.new("cityglow", ad); sc.collection.objects.link(ao)
-        ao.location = (HERO["loc"][0] + fx * 140, HERO["loc"][1] + fy * 140, hh + 60)
-        if "hull" in bpy.data.objects:        # 빛 연결: 선체만 이 빛을 받는다(옥상 바닥·도시 지붕이 회색으로 뜨지 않게)
-            lc = bpy.data.collections.new("cityglow_recv"); lc.objects.link(bpy.data.objects["hull"])
-            ao.light_linking.receiver_collection = lc
-        lo = bpy.data.objects.new("roof", ld); lo.location = (rx - fx * 4.0 - lx * 2.0, ry - fy * 4.0 - ly * 2.0, rz + 6.0); sc.collection.objects.link(lo)
-        gl = compositor_glow(sc, fog_color=NIGHT_FOG, fog_mist=NIGHT_MIST[2], bloom=0.5, keep_sky=True)
+if True:
     def on_ave(x, off=0.0, z=2.5):
         """큰 대각 길 위의 한 점(길을 따라 x, 길 옆으로 off m)."""
         dy = AK; L = math.hypot(1, dy); nx, ny = -dy / L, 1 / L
@@ -1174,9 +1197,7 @@ if views:
     vj["runner_spot"] = {"loc": RUNNER, "yaw": yawh}
     json.dump(vj, open(os.path.join(OUT, "views.json"), "w"))
     for v in views:
-        loc, tgt, lens = VIEWS[v]
-        cam = camera(v, loc, tgt, lens)
-        sc.camera = cam
-        sc.render.filepath = os.path.join(OUT, f"render_city_{'day_' if args.day else ''}{v}.png")
-        t = time.time(); bpy.ops.render.render(write_still=True)
+        from nv_film import film
+        for o in [o for o in sc.collection.objects if o.name.startswith(("haze", "lampspot", "headspot", "film", "sun"))]: bpy.data.objects.remove(o)
+        t = time.time(); film(sc, vj[v], args.w, args.h, args.samples, args.day, os.path.join(OUT, f"render_city_{'day_' if args.day else ''}{v}.png"), args.gpu)
         print("render", v, round(time.time() - t), "s")
