@@ -89,6 +89,30 @@ def build(rig):
         i = rig.i["pelvis"]; q = c.D[:, i]; f = qrot(q, np.array([0, 0, 1.0])); y = np.arctan2(f[:, 0], f[:, 2]); u = qrot(qmul(qaxis("Y", -y), q), np.array([0, 1.0, 0])); z = np.arctan2(-u[:, 0], u[:, 1])
         c.D[:, i] = qmul(qaxis("Y", y * yaw), qmul(qaxis("Z", z * roll), qmul(qaxis("Z", -z), qmul(qaxis("Y", -y), q)))); m = c.pel[:, 0].mean(); c.pel[:, 0] = m + (c.pel[:, 0] - m) * side; return c
 
+    def upright(c, pel, chest, head):                                   # 윗몸을 도 단위로 편다: 골반 pel → 가슴 chest 까지 고르게 늘리고, 고개는 head 만큼 들어 앞을 보게 한다. 팔은 가슴을 따라간다
+        A = {"pelvis": pel, "spine_01": pel + (chest - pel) / 3, "spine_02": pel + (chest - pel) * 2 / 3, "spine_03": chest, "neck_01": (chest + head) / 2, "Head": head}
+        for i, n in enumerate(rig.names):
+            j = i
+            while j >= 0 and rig.names[j] not in A: j = rig.parent[j]
+            if j >= 0 and not n.startswith(("thigh", "calf", "foot", "ball")): c.D[:, i] = qmul(qaxis("X", -np.radians(A[rig.names[j]])), c.D[:, i])
+        return c
+
+    def clear(n, s, a, b, deg, edge=.16):                               # 한 번 하는 동작에서 a~b 초 동안만 s 쪽 팔을 deg 도 벌린다(손이 허벅지를 뚫고 지나가는 순간)
+        c = out[n]; t = np.arange(len(c.D)) / 30; w = np.clip(np.minimum((t - a) / edge + 1, (b - t) / edge + 1), 0, 1); w = w * w * (3 - 2 * w); ch = c.D[:, rig.i["spine_03"]].copy(); q = qmul(ch, qmul(qaxis("Z", np.radians(deg) * w * (1 if s == "l" else -1)), qinv(ch)))
+        for i in range(len(rig.names)):
+            j = i
+            while j >= 0 and rig.names[j] != "upperarm_" + s: j = rig.parent[j]
+            if j >= 0: c.D[:, i] = qmul(q, c.D[:, i])
+
+    def brace(c, hit=.2):                                               # 막기: 원본은 자세를 잡고 멈춰 있다 → hit 초에 충격을 받아 무릎과 윗몸이 눌렸다가 되돌아오게 한다
+        c = upright(c, 0, 4, 13); c.ank["l"] = c.ank["l"] - (0, .038, 0)      # 고개를 들어 앞을 보고, 떠 있던 뒷발 끝을 바닥에 댄다
+        t = np.maximum(np.arange(len(c.D)) / 30 - hit, 0); k = np.exp(-6.5 * t) * np.sin(13 * t) * 1.55 + .22 * np.sin(5 * t); c.pel = c.pel + np.stack([0 * k, -.040 * k, -.045 * k], 1); up = {"spine_01": 2, "spine_02": 5, "spine_03": 8, "neck_01": 4, "Head": -2}
+        for i, n in enumerate(rig.names):
+            j = i
+            while j >= 0 and rig.names[j] not in up: j = rig.parent[j]
+            if j >= 0: c.D[:, i] = qmul(qaxis("X", np.radians(up[rig.names[j]]) * k), c.D[:, i])
+        return solve(rig, c)
+
     def add_gait(n, c, dur, stride=1.0, **k): c, v = gait(rig, c, dur, 32, stride, **k); out[n] = c; meta[n] = {"loop": True, "dur": dur, "speed": round(v, 3)}
 
     def add_loop(n, c, fps):                                            # 서 있는 반복 동작: 끝 0.5초를 처음과 겹쳐 잇는다
@@ -106,15 +130,16 @@ def build(rig):
     add_loop("idle", hang(look(bvh("ID", 420, 960), .13), 11, 10, 9), 15)
     add_loop("ready", (lambda c: Clip(np.concatenate([c.D, c.D[1:31]]), np.concatenate([c.pel, c.pel[1:31]]), {x: np.concatenate([v, v[1:31]]) for x, v in c.ank.items()}, 60))(m2m("fighting-idle")), 20)
     add_gait("walk", hang(calm(even(cycle("walk-female")), .5, .55, .45), 6, 5, 6, .7), 1.02, 1.2)
-    add_gait("jog", cycle("run-female"), .76); add_gait("run", cycle("run-female").mix(cycle("sprint"), .82), .68, 1.03)
+    add_gait("jog", upright(even(cycle("run-female")), 0, 11, 17), .76); add_gait("run", upright(cycle("run-female").mix(cycle("sprint"), .82), 6, 23, 27), .68, 1.03)
     # ── 한 번 하는 동작: (원본, 시작 초, 끝 초, 나올 길이) ──
     late = lambda u: u ** 1.5; early = lambda u: 1 - (1 - u) ** 2
     for n, flip in (("shot", True), ("shot_l", False)):
         add(n, (m2m("spell-simple-enter", flip), .28, .52, .11, late), (m2m("spell-simple-shoot", flip), 0, .42, .22), (m2m("spell-simple-exit", flip), .08, .5, .24), blend=.05)
     add("wave", (m2m("power-burst"), 1.92, 2.26, .20, early), (m2m("two-hand-blast"), 0, .42, .36), blend=.07)
     add("trap", (m2m("attack-ground-pound"), .10, .36, .20), (m2m("attack-ground-pound"), .36, .74, .19, late), (m2m("attack-ground-pound"), .74, 1.02, .26), blend=0)
-    add("guard", (m2m("defend"), 0, .9, .72)); add("hurt", (m2m("hit-chest"), 0, .38, .38)); add("drink", (m2m("consume"), .06, 1.29, 1.2))
+    add("guard", (m2m("defend"), 0, .9, .72)); out["guard"] = brace(out["guard"]); add("hurt", (m2m("hit-chest"), 0, .38, .38)); add("drink", (m2m("consume"), .06, 1.29, 1.2))
     add("sweep", (m2m("kick-spin"), .04, 1.24, .76)); add("roll", (m2m("roll"), .06, 1.30, .84)); add("down", (m2m("death-d"), .22, 2.16, 1.4))
+    clear("sweep", "r", .48, .55, 24); clear("roll", "r", .42, .68, 20)
     for n, c in out.items():                                            # 골반이 앞뒤로 흘러가는 만큼은 게임이 옮긴다 → 제자리로
         if n in ("roll", "sweep"): c.pel[:, [0, 2]] -= np.linspace(0, 1, len(c.D))[:, None] * (c.pel[-1] - c.pel[0])[[0, 2]]
     return out, meta
