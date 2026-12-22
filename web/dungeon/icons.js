@@ -16,10 +16,10 @@ const ART = {
   '기본 공격:충격': ['#ffb35c', `<path ${H} d="M24 2 29 14 42 8 36 20 47 25 35 30 40 43 28 36 23 47 18 35 5 41 12 29 1 23 13 19 8 6 20 13Z"/><rect ${F} x="13" y="15" width="22" height="19" rx="5"/><path ${W} d="M18 16V25M24 16V25M30 16V25M15 28H33"/>`],
   '기본 공격:사출': ['#ff8fe0', `<path ${H} d="M3 45 26 16 34 24Z"/><path ${F} d="M24 14 41 4 44 7 34 24 28 26 22 20Z"/><path ${W} d="M28 18 39 8"/><path ${L} opacity=".7" d="M6 30 16 22M20 42 27 33"/>`],
   '기본 공격:장치': ['#a9ff7a', `<circle ${H} cx="24" cy="24" r="20"/><path ${F} d="M24 11 35 17.5V30.5L24 37 13 30.5V17.5Z"/><circle cx="24" cy="24" r="5" fill="#fff"/><path ${L} d="M24 11V4M35 30.5 41 34M13 30.5 7 34"/>`],
-  휩쓸기: ['#7ff4ff', `<path ${H} d="M24 4A20 20 0 1 1 5 30L13 27A12 12 0 1 0 24 12Z"/><path ${F} d="M24 4A20 20 0 0 1 43 30L36 28A13 13 0 0 0 24 9Z"/><path ${W} d="M25 6A18 18 0 0 1 41 28"/><circle cx="24" cy="24" r="4" fill="#fff"/>`],
-  파동: ['#69a8ff', `<path ${H} d="M4 36 36 4 44 12 12 44Z"/><path ${L} d="M9 25Q19 27 23 39M17 17Q30 20 31 31M27 9Q38 12 39 22"/><path ${W} d="M8 40 40 8M40 8H31M40 8V17"/>`],
-  잔상: ['#c79bff', `<g ${F}><g opacity=".25"><circle cx="13" cy="14" r="5"/><path d="M5 40 9 21H17L20 40Z"/></g><g opacity=".5"><circle cx="23" cy="13" r="5.5"/><path d="M15 41 19 20H28L31 41Z"/></g><circle cx="35" cy="11" r="6"/><path d="M26 43 30 19H40L44 43Z"/></g><path ${W} d="M32 22 30 38"/>`],
-  반격막: ['#ffd95a', `<path ${H} d="${SHIELD}"/><path ${L} d="${SHIELD}"/><path ${F} d="M24 13 27 21 35 21 29 26 31 34 24 29 17 34 19 26 13 21 21 21Z"/><path ${W} d="M2 8 7 12M46 8 41 12M2 34 8 32M46 34 40 32"/>`],
+  휩쓸기: ['#5fb4ff', `<path ${H} d="M24 4A20 20 0 1 1 5 30L13 27A12 12 0 1 0 24 12Z"/><path ${F} d="M24 4A20 20 0 0 1 43 30L36 28A13 13 0 0 0 24 9Z"/><path ${W} d="M25 6A18 18 0 0 1 41 28"/><circle cx="24" cy="24" r="4" fill="#fff"/>`],
+  파동: ['#a98bff', `<path ${H} d="M4 36 36 4 44 12 12 44Z"/><path ${L} d="M9 25Q19 27 23 39M17 17Q30 20 31 31M27 9Q38 12 39 22"/><path ${W} d="M8 40 40 8M40 8H31M40 8V17"/>`],
+  잔상: ['#ff7ad6', `<g ${F}><g opacity=".25"><circle cx="13" cy="14" r="5"/><path d="M5 40 9 21H17L20 40Z"/></g><g opacity=".5"><circle cx="23" cy="13" r="5.5"/><path d="M15 41 19 20H28L31 41Z"/></g><circle cx="35" cy="11" r="6"/><path d="M26 43 30 19H40L44 43Z"/></g><path ${W} d="M32 22 30 38"/>`],
+  반격막: ['#6dffcf', `<path ${H} d="${SHIELD}"/><path ${L} d="${SHIELD}"/><path ${F} d="M24 13 27 21 35 21 29 26 31 34 24 29 17 34 19 26 13 21 21 21Z"/><path ${W} d="M2 8 7 12M46 8 41 12M2 34 8 32M46 34 40 32"/>`],
   '디지털 비': ['#5fb4ff', `<path ${H} d="M2 2H46V46H2Z"/><g ${F}><rect x="8" y="5" width="4" height="15"/><rect x="18" y="13" width="4" height="19"/><rect x="28" y="4" width="4" height="13"/><rect x="38" y="14" width="4" height="17"/></g><g fill="#fff"><rect x="8" y="24" width="4" height="4"/><rect x="18" y="36" width="4" height="4"/><rect x="28" y="21" width="4" height="4"/><rect x="38" y="35" width="4" height="4"/></g><path ${L} opacity=".6" d="M4 44H44"/>`],
   데이터: ['#7dffb2', `<path ${H} d="M8 11V37A16 7 0 0 0 40 37V11Z"/><g ${L}><ellipse cx="24" cy="11" rx="16" ry="6"/><path d="M8 11V37A16 6 0 0 0 40 37V11M8 20A16 6 0 0 0 40 20M8 29A16 6 0 0 0 40 29"/></g><path ${W} d="M14 24V25M20 26V27M14 33V34"/>`],
   회로: ['#ffd95a', `<rect ${H} x="5" y="5" width="38" height="38" rx="3"/><path ${L} d="M5 14H17L24 21V32L31 39H43M43 12H32V21M5 33H15"/><g fill="#fff"><circle cx="24" cy="21" r="3.5"/><circle cx="32" cy="22" r="3"/><circle cx="16" cy="33" r="3"/></g>`],
@@ -68,6 +68,23 @@ const ATTR_ART = { 전기: '감전', 물: '젖음', 열: '과열', 바이러스:
 const wrap = (c, body) => `<svg viewBox="0 0 48 48" style="color:${c}" aria-hidden="true">${body}</svg>`;
 // 이름으로 그림 하나. 모르는 이름이면 빈 문자열(부르는 쪽이 글자로 대신한다)
 export const art = (name) => (ART[name] ? wrap(...ART[name]) : '');
+// 키울 카드 그림(RSH-03): 같은 스킬이라도 크게·빠르게·세게마다 무엇이 달라지는지를 그린다.
+// 존재 이유: 스킬 그림만 넣었더니 세 장이 다 같아 보였다(사용자 2026-12-23 "카드도 이미지가 다 똑같은 것도 많고"). 움직이는 부분은 style.css 의 .g-*
+const at = (name, x, y, k, o = 1) => `<g transform="translate(${x - 24 * k} ${y - 24 * k}) scale(${k})" opacity="${o}">${ART[name]?.[1] || ''}</g>`;
+const spike = (n, r0, r1, cx = 60, cy = 60) => Array.from({ length: n * 2 }, (_, i) => { const a = i * Math.PI / n - Math.PI / 2, r = i % 2 ? r0 : r1; return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`; }).join(' ');
+const GROW_ART = {
+  크게: {   // 모양이 어떻게 넓어지는지
+    둘레: (n) => `<circle class="g-ring" cx="60" cy="60" r="54" ${L} stroke-dasharray="70 14"/><circle class="g-ring b" cx="60" cy="60" r="42" ${L} opacity=".55" stroke-dasharray="34 10"/><circle cx="60" cy="60" r="54" ${F} opacity=".12"/>${at(n, 60, 60, 1.25)}`,
+    관통: (n) => [-34, 34, 0].map((d) => `<g transform="rotate(${d} 60 108)"><path class="g-run" ${F} opacity="${d ? 0.6 : 1}" d="M60 6 74 32H66V98H54V32H46Z"/><path ${W} opacity=".9" d="M60 14V92"/></g>`).join('') + at(n, 60, 96, 0.8),
+    장판: (n) => [[24, 92, 17], [50, 72, 20], [82, 42, 26]].map(([x, y, r], i) => `<g class="g-pop" style="--i:${i}"><circle cx="${x}" cy="${y}" r="${r}" ${F} opacity=".22"/><circle cx="${x}" cy="${y}" r="${r}" ${L}/><circle cx="${x}" cy="${y}" r="${r * 0.55}" ${W} opacity=".7"/></g>`).join('') + at(n, 86, 38, 0.8),
+    밀침: (n) => `<path class="g-ring" ${L} d="M18 84A50 50 0 0 1 102 84"/><path class="g-ring b" ${L} opacity=".6" d="M8 62A58 58 0 0 1 112 62"/><path ${W} d="M28 38 14 24M14 34V24H24M92 38 106 24M106 34V24H96M60 24V6M53 13 60 6 67 13"/>${at(n, 60, 78, 1.15)}`,
+    '한 명': (n) => `<polygon class="g-ring" points="${spike(9, 30, 57)}" ${F} opacity=".3"/><polygon points="${spike(9, 22, 42)}" ${F} opacity=".75"/><circle cx="60" cy="60" r="13" fill="#fff"/>${at(n, 26, 94, 0.95)}`,
+  },
+  빠르게: (n) => `<g class="g-dash">${[[8, 30, 40], [2, 48, 30], [6, 66, 42], [0, 84, 34], [14, 100, 26]].map(([x, y, w]) => `<path ${L} opacity=".55" d="M${x} ${y}H${x + w}"/>`).join('')}</g>${at(n, 44, 62, 1.1, 0.22)}${at(n, 58, 60, 1.25, 0.45)}${at(n, 76, 58, 1.45)}<g transform="translate(94 94)"><circle r="19" fill="#0b0620" stroke="currentColor" stroke-width="3"/><path class="g-hand" ${W} stroke-width="3" d="M0 0V-12"/><path ${W} stroke-width="3" d="M0 0 7 4M0 -19V-24M-5 -25H5"/></g>`,
+  세게: (n) => `<polygon class="g-ring" points="${spike(12, 40, 58)}" ${F} opacity=".25"/>${at(n, 60, 58, 1.75)}<path ${W} stroke-width="3" opacity=".9" d="M14 18 24 32 18 38 30 50M106 18 96 32 102 38 90 50"/>${[0, 1, 2].map((i) => `<path class="g-up" style="--i:${i}" fill="#fff" d="M46 ${112 - i * 12} 60 ${101 - i * 12} 74 ${112 - i * 12} 74 ${118 - i * 12} 60 ${107 - i * 12} 46 ${118 - i * 12}Z" opacity="${0.95 - i * 0.25}"/>`).join('')}`,
+};
+export const growColor = (name, how) => (how === '빠르게' ? '#7dffb4' : how === '세게' ? '#ff8ad0' : ART[name]?.[0] || '#8f86c8');   // 크게 = 스킬 색, 빠르게·세게 = 제 색. 스킬 하나로 세 장이 나와도 색부터 다르다
+export function growArt(name, how, shape) { const g = how === '크게' ? GROW_ART.크게[shape] || GROW_ART.크게.둘레 : GROW_ART[how]; return `<svg viewBox="0 0 120 120" style="color:${growColor(name, how)}" aria-hidden="true">${g(name)}</svg>`; }
 export const artColor = (name) => ART[name]?.[0] || '#8f86c8';
 // 속성 그림(번개·물방울·불꽃·바이러스), 재료 = 속성 빛깔의 결정, 칩 = 네모 칩 안에 속성 그림
 export const attrArt = (a) => art(ATTR_ART[a]);

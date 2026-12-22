@@ -8,8 +8,8 @@ import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } 
 import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
-import { art, artColor, attrArt, matArt, chipArt, partArt } from './icons.js';
-import { SFX, sfxOn, setSfx, sfxVol, setVol } from './sfx.js';
+import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
+import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic } from './sfx.js';
 import { loadSave, writeSave, clearSave } from './store.js';
 
 const $ = (q) => document.querySelector(q);
@@ -102,7 +102,7 @@ function helpPanel() {
 function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
   try { if (localStorage.getItem('dungeon.hint')) return; localStorage.setItem('dungeon.hint', '1'); } catch { return; }
   const k = (n) => MANUAL.find((m) => m.name === n);
-  toast(`${k('이동').kb.join('')} 이동 · ${k('기본 공격').kb[0]} 공격 · ${k('구르기(회피)').kb[0]} 구르기 · H 도움말 (컨트롤러도 됩니다)`, 'mag');
+  toast(`${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · ${k('구르기(회피)').kb[0]} 구르기 · H 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
 function enterPlay() { firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
@@ -119,12 +119,20 @@ function act(a) {
 // 메뉴(Esc)를 보는 동안만 멈춘다 — PoE2 를 혼자 할 때 메뉴를 열면 멈추는 것처럼. 설정을 바꾸는 사이에 맞지 않게
 // (도움말 H 는 창처럼 흐른다: 표를 띄워 둔 채 해 보며 익히는 사람이 있다)
 const pausedNow = () => openL === 'esc';
+// 폭주 박자(sfx.js MUSIC): 싸우는 동안만 깔리고, 30초마다 두꺼워지고, 카드를 고르는 동안 작아진다. 끝 10초는 초읽기
+let tickAt = 0;
+function beat() {
+  const run = state && isRush(state) ? state.run : null, go = !!run && !run.dead && (run.phase === 'fight' || run.phase === 'pick') && !pausedNow() && !document.hidden && sfxOn() && musicOn();
+  if (!go) return MUSIC.stop(); MUSIC.start(); MUSIC.level(Math.min(2, Math.floor(run.time * ctx.dt / ctx.C['rsh.pick_s']))); MUSIC.duck(run.phase === 'pick');
+  const n = Math.ceil(rushLeft(state, ctx)); if (n <= 10 && n > 0 && n !== tickAt) { tickAt = n; SFX.tick(n); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) MUSIC.stop(); });
 function frame(now) {
   if (state) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   lookStep();
   pollPad();
-  const paused = !!state && pausedNow();
+  const paused = !!state && pausedNow(); beat(); $('#toasts').classList.toggle('side', !!state && isRush(state));   // 폭주에서는 알림을 왼쪽 옆으로 — 싸움과 카드를 가리지 않게
   if (paused) { pendDodge = false; pendFlask = null; }   // 멈춘 동안 누른 구르기·물약은 버린다(닫자마자 저절로 나가지 않게)
   if (state && state.mode !== 'start' && !paused) {
     const g = view.screenToGround(mouse.x, mouse.y); if (g) { mouse.gx = g[0]; mouse.gy = g[1]; }
@@ -162,7 +170,7 @@ function curInput(first) {
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
   const k = held[held.length - 1];
-  const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null };
+  const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null, auto: isRush(state), stick: pad.aiming && pad.stick };   // 폭주에서는 기본 공격이 저절로 나가고 스킬은 몰린 쪽을 스스로 겨눈다(CBT-01). 오른쪽 스틱을 기울이면 그쪽
   if (first) { if (pendDodge) { inp.dodge = true; SFX.roll(); }  if (pendFlask !== null) inp.flask = pendFlask; pendDodge = false; pendFlask = null; }
   return inp;
 }
@@ -435,10 +443,10 @@ function dropHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1);
 // ───────── 틱 결과(fx) → 알림·상호작용 글 ─────────
 function handleFx(fx) {
   if (!fx?.length) return;
-  view.pushFx(fx);
+  view.pushFx(fx, ctx, state);
   for (const f of fx) {
     switch (f.k) {
-      case 'skill': (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
+      case 'skill': (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(); break;
       case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;
@@ -448,7 +456,7 @@ function handleFx(fx) {
       case 'principle': toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
       case 'survey': toast(`조사 ${f.grade}: ${f.attr} ${f.know ? '지식 하나' : '조각 ' + f.pieces}${f.mat ? ' · 재료 ' + f.mat : ''}`); break;
       case 'weak': SFX.weak(); num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
-      case 'seal': SFX.seal(); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
+      case 'seal': SFX.seal(); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); if (!isRush(state) || f.elite) num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
       case 'aggro': toast('몹 무리가 알아챘다'); break;
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
@@ -466,8 +474,9 @@ function handleFx(fx) {
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · 문 네 곳에서 들어온다`, true); break;
-      case 'rushPick': SFX.ui(); pickBox(); break;
-      case 'rushGrow': SFX.ult(); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
+      case 'rushPick': pickBox(); break;
+      case 'pack': SFX.pack(); break;
+      case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', true); break;
       case 'rushBox': SFX.loot(); clearBox(f); break;
       case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
@@ -627,7 +636,7 @@ function banner(title, sub, small, kind = '') {
 function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
-const HOW_NOTE = { 크게: '크게', 세게: '세게', 빠르게: '빠르게' };
+const HOW_NOTE = { 크게: '크게', 세게: '세게', 빠르게: '빠르게' }, growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
 const growNote = (id, how) => {
   const C = ctx.C, sh = ctx.skills[id]['모양'], more = grown(state, id, how) > 0;
   if (how === '빠르게') return `재사용 시간 ${Math.round((1 - C['rsh.grow_cd']) * 100)}% 짧게`;
@@ -635,15 +644,24 @@ const growNote = (id, how) => {
   return sh === '관통' ? (more ? '두 갈래 더' : '세 갈래로 나간다') : sh === '장판' ? (more ? '남는 자리가 넓어진다' : '밟은 자리마다 남는다') : sh === '한 명' ? (more ? '더 크게 터진다' : '맞은 자리에서 터진다') : more ? `도는 범위 ${C['rsh.grow_more']}배 더` : `도는 범위 ${C['rsh.grow_wide']}배`;
 };
 const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} ${Object.entries(g).map(([h, n]) => h + (n > 1 ? ' ×' + n : '')).join('·')}`).join(', ');
-let cardI = 1, vigAt = 0;
+let cardI = 1, vigAt = 0, cardAt = 0, taken = false;
+const CARD_IN = 480;   // 카드가 다 뒤집힐 때까지(ms)는 고르지 않는다: 싸우던 손이 1·2 물약이나 왼쪽 단추를 누르다가 잘못 고르지 않게
 function pickBox() {
-  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; held.length = 0; closePanels();
+  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; cardAt = performance.now(); held.length = 0; closePanels();
   center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
-    el('div', { class: 'fams' }, cards.map((c, i) => el('button', { class: 'fam' + (i === cardI ? ' on' : ''), style: skillTint(c.id), on: () => takeCard(i) }, skillIc(c.id), el('b', {}, c.id), el('span', {}, growNote(c.id, c.how)), el('kbd', {}, String(i + 1))))),
+    el('div', { class: 'fams' }, cards.map((c, i) => { const lv = grown(state, c.id, c.how); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
+      el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), el('span', { class: 'why' }, growNote(c.id, c.how)),
+      el('span', { class: 'pips' }, [0, 1, 2].map((k) => el('i', { class: k < lv ? 'has' : k === lv ? 'new' : '' }))), el('kbd', {}, String(i + 1))); })),
     el('p', { class: 'dim' }, `시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`));
+  document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointerenter', () => { if (i !== cardI) cardMove(i - cardI); }); });
 }
-function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); SFX.ui(); }
-function takeCard(i) { if (state?.run?.phase !== 'pick' || !state.run.cards[i]) return; closeCenter(); act({ t: 'grow', i }); }
+function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); SFX.ui(); }
+// 고르면 그 카드가 빛나며 앞으로 나오고 나머지는 떨어진다. 연출이 끝나면 싸움이 이어진다(시간은 멈춰 있다)
+function takeCard(i) {
+  if (state?.run?.phase !== 'pick' || !state.run.cards[i] || taken || performance.now() - cardAt < CARD_IN) return; taken = true;
+  const box = $('#center'), L = [...box.querySelectorAll('.fam')]; L.forEach((e, k) => e.classList.add(k === i ? 'take' : 'drop')); L[i].classList.add('on'); box.classList.add('done'); SFX.pick(); rumble(0.3, 0.8, 160);
+  setTimeout(() => { if (state?.run?.phase === 'pick') { closeCenter(); act({ t: 'grow', i }); } }, 430);
+}
 function leaveRun() { closeCenter(); closePanels(); prevPos = new Map(); act({ t: 'leave' }); }
 // 같은 문에서 여러 번 쓰러졌을 때 한 줄(RSH-05). 저절로 쉬워지지는 않는다
 function rushHint(by) {
@@ -1057,6 +1075,7 @@ function escPanel() {
     keysCard(),
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
       el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
+      el('button', { class: musicOn() ? 'primary' : '', on: () => { setMusic(!musicOn()); renderPanels(); } }, musicOn() ? '박자 켜짐' : '박자 꺼짐'),
       volumeRow()),
     el('div', { class: 'card' }, el('div', { class: 't' }, '보는 시점'), el('p', {}, '뒤따라가기는 도시와 보통 건물 안에서 러너 등 뒤를 따라가며 마우스(오른쪽 스틱)로 둘러본다. 적이 많이 몰려오는 90초 폭주는 위에서 본다.'),
       el('button', { on: () => setChase(!view.chase.want) }, view.chase.want ? '뒤따라가기' : '위에서 보기')),

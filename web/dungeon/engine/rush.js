@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, castTrail, sec, tw } from './game.js';
+import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -72,7 +72,7 @@ export function startRush(s, ctx, p) {
 }
 export function restartRush(s, ctx) {        // 바로 다시: 이 판의 봉인 수와 키운 스킬만 처음으로. 숙련·행동 기록은 그대로(RSH-05)
   s.ground = s.ground.filter((d) => d.where !== 'rift');
-  Object.assign(s.run, { phase: 'fight', time: 0, due: 0, born: 0, seals: 0, grown: {}, cards: null, trail: 0, opened: false, startT: s.t, atBoss: false });
+  Object.assign(s.run, { phase: 'fight', time: 0, due: ctx.C['rsh.first'], born: 0, packs: 0, gate: -1, at: [0, 0], v: [0, 0], seals: 0, grown: {}, cards: null, trail: 0, opened: false, startT: s.t, atBoss: false });
   standUp(s, ctx, 0, 0);
 }
 export const rushLeft = (s, ctx) => Math.max(0, ctx.C['rsh.time_s'] - s.run.time * ctx.dt);
@@ -87,10 +87,16 @@ export function rushTick(s, ctx, moved) {
   const k = third(s, ctx), T = run.time * ctx.dt;
   if (T >= C['rsh.time_s']) return endRush(s, ctx);
   if (run.time % sec(ctx, C['rsh.pick_s']) === 0) { clearGroup(s, ctx, run.tier); run.cards = dealCards(s, ctx, k); run.phase = 'pick'; note(s, 'rushPick'); return; }
-  // 몹: 한 문에서 rsh.pack 마리씩, 문을 돌아가며. 살아 있는 수는 rsh.cap 까지
-  run.due += C['rsh.rate'][k] * ctx.dt;
-  while (run.due >= 1) { run.due -= 1; if (s.cb.mobs.length < C['rsh.cap']) spawn(s, ctx, pickW(D.RUSH_MIX[k], rng(s.seed, 'mob', run.rift, run.deaths, 'type', run.born)), k); }
-  if (run.tier >= C['rsh.elite_tier'] && C['rsh.elite_at'].some((q) => run.time === sec(ctx, q))) { const m = spawn(s, ctx, '추격', k, true); note(s, 'elite', { type: m.type }); }
+  run.v = [run.v[0] * 0.8 + (R.x - run.at[0]) / ctx.dt * 0.2, run.v[1] * 0.8 + (R.y - run.at[1]) / ctx.dt * 0.2]; run.at = [R.x, R.y];   // 러너가 가는 쪽(추격이 앞지르는 데 쓴다)
+  // 몹: 같은 몹끼리 한 떼로, 앞 떼와 다른 문에서. 들어오는 빠르기는 시간에 따라 고르게 는다. 다 치웠으면 다음 떼가 서둘러 온다
+  const q = T / C['rsh.pick_s'], rate = C['rsh.rate'][k] + (C['rsh.rate'][k + 1] - C['rsh.rate'][k]) * (q - k), type = pickW(D.RUSH_MIX[k], rng(s.seed, 'mob', run.rift, run.deaths, 'type', run.packs)), n = C['rsh.pack'][type];
+  run.due = Math.min(run.due + rate * ctx.dt * (s.cb.mobs.length ? 1 : C['rsh.hurry']), Math.max(n, 1) + 1);
+  if (run.due >= n && s.cb.mobs.length + n <= C['rsh.cap'][k]) {
+    run.due -= n; run.packs++; run.gate = (run.gate + 1 + Math.floor(rng(s.seed, 'mob', run.rift, run.deaths, 'gate', run.packs) * 3) + 4) % 4;
+    for (let i = 0; i < n; i++) spawn(s, ctx, type, i);
+    const g = RUSH_ROOM.gates[run.gate]; note(s, 'pack', { x: g[0] * 0.93, y: g[1] * 0.92, type, n });
+  }
+  if (run.tier >= C['rsh.elite_tier'] && C['rsh.elite_at'].some((q) => run.time === sec(ctx, q))) { const m = spawn(s, ctx, '추격', 0, true); note(s, 'elite', { type: m.type }); }
   // 위험한 바닥(5등급부터): 반 초마다 최대 체력의 몫만큼. 구르는 동안은 지나갈 수 있다
   const e = rushEdge(s, ctx), H = RUSH_ROOM;
   if (e && run.time % sec(ctx, 0.5) === 0 && R.roll <= 0 && (Math.abs(R.x) > H.w / 2 - e || Math.abs(R.y) > H.h / 2 - e)) hurtRunner(s, ctx, maxHp(s, ctx) * C['rsh.edge_hit'], null, '위험한 바닥');
@@ -98,12 +104,70 @@ export function rushTick(s, ctx, moved) {
   run.trail += moved;
   if (run.trail >= C['rsh.trail_m']) { run.trail = 0; for (const id of s.equipped) if (ctx.skills[id]['모양'] === '장판' && grown(s, id, '크게')) castTrail(s, ctx, id); }
 }
-function spawn(s, ctx, type, k, elite = false) {
-  const C = ctx.C, run = s.run, i = run.born++, g = RUSH_ROOM.gates[Math.floor(i / C['rsh.pack']) % 4], w = (rng(s.seed, 'mob', run.rift, run.deaths, 'side', i) * 2 - 1) * 2;
-  const x = g[0] * 0.95 + g[2] * w, y = g[1] * 0.94 + g[3] * w, trait = run.trait || D.TRAITS[Math.floor(rng(s.seed, 'mob', run.rift, i, 'trait') * D.TRAITS.length)];
+function spawn(s, ctx, type, nth, elite = false) {   // nth = 한 떼에서 몇 번째
+  const C = ctx.C, run = s.run, i = run.born++, g = RUSH_ROOM.gates[Math.max(0, run.gate)], w = ((nth * 2 + 1) / (elite ? 1 : C['rsh.pack'][type]) - 1) * 2;
+  const x = g[0] * 0.95 + g[2] * (elite ? 0 : w), y = g[1] * 0.94 + g[3] * (elite ? 0 : w), trait = run.trait || D.TRAITS[Math.floor(rng(s.seed, 'mob', run.rift, i, 'trait') * D.TRAITS.length)];
   const m = makeMob(s, ctx, type, run.tier, trait, x, y, { attr: run.attr, elite });
-  m.hp = m.max = m.max * (elite ? C['rsh.elite_hp'] : C['rsh.mob_hp']); m.dmg *= elite ? 1 : C['rsh.mob_dmg']; m.mode = 'chase'; m.cd = Math.floor(m.cdMax / 2);
+  m.hp = m.max = m.max * (elite ? C['rsh.elite_hp'] : C['rsh.mob_hp']); m.dmg *= elite ? 1 : C['rsh.mob_dmg']; m.mode = 'chase'; m.cd = Math.floor(m.cdMax / 2); m.pack = run.packs; m.nth = nth; m.away = 0;
   s.cb.mobs.push(m); return m;
+}
+
+// ───────── 몹마다 다른 움직임(RSH-07) ─────────
+// 왜: 모두 곧장 달려오면 어디로 피해도 같아서 재미가 없었다(사용자 2026-12-23 "몹들이 따라오는 패턴이 너무 똑같아서 재미없고, 그 패턴이 몹들이 각각 달라야 되거든").
+//   몹마다 대답이 하나씩 다르다 — 무리: 덤비기 직전에 빠져나가거나 한꺼번에 쓸기, 추격: 방향을 꺾기, 원거리: 겨누는 동안 옆으로 걷거나 먼저 치기, 돌진: 줄 밖으로 나가 지친 틈을 치기, 엘리트: 내려치기 전에 물러나기
+// 무작위 없이 들어온 순서(pack·nth)로만 갈리므로 같은 seed 는 늘 같은 판이다
+export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
+  const C = ctx.C, R = s.runner, dt = ctx.dt, T = s.run.time * dt, side = (m.pack + m.nth) % 2 ? 1 : -1, land = landOf(s, ctx), H = RUSH_ROOM;
+  const go = (tx, ty, q) => {   // 그 자리 쪽으로. 방 밖이나 기둥 속이면 길 찾기로 돌아간다
+    tx = Math.max(1 - H.w / 2, Math.min(H.w / 2 - 1, tx)); ty = Math.max(1 - H.h / 2, Math.min(H.h / 2 - 1, ty));
+    const dx = tx - m.x, dy = ty - m.y, l = len(dx, dy); if (l < 0.1) return; const f = land.clear(m.x, m.y, tx, ty, C['cbt.wall_r']) ? [dx / l, dy / l] : toRunner(s, ctx, m), n = Math.min(l, spd * q); moveBody(s, ctx, m, f[0] * n, f[1] * n, m.r);
+  };
+  const around = (r, q) => {    // 거리를 두고 옆으로 돈다. 벽이나 기둥에 막히면 도는 쪽을 바꾼다
+    const w = m.turn || side, k = Math.max(-1, Math.min(1, (d - r) / 2)), x = m.x, y = m.y, vx = ux * k - uy * w * (1 - Math.abs(k) * 0.6), vy = uy * k + ux * w * (1 - Math.abs(k) * 0.6), l = len(vx, vy) || 1;
+    moveBody(s, ctx, m, vx / l * spd * q, vy / l * spd * q, m.r); if (len(m.x - x, m.y - y) < spd * q * 0.4) m.turn = -w;
+  };
+  const bite = () => { if (d > m.range + m.r + C['cbt.runner_r'] || m.cd > 0) return false; m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); return true; };
+  if (m.mode === 'tired') { if (--m.timer <= 0) m.mode = 'chase'; return; }
+  if (m.mode === 'dash') {
+    const st = C['cbt.dash_speed'] * dt, x = m.x, y = m.y; moveBody(s, ctx, m, m.dx * st, m.dy * st, m.r); m.timer -= st;
+    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m)); }
+    if (m.timer <= 0 || len(m.x - x, m.y - y) < st * 0.3) { m.mode = 'tired'; m.timer = sec(ctx, C['rsh.charger']['지침 초']); m.cd = m.cdMax; } return;
+  }
+  if (m.mode === 'windup') { if (--m.timer <= 0) { if (m.elite) { m.mode = 'tired'; m.timer = sec(ctx, C['rsh.slam']['지침 초']); m.cd = m.cdMax; } else { m.mode = 'dash'; m.timer = m.range * 1.3; m.hitOnce = false; } } return; }
+  if (m.mode === 'aim') {
+    if (m.timer > sec(ctx, 0.2)) { m.dx = ux; m.dy = uy; }   // 쏘기 0.2초 전부터는 방향을 굳힌다 — 그때 옆으로 걸으면 빗나간다
+    if (--m.timer <= 0) { m.mode = 'chase'; m.cd = m.cdMax; s.cb.shots.push({ x: m.x, y: m.y, vx: m.dx * C['cbt.shot_speed'], vy: m.dy * C['cbt.shot_speed'], r: C['cbt.shot_r'], dmg: m.dmg, attr: m.attr, t: sec(ctx, m.range * 1.5 / C['cbt.shot_speed']) }); }
+    return;
+  }
+  if (hidden) return;
+  if (m.elite) {                                 // 엘리트: 천천히 곧장 다가와 크게 내려친다
+    const P = C['rsh.slam'];
+    if (d < P['반경 m'] * 0.8 && m.cd <= 0) { m.mode = 'windup'; m.timer = sec(ctx, C['cbt.telegraph_s']); addTele(s, ctx, { kind: 'circle', x: m.x, y: m.y, r: P['반경 m'], t: m.timer, dmg: m.dmg * P['피해 배'], attr: m.attr, src: m.id }); return; }
+    if (d > 1.8) go(R.x, R.y, 1); return;
+  }
+  if (m.type === '원거리') {
+    const P = C['rsh.shooter'], see = !blocked(s, ctx, m.x, m.y, R.x, R.y);
+    if (see && d <= m.range && m.cd <= 0) { m.mode = 'aim'; m.timer = sec(ctx, P['겨눔 초']); m.dx = ux; m.dy = uy; return; }
+    if (!see || d > P['거리 m'] + 4) go(R.x, R.y, 1.2); else around(P['거리 m'], P['도는 배']); return;
+  }
+  if (m.type === '돌진') {
+    const P = C['rsh.charger'];
+    if (d < m.range && m.cd <= 0 && !blocked(s, ctx, m.x, m.y, R.x, R.y)) { m.mode = 'windup'; m.timer = sec(ctx, C['cbt.telegraph_s']); m.dx = ux; m.dy = uy; addTele(s, ctx, { kind: 'line', x: m.x, y: m.y, dx: ux, dy: uy, l: m.range * 1.3, w: m.r * 2 + C['cbt.runner_r'] * 2, t: m.timer, dmg: 0, src: m.id, follow: true }); return; }
+    if (d > m.range) go(R.x, R.y, 1.4); else around(P['거리 m'], P['도는 배']); return;
+  }
+  if (m.type === '추격') {                       // 추격: 러너가 가는 앞쪽 옆으로 돌아가다가 가까워지면 덮치고, 그대로 지나쳐 다시 돈다
+    const P = C['rsh.hunter'];
+    if (m.away > 0) { m.away--; go(m.x + m.dx * 4, m.y + m.dy * 4, P['덮치는 배']); return; }
+    if (bite()) { m.away = sec(ctx, P['지나침 초']); m.dx = ux; m.dy = uy; return; }
+    if (d < P['덮치는 m']) { go(R.x, R.y, P['덮치는 배']); return; }
+    const w = P['옆 m'] * side * Math.min(1, (d - P['덮치는 m']) / 5); go(R.x + s.run.v[0] * P['앞지름 초'] - uy * w, R.y + s.run.v[1] * P['앞지름 초'] + ux * w, 1.15); return;
+  }
+  // 무리: 한 떼가 박자를 맞춰 뛰다 멈추고, 뱀처럼 구불거리며 다가와 둘레에 벌려 선 뒤 한꺼번에 덤빈다
+  const P = C['rsh.swarm'], beat = P['뛰는 초'] + P['쉬는 초'], b = (T + m.pack * 0.37) % beat, run = b < P['뛰는 초'], turn = Math.floor((T + m.pack * 0.37) / beat);
+  if (m.away > 0) { m.away--; go(R.x - ux * 6, R.y - uy * 6, 1); return; }
+  if (d > P['둘러싸는 m'] + 2.5) { const w = dsin(T * 2.2 + m.pack * 1.7) * P['흔들 m'], l = Math.min(1, d / 10); go(R.x - uy * w * l * 2, R.y + ux * w * l * 2, run ? P['뛰는 배'] : 0.2); return; }
+  if ((turn + m.pack) % 3 === 0 && run) { if (bite()) m.away = sec(ctx, P['물러남 초']); else go(R.x, R.y, P['뛰는 배']); return; }   // 세 박자에 한 번 덤빈다
+  const a = m.pack * 2.4 + m.nth * 2 * PI / C['rsh.pack']['무리'] + T * 0.5 * side; go(R.x + dcos(a) * P['둘러싸는 m'], R.y + dsin(a) * P['둘러싸는 m'], run ? 1.2 : 0.3);
 }
 // 90초를 버팀: 남은 몹이 한꺼번에 봉인되고 가운데에 보상 상자가 생긴다. 이때 봉인된 몹은 행동 기록에 세지 않는다(가만히 버틴 것과 쓸어버린 것을 같게 치지 않게)
 function endRush(s, ctx) {

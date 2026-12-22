@@ -8,7 +8,7 @@
 // 숫자는 모두 ctx.C(coef.json = 설계 문서 「구현」 표)에서 읽는다(DG-08). 규칙 원문은 docs/games/dungeon/.
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { isRush, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
+import { isRush, rushMob, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
@@ -652,8 +652,8 @@ function tick(s, stick, ctx) {
   const all = mobsOf(s);
   for (const m of all) mobTick(s, ctx, m);
   separate(s, ctx, all);
-  // 4) 러너 스킬: PC 는 누르는 동안 조준 쪽으로(직접 시전), 화면 없는 실행기는 자동 발동(CBT-01)
-  if (manual) manualFire(s, ctx, all, stick); else autoFire(s, ctx, all);
+  // 4) 러너 공격(CBT-01): 기본 공격은 저절로 가장 가까운 적에게, 스킬은 누르는 동안. 화면 없는 실행기는 모두 자동
+  if (manual) { manualFire(s, ctx, all, stick); if (stick.auto && stick.cast !== '기본 공격') autoBasic(s, ctx, all); } else autoFire(s, ctx, all);
   // 5) 탄·예고·장판
   shotsTick(s, ctx, all);
   teleTick(s, ctx, all);
@@ -668,7 +668,7 @@ function tick(s, stick, ctx) {
   if (R.hp <= 0) onDeath(s, ctx);
 }
 // 몸 하나를 벽에 막히며 움직인다(축마다 따로 미끄러짐). 큰 몹도 골목을 지나게 벽에 닿는 반지름은 cbt.wall_r(반 칸 아래)까지만 본다
-function moveBody(s, ctx, b, dx, dy, r0) {
+export function moveBody(s, ctx, b, dx, dy, r0) {
   const c = landOf(s, ctx), r = Math.min(r0, ctx.C['cbt.wall_r']), free = (x, y) => !c.solid(x - r, y - r) && !c.solid(x + r, y - r) && !c.solid(x - r, y + r) && !c.solid(x + r, y + r);
   if (dx && dy && free(b.x + dx, b.y + dy)) { b.x += dx; b.y += dy; return; }   // 비스듬히 먼저: 엇갈린 골목에서 두 축이 서로 막지 않게
   if (free(b.x + dx, b.y)) b.x += dx;
@@ -692,10 +692,10 @@ function moveRunner(s, ctx, dx, dy) {
   }
   if (dx) go(dx, 0); if (dy) go(0, dy);
 }
-const blocked = (s, ctx, x0, y0, x1, y1) => landOf(s, ctx).blocked(x0, y0, x1, y1);
+export const blocked = (s, ctx, x0, y0, x1, y1) => landOf(s, ctx).blocked(x0, y0, x1, y1);
 const solidAt = (s, ctx, x, y) => landOf(s, ctx).solid(x, y);
 // 몹이 러너 쪽으로 가는 방향: 곧장 보이면 곧장, 벽이 막으면 돌아가는 길로
-function toRunner(s, ctx, m) {
+export function toRunner(s, ctx, m) {
   const R = s.runner, land = landOf(s, ctx);
   if (!land.clear(m.x, m.y, R.x, R.y, ctx.C['cbt.wall_r'])) {
     const k = s.run.rift + ':' + Math.floor(R.x) + ',' + Math.floor(R.y);   // 러너가 다른 칸으로 옮길 때만 다시 센다
@@ -864,6 +864,7 @@ function mobTick(s, ctx, m) {
     const dir = toRunner(s, ctx, m);
     moveBody(s, ctx, m, dir[0] * spd, dir[1] * spd, m.r);
   };
+  if (isRush(s)) return rushMob(s, ctx, m, d, ux, uy, spd, hidden);   // 90초 폭주: 몹마다 움직임이 다르다(RSH-07)
   if (m.boss) return bossTick(s, ctx, m, d, ux, uy, spd, hidden);
   switch (m.type) {
     case '돌진': {                          // 바닥에 줄을 예고한 뒤 직선 돌진
@@ -960,11 +961,11 @@ function firePattern(s, ctx, m, p, ux, uy) {
     }
   }
 }
-function addTele(s, ctx, t) { t.id = ++s.cb.seq; t.wasIn = false; s.cb.tele.push(t); }
+export function addTele(s, ctx, t) { t.id = ++s.cb.seq; t.wasIn = false; s.cb.tele.push(t); }
 function separate(s, ctx, mobs) {           // 몹끼리 겹치지 않게 살짝 민다
-  const live = mobs.filter((m) => !m.weak && !m.sealed && m.mode !== 'idle');
+  const live = mobs.filter((m) => !m.weak && !m.sealed && m.mode !== 'idle'), gap = isRush(s) ? ctx.C['rsh.gap'] : 1;   // 폭주 방에서는 더 띄워 한 마리 한 마리가 보이게(RSH-02)
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-    const a = live[i], b = live[j], dx = b.x - a.x, dy = b.y - a.y, d = len(dx, dy), rr = a.r + b.r;
+    const a = live[i], b = live[j], dx = b.x - a.x, dy = b.y - a.y, d = len(dx, dy), rr = (a.r + b.r) * gap;
     if (d < rr && d > 1e-6) {
       const push = (rr - d) * 0.5, ux = dx / d, uy = dy / d;
       if (!a.boss) moveBody(s, ctx, a, -ux * push, -uy * push, a.r);
@@ -1077,6 +1078,25 @@ function autoFire(s, ctx, mobs) {
     } else R.cds[id] = 0;
   }
 }
+// 기본 공격은 누르지 않아도 가장 가까운 적에게 나간다(CBT-01, 사용자 2026-12-23 "기본적으로 자동으로 나가게. 스킬 같은 거는 따로 입력을 하더라도"). 왼쪽 단추를 누르는 동안은 겨눈 쪽으로
+function autoBasic(s, ctx, mobs) {
+  const R = s.runner, id = '기본 공격', L = skillRange(s, ctx, id);
+  if (R.cds[id] > 0 || R.roll > 0 || R.st.off > 0 || R.st.stun > 0) return;
+  let t = null, bd = 1e18; for (const m of mobs) { if (m.weak || m.sealed) continue; const d = len(m.x - R.x, m.y - R.y) - m.r; if (d < bd && d <= L && !blocked(s, ctx, R.x, R.y, m.x, m.y)) { bd = d; t = m; } }
+  if (!t) return;
+  const M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s), d = len(t.x - R.x, t.y - R.y) || 1;
+  if (!R.moving) { R.fx = (t.x - R.x) / d; R.fy = (t.y - R.y) / d; }
+  hitFx(s, ctx, id, t, dmg, attr); burst(s, ctx, id, t, M.burst, dmg, attr, mobs.filter((m) => !m.weak && !m.sealed));
+  note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y, shape: '한 명', auto: true });
+  castDone(s, ctx, id, M); s.fired[id] = (s.fired[id] || 0) + 1;
+}
+// 스킬이 스스로 겨누는 쪽: 가까운 몹마다 그쪽으로 쐈을 때 걸리는 수를 세어 가장 많은 쪽(같으면 가까운 쪽)
+function thickest(s, ctx, id, mobs) {
+  if (shapeOf(ctx, id) !== '관통') return null;
+  const R = s.runner, L = skillRange(s, ctx, id), w = ctx.skills[id]['반경 m'], on = mobs.filter((m) => !m.weak && !m.sealed && len(m.x - R.x, m.y - R.y) < L + m.r && !blocked(s, ctx, R.x, R.y, m.x, m.y)); let best = null, bs = -1;
+  for (const t of on) { const d = len(t.x - R.x, t.y - R.y) || 1, x = (t.x - R.x) / d, y = (t.y - R.y) / d; let n = -d / L; for (const m of on) if ((m.x - R.x) * x + (m.y - R.y) * y > 0 && Math.abs((m.x - R.x) * y - (m.y - R.y) * x) < w + m.r) n += m.elite ? 3 : 1; if (n > bs) { bs = n; best = [x, y]; } }
+  return best;
+}
 // 직접 시전: 누르고 있는 스킬을 조준 자리 쪽으로. 재사용·마나가 되면 누르는 동안 거듭 나간다(PoE 식)
 function manualFire(s, ctx, mobs, inp) {
   const R = s.runner, C = ctx.C;
@@ -1088,7 +1108,8 @@ function manualFire(s, ctx, mobs, inp) {
   if (R.cds[id] > 0) return;
   const sk = ctx.skills[id], cost = sk['마나'] || 0;
   if (R.mp < cost) { if (!R.noMana || s.t - R.noMana > sec(ctx, 1)) { R.noMana = s.t; note(s, 'noMana', { id }); } return; }
-  let ux = inp.ax - R.x, uy = inp.ay - R.y; const ul = len(ux, uy);
+  let ux = inp.ax - R.x, uy = inp.ay - R.y; if (inp.auto && !inp.stick && id !== '기본 공격') [ux, uy] = thickest(s, ctx, id, mobs) || [ux, uy];   // 스킬은 누르기만 하면 몰린 쪽으로
+  const ul = len(ux, uy);
   if (ul < 1e-6) { ux = R.fx; uy = R.fy; } else { ux /= ul; uy /= ul; }
   R.fx = ux; R.fy = uy; R.cast = id;
   const live = mobs.filter((m) => !m.weak && !m.sealed);
@@ -1133,7 +1154,10 @@ function extraFx(s, ctx, id, m, dmg, attr) {
   else if (e === '표시') { m.mark = sec(ctx, C['skl.job_mark']['시간']); if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }   // 표시: 성질을 알아내고 잠시 약점이 드러남
   else if (e === '드러냄') { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }
 }
-function hitFx(s, ctx, id, m, dmg, attr) { extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); }
+function hitFx(s, ctx, id, m, dmg, attr) {
+  extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr);
+  if (isRush(s) && !m.elite && !m.weak && !m.sealed) { const dx = m.x - s.runner.x, dy = m.y - s.runner.y, d = len(dx, dy) || 1, q = ctx.C['rsh.push']; moveBody(s, ctx, m, dx / d * q, dy / d * q, m.r); }   // 맞으면 조금 밀린다(RSH-07)
+}
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
   const C = ctx.C;
@@ -1260,7 +1284,7 @@ export function sealMob(s, ctx, m) {
 
 // ───────── 러너가 맞음(CBT-08 러너 쪽, GER-13 막기, CBT-06 보조) ─────────
 // 마지막으로 맞은 것(쓰러졌을 때 무엇에 당했는지 보여 주려고, 성질은 숨김 — 몹 유형만)
-const srcOf = (m) => (m.boss ? '보스' : (m.elite ? '엘리트 ' : '') + m.type);
+export const srcOf = (m) => (m.boss ? '보스' : (m.elite ? '엘리트 ' : '') + m.type);
 export function hurtRunner(s, ctx, dmg, attr, src) {
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
   if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', isRush(s) ? C['rsh.count'] : 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다

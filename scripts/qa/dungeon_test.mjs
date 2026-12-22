@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
 import { isRush, doorFront, atDoor, fitOf, rushPlan, rushEdge, rushLeft, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 
@@ -104,6 +104,15 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   let d = enter(begin('qa-rush'), 3); while (!d.run.dead) d = d.run.phase === 'pick' ? step(d, { t: 'grow', i: 0 }, ctx) : advance(d, still(1), ctx);
   const re = step(d, { t: 'restart' }, ctx); ok(d.places.find((p) => p.tier === 3).fails === 1 && re.run.time === 0 && re.run.seals === 0 && !Object.keys(re.run.grown).length && !re.run.dead && !re.cb.mobs.length && re.runner.hp === maxHp(re, ctx) && re.skills['휩쓸기'].xp >= d.skills['휩쓸기'].xp, '쓰러지면 바로 처음부터, 숙련은 그대로');
   ok(step(enter(begin('qa-rush'), 2), { t: 'leave' }, ctx).mode === 'field', '도중에도 그만둘 수 있음');
+  // 몹 수와 몹마다 다른 움직임(RSH-02·07), 저절로 나가는 기본 공격(CBT-01)
+  { const calm = (n) => Array.from({ length: n }, () => ({ x: 0, y: 0, ax: 9, ay: 0, cast: null })), auto = (n) => Array.from({ length: n }, () => ({ x: 0, y: 0, ax: 9, ay: 0, cast: null, auto: true }));
+    let e = tank(enter(begin('qa-rush'), 1)), top = 0, early = 0; while (e.run.phase !== 'loot') { if (e.run.phase === 'pick') e = step(e, { t: 'grow', i: 0 }, ctx); e = advance(e, calm(5), ctx); top = Math.max(top, e.cb.mobs.length); if (e.run.time * ctx.dt < 10) early = Math.max(early, e.cb.mobs.length); }
+    ok(top <= C['rsh.cap'][2] + 1 && early <= C['rsh.cap'][0], `아무것도 안 해도 몹은 ${C['rsh.cap'][2]}마리까지(처음 10초 ${early}, 가장 많을 때 ${top})`);
+    const path = (type) => { const q = tank(enter(begin('qa-rush'), 1)); q.run.due = -1e6; const m = makeMob(q, ctx, type, 1, '연결됨', 12, 3, {}); Object.assign(m, { mode: 'chase', pack: 1, nth: 0, away: 0, hp: 1e6, max: 1e6 }); q.cb.mobs.push(m); let z = q, near = 99, off = 0, still = 0; for (let i = 0; i < 100; i++) { const a = z.cb.mobs[0], x = a.x, y = a.y; z = advance(z, calm(1), ctx); const b = z.cb.mobs[0]; near = Math.min(near, Math.hypot(b.x, b.y)); off = Math.max(off, Math.abs(b.y * 12 - b.x * 3) / 12.4); if (Math.hypot(b.x - x, b.y - y) < 0.02) still++; } return { near, off, still }; };
+    const P = Object.fromEntries(['무리', '추격', '원거리', '돌진'].map((t) => [t, path(t)]));
+    ok(P.원거리.near > 4 && P.추격.near < 2.5 && P.무리.near < 3.6 && P.추격.off > 1.5 && P.돌진.still >= 15, `몹마다 다가오는 법이 다름(가장 가까이: ${Object.entries(P).map(([k, v]) => k + ' ' + v.near.toFixed(1)).join(', ')})`);
+    let g = tank(enter(begin('qa-rush'), 1)); g.run.due = -1e6; const m = makeMob(g, ctx, '추격', 1, '연결됨', -5, 0, {}); Object.assign(m, { mode: 'chase', pack: 1, nth: 0, away: 0, hp: 1e6, max: 1e6 }); g.cb.mobs.push(m);
+    ok(advance(g, auto(2), ctx).cb.mobs[0].hp < 1e6 && advance(g, calm(2), ctx).cb.mobs[0].hp === 1e6, '누르지 않아도 기본 공격이 겨눈 쪽과 상관없이 가까운 적에게 나감'); }
   // 등급마다 다른 규칙(RSH-04)
   const el = (t) => { let e = to(tank(enter(begin('qa-rush'), t)), 25); return e.cb.mobs.some((m) => m.elite) || Object.keys(e.research).some((k) => k.includes('엘리트')); };
   ok(!el(2) && el(3), '3등급부터 엘리트가 섞임');

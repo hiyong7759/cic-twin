@@ -199,11 +199,20 @@
  "rft.zone_m": 120.0,
  "rsh.area_m2": 60.0,
  "rsh.burst_r": 2.6,
- "rsh.cap": 80.0,
- "rsh.count": 0.2,
+ "rsh.cap": [
+  12,
+  20,
+  30
+ ],
+ "rsh.charger": {
+  "거리 m": 8.0,
+  "도는 배": 1.0,
+  "지침 초": 1.2
+ },
+ "rsh.count": 0.5,
  "rsh.credit": 8.0,
  "rsh.doors": 3.0,
- "rsh.drop": 0.3,
+ "rsh.drop": 0.6,
  "rsh.edge_hit": 0.05,
  "rsh.edge_m": [
   2.6,
@@ -219,23 +228,33 @@
  "rsh.elite_hp": 0.35,
  "rsh.elite_tier": 3.0,
  "rsh.enter_r": 3.5,
+ "rsh.first": 4.0,
  "rsh.fit": [
   0.75,
   1.5
  ],
  "rsh.fit_skill": 0.35,
+ "rsh.gap": 1.5,
  "rsh.gap_m": 60.0,
  "rsh.grow_cap": 11.0,
  "rsh.grow_cd": 0.6,
  "rsh.grow_dmg": 0.8,
  "rsh.grow_more": 1.3,
  "rsh.grow_wide": 2.0,
- "rsh.heat": 0.15,
+ "rsh.heat": 0.3,
  "rsh.hint_n": 3.0,
- "rsh.mana_seal": 1.0,
+ "rsh.hunter": {
+  "덮치는 m": 4.5,
+  "덮치는 배": 1.6,
+  "앞지름 초": 0.9,
+  "옆 m": 5.0,
+  "지나침 초": 0.9
+ },
+ "rsh.hurry": 3.0,
+ "rsh.mana_seal": 2.5,
  "rsh.mat": 1.0,
  "rsh.mob_dmg": 0.4,
- "rsh.mob_hp": 0.5,
+ "rsh.mob_hp": 0.6,
  "rsh.need": [
   0.7,
   1.4,
@@ -243,15 +262,40 @@
   16,
   34
  ],
- "rsh.pack": 6.0,
+ "rsh.pack": {
+  "돌진": 1.0,
+  "무리": 5.0,
+  "원거리": 2.0,
+  "추격": 2.0
+ },
  "rsh.pick_s": 30.0,
  "rsh.purify": 5.0,
+ "rsh.push": 0.35,
  "rsh.rate": [
-  2,
-  5,
-  10
+  0.6,
+  1.3,
+  2.4,
+  3.6
  ],
  "rsh.ring_m": 78.0,
+ "rsh.shooter": {
+  "거리 m": 8.0,
+  "겨눔 초": 0.7,
+  "도는 배": 0.8
+ },
+ "rsh.slam": {
+  "반경 m": 3.6,
+  "지침 초": 0.8,
+  "피해 배": 2.5
+ },
+ "rsh.swarm": {
+  "둘러싸는 m": 3.2,
+  "뛰는 배": 1.7,
+  "뛰는 초": 0.5,
+  "물러남 초": 0.7,
+  "쉬는 초": 0.35,
+  "흔들 m": 2.4
+ },
  "rsh.test_open": 1.0,
  "rsh.time_s": 90.0,
  "rsh.trail_m": 3.0,
