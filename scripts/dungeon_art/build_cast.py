@@ -52,11 +52,6 @@ def mix(*ds):
     return out
 
 
-def fish_eye(m, c, r, w, g):
-    m.ball(c, (r * .62, r, r), w, "toon", 12, col="inner", tone=0, line=.004); m.ball(A(*c) + A(g * r * .30, r * .1, r * .12), (r * .5, r * .55, r * .55), w, "core", 10)
-    m.ring(A(*c) + A(g * r * .25, 0, 0), r * 1.08, r * .16, w, "tube", "x", N=16, n=5, grad=1)
-
-
 def glyph_uv(c, r):
     """간판 글자판에서 한 글자(열 c 0~7, 줄 r 0~7) 자리"""
     return (c / 8 + .020, (12 + 61 * r) / 512, c / 8 + .106, (12 + 61 * (r + 1)) / 512)
@@ -481,9 +476,9 @@ def harang():
     br = talk_idle(m, ex); m.anim("Talk", 2.4, lambda t: mix(br(t, 1.3), ex(t), {"spine": dict(r=[("x", .13 * sin(pi * t) ** 2)]), "head": dict(r=[("x", .12 * sin(pi * t) ** 2)]), "forel": dict(r=[("x", -.16 * sin(pi * t) ** 2)])})); return m
 
 
-# ── 소식꾼 비토: 옥상의 두건 인물 + 소식이 흐르는 얼굴 화면 + 소식 물고기 ──
+# ── 소식꾼 비토: 옥상의 두건 인물 + 소식이 흐르는 얼굴 화면 + 소식 종이비행기 ──
 def vito():
-    b = body_bones(1.0) + [("hem", "root", (0, .8, 0)), ("tail", "hem", (0, .5, -.15)), ("orbit", "chest", (0, 1.50, 0)), ("fish", "orbit", (.52, 1.40, .10)), ("ftail", "fish", (.52, 1.40, -.04)), ("mast", "chest", (-.10, 1.42, -.17)), ("arml", "chest", (.19, 1.36, 0)), ("handl", "arml", (.27, 1.18, .27))]
+    b = body_bones(1.0) + [("hem", "root", (0, .8, 0)), ("tail", "hem", (0, .5, -.15)), ("orbit", "chest", (0, 1.50, 0)), ("plane", "orbit", (.52, 1.40, .10)), ("trail", "plane", (.52, 1.40, -.06)), ("trail2", "trail", (.52, 1.40, -.24)), ("mast", "chest", (-.10, 1.42, -.17)), ("arml", "chest", (.19, 1.36, 0)), ("handl", "arml", (.27, 1.18, .27))]
     m = Model("npc_vito", b); boots(m, 1, "jacket", "grey", 1.0); N = 72; ph = np.arange(N) / N * 2 * pi
     for n, g in (("l", 1), ("r", -1)): limb(m, [(g * .09, .92, 0), (g * .105, .5, .01), (g * .105, .2, -.01)], [(0, .085, .09), (.5, .066, .07), (1, .06, .062)], "jacket", ["leg" + n, "leg" + n, "shin" + n, "shin" + n])
     # 긴 외투: 앞이 살짝 열리고 뒤로 자락이 끌린다
@@ -507,15 +502,17 @@ def vito():
     m.bar((0, 1.14, -.20), (0, 1.42, -.19), .22, .09, "frame", "chest", up=(0, 0, 1), line=.008); m.tube([(-.07, 1.38, -.21), (-.09, 1.95, -.26), (-.10, 2.28, -.28)], (.016, .013, .010, .008, .006), "mast", "toon", N=7, n=5, col="steel", line=.005); m.ball((-.10, 2.30, -.28), .017, "mast", "hot", 8)
     for y, h_, w_, c, g in ((1.60, .34, .13, 0, -1), (1.84, .27, .11, 1, 1), (2.03, .20, .09, 3, -1)): sign_blade(m, (-.085 + g * (w_ / 2 + .02), y, -.245), (0, 1, -.07), (1, 0, 0), h_, w_, c, "mast", th=.022, rows=3, start=c)
     for y, L in ((2.12, .16), (2.19, .11)): m.tube([(-.098 - L, y, -.275), (-.098 + L, y, -.275)], .004, "mast", "toon", N=5, col="steel")
-    # 내민 손 + 곁을 도는 소식 물고기
+    # 내민 손 + 곁을 도는 소식 종이비행기(접은 소식지가 전광 글자 꼬리를 끈다. 동물로 보이지 않게 날개는 퍼덕이지 않는다)
     limb(m, [(.18, 1.36, 0), (.30, 1.15, .06), (.275, 1.17, .22)], [(0, .062, .066), (.5, .066, .070), (1, .070, .078)], "cloak", "arml", N=14); hand(m, (.272, 1.178, .235), (-.05, .12, 1), (0, -1, .1), "handl", "jacket", 1.0, .15)
-    o = A(.52, 1.40, .10); s = lin(0, 1, 20); ab = lerp_tab([(0, .008, .016), (.3, .028, .040), (.65, .046, .058), (.88, .034, .040), (1, .008, .008)], s); FW = (["ftail", "fish", "fish"], s); m.sweep(o + np.stack([0 * s, 0 * s, -.16 + .30 * s], 1), ab, "Main", FW, 16, scale=(10, 12), grad=np.clip(1 - 1.5 * s, 0, 1), caps=True)
-    for g in (1, -1):
-        th = lin(0, 1, 7); d = A(g * .5, .8, 0); m.fan(o + A(0, 0, -.155) + np.outer(th, d) * .015, o + A(0, 0, -.17) + np.outer(th, d) * .10 + np.outer(.08 + .05 * th, (0, 0, -1)), "ftail", ribs=4, rows=5, grad=(.6, 1)); m.fan(o + A(0, 0, -.155) - np.outer(th, A(-g * .3, .8, 0)) * .012, o + A(0, 0, -.17) - np.outer(th, A(-g * .3, .8, 0)) * .075 + np.outer(.06 + .05 * th, (0, 0, -1)), "ftail", ribs=4, rows=5, grad=(.6, 1))
-        m.fan(o + np.stack([g * .04 + 0 * th, -.015 + 0 * th, .05 - .04 * th], 1), o + np.stack([g * (.13 - .02 * th), -.03 + 0 * th, 0 - .09 * th], 1), "fish", ribs=4, rows=4, grad=(.5, 1)); fish_eye(m, tuple(o + A(g * .032, .016, .085)), .012, "fish", g)
-    th = lin(0, 1, 7); m.fan(o + np.stack([0 * th, .055 - .010 * th, .05 - .11 * th], 1), o + np.stack([0 * th, .10 - .01 * th, .01 - .13 * th], 1), "fish", ribs=5, rows=4, grad=(.5, 1))
+    o = A(.52, 1.40, .10); t = lin(0, 1, 7)[:, None]; NS, TC, KL = o + A(0, 0, .20), o + A(0, .012, -.15), o + A(0, -.070, -.13)      # 코·접은 선 끝·아래 접힌 날
+    m.fan(TC + (NS - TC) * t, KL + (NS - KL) * t, "plane", ribs=3, rows=4, grad=(.7, 1)); m.tube([TC, NS, KL, TC], .0055, "plane", N=5, grad=0)
+    for g in (1, -1): W_ = o + A(g * .155, .040, -.17); I_ = o + A(g * .035, .018, -.13); m.fan(TC + (NS - TC) * t, W_ + (NS - W_) * t, "plane", ribs=4, rows=6, grad=(0, 1)); m.tube([NS, W_], .0065, "plane", n=6, N=5, grad=lin(0, 1, 6)); m.tube([W_, I_, TC], .0055, "plane", N=5, grad=1); m.tube([NS, I_], .0035, "plane", n=4, N=4, grad=0)
+    m.ball(o + A(0, -.028, -.150), .013, "plane", "hot", 8); m.tube([o + A(0, -.01, -.15), o + A(0, -.01, -.34), o + A(0, -.01, -.60)], .0035, (["trail", "trail", "trail2"], lin(0, 1, 10)), "tube", n=10, N=5, grad=lin(0, 1, 10))
+    for k, (z, b) in enumerate(((-.245, "trail"), (-.375, "trail2"), (-.505, "trail2"))):                                         # 꼬리: 글자판 셋(양쪽에서 읽힌다)
+        h = .040 - .004 * k; c = o + A(0, -.01, z); m.bar(c - [0, 0, .052], c + [0, 0, .052], .010, h * 2, "frame", b, line=.004)
+        for g in (1, -1): m.plate([(-.044, -h * .8), (.044, -h * .8), (.044, h * .8), (-.044, h * .8)], .002, "sign", b, c + A(g * .007, 0, 0), (0, 0, -g), uvbox=glyph_uv((0, 1, 3)[k], 2 + k))
     m.plate([(-.075, 0), (.075, 0), (.075, .045), (-.075, .045)], .008, "toon", "orbit", (-.42, 1.60, .25), (.86, 0, .5), col="frame", line=.004); m.plate([(-.068, .006), (.068, .006), (.068, .039), (-.068, .039)], .003, "sign", "orbit", (-.42, 1.60, .25) + A(-.003, 0, .006), (.86, 0, .5), uvbox=(2 / 8 + .02, .02, 2 / 8 + .10, .13))
-    ex = lambda t: {"orbit": dict(r=[("y", -2 * pi * t)], m=(0, .04 * sin(4 * pi * t), 0)), "fish": dict(r=[("y", .25 * sin(12 * pi * t))]), "ftail": dict(r=[("y", -.6 * sin(12 * pi * t - .8))]), "hem": dict(r=[("x", .03 * sin(2 * pi * t)), ("z", .025 * cos(2 * pi * t))]), "tail": dict(r=[("x", .06 * sin(2 * pi * t - .8))]), "mast": dict(r=[("z", .012 * sin(4 * pi * t))])}
+    ex = lambda t: {"orbit": dict(r=[("y", -2 * pi * t)], m=(0, .04 * sin(4 * pi * t), 0)), "plane": dict(r=[("z", .30 + .12 * sin(4 * pi * t)), ("x", -.14 * cos(4 * pi * t))]), "trail": dict(r=[("y", .28 + .16 * sin(6 * pi * t - .8)), ("x", .10 * sin(4 * pi * t))]), "trail2": dict(r=[("y", .28 + .24 * sin(6 * pi * t - 1.8))]), "hem": dict(r=[("x", .03 * sin(2 * pi * t)), ("z", .025 * cos(2 * pi * t))]), "tail": dict(r=[("x", .06 * sin(2 * pi * t - .8))]), "mast": dict(r=[("z", .012 * sin(4 * pi * t))])}
     br = talk_idle(m, ex); m.anim("Talk", 3.0, lambda t: mix(br(t, 1.3), ex(t), {"spine": dict(r=[("x", .10 * sin(pi * t) ** 2)]), "arml": dict(r=[("x", -.30 * sin(2 * pi * t) ** 2)]), "head": dict(r=[("z", .08 * sin(4 * pi * t))])})); return m
 
 
