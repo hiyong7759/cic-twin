@@ -66,7 +66,7 @@ export class View {
     this.cityG = new THREE.Group(); this.riftG = new THREE.Group(); this.fxG = new THREE.Group();
     this.scene.add(this.cityG, this.riftG, this.fxG);
     // 건물 가리기: 러너와 카메라 사이, 들어간 건물의 지붕·위층을 잘라 안이 보이게(FLD-06 〔제안〕)
-    this.cut = { roomZ: { value: new THREE.Vector4(0, 1, 0, 1) }, room: { value: new THREE.Vector4(0, 0, 0, 999) },
+    this.cut = { hole: { value: 0 }, near: { value: 0 }, roomZ: { value: new THREE.Vector4(0, 1, 0, 1) }, room: { value: new THREE.Vector4(0, 0, 0, 999) },
       win: { value: new THREE.Vector4(0, 0, 0, 0) }, tint: { value: new THREE.Color(RIFT_COLOR) } };   // win: 균열로 잘라 낸 네모(가운데 x·z, 반 변, 켜짐)
     r.debug.checkShaderErrors = /^(localhost|127\.|\[)/.test(location.hostname);   // 그림 처리 프로그램 오류 확인은 만드는 컴퓨터에서만(확인하느라 화면이 멈춘다)
     this.follow = new Follow(); this.chase = new Chase(); this.top = new THREE.Vector3(0, 1e4, 0);
@@ -149,7 +149,7 @@ export class View {
   patchCut(m) {
     const u = this.cut;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uRoom: u.room, uWin: u.win, uTint: u.tint, uRoomZ: u.roomZ }, this.roomIn.uni);
+      Object.assign(sh.uniforms, { uRoom: u.room, uWin: u.win, uTint: u.tint, uRoomZ: u.roomZ, uNear: u.near, uHole: u.hole }, this.roomIn.uni);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
         .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 #ifdef USE_INSTANCING
@@ -157,7 +157,7 @@ export class View {
 #else
   vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
 #endif`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec4 uRoom; uniform vec4 uRoomZ; uniform vec4 uWin; uniform vec3 uTint; uniform sampler2D uMask; uniform sampler2D uWallT; uniform vec4 uMaskAt; uniform vec3 uEdge; vec3 vRoomN; bool vRoomIn;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec4 uRoom; uniform vec4 uRoomZ; uniform float uNear; uniform float uHole; uniform vec4 uWin; uniform vec3 uTint; uniform sampler2D uMask; uniform sampler2D uWallT; uniform vec4 uMaskAt; uniform vec3 uEdge; vec3 vRoomN; bool vRoomIn;')
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
   if (uRoom.w < 900.0) {   // 건물 안: 안쪽을 보는 벽에는 실내 벽 그림을, 바깥쪽 면에는 어두운 단면 색을 입힌다(room.js)
     if (vRoomIn && abs(vRoomN.y) < 0.5) { vec2 t = normalize(vec2(-vRoomN.z, vRoomN.x)); gl_FragColor.rgb = sRGBTransferOETF(texture2D(uWallT, vec2(dot(vWp.xz, t) / 6.0, vWp.y / 3.2))).rgb * (0.82 + 0.18 * abs(vRoomN.x)); }
@@ -166,13 +166,15 @@ export class View {
 ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건물도 밑동은 남겨 어디가 막혔는지 보이게\n' : ''}  if (uWin.w > 0.5) { float l = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uTint * (0.2 + l * 2.2), 0.6); }`)   // 균열 안: 같은 거리를 균열 색으로 물들인다
         .replace('void main() {', `void main() {
   if (uWin.w > 0.5 && (vWp.y > ${RIFT_H.toFixed(1)} || abs(vWp.x - uWin.x) > uWin.z || abs(vWp.z - uWin.y) > uWin.z)) discard;   // 균열: 네모 밖과 잘린 높이 위를 지운다(RFT-05)
+  if (uHole > 0.0 && vWp.y > 0.3 && -(viewMatrix * vec4(vWp, 1.0)).z < uHole) discard;   // 뒤따라가는 카메라와 러너 사이를 막은 벽(chase.js)
   if (uRoom.w < 900.0) {   // 건물 안: 지붕·위층을 자른다. 카메라 쪽 벽은 허리 높이까지 낮춰 러너와 나가는 문이 가리지 않게(FLD-06)
     float q = distance(vWp.xz, uRoom.xy);
     vec2 at = (vWp.xz - uMaskAt.xy) * uMaskAt.zw; if (texture2D(uMask, at).g < 0.5) discard;   // 건물 윤곽 밖은 지운다
     vRoomN = normalize(cross(dFdx(vWp), dFdy(vWp))); if (dot(vRoomN, cameraPosition - vWp) < 0.0) vRoomN = -vRoomN;
     if (vWp.y < 0.6 && vRoomN.y > 0.6) discard;   // 길바닥 대신 가게 바닥(room.js)
     vRoomIn = texture2D(uMask, at + normalize(vRoomN.xz + 1e-5) * 0.4 * uMaskAt.zw).r > 0.5;
-    if (q > uRoom.z + 0.8 || vWp.y > mix(uRoom.w, 0.9, smoothstep(0.35, 0.7, (dot(vWp.xz, uRoomZ.xy) - uRoomZ.z) / uRoomZ.w))) discard;   // 바깥 도시는 지운다(단절)
+    if (uNear > 0.5 && !vRoomIn && abs(vRoomN.y) < 0.5) discard;   // 뒤따라가는 시점: 방 바깥쪽에서 본 벽은 지워 벽 뒤로 물러난 카메라에서도 안이 보인다
+    if (q > uRoom.z + 0.8 || vWp.y > mix(uRoom.w, 0.9, (1.0 - uNear) * smoothstep(0.35, 0.7, (dot(vWp.xz, uRoomZ.xy) - uRoomZ.z) / uRoomZ.w))) discard;   // 바깥 도시는 지운다(단절)
   }`);
     };
     m.needsUpdate = true;
@@ -313,26 +315,29 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.foot.position.copy(V(bx, by, flat(bx, by, 0.7))); this.runLight.position.copy(V(bx, by, 3));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
+    // 문턱에서 밖을 보고 있으면(이미 나온 것으로 그린다) 카메라와 러너 사이, 그리고 지나는 벽 두께까지 그리지 않는다: 나오는 동안 러너가 벽에 묻히지 않게(뒤따라가는 시점)
+    const own = !this.chase.on ? -1 : R.inB >= 0 ? R.inB : ctx.city.at(rx - R.fx * 1.2, ry - R.fy * 1.2) - 2;
+    const sill = own >= 0 && ctx.city.buildings[own].doors.some((d) => { const x = rx - d[0], y = ry - d[1], a = x * d[2] + y * d[3]; return a > -0.6 && a < 1.4 && Math.abs(x * d[3] - y * d[2]) < 1.5 && R.fx * d[2] + R.fy * d[3] > 0.3; }), inNo = sill ? -1 : R.inB;
     // 카메라: 러너를 따라 남쪽 위에서
     const cm = inRift ? CAM_RIFT : CAM;
-    const [fx, fy, fh] = this.follow.step([rx, ry, rh], dt, far || this.wasRift !== inRift); this.wasRift = inRift;
+    const [fx, fy, fh] = this.follow.step([rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
     const camT = V(fx, fy + cm.ahead, 0);
     this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8);
     const want = V(fx, fy - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
     this.top.lerp(want, Math.min(1, dt * 6)); const jump = this.top.distanceTo(want) > 40; if (jump) this.top.copy(want);
-    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, R.inB >= 0 && !inRift, jump || inRift, dt);
-    const chase = this.chase.on && !inRift;
+    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, inRift ? -1 : inNo, jump || cutTo, dt); this.cut.hole.value = sill ? this.chase.dist + 0.8 : this.chase.hole;
+    const chase = this.chase.on;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); const k = this.shake * this.shake * 0.35; this.cam.position.x += (Math.random() - .5) * k; this.cam.position.y += (Math.random() - .5) * k; }   // 흔들림(보기 전용, 규칙부와 무관)
-    const b = R.inB >= 0 && !inRift ? ctx.city.buildings[R.inB] : null;
-    if (b) { const w = (b.box[2] - b.box[0]) / 2, h = (b.box[3] - b.box[1]) / 2; this.cut.room.value.set(b.c[0], -b.c[1], Math.sqrt(w * w + h * h) + 2, 3.2); const [ux, uz] = chase ? [-Math.cos(this.chase.yaw), Math.sin(this.chase.yaw)] : [0, 1], e = Math.abs(ux) * w + Math.abs(uz) * h; this.cut.roomZ.value.set(ux, uz, ux * b.c[0] - uz * b.c[1] - e, Math.max(1, e * 2)); }   // 카메라가 있는 쪽 벽을 낮춘다
+    const b = inNo >= 0 && !inRift ? ctx.city.buildings[inNo] : null;
+    if (b) { const w = (b.box[2] - b.box[0]) / 2, h = (b.box[3] - b.box[1]) / 2; this.cut.room.value.set(b.c[0], -b.c[1], Math.sqrt(w * w + h * h) + 2, 3.2); const [ux, uz] = chase ? [-Math.cos(this.chase.yaw), Math.sin(this.chase.yaw)] : [0, 1], e = Math.abs(ux) * w + Math.abs(uz) * h; this.cut.roomZ.value.set(ux, uz, ux * b.c[0] - uz * b.c[1] - e, Math.max(1, e * 2)); this.cut.near.value = chase ? 1 : 0; }   // 위에서 볼 때는 카메라 쪽 벽을 낮추고, 뒤따라갈 때는 카메라와 방 사이의 벽만 지운다
     else this.cut.room.value.set(0, 0, 0, 9999);
     this.cones.visible = !b;   // 가로등 빛은 바깥 것이라 안에서는 끈다
-    this.roomIn.enter(b ? R.inB : -1, ctx.city, this.occ, ROOM_FLOOR);
+    this.roomIn.enter(b ? inNo : -1, ctx.city, this.occ, ROOM_FLOOR);
     // 건물 안에서는 바깥과 단절: 바깥 도시·몹·사람·이름표·입구 표시를 보이지 않게(사용자 2026-12-19 "건물 안에 들어왔을 때는 외부랑 단절")
     this.room = b ? { x: b.c[0], y: b.c[1], r: this.cut.room.value.z + 0.8 } : null;
-    this.occ.update(rx, ry, this.cam.position, dt, { off: rush || chase, skip: b ? R.inB + 1 : 0, cap: inRift ? RIFT_H : Infinity });
+    this.occ.update(rx, ry, this.cam.position, dt, { off: rush || chase, skip: b ? inNo + 1 : 0, cap: inRift ? RIFT_H : Infinity });
     // 건물 안에서는 그 건물 바닥에 있는 것만 보인다(둥글게 재면 벽 너머 길의 물건 이름이 비쳤다)
-    const inRoom = this.inRoom = (x, y) => !this.room || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => ctx.city.at(x + i, y + j) === R.inB + 2);
+    const inRoom = this.inRoom = (x, y) => !this.room || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => ctx.city.at(x + i, y + j) === inNo + 2);
     // 몹
     const mobs = mobsOf(s);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
@@ -406,13 +411,14 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       if (!leaf && b && no < 32) ouI.setMatrixAt(no++, M);
       if (leaf && nd < 128) { doorI.setMatrixAt(nd, M); wgI.setMatrixAt(nd, M); csI.setMatrixAt(nd, M); doorI.geometry.attributes.aLook.setXY(nd++, Math.max(0, LOOK_NO.indexOf(look || 'plain')), col === DOOR_COLOR ? 1 : 0.35); } if (nx >= 160) return; C.setHex(col); for (const im of [frI, xI, padI]) { im.setMatrixAt(nx, (im === xI ? far : bare) ? Z0 : M); im.setColorAt(nx, C); } nx++; if (k) this.doorTags.push({ x, y, ...k }); };
     // 나가는 문: 들어온 문과 같은 자리·크기로 안쪽 벽에 서고, 밖의 밤거리가 비친다. 카메라 쪽 벽이 낮아지면 문도 같이 낮아진다
-    if (b) for (const d of b.doors) { const z = this.cut.roomZ.value, u = (d[0] * z.x - d[1] * z.y - z.z) / z.w; door([d[0], d[1], -d[2], -d[3]], 0.35, EXIT_COLOR, false, { text: '나가기', c: '#7dffb0', exit: true }, false, null, 1 - 0.68 * Math.min(1, Math.max(0, (u - 0.35) / 0.35))); }
+    if (b) for (const d of b.doors) { const z = this.cut.roomZ.value, u = (d[0] * z.x - d[1] * z.y - z.z) / z.w; door([d[0], d[1], -d[2], -d[3]], 0.35, EXIT_COLOR, false, { text: '나가기', c: '#7dffb0', exit: true }, false, null, chase ? 1 : 1 - 0.68 * Math.min(1, Math.max(0, (u - 0.35) / 0.35))); }
     if (!inRift && !b) {
       for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 70 * 70) door([p.x, p.y, p.nx, p.ny], 0.3, PLACE_COLOR[p.kind], false, null, !this.doors.behind(p, rx, ry));   // 큰 문 그림이 숨는 뒤쪽에서는 문틀이 대신 선다
       for (const bd of ctx.city.buildings) {
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 70 * 70) continue;
         const left = (s.surveyed[bd.id] || 0) !== (1 << ctx.C['fld.boxes']) - 1;   // 아직 볼 것이 남은 건물은 밝게, 다 본 건물은 흐리게
-        for (const d of bd.doors) { if ((s.places || []).some((p) => len2(p.x - d[0], p.y - d[1]) < 30)) continue; const q = len2(d[0] - rx, d[1] - ry); d.out ??= this.occ.proud(bd.id, d); door(d, d.out, left ? DOOR_COLOR : 0x35586a, true, q < 16 * 16 ? { text: left ? '입구' : '입구 · 다 봄', c: left ? '#8ff4ff' : '#7f9aa8', q } : null, false, bd.look); }
+        for (const d of bd.doors) { if ((s.places || []).some((p) => len2(p.x - d[0], p.y - d[1]) < 30)) continue;   // 불 켜진 문과 같은 자리(5 m 안)의 보통 문은 그리지 않는다
+          const q = len2(d[0] - rx, d[1] - ry); d.out ??= this.occ.proud(bd.id, d); door(d, d.out, left ? DOOR_COLOR : 0x35586a, true, q < 16 * 16 ? { text: left ? '입구' : '입구 · 다 봄', c: left ? '#8ff4ff' : '#7f9aa8', q } : null, false, bd.look); }
         const got = s.surveyed[bd.id] || 0;
         if (len2(bd.c[0] - rx, bd.c[1] - ry) > 45 * 45) continue;
         boxesOf(ctx, s.seed, bd.id).forEach(([x, y], i) => { if (!(got & (1 << i)) && nb < 64) boxI.setMatrixAt(nb++, M.compose(V(x, y, 0.3 + Math.abs(Math.sin(t * 3 + i)) * 0.15), Q.setFromEuler(new THREE.Euler(0, t + i, 0)), S.set(1, 1, 1))); });
@@ -427,7 +433,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const near = !inRift ? nearGate(s, rx, ry) : null; let ad = null;
     if (near && len2(near.x - rx, near.y - ry) > 100) { const l = Math.hypot(near.x - rx, near.y - ry); ad = [(near.x - rx) / l, (near.y - ry) / l]; }
     else if (inRift && !rush && s.run.phase === 'go' && len2(this.plan.boss[0] - rx, this.plan.boss[1] - ry) > 100) ad = this.plan.back.dir(rx, ry);
-    this.arrow.visible = !!ad; const small = this.chase.on && !inRift ? 0.45 : 1; this.arrow.scale.setScalar(small); this.foot.scale.setScalar(small === 1 ? 1 : 0.75);   // 가까이서 보는 시점에서는 발밑 표시를 작게
+    this.arrow.visible = !!ad; const small = chase ? 0.45 : 1; this.arrow.scale.setScalar(small); this.foot.scale.setScalar(small === 1 ? 1 : 0.75);   // 가까이서 보는 시점에서는 발밑 표시를 작게
     if (ad) { const k = this.arrowD = this.arrowD ? [this.arrowD[0] + (ad[0] - this.arrowD[0]) * Math.min(1, dt * 6), this.arrowD[1] + (ad[1] - this.arrowD[1]) * Math.min(1, dt * 6)] : ad, l = Math.hypot(k[0], k[1]) || 1; this.arrow.position.copy(V(rx + k[0] / l * (small === 1 ? 2.2 : 1), ry + k[1] / l * (small === 1 ? 2.2 : 1), flat(rx + k[0] / l * 2.8, ry + k[1] / l * 2.8, 0.8))); this.arrow.rotation.y = Math.atan2(-k[0], k[1]); }   // 화살 앞 = -Z
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);
@@ -476,7 +482,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     // 지금 낀 것보다 나은 장비는 ▲, 못한 것은 ▼ 와 함께 흐리게(사용자 2026-12-19 "등급·이름·내가 필요한 걸 줍기 전에 인지하게")
     const dt = this.dt || 0, pickR = ctx.C['fld.pick_r']; this.labelRects = [];
     for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) {
-      const dist = Math.hypot(d.x - rx, d.y - ry); if (dist > (this.chase.on && !inRift ? 20 : 45) || !this.inRoom(d.x, d.y)) continue;
+      const dist = Math.hypot(d.x - rx, d.y - ry); if (dist > (this.chase.on ? 20 : 45) || !this.inRoom(d.x, d.y)) continue;
       const [sx, sy, ok] = this.toScreen(d.x, d.y, 0.2); if (!ok) continue;
       const reach = dist <= pickR, hov = this.hoverG === d.id, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), c = groundColor(d);
       const big = d.kind === 'item', dl = big ? gearDelta(s, ctx, d.item) : null, want = dl === null ? 1 : dl > 0.05 ? 2 : dl < -0.05 ? 0 : 1;
@@ -557,7 +563,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
   mapInto(g, ox, oy, W, H, span, s, ctx, rx, ry, inRift, mobs, alpha, mid = [rx, ry]) {
     const c = ctx.city, k = W / span;
     g.save(); g.beginPath(); g.rect(ox, oy, W, H); g.clip(); g.translate(ox, oy); g.globalAlpha = alpha;
-    if (alpha === 1 && !inRift && this.chase.on) { g.translate(W / 2, H / 2); g.rotate(this.chase.yaw - Math.PI / 2); g.translate(-W / 2, -H / 2); }   // 뒤따라가는 시점: 보고 있는 쪽이 지도의 위
+    if (alpha === 1 && this.chase.on) { g.translate(W / 2, H / 2); g.rotate(this.chase.yaw - Math.PI / 2); g.translate(-W / 2, -H / 2); }   // 뒤따라가는 시점: 보고 있는 쪽이 지도의 위
     const P = (x, y) => [W / 2 + (x - mid[0]) * k, H / 2 - (y - mid[1]) * k];
     if (!inRift) {
       g.imageSmoothingEnabled = false;
@@ -566,7 +572,8 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       g.drawImage(this.seen, mid[0] + c.half - span / 2, c.n - (mid[1] + c.half) - span / 2, span, span, 0, 0, W, H);
       // 찾은 입구와, 아직이면 탐지로 잡힌 가장 가까운 것만(FLD-05)
       const nr = nearGate(s, rx, ry), hot = this.hoverRift;
-      for (const r of gatesOf(s)) { if (!r.found && r !== nr) continue; let [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y));
+      for (const r of gatesOf(s)) { if (!r.found && r !== nr) continue; let [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y)); if (alpha === 1 && r !== nr && Math.hypot(x - W / 2, y - H / 2) > W / 2) continue;   // 지도 밖의 문은 가장 가까운 것만 가장자리에
+       
         if (alpha === 1) { const dx = x - W / 2, dy = y - H / 2, q = Math.min(1, (W / 2 - 8) / (Math.hypot(dx, dy) || 1)); cx = W / 2 + dx * q; cy = H / 2 + dy * q; }   // 둥근 미니맵: 먼 균열은 테두리 안쪽에 점으로
         g.fillStyle = r.found || alpha === 1 ? '#ff2bd6' : 'rgba(255,43,214,.45)'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill();
         if (alpha < 1 && r.found) { this.mapRifts.push({ id: r.id, x: ox + cx, y: oy + cy }); g.globalAlpha = 1; g.strokeStyle = hot === r.id ? '#ffffff' : '#ff8ef0'; g.lineWidth = hot === r.id ? 3 : 1.5; g.beginPath(); g.arc(cx, cy, hot === r.id ? 13 : 10, 0, 7); g.stroke(); g.globalAlpha = alpha; } }

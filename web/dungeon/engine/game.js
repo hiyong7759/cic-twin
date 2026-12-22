@@ -8,7 +8,7 @@
 // 숫자는 모두 ctx.C(coef.json = 설계 문서 「구현」 표)에서 읽는다(DG-08). 규칙 원문은 docs/games/dungeon/.
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { isRush, lightDoors, atDoor, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
+import { isRush, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
@@ -246,13 +246,14 @@ export function fillRoad(s, ctx) {
     road.push(d); s.ground.push(d);
   }
 }
-function openCity(s, ctx) {                 // 불 켜진 문(등급마다 하나)과 길가 자원을 놓는다
+function openCity(s, ctx) {                 // 불 켜진 문(등급마다 rsh.doors 개)과 길가 자원을 놓는다
   for (let i = 0; i < ctx.C['rft.per_zone']; i++) spawnRift(s, ctx, 'z0');
   lightDoors(s, ctx);
   fillRoad(s, ctx);
 }
 // 예전 저장을 지금 규칙으로(v1 = 도시에 몹이 있던 때, v2 = 외곽 균열이 있던 때): 도시 몹과 하던 균열·입구만 지우고, 장비·스킬·지식·진행은 그대로 둔다
 export function upgradeSave(state, ctx) {
+  if (state?.v >= 3 && state.mode !== 'start' && (state.places.length < ctx.C['cty.tiers'] * ctx.C['rsh.doors'] || (ctx.C['rsh.test_open'] && state.places.some((p) => !p.found)))) { const s = clone(state); s.fx = []; lightDoors(s, ctx); return s; }   // 문을 늘리기 전 저장: 모자란 문만 더 켠다(CTY-09)
   if (!state || state.v >= 3) return state;
   const s = clone(state);
   s.v = 3; s.fx = []; s.places = []; s.placeSeq = 0; delete s.fieldMobs; for (const z of Object.values(s.zones)) delete z.fieldPurify;
@@ -351,6 +352,13 @@ export function step(state, action, ctx) {
       if (!ok(s.mode === 'field' && p, '들어갈 수 없음')) break;
       if (!ok(atDoor(s, ctx, p), '문에서 멀다')) break;
       startRush(s, ctx, p);
+      break;
+    }
+    case 'quick': {                                                     // 바로 입장(CTY-09, 테스트 기간만): 도시 어디서나, 또는 한 판이 끝난 자리에서 등급을 골라 들어간다. 나오면 있던 자리
+      if (!ok(C['rsh.test_open'] && (s.mode === 'field' || (isRush(s) && (s.run.dead || s.run.opened))), '지금은 들어갈 수 없음')) break;
+      const L = s.places.filter((x) => x.tier === a.tier), p = L.find((x) => x.id === s.run?.place) || L[0]; if (!ok(p, '그 등급의 문이 없음')) break;
+      if (s.mode === 'rift') leaveRun(s, ctx);
+      const at = [s.runner.x, s.runner.y]; startRush(s, ctx, p); [s.runner.fieldX, s.runner.fieldY] = at;
       break;
     }
     case 'grow': {                                                      // 90초 폭주: 이 안에서만 키울 스킬 고르기(RSH-03)
@@ -634,6 +642,7 @@ function tick(s, stick, ctx) {
     for (const id of Object.keys(R.cds)) if (R.cds[id] > 0) R.cds[id]--;
     R.cast = null; statusTick(s, ctx, R, true); R.hp = Math.max(1, R.hp);
     fieldTick(s, ctx); jobTick(s, ctx);
+    const p = walkIn(s, sx, sy); if (p) startRush(s, ctx, p);   // 문으로 걸어 들어감(CTY-08)
     return;
   }
   if (moved > 0) addAct(s, ctx, '걷기', moved);   // 걷기 행동 수치는 균열 안에서만(SKL-02)

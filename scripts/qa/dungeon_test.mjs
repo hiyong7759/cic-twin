@@ -70,12 +70,20 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   const real = makeCtx({ ...coef, 'rft.per_zone': perZone }, ctx.city.json || JSON.parse(fs.readFileSync(new URL('web/dungeon/data/city.json', root))));
   ok(newGame('qa-rush', real) && step(newGame('qa-rush', real), { t: 'pickArm', family: '날' }, real).rifts.length === 0, '실제 게임에는 외곽 균열이 없음');
   let s = begin('qa-rush'), no;
-  ok(s.places.map((p) => p.tier).join() === '1,2,3,4,5' && s.places.every((p, i) => s.places.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= C['rsh.gap_m'])), '등급마다 문 하나씩, 서로 떨어져 켜짐');
+  ok([1, 2, 3, 4, 5].every((t) => s.places.filter((p) => p.tier === t).length === C['rsh.doors']) && new Set(s.places.map((p) => p.b)).size === s.places.length && s.places.every((p, i) => s.places.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= 20)), '등급마다 문이 정한 수만큼, 서로 다른 건물에 떨어져 켜짐');
   let bad = 0; for (let i = 0; i < 30; i++) for (const p of begin('qa-door' + i).places) { const [x, y] = doorFront(p); if (ctx.city.solid(x, y) || ctx.city.at(x, y) !== 0 || p.ny > -0.8) bad++; }
-  ok(!bad, '문 앞은 늘 걸을 수 있는 바깥이고 카메라 쪽을 봄(30판 × 5곳)');
+  ok(!bad, '문 앞은 늘 걸을 수 있는 바깥이고 카메라 쪽을 봄(30판 × 모든 문)');
   const p1 = s.places[0]; ok(step(s, { t: 'door', place: p1.id }, ctx).mode === 'field', '문에서 멀면 들어갈 수 없음');
+  // 문으로 걸어 들어감(CTY-08): 모든 문에서 되고, 앞을 옆으로 지나갈 때는 들어가지 않는다
+  let walk = 0, side = 0; for (const p of s.places) for (const off of [-0.8, 0, 0.8]) { const q = structuredClone(s); [q.runner.x, q.runner.y] = doorFront(p, 3); q.runner.x -= p.ny * off; q.runner.y += p.nx * off; if (advance(q, Array.from({ length: 20 }, () => ({ x: -p.nx, y: -p.ny })), ctx).mode === 'rift') walk++; if (!off) { [q.runner.x, q.runner.y] = doorFront(p, 1.2); if (advance(q, Array.from({ length: 6 }, () => ({ x: -p.ny, y: p.nx })), ctx).mode === 'rift') side++; } }
+  ok(walk === s.places.length * 3 && !side, `문으로 걸으면 들어가고 지나가기만 하면 들어가지 않음 ${walk}/${s.places.length * 3}`);
+  // 바로 입장(CTY-09, 테스트 기간)
+  { const at = [s.runner.x, s.runner.y], q = step(s, { t: 'quick', tier: 3 }, ctx); ok(q.mode === 'rift' && q.run.tier === 3 && q.run.phase === 'fight' && step(q, { t: 'quick', tier: 1 }, ctx).run.tier === 3, '어디서나 등급을 골라 들어가고, 싸우는 도중에는 바꿀 수 없음');
+    const o = step(q, { t: 'leave' }, ctx); ok(o.runner.x === at[0] && o.runner.y === at[1], '바로 입장한 판에서 나오면 있던 자리'); const d = structuredClone(q); d.run.dead = true; const r = step(d, { t: 'quick', tier: 1 }, ctx); ok(r.run.tier === 1 && !r.run.dead && r.run.time === 0 && r.runner.fieldX === at[0], '쓰러진 자리에서 다른 등급으로 바로 이어 함');
+    ok(s.places.every((p) => p.found), '테스트 기간에는 모든 문이 지도에 보임'); }
+  ctx.C['rsh.test_open'] = 0; s = begin('qa-rush'); ok(step(s, { t: 'quick', tier: 1 }, ctx).mode === 'field', '테스트 기간이 끝나면 바로 입장이 없음');   // 여기부터는 테스트 기간이 아닌 규칙으로
   no = step(s, { t: 'travel', place: p1.id }, ctx); ok(no.runner.x === s.runner.x, '찾지 못한 문으로는 바로 갈 수 없음');
-  [s.runner.x, s.runner.y] = doorFront(p1, 3); s = structuredClone(advance(s, still(1), ctx)); ok(s.places[0].found, '가까이 가면 찾은 문이 됨');
+  [s.runner.x, s.runner.y] = doorFront(p1, 3); s = structuredClone(advance(s, still(1), ctx)); ok(s.places[0].found, '가까이 가면 찾은 문이 됨'); ctx.C['rsh.test_open'] = 1;
   const enter = (s0, tier, l = ['휩쓸기', '파동', '잔상']) => { let q = structuredClone(s0); q.skills = Object.fromEntries(l.map((i) => [i, sk(1)])); q.equipped = l.slice(); const p = q.places.find((x) => x.tier === tier); [q.runner.x, q.runner.y] = doorFront(p); return step(q, { t: 'door', place: p.id }, ctx); };
   const tank = (q) => { q = structuredClone(q); q.runner.hp = 1e7; return q; }, to = (q, sec) => { while (q.run.phase === 'fight' && !q.run.dead && q.run.time * ctx.dt < sec) q = advance(q, [{ x: 0, y: 0 }], ctx); return q; };
   s = tank(enter(s, 1)); ok(isRush(s) && s.runner.x === 0 && s.cb.mobs.length === 0 && s.run.phase === 'fight', '들어가면 방 가운데에서 바로 시작');
@@ -89,7 +97,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   ok(q.run.phase === 'loot' && rushLeft(q, ctx) === 0 && !q.cb.mobs.length && q.fx.some((f) => f.k === 'rushEnd'), `90초에 남은 몹이 모두 봉인됨(${q.run.seals}마리)`);
   ok(step({ ...structuredClone(q), runner: { ...q.runner, x: 15, y: 0 } }, { t: 'box' }, ctx).run.opened === false, '멀리서는 상자를 열 수 없음');
   const z = structuredClone(q); [z.runner.x, z.runner.y] = RUSH_ROOM.box; const o = step(z, { t: 'box' }, ctx), np = o.places.find((p) => p.tier === 1);
-  ok(o.run.opened && o.credit > z.credit && o.places.length === 5 && np.b !== p1.b && step(o, { t: 'box' }, ctx).credit === o.credit, '상자를 열면 보상을 한 번 받고, 같은 등급의 다른 건물에 불이 켜짐');
+  ok(o.run.opened && o.credit > z.credit && o.places.length === s.places.length && !o.places.some((p) => p.id === p1.id) && np && step(o, { t: 'box' }, ctx).credit === o.credit, '상자를 열면 보상을 한 번 받고, 같은 등급의 문이 새로 켜짐');
   const out = step(o, { t: 'leave' }, ctx); ok(out.mode === 'field' && Math.hypot(out.runner.x - p1.x, out.runner.y - p1.y) < 5 && !out.run, '나오면 들어간 문 앞');
   ok(wide(enter(out, 2)) === r0, '나가면 키운 스킬은 원래대로');
   // 쓰러짐: 상자만 없고 바로 다시
@@ -168,8 +176,9 @@ function finish(s) {
   const s = begin('qa-old'); s.v = 1; s.fieldMobs = [{ id: 'g0', mobs: [] }]; s.zones.z0.purify = 32; s.zones.z0.fieldPurify = 2; s.credit = 55; s.skills['파동'] = { level: 2, xp: 1, xpBy: {}, embodied: false, branch: null }; delete s.roadSeq;
   s.rifts = [{ id: 'r0', zone: 'z0', x: 10.5, y: 10.5, type: '생활망', attr: '물', trait: null, tiers: [1, 2], cleared: false }]; s.mode = 'rift'; s.run = { rift: 'r0', wave: 1, phase: 'wave' }; s.runner.fieldX = 3.5; s.runner.fieldY = 4.5; s.ground = [{ id: 'g1', kind: 'mat', attr: '물', v: 1, x: 1, y: 1 }];
   const u = upgradeSave(s, ctx);
-  ok(u.v === 3 && u.places.length === ctx.C['cty.tiers'] && !u.fieldMobs && u.mode === 'field' && !u.run && u.runner.x === 3.5 && u.credit === 55 && u.skills['파동'].level === 2 && u.zones.z0.purify === 32, '예전 저장: 몹·하던 균열만 지우고 재화·스킬·정화도는 그대로');
+  ok(u.v === 3 && u.places.length === ctx.C['cty.tiers'] * ctx.C['rsh.doors'] && !u.fieldMobs && u.mode === 'field' && !u.run && u.runner.x === 3.5 && u.credit === 55 && u.skills['파동'].level === 2 && u.zones.z0.purify === 32, '예전 저장: 몹·하던 균열만 지우고 재화·스킬·정화도는 그대로');
   ok(u.rifts.length === ctx.C['rft.per_zone'] && u.ground.some((d) => d.id === 'g1') && u.ground.filter((d) => d.road).length === ctx.C['fld.road_n'] && upgradeSave(u, ctx) === u, '예전 저장: 외곽 입구·길가 자원을 새로 놓고, 한 번만 바꿈');
+  { const few = structuredClone(u); few.places = few.places.filter((p, i, l) => l.findIndex((q) => q.tier === p.tier) === i); const w = upgradeSave(few, ctx); ok(few.places.length === 5 && w.places.length === u.places.length && w.credit === 55 && few.places.every((p) => w.places.some((q) => q.id === p.id)), '문이 다섯이던 저장: 있던 문은 두고 모자란 문만 더 켬'); }
   ok(advance(u, still(5), ctx).mode === 'field', '바꾼 저장으로 바로 이어서 할 수 있음');
 }
 // 줍기: 무리를 정리하면 재화가 바닥에 떨어지고, 자동으로 먹지 않고 눌러야('pick') 더해진다

@@ -5,7 +5,7 @@
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
 import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
-import { PLACE_NAME, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
+import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS } from './manual.js';
 import { art, artColor, attrArt, matArt, chipArt, partArt } from './icons.js';
@@ -23,7 +23,7 @@ const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
 // 키 바꾸기(PoE2 옵션의 키 설정): 스킬 넷·구르기·물약 둘만 바꿀 수 있다. 이동(WASD)·창 열기 키는 고정. 이 브라우저에만 저장
 const BIND_DEF = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', dodge: 'Space', flask0: 'Digit1', flask1: 'Digit2', pick: 'KeyF' };
 const BIND_NAME = { Q: '스킬 칸 Q', E: '스킬 칸 E', R: '스킬 칸 R', T: '스킬 칸 T', dodge: '구르기', flask0: '체력 물약', flask1: '마나 물약', pick: '줍기·말 걸기' };
-const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyV', 'KeyH', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
+const FIXED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyK', 'KeyL', 'KeyC', 'KeyJ', 'KeyM', 'KeyV', 'KeyG', 'KeyH', 'ShiftLeft', 'ShiftRight', 'Tab', 'Escape', 'AltLeft', 'AltRight', 'Slash'];
 const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
 const codeLabel = (c) => c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '').replace(/^Arrow/, '→');
 const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === c);
@@ -152,12 +152,13 @@ function snapshot(s) {
   for (const o of mobsOf(s)) m.set(o.id, { x: o.x, y: o.y, rift });
   return m;
 }
+const WALK = 0.28;   // 걷기 = 달리기의 몇 배(6 m/s → 1.7 m/s, 걷는 동작의 발이 미끄러지지 않는 빠르기). 패드는 스틱을 살짝 기울이면 걷는다
 const typing = () => !$('#center').hidden && $('#center').dataset.kind === 'start';
 function curInput(first) {
   let x = 0, y = 0;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
   if (keys.has('KeyW') || keys.has('ArrowUp')) y += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) y -= 1;
-  const l = Math.hypot(x, y); if (l) { x /= l; y /= l; }
+  const l = Math.hypot(x, y), pace = keys.has('ShiftLeft') || keys.has('ShiftRight') ? WALK : 1; if (l) { x *= pace / l; y *= pace / l; }   // Shift 를 누르는 동안 걷기(FLD-02). 기본은 달리기
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
   const k = held[held.length - 1];
@@ -378,12 +379,14 @@ function bindInput() {
       const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(c); if (i >= 0) return takeCard(i);
       if (c === 'ArrowLeft' || c === 'ArrowRight') return cardMove(c === 'ArrowLeft' ? -1 : 1); if (c === 'Enter' || c === 'Space') { e.preventDefault(); return takeCard(cardI); }
     }
+    if ($('#center').dataset.kind === 'quick' && !openL && /^Digit[1-9]$/.test(c)) { const t = $('#center').querySelector(`[data-tier="${c[5]}"]`); if (t) t.click(); return; }   // 바로 입장: 숫자로 등급 고르기
     const b = bindOf(c);
     if (b && 'QERT'.includes(b) && b.length === 1) { pushHeld(b); noFight(); }
     else if (b === 'dodge') { pendDodge = true; e.preventDefault(); }
     else if (b === 'flask0') pendFlask = 0;
     else if (b === 'flask1') pendFlask = 1;
     else if (b === 'pick') pickKey();
+    else if (c === 'KeyG') quickBox();
     else if (c === 'KeyV') setChase(!view.chase.want);
     else if (c === 'KeyI') togglePanel('inv');
     else if (c === 'KeyK') togglePanel('skills');
@@ -402,17 +405,17 @@ function bindInput() {
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
 }
-// ───────── 뒤따라가는 시점(FLD-10, 시험): V 로 위에서 보는 시점과 오간다. 도시에서만 켜진다 ─────────
+// ───────── 뒤따라가는 시점(FLD-10): V 로 위에서 보는 시점과 오간다. 어느 장소에서 켜지는지는 engine/data.js viewOf ─────────
 // 마우스를 화면에 잡아 두고(커서가 사라진다) 움직인 만큼 둘러본다. 창·큰 지도를 열면 놓고, 닫으면 다시 잡는다
 const look = { free: true, mode: '', ours: false, deg: null, skip: false, held: false, asking: false };   // skip: 막 잡은 순간의 첫 움직임은 커서가 옮겨진 만큼 튀므로 버린다
 const looking = () => view.chase.on, lookLocked = () => document.pointerLockElement === $('#view');
 const lookWant = () => looking() && !openL && !openR && !view.bigMap && $('#center').hidden && !rebinding && !pad.aiming;
 const lootNear = () => (state.ground || []).some((d) => (d.where || 'field') === state.mode && Math.hypot(d.x - state.runner.x, d.y - state.runner.y) <= ctx.C['fld.pick_r']);
 function lookLock() { if (lookLocked() || look.asking || !lookWant()) return; look.asking = true; const end = () => { look.asking = false; }; try { const q = $('#view').requestPointerLock(); if (q?.then) q.then(end, end); else end(); } catch { end(); } }   // 브라우저가 거절하면(클릭 전) 안내 글이 남아 클릭을 기다린다
-function setChase(on) { view.chase.want = on; try { localStorage.setItem('dungeon.view', on ? 'chase' : 'top'); } catch {} lookStep(); lookLock(); toast(on ? '뒤따라가는 시점 — 도시에서만, 마우스로 둘러보기 (V)' : '위에서 보는 시점 (V)'); renderPanels(); }
+function setChase(on) { view.chase.want = on; try { localStorage.setItem('dungeon.view', on ? 'chase' : 'top'); } catch {} lookStep(); lookLock(); toast(on ? '뒤따라가는 시점 — 마우스로 둘러보기 (V)' : '위에서 보는 시점 (V)'); renderPanels(); }
 function lookStep() {
   const c = view.chase; if (c.want === undefined) { try { c.want = localStorage.getItem('dungeon.view') !== 'top'; } catch { c.want = true; } }
-  const mode = state?.mode || 'start'; c.on = c.want && mode === 'field';
+  const mode = state?.mode || 'start'; c.on = c.want && viewOf(state) === 'chase';
   if (mode !== look.mode) { if (mode === 'field' && look.mode) { c.yaw = Math.atan2(state.runner.fy, state.runner.fx); } look.mode = mode; }   // 건물에서 나오면 나온 쪽을 본다
   const want = lookWant(); if (want && look.free) lookLock(); look.free = !want;
   if (!want && lookLocked()) { look.ours = true; document.exitPointerLock(); }
@@ -462,7 +465,7 @@ function handleFx(fx) {
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
-      case 'rushStart': SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · 문 네 곳에서 들어온다`, true); break;
+      case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · 문 네 곳에서 들어온다`, true); break;
       case 'rushPick': SFX.ui(); pickBox(); break;
       case 'rushGrow': SFX.ult(); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', true); break;
@@ -600,13 +603,13 @@ function renderHud(force) {
       r.groups.some((g) => g.chasing && !g.cleared) ? el('div', { class: 's', style: 'color:#ff8aa2' }, '쫓기는 중') : null);
   } else {
     const rr = nearGate(state, R.x, R.y), L = gatesOf(state);
-    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), rr ? el('div', {}, `${gateName(rr)} ${Math.round(Math.hypot(rr.x - R.x, rr.y - R.y))} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`));
+    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), rr ? el('div', {}, `${gateName(rr)} ${Math.round(Math.hypot(rr.x - R.x, rr.y - R.y))} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', el('kbd', {}, pad.aiming ? '메뉴' : 'G')) : null);
   }
   $('#skillBar').classList.toggle('safe', state.mode === 'field');   // 도시에서는 스킬 칸을 흐리게(쓸 수 없음, FLD-01)
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = pad.aiming ? 'A' : codeLabel(bind.pick);
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
-  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — ${pk} 로 들어가기` : boxHere() ? `보상 상자 · 누르거나 ${pk} 로 열기` : rushOut() ? `${pk} 키 — 도시로 나가기` : '';
+  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · 누르거나 ${pk} 로 열기` : rushOut() ? `${pk} 키 — 도시로 나가기` : '';
   pr.hidden = !(near || out || ptx) || !$('#center').hidden;
   if (ptx) { if (pr.textContent !== ptx) pr.textContent = ptx; }
   else if (near || out) { const k = pk, tx = near ? `균열 — ${near.type} · 누르거나 ${k} 로 들어가기` : `입구 · 누르거나 ${k} 로 나가기`; if (pr.textContent !== tx) pr.textContent = tx; }
@@ -669,6 +672,18 @@ function npcBox(n) {
   const news = n.role === '소식' && near ? el('p', {}, `가장 가까운 불 켜진 문은 「${gateName(near)}」, ${Math.round(Math.hypot(near.x - state.runner.x, near.y - state.runner.y))} m 쪽이야. 속성은 ${near.attr || '섞임'}.`) : null;
   center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
 }
+// 바로 입장(CTY-09, 테스트 기간): 걸어가지 않고 등급만 골라 들어간다. 끝난 판·쓰러진 판에서도 열려 도시로 나가지 않고 이어서 한다
+const canQuick = () => !!ctx.C['rsh.test_open'] && !!state && (state.mode === 'field' || (isRush(state) && (state.run.dead || state.run.opened)));
+function goQuick(tier) { closeCenter(); closePanels(); view.bigMap = false; act({ t: 'quick', tier }); }
+function quickBox() {
+  if ($('#center').dataset.kind === 'quick') return quickShut();
+  if (!canQuick()) return toast(ctx.C['rsh.test_open'] ? '한 판이 끝난 뒤에 고를 수 있다' : '불 켜진 문으로 걸어가서 들어간다');
+  closePanels(); const now = state.run?.tier || state.quick || 1, tiers = [...new Set(state.places.map((p) => p.tier))].sort();
+  center('quick', el('h2', {}, `바로 입장 — ${PLACE_NAME.rush}`), el('p', {}, `등급을 누르거나 숫자 키. ${ctx.C['rsh.time_s']}초 한 판이고, 나오면 있던 자리다.`),
+    el('div', { class: 'row' }, ...tiers.map((t) => el('button', { class: t === now ? 'primary' : '', 'data-tier': t, on: () => goQuick(t) }, `${t}등급 · ${fitOf(state, ctx, t)}`))),
+    el('div', { class: 'row' }, el('button', { on: quickShut }, '닫기')));
+}
+function quickShut() { closeCenter(); if (state.run?.dead) deathBox(); }
 function exitBox() {
   center('exit', el('h2', {}, '도시로 나가기'), el('p', {}, '주운 것은 그대로 가져간다. 보스 상자와 정화도는 받지 못하고, 다시 들어오면 처음부터다.'),
     el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'leave' }); } }, '나가기'), el('button', { on: () => closeCenter() }, '계속 싸우기')));
@@ -678,7 +693,7 @@ function deathBox(by) {
   if (isRush(state)) {
     const hint = rushHint(by);
     center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), hint ? el('p', { class: 'a-전기' }, hint) : null,
-      el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), el('button', { on: leaveRun }, '도시로 나가기')));
+      el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), canQuick() ? el('button', { on: quickBox }, '다른 등급 (G)') : null, el('button', { on: leaveRun }, '도시로 나가기')));
     return;
   }
   center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 정리한 무리는 다시 나오지 않는다. 나가면 바닥에 남은 것은 사라진다.'),
@@ -695,7 +710,7 @@ function clearBox(rw) {
     rw.item ? itemTipEl(rw.item, true) : el('p', {}, '장비는 나오지 않았다'),
     rw.opened ? el('p', { class: 'a-전기' }, `${rw.opened}등급 균열이 열렸다`) : null,
     rush ? el('p', { class: 'dim' }, '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.') : null,
-    el('div', { class: 'row' }, el('button', { class: 'primary', on: leaveRun }, rush ? '도시로 나가기' : '나가기'), rush ? el('button', { on: () => closeCenter() }, '떨어진 것 마저 줍기') : null));
+    el('div', { class: 'row' }, rush && canQuick() ? el('button', { class: 'primary', on: () => goQuick(state.run.tier) }, '바로 한 판 더') : null, rush && canQuick() ? el('button', { on: quickBox }, '다른 등급 (G)') : null, el('button', { class: rush && canQuick() ? '' : 'primary', on: leaveRun }, rush ? '도시로 나가기' : '나가기'), rush ? el('button', { on: () => closeCenter() }, '떨어진 것 마저 줍기') : null));
 }
 
 // ───────── 창: 왼쪽(스킬·지식·메뉴), 오른쪽(가방·장비) ─────────
@@ -1034,6 +1049,7 @@ function recordCard() {
 function escPanel() {
   return [head('메뉴', () => { openL = null; renderPanels(); }),
     el('p', { class: 'pausedline' }, '일시 정지 — 메뉴를 닫으면 이어진다'),
+    canQuick() ? el('div', { class: 'card' }, el('div', { class: 't' }, '바로 입장(테스트 기간)'), el('p', {}, '걸어가지 않고 등급을 골라 90초 폭주로 들어간다. 게임 중에는 G 키.'), el('button', { class: 'primary', on: quickBox }, '바로 입장')) : null,
     isRush(state) ? el('div', { class: 'card' }, el('div', { class: 't' }, '그만두기'), el('p', {}, '주운 것과 숙련은 그대로 가지고 도시로 나간다. 보상 상자는 받지 못한다.'), el('button', { on: leaveRun }, '도시로 나가기')) : null,
     el('div', { class: 'card' }, el('div', { class: 't' }, '현실 지도'), el('p', {}, '지금 혁신도시를 보는 지도로 간다. 하던 판은 저장되어 돌아오면 이어진다.'),
       el('button', { on: goMap }, '현실 지도로 가기')),
@@ -1042,7 +1058,7 @@ function escPanel() {
     el('div', { class: 'card' }, el('div', { class: 't' }, '소리 (M)'), el('p', {}, '때리고 맞는 소리. 브라우저가 만들어 내며 파일을 쓰지 않는다.'),
       el('button', { class: sfxOn() ? 'primary' : '', on: () => { setSfx(!sfxOn()); if (sfxOn()) SFX.ui(); renderPanels(); } }, sfxOn() ? '켜짐' : '꺼짐'),
       volumeRow()),
-    el('div', { class: 'card' }, el('div', { class: 't' }, '도시에서 보는 시점(시험)'), el('p', {}, '뒤따라가기는 러너 등 뒤에서 마우스(오른쪽 스틱)로 둘러본다. 싸움터 안은 늘 위에서 본다.'),
+    el('div', { class: 'card' }, el('div', { class: 't' }, '보는 시점'), el('p', {}, '뒤따라가기는 도시와 보통 건물 안에서 러너 등 뒤를 따라가며 마우스(오른쪽 스틱)로 둘러본다. 적이 많이 몰려오는 90초 폭주는 위에서 본다.'),
       el('button', { on: () => setChase(!view.chase.want) }, view.chase.want ? '뒤따라가기' : '위에서 보기')),
     el('div', { class: 'card' }, el('div', { class: 't' }, '패드 진동'), el('p', {}, '맞을 때·봉인할 때·쓰러질 때 패드가 떤다. 진동을 못 하는 패드에서는 아무 일도 없다.'),
       el('button', { class: rumbleOn ? 'primary' : '', on: () => { rumbleOn = !rumbleOn; try { localStorage.setItem('dungeon.rumble', rumbleOn ? '1' : '0'); } catch {} if (rumbleOn) rumble(0.5, 0.5, 200); renderPanels(); } }, rumbleOn ? '켜짐' : '꺼짐')),

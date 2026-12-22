@@ -1,4 +1,4 @@
-"""던전 화면 검사: 가리는 건물이 비치고 제자리로 돌아오는지, 입구·출구 표시가 뜨는지(FLD-09), 뒤따라가는 시점이 도시에서만 켜지는지(FLD-10).
+"""던전 화면 검사: 가리는 건물이 비치고 제자리로 돌아오는지, 입구·출구 표시가 뜨는지(FLD-09), 장소에 맞는 시점인지(FLD-10), 바로 입장이 되는지(CTY-09).
 
 왜: 원래 도시 그림에서 건물 조각을 뺐다 넣는 방식이라, 되돌리지 못하면 건물이 사라진 채 남는다. 눈으로는 놓치기 쉽다.
 쓰는 법: ./serve.sh 를 띄운 채 `python scripts/qa/dungeon_view_test.py [캡처 폴더]`
@@ -86,12 +86,35 @@ with sync_playwright() as p:
     if OUT:
         pg.screenshot(path=os.path.join(OUT, 'chase.png'))
     pg.evaluate("__dungeon.patch(s=>{const p=s.places[0];s.runner.x=p.x+p.nx;s.runner.y=p.y+p.ny;return s})")
+    # 보통 건물에 들어가도 뒤따라가는 시점 그대로다: 문으로 걸어 들어가고 나오는 동안 카메라가 러너에서 2~5.5 m, 눈높이 근처에 있다
+    d = south[1:5]
+    pg.evaluate(f"()=>{{__dungeon.patch(s=>{{s.runner.x={d[0] + d[2] * 3};s.runner.y={d[1] + d[3] * 3};return s}});__dungeon.view.chase.yaw=Math.atan2({-d[3]},{-d[2]})}}")
+    time.sleep(1.2)
+    pg.evaluate("()=>{const v=__dungeon.view,c=v.cam.position,o=window.LOG=[];(function f(){const r=__dungeon.state.runner;o.push([Math.hypot(c.x-v.runner.position.x,c.z-v.runner.position.z),c.y,v.chase.on,r.inB]);window.LOG===o&&requestAnimationFrame(f)})()}")
+    pg.keyboard.down('w')
+    time.sleep(1.1)
+    pg.keyboard.up('w')
+    time.sleep(.5)
+    r = pg.evaluate('[__dungeon.state.runner.inB,!!__dungeon.view.room]')
+    if OUT:
+        pg.screenshot(path=os.path.join(OUT, 'chase_in.png'))
+    ck('뒤따라가는 채로 걸어 들어가면 안이 지어진다', r == [south[5], True], r)
+    pg.evaluate('__dungeon.view.chase.yaw+=Math.PI')
+    time.sleep(.5)
+    pg.keyboard.down('w')
+    time.sleep(1.4)
+    pg.keyboard.up('w')
+    L = pg.evaluate('()=>{const l=LOG;window.LOG=null;return l}')
+    ck('보통 건물을 드나들어도 시점이 그대로다', pg.evaluate('__dungeon.state.runner.inB') == -1 and all(q[2] for q in L) and all(1.4 < q[0] < 6.2 and q[1] < 4.5 for q in L), [min(q[0] for q in L), max(q[0] for q in L), max(q[1] for q in L)])
     # 카메라가 따라가는 점: 러너가 한 장 만에 최고 빠르기가 되거나 멈춰도 화면은 가속하며 따라가고, 지나쳤다 돌아오지 않는다
     f = pg.evaluate("async()=>{const {Follow}=await import('./chase.js'),q=new Follow(),h=1/60;let x=0,pv=0,p=0,a=0,o=0;q.step([0,0,0],h);for(let i=0;i<120;i++){if(i<60)x+=6*h;const n=q.step([x,0,0],h)[0],v=(n-p)/h;a=Math.max(a,Math.abs(v-pv)/h);o=Math.max(o,n-x);pv=v;p=n}return [a,o,Math.abs(p-x)]}")
     ck('출발·멈춤에 화면이 튀지 않고 제자리에 선다', f[0] < 60 and f[1] < 0.001 and f[2] < 0.01, f)
     # 놀다가 그림 처리 프로그램을 새로 만들면 그때마다 화면이 멈춘다: 싸움터에 들어가 싸워도 수가 늘지 않아야 한다
     prog = pg.evaluate('__dungeon.view.renderer.info.programs.length')
-    pg.evaluate("__dungeon.act({t:'door',place:__dungeon.state.places[0].id})")
+    pg.keyboard.press('g')
+    time.sleep(.3)
+    ck('G 로 바로 입장 창이 뜬다', pg.locator('#center button[data-tier]').count() == 5)
+    pg.keyboard.press('1')
     time.sleep(1)
     r = pg.evaluate('[__dungeon.state.mode,__dungeon.view.chase.on,__dungeon.view.cam.position.y]')
     ck('싸움터에 들어가면 위에서 본다', r[0] == 'rift' and not r[1] and r[2] > 9, r)

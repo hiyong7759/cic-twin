@@ -1,7 +1,7 @@
 // 규칙부 — 싸움터 건물의 불 켜진 문(CTY-08)과 「90초 폭주」 한 판(RSH). 화면을 모른다(DGE-01).
 // 존재 이유: 싸움은 건물 안에서만 하고 건물마다 노는 법이 다르다. 90초 폭주는 사방에서 밀려오는 몹을 90초 동안 쓸어버리는 맛 하나만 준다.
 //   새 능력을 주지 않는다 — 30초마다 「내 스킬」 하나를 골라 이 방 안에서만 키우고, 나가면 원래대로다. 그래야 밖에서 키운 것이 여기서도 쓸모 있다.
-// 바뀌는 정보: s.places(불 켜진 문 — 등급마다 하나), s.run(kind 'rush' 인 판: 지난 시간·봉인 수·키운 스킬·고를 카드·상자)
+// 바뀌는 정보: s.places(불 켜진 문 — 등급마다 rsh.doors 개), s.run(kind 'rush' 인 판: 지난 시간·봉인 수·키운 스킬·고를 카드·상자)
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
@@ -18,23 +18,25 @@ function spotsOf(ctx) {
   for (const [x, y, nx, ny, b] of ctx.city.spots) if (B[b].area >= ctx.C['rsh.area_m2'] && R.at(x + nx * 3, y + ny * 3) && [2, 2.5, 3].every((d) => !ctx.city.prop(x + nx * d, y + ny * d))) (out[tierAt(ctx, x, y)] ||= []).push({ x, y, nx, ny, b });
   return (ctx.cache.spots = out);
 }
-// 등급마다 문 하나씩 켠다. 하나를 끝내면 그 문이 꺼지고 같은 거리의 다른 건물에 켜진다. 첫 1등급 문은 시작 자리에서 가장 가까운 곳
+// 등급마다 문을 rsh.doors 개씩 켠다. 테스트 기간(rsh.test_open)에는 처음부터 큰 지도에 보인다(CTY-09). 하나를 끝내면 그 문이 꺼지고 같은 거리의 다른 건물에 켜진다. 첫 1등급 문은 시작 자리에서 가장 가까운 곳
 export function lightDoors(s, ctx, not = -1) {
   if (!s.places) s.places = [];
   const [sx, sy] = startPoint(ctx), C = ctx.C;
-  for (let tier = 1; tier <= C['cty.tiers']; tier++) {
-    if (s.places.some((p) => p.tier === tier)) continue;
+  for (let tier = 1; tier <= C['cty.tiers']; tier++) while (s.places.filter((p) => p.tier === tier).length < C['rsh.doors']) {
     const k = s.placeSeq = (s.placeSeq || 0) + 1;
-    const all = (spotsOf(ctx)[tier] || []).filter((q) => q.b !== not), far = all.filter((q) => s.places.every((p) => len(p.x - q.x, p.y - q.y) >= C['rsh.gap_m'])), list = far.length ? far : all;
-    if (!list.length) continue;
+    const can = (spotsOf(ctx)[tier] || []).filter((q) => s.places.every((p) => p.b !== q.b)), other = can.filter((q) => q.b !== not), all = other.length ? other : can, far = all.filter((q) => s.places.every((p) => len(p.x - q.x, p.y - q.y) >= C['rsh.gap_m'])), list = far.length ? far : all;
+    if (!list.length) break;
     const q = k === 1 ? list.reduce((a, b) => (len(b.x - sx, b.y - sy) < len(a.x - sx, a.y - sy) ? b : a)) : list[Math.floor(rng(s.seed, 'spawn', 'place', k) * list.length)];
     const type = D.RIFT_TYPES[ctx.city.buildings[q.b].use] || D.RIFT_TYPES._;
     s.places.push({ id: 'd' + k, kind: 'rush', ...q, tier, attr: type.attr, trait: type.trait, found: false, fails: 0 });
   }
+  if (C['rsh.test_open']) for (const p of s.places) p.found = true;
   s.places.sort((a, b) => a.tier - b.tier);
 }
 export const doorFront = (p, d = 2) => [p.x + p.nx * d, p.y + p.ny * d];   // 문 앞에 서는 자리
 export const atDoor = (s, ctx, p) => { const [x, y] = doorFront(p); return len(x - s.runner.x, y - s.runner.y) <= ctx.C['rsh.enter_r']; };
+// 문으로 걸어 들어가는 중인 문: 벽에 닿을 만큼 가까이에서 문 쪽으로 걸을 때만. 앞을 지나가기만 하면 들어가지 않는다
+export const walkIn = (s, sx, sy) => { const R = s.runner, l = len(sx, sy); return l < 0.05 ? null : s.places.find((p) => { const x = R.x - p.x, y = R.y - p.y, d = x * p.nx + y * p.ny; return d > -0.5 && d < 1.6 && Math.abs(x * p.ny - y * p.nx) < 1.2 && (sx * p.nx + sy * p.ny) / l < -0.7; }); };
 // 나에게 맞는지(문 앞 이름표): 팔 강도와 스킬 수·체력을 그 등급에 필요한 힘(rsh.need — 화면 없는 실행기로 잰 값)과 견준다. 막지는 않는다 — 벅찬 곳에 들어가 보는 것도 고르는 것
 export function fitRatio(s, ctx, tier) {
   const C = ctx.C, power = armPower(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * s.equipped.length) * maxHp(s, ctx) / C['cbt.player_hp'];

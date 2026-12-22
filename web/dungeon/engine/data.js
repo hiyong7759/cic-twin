@@ -39,6 +39,10 @@ export const ACT_UNIT_KEY = { '계열별 처치': '처치', '걷기': '걷기', 
 export const RIFT_LAYOUT = { first: 0.2, last: 0.78, band: 0.06, detour: 24, elite: 15, front: 10 };
 // 싸움터 건물 이름(CTY-08)과 90초 폭주에서 30초마다 섞이는 몹(RSH-02). 처음은 가까이 오는 몹만, 뒤로 갈수록 쏘고 달려드는 몹이 섞인다
 export const PLACE_NAME = { rush: '90초 폭주' };
+// 그 장소를 보는 시점(FLD-10): 'top' = 위에서(사방에서 많은 적이 몰려오는 곳), 'chase' = 뒤따라가기(그 밖). 건물에 들어갔다고 바뀌는 것이 아니라 장소의 컨셉으로 정한다
+// (사용자 2026-12-23 "컨셉에 따라서 바뀌는 게 어떨까 … 많이 잡아야 되는 그런 장소에서는 탑뷰로 바뀌고, 아닌 곳에서는 굳이 바뀔 필요 없지 않나?"). 새 장소를 만들면 여기에 적는다
+export const PLACE_VIEW = { rush: 'top' };
+export const viewOf = (s) => (s?.mode === 'field' ? 'chase' : PLACE_VIEW[s?.run?.kind] || 'top');
 export const RUSH_MIX = [{ 무리: 0.7, 추격: 0.3 }, { 무리: 0.62, 추격: 0.28, 원거리: 0.1 }, { 무리: 0.62, 추격: 0.25, 원거리: 0.07, 돌진: 0.06 }];
 // 몹 연구 2단계 「습성 한 줄」(KNW-06)
 export const HABIT = { 추격: '곧장 다가온다', 돌진: '바닥에 줄을 그은 뒤 곧게 달려든다', 원거리: '멀리서 쏜다', 무리: '작고 많아 둘러싼다', 엘리트: '체력이 줄면 빨라진다' };

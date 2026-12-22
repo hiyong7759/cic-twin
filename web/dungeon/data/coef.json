@@ -202,6 +202,7 @@
  "rsh.cap": 80.0,
  "rsh.count": 0.2,
  "rsh.credit": 8.0,
+ "rsh.doors": 3.0,
  "rsh.drop": 0.3,
  "rsh.edge_hit": 0.05,
  "rsh.edge_m": [
@@ -251,6 +252,7 @@
   10
  ],
  "rsh.ring_m": 78.0,
+ "rsh.test_open": 1.0,
  "rsh.time_s": 90.0,
  "rsh.trail_m": 3.0,
  "skl.act_unit": {

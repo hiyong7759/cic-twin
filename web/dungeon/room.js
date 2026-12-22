@@ -37,6 +37,8 @@ export class Room {
     this.uni.uMask.value = this.maskTex(mask, w * PX, d * PX); this.uni.uMaskAt.value.set(x0, -(y0 + d), 1 / w, 1 / d);
     this.uni.uWallT.value = this.walls[b.look] ||= wallTex(b.look, L); this.uni.uEdge.value.set(L.trim).convertLinearToSRGB();
     const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(this.floor(b, L, x0, y0, w, d, mask, furn)), alphaTest: 0.5 })); f.position.set(x0 + w / 2, h, -(y0 + d / 2)); this.G.add(f);
+    // 천장: 뒤따라가는 시점에서 벽 위로 까만 하늘이 보이지 않게. 아래에서만 보인다(위에서 내려다보면 없는 것과 같다)
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(this.ceiling(L, w, d, mask)), alphaTest: 0.5 })); c.position.set(x0 + w / 2, WALL_H, -(y0 + d / 2)); this.G.add(c);
     for (const [fx, fy, fw, fd] of furn) this.G.add(piece(b.look, L, fx, fy, fw, fd, h));
   }
   // 벽을 허리 높이에서 자른 윤곽선을 그리고, 건물 안 칸에서 번져 나가 안쪽을 칠한다. 땅 자료의 벽 칸 밖으로는 번지지 않는다
@@ -70,6 +72,12 @@ export class Room {
     return out;
   }
   // 바닥 그림: 무늬 + 천장 등이 떨어뜨린 빛 + 벽·가구 둘레의 그늘 + 문에서 들어오는 길
+  ceiling(L, w, d, mask) {   // 바닥에 떨어지는 빛 자리(7 m 마다) 위에 긴 등. 판을 뒤집어 붙이므로 위아래를 바꿔 그린다
+    const k = 10, cv = canvas(w * k, d * k), g = cv.getContext('2d'), m = canvas(w * PX, d * PX), mg = m.getContext('2d'), im = mg.createImageData(m.width, m.height);
+    g.fillStyle = L.trim; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = 'rgba(0,0,0,.3)'; for (let i = 0; i <= w; i += 2) g.fillRect(i * k, 0, 1, cv.height); for (let i = 0; i <= d; i += 2) g.fillRect(0, i * k, cv.width, 1);
+    for (let y = 5; y < d; y += 7) for (let x = 5; x < w; x += 7) { const X = x * k, Y = cv.height - y * k, q = g.createRadialGradient(X, Y, 0, X, Y, 2.6 * k); q.addColorStop(0, L.light); q.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.3; g.fillStyle = q; g.fillRect(X - 3 * k, Y - 3 * k, 6 * k, 6 * k); g.globalAlpha = 1; g.fillStyle = L.light; g.fillRect(X - 1.1 * k, Y - 0.16 * k, 2.2 * k, 0.32 * k); }
+    for (let i = 0; i < mask.length; i++) im.data[i * 4 + 3] = mask[i] ? 255 : 0; mg.putImageData(im, 0, 0); g.globalCompositeOperation = 'destination-in'; g.imageSmoothingEnabled = false; g.drawImage(m, 0, 0, cv.width, cv.height); return cv;
+  }
   floor(b, L, x0, y0, w, d, mask, furn) {
     const k = Math.min(24, MAX / Math.max(w, d)), cv = canvas(Math.round(w * k), Math.round(d * k)), g = cv.getContext('2d'), R = rnd(b.id + 7), [kind, c0, c1] = L.floor, X = (x) => (x - x0) * k, Y = (y) => cv.height - (y - y0) * k;
     g.fillStyle = c0; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = c1;
