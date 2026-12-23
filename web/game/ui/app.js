@@ -1,648 +1,525 @@
-// /sim 게임 화면 — 부임 → 계획 → 덱 → 한 달(손패·놓기·확정·진행) → 연말·최종 결산. 지도(sim.js)에 얹는다.
+// /sim 게임 화면의 흐름 — 첫 화면 → 과제 → 부임 → 계획 → 덱 → 한 달(집기·놓기·확정·진행) → 결산. 지도(sim.js)에 얹는다.
 // 왜: 화면은 보여주고 행동을 받기만 한다. 계산은 엔진(game/engine)이 하고 화면은 game/index.js 로만 부른다(SCN 「구현」).
-// 규칙: SCN-02(판 시작 순서) · SCN-03(한 달 화면) · SCN-04(놓기·확정·예산선) · SCN-05(진행) · SCN-06(색칠) · SCN-07(새 건물·공사·철거)
-//       SCN-08(결산 연출) · SCN-09(휴대폰) · RUN-12(자동 저장·이어하기) · BLK-08(업종 이름 대신 「업종 + 번호」 — 이 화면은 이름표를 안 쓴다).
-// 화면 시안: docs/sim-screen-sian.html (승인 2026-12-10).
-import { loadData, createRun, step, advanceMonths, replay, saveRun, loadRun, clearRun, record, E } from "../index.js";
-import { createFx, pinball } from "./fx.js";
+// 규칙: SCN-02(판 시작 순서) · SCN-03(한 달 화면) · SCN-04(놓기·확정·예산선) · SCN-05(진행) · SCN-08(결산) · SCN-12(처음 보는 것만 반짝임) · SCN-13
+//       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
+// 나눠 둔 것: world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
+import { loadData, createRun, step, advanceMonths, replay, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
+import { h, ic, fmt, sgn, pct, ym, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND } from "./base.js";
+import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
+import { createFx } from "./fx.js";
+import { createAudio } from "./audio.js";
+import { createWorld } from "./world.js";
+import { createScreens, closeWin, win } from "./screens.js";
+import { playPinball } from "./pinball.js";
+import { playDice, playPuzzle } from "./minis.js";
 
-const SEC = { housing: ["주거", "🏠"], edu: ["교육", "🎓"], care: ["의료복지", "🏥"], green: ["녹지환경", "🌳"], traffic: ["교통", "🚌"],
-  shop: ["상권", "🛍️"], industry: ["산업", "🏭"], tech: ["기술", "🔬"], culture: ["문화관광", "🎡"] };
-const ORDER = Object.keys(SEC);
-const EM = { house: "🏠", rowhouse: "🏘️", apt: "🏢", rental: "🏬", youth: "🛋️", mixedLM: "🏙️", redevLM: "🏗️", resLaw: "📜", daycare: "🧸", school: "🏫", library: "📚", academy: "✏️", campusLM: "🎓", eduZone: "📜", univBranch: "🎓",
-  clinic: "🩺", healthCtr: "🏥", seniorCtr: "👵", careCtr: "🤲", hospital: "🏥", hospBranch: "🚑", careLaw: "📜", pocketPark: "🌷", streetTree: "🌳", park: "🌳", stream: "🏞️", cityParkLM: "🏞️", greenLaw: "📜",
-  busStop: "🚏", parking: "🅿️", road: "🛣️", transit: "🚉", ic: "🛣️", stationLM: "🚄", transitLaw: "📜", store: "🏪", nshop: "🏬", market: "🧺", bigShopLM: "🛍️", franchise: "🍔", shopLaw: "📜", nightMarket: "🏮",
-  factory: "🏭", warehouse: "📦", industryLM: "🏭", bigCorp: "🏢", midCorp: "💼", taxCut: "💸", smartFactory: "🤖", lab: "🔬", incubator: "🐣", knowledgeCtr: "💡", researchLM: "🧪", nationalLab: "🧬", agency: "🏛️", talent: "🧑‍💻",
-  culture: "🎭", hall: "🎼", hotel: "🏨", infoCtr: "🗺️", sportsCtr: "🏸", sportsLM: "🏟️", festival: "🎉", sportsEvent: "🏅", expo: "🎪", tourZone: "🎡", smallBiz: "🤝", settleSupport: "🏡", fiscal: "💰", smartCity: "📡" };
-const MULT_NAME = { agg: "🧲 집적효과", supplyCtrl: "📦 공급 조절", fillGap: "🧩 부족한 걸 채움", pledge: "📜 공약 이행", noDemolish: "🏚️ 무철거", balance: "⚖️ 균형", noReplan: "🗺️ 계획 유지", main: "👑 주력 산업" };
-const START = { y: 2031, m: 3 };          // 부임 연월(시안 「부임 · 2031년 3월」, 화면 표시용)
-const fmt = (n) => Math.round(n).toLocaleString("ko-KR");
-const css = (k) => getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim() || "#9aa3b5";
-const mainOf = (card) => Object.entries(card.w ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "common";
-const ym = (month) => { const t = START.m - 1 + month; return `${START.y + Math.floor(t / 12)}년 ${(t % 12) + 1}월`; };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const SPEEDS = [1, 2, 4]; // 배속은 애니메이션 속도만(SCN-05)
+const PART = { base: "기본", plan: "계획 배분", band: "부족한 만큼", synergy: "입지", stage: "도시 단계", policy: "제도", env: "여건" };
+const RPART = { base: "기본", tax: "감면", land: "부지", road: "진입도로", labor: "일손", traffic: "교통", env: "여건" };
 
 export async function createApp(map, data) {
-  const { THREE } = map;
-  const ui = document.getElementById("ui");
-  const fx = createFx(document.getElementById("fx"));
-  const coef = data.coef;
-  const parcelMap = new Map(), parcelBlock = new Map(), exist = new Map();
-  for (const b of data.blocks) {
-    for (const p of b.parcels) { parcelMap.set(p.id, p); parcelBlock.set(p.id, b); }
-    for (const e of b.existing) exist.set(e.bid, { ...e, blockId: b.id });
-  }
-  let run = null;             // 지금 판(RUN-12)
-  let staged = [];            // 「이번 계획」 — 확정 전 행동(SCN-04)
-  let stagedState = null;     // 이번 계획을 적용해 본 상태(놓을 수 있는 자리·예산선 계산용)
-  let picked = null;          // 손에 집은 카드 id
-  let selBlock = null;        // 고른 블록
-  let lens = null;            // 켠 렌즈: 부문 키 · "pop" · "money"
-  let lastStops = [];         // 지난 진행에서 멈춘 사유(소식 말풍선)
-  let busy = false;
+  const ui = document.getElementById("ui"), coef = data.coef, card = (id) => data.cardMap.get(id);
+  const audio = createAudio(), fx = createFx(document.getElementById("fx"), audio);
+  let profile = await loadProfile();
+  const world = createWorld(map, data, { fx, onChance: (c) => chance(c) });
+  const scr = createScreens({ data, fx, audio, map, getProfile: () => profile });
+  let run = null, staged = [], stagedState = null; // 지금 판 · 「이번 계획」(확정 전) · 그것을 적용해 본 상태(SCN-04)
+  let pick = null;      // 놓는 중: { id 카드, cand 유치 번호 | null }
+  let sel = null, opt = {}, heat = null; // 고른 블록 · 놓기 선택(필지·동수·형태·규모·비율) · 놓을 수 있는 블록 → 입지 배율
+  let lens = null, lastStops = [], busy = false, telling = false, speed = 0, hud = null, seen = new Set();
+  const Q = (k) => hud?.querySelector(`[data-k="${k}"]`), S = () => run.state, F = (k) => S()?.features?.[k];
+  const say1 = (list) => list.map(say).map((t) => t.replace(/^(\S+) (\d\.\d)$/, "$1 $2")).join(" · ");
+  const fresh = (k) => !profile.codex.includes(k);
+  // 도감에 적는다(RUN-16). 새 카드가 열리면 알린다
+  function met(...keys) { const ks = keys.filter(fresh); if (!ks.length) return; const open = meet(data, profile, ks); saveProfile(profile); for (const id of open) { toast(`새 카드 · ${card(id).name}`, "gift"); audio.play("good"); } }
 
-  // ---------- 건물 색: 게임 필름(용도별 밝은 벽·지붕) + 렌즈 칠(SCN-06) ----------
-  const FILM = { house: ["#ffe9d6", "#ff9f68"], apt: ["#fff1e6", "#ff8a5c"], shop: ["#ffe3f3", "#ff77c8"], factory: ["#e3efff", "#5b9dff"],
-    school: ["#fff6d6", "#ffc93c"], office: ["#efe6ff", "#9d6bff"] };
-  const C = (x) => new THREE.Color(x);
-  const filmC = Object.fromEntries(Object.entries(FILM).map(([k, [w, r]]) => [k, [C(w), C(r)]]));
-  const DIM = C("#d9dde6"), GRAY = C("#b9bec9");
-  const KIND_SECTOR = { house: "housing", apt: "housing", shop: "shop", factory: "industry", school: "edu", office: "tech" };
-  const secC = Object.fromEntries(ORDER.map((s) => [s, C(css(s))]));
-  const sectorOfB = (o) => exist.get(o.b.id)?.sector ?? o.b.sector ?? KIND_SECTOR[o.kind] ?? "housing";
-  function filmColor(o, role) {
-    if (role === "detail") return null;
-    if (o.b.vacant) return GRAY;
-    if (lens && SEC[lens]) {   // 건물은 제 블록의 렌즈 값만큼 그 부문 색으로(건물 → 블록은 격자 색인, SCN-06)
-      o.blk ??= map.blockOfPoint(o.b.c[0], o.b.c[1])?.id ?? "";
-      const v = lensShare?.get(o.blk) ?? 0;
-      return DIM.clone().lerp(role === "roof" ? secC[lens] : secC[lens].clone().lerp(C("#ffffff"), 0.4), Math.min(1, 0.25 + v));
-    }
-    const f = filmC[o.kind] ?? filmC.house;
-    return role === "roof" ? f[1] : f[0];
-  }
-  map.bld.paint.fn = filmColor;
-  map.mine.paint.fn = filmColor;
-  const repaint = () => { map.bld.repaintAll(); map.mine.repaintAll(); };
-  repaint();
-
-  // ---------- 지은 건물·공사·숨김(SCN-07) ----------
-  const drawn = new Map();                 // 내 건물 id → { group, idxs }
-  const siteG = new THREE.Group(); map.scene.add(siteG);
-  const hidden = new Set();
-  const polyC = (ring) => [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length];
-  const shrink = (ring, d) => { const [cx, cn] = polyC(ring); return ring.map(([x, n]) => { const L = Math.hypot(x - cx, n - cn) || 1, k = Math.max(0.2, 1 - d / L); return [cx + (x - cx) * k, cn + (n - cn) * k]; }); };
-  const FLOORS = { S: 2, M: 5, L: 9, LM: 14 };   // 카드 크기 → 층수(화면 표시용 어림, 근거 없음)
-  const kindOf = (card) => { const s = mainOf(card); return s === "housing" ? (card.tier === "S" ? "house" : "apt") : s === "shop" ? "shop" : s === "industry" ? "factory" : s === "edu" ? "school" : "office"; };
-  function shapeOf(cardId, parcelId) {
-    const card = data.cardMap.get(cardId), parcel = parcelMap.get(parcelId);
-    const ring = shrink(parcel.poly, 1.5);
-    const [cx, cn] = polyC(ring), base = map.heightAt(cx, cn);
-    return { card, ring, cx, cn, base, h: (FLOORS[card.tier] ?? 3) * 3.3 };
-  }
-  let seqN = 900000;
-  function addMine(bid, b, rise) {
-    const s = shapeOf(b.cardId, b.parcelId);
-    const fake = { id: bid, kind: kindOf(s.card), sector: mainOf(s.card), h: s.h, base: s.base, low: s.base - 0.5, polys: [[s.ring]], c: [s.cx, s.cn], seq: seqN++, biz: [], eq: [], par: null };
-    const r = map.mine.addBuildings([fake]);
-    drawn.set(bid, r);
-    if (rise) {   // 아래에서 솟아오른다
-      const g = r.group, y0 = map.Y(s.base), t0 = performance.now();
-      (function up() { const t = Math.min(1, (performance.now() - t0) / 900), e = 1 - Math.pow(1 - t, 3) * Math.cos(t * 6) * (1 - t); g.scale.y = Math.max(0.01, e); g.position.y = y0 * (1 - g.scale.y); if (t < 1) requestAnimationFrame(up); })();
-    }
-    return s;
-  }
-  function syncMap(state, anim = false) {
-    const risen = [];
-    for (const [bid, b] of Object.entries(state.buildings)) {
-      if (!drawn.has(bid)) risen.push([bid, addMine(bid, b, anim)]);
-      const r = drawn.get(bid), o = map.mine.B[r.idxs[0]];
-      if (o && o.b.vacant !== b.vacant) { o.b.vacant = b.vacant; map.mine.paintBuilding(r.idxs[0]); }
-    }
-    // 공사 중: 높이를 공정률만큼, 낮은 반투명(SCN-07)
-    for (const m of siteG.children) m.geometry.dispose();
-    siteG.clear();
-    for (const p of state.projects) {
-      if (p.done || p.kind !== "build") continue;
-      const s = shapeOf(p.cardId, p.parcelId);
-      const shp = new THREE.Shape(s.ring.map(([x, n]) => new THREE.Vector2(x, n)));
-      const hh = Math.max(1.2, s.h * (p.elapsed / p.months));
-      const g = new THREE.ExtrudeGeometry(shp, { depth: hh, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, map.Y(s.base), 0);
-      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: p.stall ? "#ef476f" : css(mainOf(s.card)), transparent: true, opacity: 0.5 }));
-      siteG.add(m);
-    }
-    // 철거된 기존 건물은 숨긴다
-    for (const bid of state.removedExisting) { hidden.add(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.hideBuilding(i); }
-    return risen;
-  }
-  map.app.onTile = (T) => { for (const i of [...T.bg.idxs, ...T.bgL.idxs]) { const o = map.bld.B[i]; if (o && hidden.has(o.b.id)) map.bld.hideBuilding(i); } };
-  // ---------- 지도 위 표시(🚧 공사 자리 · ❗ 경고 블록) — 매 프레임 화면 좌표만 옮긴다 ----------
-  const marksEl = h(`<div class="marks"></div>`); ui.prepend(marksEl);
-  let marks = [];   // {el, x, n, up}
-  function buildMarks() {
-    marksEl.innerHTML = ""; marks = [];
-    const st = run?.state; if (!st || !hudEl) return;
-    const add = (e, x, n, up, cls) => { const el = h(`<div class="mk ${cls}">${e}</div>`); marksEl.append(el); marks.push({ el, x, n, up }); };
-    for (const p of st.projects) if (!p.done && p.kind === "build") { const s = shapeOf(p.cardId, p.parcelId); add(p.stall ? "⛔" : "🚧", s.cx, s.cn, s.h + 8, ""); }
-    const bad = new Set(st.abandoned.map((a) => a.blockId));
-    for (const [, b] of Object.entries(st.buildings)) if (b.vacant) bad.add(b.blockId);
-    for (const id of bad) { const b = data.blocks[map.blockIx.get(id)]; if (b) add("❗", b.centroid[0], b.centroid[1], 30, "warn"); }
-  }
-  map.app.frame = () => {
-    for (const m of marks) { const p = lens || picked ? null : map.screenOf(m.x, m.n, m.up); m.el.style.display = p ? "" : "none"; if (p) { m.el.style.left = p[0] + "px"; m.el.style.top = p[1] + "px"; } }
-  };
-
-  // ---------- 블록 바닥 칠(SCN-06): 그때 필요한 것만 ----------
-  const rgb = (hex) => { const c = C(hex); return [c.r, c.g, c.b]; };
-  let lensShare = null;   // 렌즈 부문의 블록별 값(달이 바뀔 때·렌즈를 켤 때만 다시 센다)
-  function paintBlocks() {
-    const st = run?.state;
-    const can = picked ? placeableIds(data.cardMap.get(picked)) : null;
-    const works = new Set((st?.projects ?? []).filter((p) => !p.done && p.blockId).map((p) => p.blockId));
-    lensShare = lens && SEC[lens] ? blockShare(lens) : null;
-    map.paintBlocks((b) => {
-      if (selBlock && b.id === selBlock.id) return [...rgb("#ff7a1a"), 0.3, ...rgb("#ff7a1a"), 1];
-      if (can) return can.has(b.id) ? [...rgb("#ffc83d"), 0.22, ...rgb("#ffc83d"), 1] : [0.1, 0.12, 0.2, 0.12, 0, 0, 0, 0];
-      if (lensShare) { const v = lensShare.get(b.id) ?? 0; return v > 0 ? [...rgb(css(lens)), 0.12 + 0.45 * v, ...rgb(css(lens)), 0.5] : null; }
-      if (works.has(b.id)) return [...rgb("#ff9f1c"), 0.3, ...rgb("#ff9f1c"), 1];
-      return null;
-    });
-  }
-  // 렌즈: 블록마다 그 부문 연면적이 얼마나 되나(기존 + 내가 지은 것)
-  function blockShare(s) {
-    const m = new Map();
-    for (const b of data.blocks) { let v = 0; for (const e of b.existing) if (e.sector === s && !run.state.removedExisting.includes(e.bid)) v += e.m2; if (v) m.set(b.id, v); }
-    for (const x of Object.values(run.state.buildings)) { const c = data.cardMap.get(x.cardId); if (c.w[s]) m.set(x.blockId, (m.get(x.blockId) ?? 0) + c.m2 * x.count * c.w[s]); }
-    const mx = Math.max(1, ...m.values());
-    for (const [k, v] of m) m.set(k, Math.sqrt(v / mx));
-    return m;
-  }
-  // 놓을 수 있는 블록(SCN-04): 비어 있고 카드 크기에 맞는 필지가 있는 블록
-  function emptyParcels(b, card, st = stagedState) {
-    const min = coef.get("parcelMin")[card.tier] ?? 0, ctx = E.ctxOf(st);
-    return b.parcels.filter((p) => p.area >= min && E.parcelState(st, ctx, p.id) === "empty");
-  }
-  function placeableIds(card) {
-    if (!card || card.kind !== "build") return new Set();
-    const ok = new Set();
-    for (const b of data.blocks) {
-      if (b.kind === "none" || (card.tier === "LM" && b.kind !== "landmark")) continue;
-      if (emptyParcels(b, card).length) ok.add(b.id);
-    }
-    return ok;
-  }
-
-  // ---------- 가운데 창 ----------
-  function win({ ribbon, color = "rb-orange", body, foot = "", width = 520, steps = null }) {
-    closeWin();
-    const wrap = h(`<div data-win><div class="dimmer"></div>${steps ? `<div class="steps">${[1, 2, 3].map((i) => `<span class="${i < steps ? "done" : i === steps ? "on" : ""}">${i < steps ? "✓" : i}</span>`).join("")}</div>` : ""}
-      <div class="win" style="width:${width}px"><div class="ribbon ${color}">${ribbon}</div><div data-body></div><div class="foot">${foot}</div></div></div>`);
-    wrap.querySelector("[data-body]").append(...(typeof body === "string" ? [h(`<div>${body}</div>`)] : [body]));
-    ui.append(wrap);
-    return wrap;
-  }
-  const closeWin = () => ui.querySelectorAll("[data-win]").forEach((e) => e.remove());
-
-  // 카드에 적는 비용 = 기준값 × 계획 배율(PLN-03, 시안). 제도·행사도 같은 식(정확한 값은 값 카드의 미리보기)
-  const shownCost = (card, st) => (st?.plan && card.w && Object.keys(card.w).length ? card.cost * E.planMult(st, coef, card.w) : card.cost);
-  // 카드 한 장(덱·손패 공용)
-  function cardEl(card, { cls = "", st = run?.state } = {}) {
-    const s = mainOf(card), lv = st?.built?.[card.id]?.lv ?? 1;
-    const mon = card.months ? `⏳${card.months}` : "⚡즉시";
-    return h(`<div class="card r-${card.rarity} ${cls}" data-id="${card.id}" style="--c:${css(SEC[s] ? s : "common")}">
-      <span class="cost">🪙${fmt(shownCost(card, st))}</span>${lv > 1 ? `<span class="lvt">Lv${lv}</span>` : ""}
-      <div class="art">${EM[card.id] ?? SEC[s]?.[1] ?? "⭐"}</div><div class="nm">${card.lv?.[lv - 1] ?? card.name}</div>
-      <div class="meta"><span>${SEC[s]?.[1] ?? ""}</span><span>${card.tier}</span><span>${mon}</span></div></div>`);
-  }
-
-  // ---------- ① 부임(SCN-02) ----------
-  async function screenStart(seed = 1 + Math.floor(Math.random() * 99999)) {
-    hud(false);
+  // ================= 판 시작(SCN-02) =================
+  async function home() {
+    showHud(false); world.marksOn = false; audio.mood(1); profile = await loadProfile();
     const saved = await loadRun();
-    const task = data.tasks.find((t) => t.id === "t1");
-    const goalTxt = (g) => g.t === "fill" ? `${SEC[g.s][1]} ${SEC[g.s][0]} 충족률 ${E.taskNum(coef, g.v).toFixed(2)} 이상` : g.t === "pop" ? `👥 인구가 처음의 ×${E.taskNum(coef, g.v)} 이상` : g.t === "score" ? "⭐ 높은 점수" : g.t;
-    const body = h(`<div><div class="cond">
-        <div class="tile"><div class="k">과제</div><div class="em">🏗️</div><div class="t">${task.title}</div><div class="k">${task.length}개월 · ${task.sectorsOn.map((s) => SEC[s][1] + SEC[s][0]).join(" · ")}</div></div>
-        <div class="tile"><div class="k">시대</div><div class="em">🌤️</div><div class="t">평범한 시대</div><div class="k">판 #<span class="num">${seed}</span></div></div></div>
-      <div class="goals">${task.goals.bronze.map((g) => `<div>🥉 ${goalTxt(g)}</div>`).join("")}${task.goals.silver.map((g) => `<div>🥈 ${goalTxt(g)}</div>`).join("")}<div>🥇 점수로 더 높이</div></div>
-      ${saved && saved.state && saved.state.phase !== "ended" ? `<div class="saved"><span>💾 이어하기 — 판 #${saved.seed} · ${saved.state.month}개월차</span><button class="gbtn blue sm" data-k="resume">이어하기 ▶</button></div>` : ""}</div>`);
-    const w = win({ ribbon: `📜 부임 · ${ym(0)}<small>판 #${seed}</small>`, color: "rb-orange", body, width: 520, steps: 1,
-      foot: `<span></span><span><button class="gbtn white" data-k="reroll">🎲 다시 뽑기</button> <button class="gbtn" data-k="go">시작! ▶</button></span>` });
-    w.querySelector('[data-k="reroll"]').onclick = () => screenStart();
-    w.querySelector('[data-k="go"]').onclick = () => { fx.tone(660, 0.1); run = createRun(data, { seed, taskId: "t1" }); screenPlan(); };
-    const rs = w.querySelector('[data-k="resume"]');
-    if (rs) rs.onclick = () => { try { run = replay(data, saved); } catch (e) { console.error(e); toast("새 판을 시작합니다"); return screenStart(); } resumeRun(); };
+    scr.title({ saved, onStart: () => ladder(), onResume: () => resume(saved), onCodex: () => scr.codex({ onBack: home }), onSet: () => scr.settings({ onBack: home }) });
   }
-  function resumeRun() {
-    const ph = run.state.phase;
-    if (ph === "plan") return screenPlan();
-    if (ph === "deck") return screenDeck();
-    staged = []; stagedState = run.state; syncMap(run.state); enterMonth();
-    if (ph === "yearEnd") settleYear();
-    if (ph === "ended") settleEnd();
+  const ladder = (focus) => { if (dirty()) return reopen("ladder"); showHud(false); scr.ladder({ focus, onBack: home, onPick: (id) => brief(id), onSkip: async () => { profile.skip = true; await saveProfile(profile); ladder("std"); } }); };
+  const newSeed = () => 1 + Math.floor(Math.random() * 99999);
+  // 숨긴 기존 건물은 되살릴 수 없어, 철거가 있던 판 뒤에는 페이지를 다시 읽어 지도를 깨끗이 한다
+  const dirty = () => world.hiddenN > 0;
+  function reopen(hash) { location.hash = hash; location.reload(); }
+  function brief(taskId, seed = newSeed()) {
+    if (dirty()) return reopen(`task=${taskId}&seed=${seed}`);
+    world.clearAll(); map.orbit(true); audio.mood(1);
+    run = createRun(data, { seed, taskId, unlocked: profile.unlocked }); staged = []; stagedState = run.state; lastStops = [];
+    scr.brief({ taskId, seed, run, onBack: () => { run = null; ladder(taskId); }, onReroll: () => brief(taskId), onGo: () => { fx.sparkle(innerWidth / 2, innerHeight * 0.7, "#ffcf4a", 26); planning(); } });
   }
-
-  // ---------- ② 계획(SCN-02 · PLN-02~05) ----------
-  function screenPlan() {
-    const st = run.state, on = st.sectorsOn;
-    const lo = coef.get("plan.min"), hi = st.small ? coef.get("plan.maxSmall") : coef.get("plan.max");
-    const plan = Object.fromEntries(on.map((s) => [s, Math.floor(100 / on.length)]));
-    plan[on[0]] += 100 - Object.values(plan).reduce((a, b) => a + b, 0);
-    let active = on[0];
-    const costX = (s) => coef.get("cost.planA") - coef.get("cost.planB") * plan[s];
-    const scoreX = (s) => Math.pow(plan[s] / 10, coef.get("score.planExp"));
-    const body = h(`<div><div class="plan">${on.map((s) => `<span class="sic" style="background:${css(s)}">${SEC[s][1]}</span><b>${SEC[s][0]} <span data-crown="${s}"></span></b>
-      <input type="range" min="${lo}" max="${hi}" value="${plan[s]}" data-s="${s}" style="--c:${css(s)}"><span class="v num" data-v="${s}"></span>`).join("")}</div>
-      <div class="effect" data-k="eff"></div></div>`);
-    const w = win({ ribbon: `🗺️ 종합계획<small>100점을 나눠 주세요 · 부문당 ${lo}~${hi}</small>`, color: "rb-blue", body, width: 540, steps: 2,
-      foot: `<span class="total">합 <span class="num" data-k="sum"></span> / 100</span><button class="gbtn" data-k="go">계획 확정 ▶</button>` });
-    const upd = () => {
-      const sum = on.reduce((a, s) => a + plan[s], 0), top = on.reduce((a, s) => (plan[s] > plan[a] ? s : a), on[0]);
-      for (const s of on) {
-        w.querySelector(`[data-v="${s}"]`).textContent = plan[s]; w.querySelector(`[data-crown="${s}"]`).textContent = s === top ? "👑" : "";
-        const i = w.querySelector(`input[data-s="${s}"]`); i.value = plan[s];
-        i.style.background = `linear-gradient(90deg,${css(s)} ${((plan[s] - lo) / (hi - lo)) * 100}%,#eef1f8 0)`;
-      }
-      const s = active;
-      w.querySelector('[data-k="eff"]').innerHTML = `<span class="sic" style="background:${css(s)}">${SEC[s][1]}</span><span><b>${SEC[s][0]} ${plan[s]}점</b>이면</span><span class="pill">🪙 비용 ×${costX(s).toFixed(2)}</span><span class="pill">⭐ 점수 ×${scoreX(s).toFixed(2)}</span>${s === top ? "<span>👑 주력</span>" : ""}`;
-      const el = w.querySelector('[data-k="sum"]'); el.textContent = sum; el.style.color = sum === 100 ? "var(--ok)" : "var(--bad)";
-      w.querySelector('[data-k="go"]').disabled = sum !== 100;
-    };
-    w.querySelectorAll("input[type=range]").forEach((i) => { i.oninput = () => { plan[i.dataset.s] = +i.value; active = i.dataset.s; upd(); }; i.onfocus = i.onpointerenter = () => { active = i.dataset.s; upd(); }; });
-    w.querySelector('[data-k="go"]').onclick = () => { step(run, { t: "plan", plan: { ...plan } }); saveRun(run); fx.tone(700, 0.1); screenDeck(); };
-    upd();
+  function planning() {
+    const t = scr.taskOf(run.taskId), st = scr.stepsOf(t);
+    const go = (P) => { step(run, { t: "plan", plan: P }); saveRun(run); decking(); };
+    if (!t.features.plan) return go(E.evenPlan(ORDER.filter((s) => S().sectorsOn.includes(s))));
+    scr.plan({ st: S(), steps: { list: st, at: 1 }, onGo: go });
   }
-
-  // ---------- ③ 덱(SCN-02 · DCK-01 · RUN-04 축소판은 정해진 카드) ----------
-  function screenDeck() {
-    const st = run.state;
-    const pick = new Set();
-    const body = h(`<div><div class="collection" data-k="coll"></div><div data-k="tip"></div></div>`);
-    const w = win({ ribbon: st.small ? "🃏 이번 판 카드<small>축소판은 켜진 부문 건물 카드가 정해져 있어요</small>" : "🃏 덱 만들기<small>20종류</small>", color: "rb-purple", body, width: 760, steps: 3,
-      foot: `<b class="num" data-k="cnt"></b><button class="gbtn" data-k="go">덱 확정 ▶</button>` });
-    const draw = () => {
-      const list = st.small ? E.setDeck(st, null).deck.map((id) => data.cardMap.get(id)) : data.cards.filter((c) => st.unlocked.includes(c.id));
-      const coll = w.querySelector('[data-k="coll"]'); coll.innerHTML = "";
-      for (const c of list) {
-        const el = cardEl(c, { cls: st.small || pick.has(c.id) ? "in" : "", st });
-        if (!st.small) el.onclick = () => { pick.has(c.id) ? pick.delete(c.id) : pick.add(c.id); draw(); };
-        coll.append(el);
-      }
-      const n = st.small ? list.length : pick.size;
-      w.querySelector('[data-k="cnt"]').textContent = st.small ? `${n}장` : `${n}/20`;
-      w.querySelector('[data-k="go"]').disabled = !st.small && n !== 20;
-    };
-    w.querySelector('[data-k="go"]').onclick = () => { step(run, { t: "deck", ids: st.small ? null : [...pick] }); saveRun(run); fx.tone(880, 0.12); fx.sparkle(innerWidth / 2, innerHeight / 2, "#ffcf4a", 40); closeWin(); staged = []; stagedState = run.state; enterMonth(); };
-    draw();
+  function decking() {
+    if (S().phase === "run") return enter(true); // 연임은 덱이 이어진다
+    const t = scr.taskOf(run.taskId), go = (ids) => { step(run, { t: "deck", ids }); saveRun(run); enter(true); };
+    if (!t.features.deckPick) return go(null);
+    scr.deck({ st: S(), steps: { list: scr.stepsOf(t), at: 2 }, onGo: go });
   }
-
-  // ---------- ④ 한 달 화면(SCN-03) ----------
-  let hudEl = null;
-  function hud(on) { hudEl?.remove(); hudEl = null; if (!on) return; hudEl = h(`<div data-hud></div>`); ui.append(hudEl); }
-  function enterMonth() {
-    closeWin(); hud(true);
-    hudEl.innerHTML = `<div class="hud" data-k="res"></div><div class="lens" data-k="lens"></div><div class="lenspanel hidden" data-k="lp"></div>
-      <div class="feed" data-k="feed"></div><div class="hint hidden" data-k="hint"></div><div class="vp hidden" data-k="vp"></div><div class="hand" data-k="hand"></div>
-      <div class="act"><div class="stagebox hidden" data-k="stage"></div><div style="display:flex;gap:8px;position:relative">
-        <button class="gbtn white sm speed" data-k="speed" title="애니메이션 속도(게임 시간은 그대로)">⏩ ×1</button><button class="gbtn white hidden" data-k="undo">↩ 빼기</button><button class="gbtn green hidden" data-k="commit">✔ 확정</button><button class="gbtn blue" data-k="adv">진행 ▶</button>
-        <div class="menu hidden" data-k="menu"><button data-m="1">⏩ 1개월</button><button data-m="3">⏩ 3개월</button><button data-m="complete">🏗️ 완공까지</button><button data-m="event">⚡ 다음 사건까지</button></div></div></div>
-      <button class="gbtn white sm snd" data-k="snd">${fx.sound ? "🔊" : "🔇"} 소리</button>`;
-    const q = (k) => hudEl.querySelector(`[data-k="${k}"]`);
-    q("adv").onclick = (e) => { e.stopPropagation(); q("menu").classList.toggle("hidden"); };
-    q("menu").querySelectorAll("button").forEach((b) => (b.onclick = () => { q("menu").classList.add("hidden"); const m = b.dataset.m; doAdvance(/^\d+$/.test(m) ? +m : m); }));
-    q("commit").onclick = doCommit;
-    q("speed").onclick = () => { speed = (speed + 1) % SPEEDS.length; q("speed").textContent = `⏩ ×${SPEEDS[speed]}`; };
-    q("undo").onclick = () => { staged.pop(); restage(); render(); };
-    q("snd").onclick = () => { fx.setSound(!fx.sound); q("snd").textContent = `${fx.sound ? "🔊" : "🔇"} 소리`; };
+  function resume(saved) {
+    try { run = replay(data, saved); if (E.stateHash(run.state) !== E.stateHash(saved.state)) throw new Error("저장한 판과 지금 규칙이 다르다"); }
+    catch (e) { console.warn(e); run = null; clearRun(); toast("규칙이 바뀌어 이어할 수 없는 판이라 새로 시작한다", "warn"); return ladder(); }
+    const ph = S().phase; staged = []; stagedState = S();
+    if (ph === "plan") return planning();
+    if (ph === "deck") return decking();
+    world.sync(S()); enter(false);
+    after([]);
+  }
+  function enter(intro) {
+    closeWin(); map.orbit(false); audio.mood(0); world.marksOn = true; staged = []; stagedState = S(); pick = sel = null; lens = null;
+    world.sync(S()); buildHud(); if (intro) { map.flyTo(...map.home, map.homeDist, 1500); audio.play("commit"); }
+    for (const [k, on] of [["fn:lens", F("lens")], ["fn:borrow", F("borrow")], ["fn:agg", F("agg")], ["fn:recruit", F("recruit")], ["fn:main", F("main")], ["fn:replan", F("replan")]]) if (on) seen.add(k);
     render();
   }
-  const Q = (k) => hudEl?.querySelector(`[data-k="${k}"]`);
-  function restage() {
-    const r = staged.length ? E.commit(run.state, staged) : { state: run.state, results: [] };
+
+  // ================= 한 달 화면(SCN-03) =================
+  function showHud(on) { hud?.remove(); hud = null; if (!on) { world.setLens(null); world.showGhost(null); world.clearTags(); map.paintBlocks(() => null); } }
+  function buildHud() {
+    showHud(true);
+    hud = h(`<div data-hud><div class="hud" data-k="res"></div><div class="lens" data-k="lens"></div><div class="lenspanel hidden" data-k="lp"></div>
+      <div class="feed" data-k="feed"></div><div class="hint hidden" data-k="hint"></div><div class="vp hidden" data-k="vp"></div><div class="hand" data-k="hand"></div>
+      <div class="act"><div class="stagebox hidden" data-k="stage"></div><div class="actrow"><button class="gbtn white hidden" data-k="undo" title="빼기 (Z)">${ic("undo")}</button><button class="gbtn green hidden" data-k="commit">${ic("check")}확정</button></div>
+        <div class="actrow"><div class="advbox"><button class="gbtn blue adv" data-k="adv" title="Space">${ic("play")}<span>진행<small>1개월</small></span></button><button class="gbtn blue advmore" data-k="more" aria-label="진행 고르기">${ic("up")}</button>
+        <div class="menu hidden" data-k="menu"><button data-m="1">1개월</button><button data-m="3">3개월</button><button data-m="complete">완공까지</button><button data-m="event">다음 사건까지</button></div></div></div></div>
+      <div class="corner"><button class="rbtn" data-k="speed" title="애니메이션 속도">×1</button><button class="rbtn" data-k="snd" title="소리"></button><button class="rbtn" data-k="codex" title="도감">${ic("book")}</button><button class="rbtn" data-k="set" title="설정">${ic("gear")}</button></div></div>`);
+    ui.append(hud);
+    const snd = () => (Q("snd").innerHTML = ic(audio.set.mute ? "mute" : "sound")); snd();
+    Q("adv").onclick = () => advance(1); Q("more").onclick = (e) => { e.stopPropagation(); Q("menu").classList.toggle("hidden"); };
+    Q("menu").querySelectorAll("button").forEach((b) => (b.onclick = () => { Q("menu").classList.add("hidden"); const m = b.dataset.m; advance(/^\d+$/.test(m) ? +m : m); }));
+    Q("commit").onclick = commit; Q("undo").onclick = undo;
+    Q("speed").onclick = () => { speed = (speed + 1) % SPEEDS.length; Q("speed").textContent = `×${SPEEDS[speed]}`; }; Q("speed").textContent = `×${SPEEDS[speed]}`;
+    Q("snd").onclick = () => { audio.change({ mute: !audio.set.mute }); snd(); };
+    Q("codex").onclick = () => scr.codex({ onBack: closeWin });
+    Q("set").onclick = () => scr.settings({ run, onBack: snd, onHome: () => { pick = sel = null; home(); }, onQuit: async () => { await clearRun(); run = null; dirty() ? reopen("home") : (world.clearAll(), home()); } });
+  }
+  function restage() { // 이번 계획을 다시 적용해 본다. 안 되는 것부터 뒤는 뺀다
+    const r = staged.length ? E.commit(S(), staged) : { state: S(), results: [] }, bad = r.results.findIndex((x) => !x.ok);
+    if (bad >= 0) { staged = staged.slice(0, bad); return restage(); }
     stagedState = r.state;
-    const bad = r.results.findIndex((x) => !x.ok);
-    if (bad >= 0) { staged = staged.slice(0, bad); stagedState = staged.length ? E.commit(run.state, staged).state : run.state; }
   }
-  function goalChip(st) {
-    const task = data.tasks.find((t) => t.id === st.taskId), g = task?.goals?.bronze?.[0];
-    if (!g || g.t !== "fill") return "";
-    const v = E.taskNum(coef, g.v), f = st.sector[g.s].fill;
-    return `<div class="res" title="🥉 목표"><i style="background:#fff0dc">🥉</i>${SEC[g.s][0]} <span class="num" style="color:${f >= v ? "var(--ok)" : "var(--ink)"}">${Math.round(f * 100)}%</span><small>/ ${Math.round(v * 100)}%</small></div>`;
+  function render() { if (!hud) return; renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.buildMarks(S(), { fresh }); }
+
+  function goalView(g) {
+    const st = S(), v = E.taskNum(coef, g.v);
+    if (g.t === "fill") return [st.sector[g.s].fill / v, `${pct(st.sector[g.s].fill)}/${pct(v)}`];
+    if (g.t === "pop") return [Math.max(0, (st.pop.night / st.pop0.night - 1) / (v - 1)), `${sgn(st.pop.night - st.pop0.night)}/${sgn(st.pop0.night * (v - 1))}`];
+    if (g.t === "all") { const n = st.sectorsOn.filter((s) => st.sector[s].fill >= v).length; return [n / st.sectorsOn.length, `${n}/${st.sectorsOn.length}`]; }
+    if (g.t === "agg") return [Object.keys(st.aggs).length / v, `${Object.keys(st.aggs).length}/${v}`];
+    const now = E.report(st).expected.ifEndNow;
+    if (g.t === "score") return [now / v, `${fmt(now)}/${fmt(v)}`];
+    if (g.t === "grade") { const gr = coef.entries.grades.value; return [now / gr[g.v], `${fmt(now)}/${fmt(gr[g.v])}`]; }
+    return [0, ""];
   }
-  function render() {
-    if (!hudEl) return;
-    const st = run.state;
-    const av = E.available(st, coef);
-    Q("res").innerHTML = `<div class="res"><i style="background:#e7f0ff">📅</i><span class="num">${ym(st.month)}</span></div>
-      <div class="res"><i style="background:#e6f9ef">⏳</i><span class="termbar"><u style="width:${(st.month / st.length) * 100}%"></u></span><small>남은 ${st.length - st.month}개월</small></div>
-      <div class="res"><i style="background:#fff4d6">🪙</i><span class="num" style="color:${av < 0 ? "var(--bad)" : "inherit"}">${fmt(av)}</span><small>쓸 수 있는 돈</small></div>${goalChip(st)}`;
-    // 렌즈 = 보고서 칸(SCN-03). 켜진 부문 + 인구 + 돈
-    const L = Q("lens");
-    L.innerHTML = [...st.sectorsOn.map((s) => [s, SEC[s][1], SEC[s][0]]), ["pop", "👥", "인구"], ["money", "🪙", "돈"]]
-      .map(([k, e, n]) => `<button class="lensb ${lens === k ? "on" : ""}" data-l="${k}">${e}<span>${n}</span></button>`).join("");
-    L.querySelectorAll("button").forEach((b) => (b.onclick = () => { lens = lens === b.dataset.l ? null : b.dataset.l; render(); repaint(); }));
-    renderLens();
-    renderFeed();
-    renderHand();
-    renderStage();
-    paintBlocks(); buildMarks();
+  function renderRes() {
+    const st = S(), av = E.available(staged.length ? stagedState : st, coef), R = E.report(st), d = R.pop.delta, G = scr.taskOf(st.taskId).goals;
+    // 세 메달이 같은 잣대(점수·등급)면 아직 못 딴 것 하나만 보여 준다
+    const all = ["bronze", "silver", "gold"], same = G.bronze.length && all.every((k) => G[k][0].t === G.bronze[0].t), shown = same ? [all.find((k) => goalView(G[k][0])[0] < 1) ?? "gold"] : all;
+    Q("res").innerHTML = `<div class="res date"><span class="rg">${ring(st.month / st.length, "#22b573", { size: 34, max: 1, mark: 0, w: 5 })}<b class="num">${st.length - st.month}</b></span><span><b>${ym(st.month)}</b><small class="num">${st.month}/${st.length}개월 · 남은 ${st.length - st.month}</small></span></div>
+      <div class="res cash" title="쓸 수 있는 돈">${`<i class="rico coin">${ic("coin")}</i>`}<span><b class="num ${av < 0 ? "bad" : ""}" data-v="cash">${fmt(av)}</b><small class="num ${R.money.net < 0 ? "bad" : "ok"}">${sgn(R.money.net)}/월</small></span></div>
+      <div class="res pop" title="사는 사람"><i class="rico" style="--c:#6478d6">${ic("people")}</i><span><b class="num">${fmt(st.pop.night)}</b><small class="num ${d < 0 ? "bad" : d > 0 ? "ok" : ""}">${d ? sgn(d) : "±0"}/월</small></span></div>
+      ${G.bronze.length ? `<div class="res goal">${shown.map((k) => { const [t, x] = goalView(G[k][0]); return `<span class="gl ${t >= 1 ? "met" : ""}" title="${scr.goalText(G[k][0])}">${medal(k, t >= 1)}<span><small>${scr.goalIcon(G[k][0])}</small><b class="num">${x}</b><u><i style="width:${Math.min(100, Math.max(0, t * 100))}%"></i></u></span></span>`; }).join("")}</div>` : ""}`;
   }
+
+  // ---------- 렌즈 = 보고서 칸 ----------
+  const lensList = () => [...(F("lens") ? S().sectorsOn.map((s) => [s, SEC[s]]) : []), ...(F("lens") ? [["pop", "인구"]] : []), ["money", "돈"], ...(F("agg") ? [["agg", F("main") ? "특화" : "집적"]] : []), ...(F("recruit") ? [["recruit", "유치"]] : [])];
   function renderLens() {
-    const lp = Q("lp"), st = run.state;
-    if (!lens) { lp.classList.add("hidden"); return; }
-    lp.classList.remove("hidden");
-    const floor = coef.get("judge.floor");
+    const st = S(), L = Q("lens"), open = st.recruits.filter((c) => c.st === "open" || c.st === "won").length + st.contracts.filter((k) => k.st === "due").length;
+    L.innerHTML = lensList().map(([k, n]) => {
+      const s = SEC[k] ? st.sector[k] : null, f = s ? s.fill : 0, low = s && f < coef.get("judge.floor");
+      const nw = k === "money" ? F("borrow") && fresh("fn:borrow") : k === "agg" ? fresh("fn:agg") : k === "recruit" ? fresh("fn:recruit") : fresh("fn:lens");
+      return `<button class="lensb ${lens === k ? "on" : ""} ${low ? "low" : ""} ${nw ? "fresh" : ""}" data-l="${k}" title="${n}" style="--c:${COL[k] ?? { money: "#f5b51f", pop: "#6478d6", agg: "#ef476f", recruit: "#22b573" }[k]}">${s ? ring(f, COL[k], { size: 50, w: 5 }) : ""}${ic({ pop: "people", money: "coin", agg: "magnet", recruit: "hand" }[k] ?? k)}<span>${n}</span>${k === "recruit" && open ? `<em class="num">${open}</em>` : ""}</button>`;
+    }).join("");
+    L.classList.toggle("two", lensList().length > 7);
+    L.querySelectorAll("button").forEach((b) => (b.onclick = () => setLens(lens === b.dataset.l ? null : b.dataset.l)));
+    const lp = Q("lp"); lp.classList.toggle("hidden", !lens); if (lens) lensPanel(lp);
+  }
+  function setLens(k) {
+    lens = k; if (k) { cancelPick(false); audio.play("click"); met(SEC[k] || k === "pop" ? "fn:lens" : k === "money" ? (F("borrow") ? "fn:borrow" : "fn:money0") : "fn:" + k); if (k === "agg" && F("main")) met("fn:main"); }
+    world.setLens(k === "recruit" ? null : k, S()); render();
+  }
+  const row = (a, b, cls = "") => `<div class="row ${cls}"><span>${a}</span><b class="num">${b}</b></div>`;
+  function lensPanel(lp) {
+    const st = S(), R = E.report(st);
     if (SEC[lens]) {
-      const s = st.sector[lens], col = css(lens);
-      lp.innerHTML = `<h4>${SEC[lens][1]} ${SEC[lens][0]}</h4>
-        <div class="row"><span>충족률</span><span><span class="gauge"><u style="width:${Math.min(100, s.fill / 1.5 * 100)}%;background:${col}"></u><i style="left:${floor / 1.5 * 100}%"></i></span> <b class="num">${s.fill.toFixed(2)}</b></span></div>
-        <div class="row"><span>연면적</span><b class="num">${fmt(s.m2)}㎡</b></div>
-        <div class="row"><span>하한선</span><b class="num">${floor}</b></div>
-        ${st.over[lens] !== undefined ? `<div class="row"><span>공급과잉</span><b class="num">${st.over[lens].toFixed(2)}</b></div>` : ""}
-        <div style="font-size:11.5px;color:var(--sub);margin-top:6px">지도: 이 부문 건물이 많은 블록일수록 진하게</div>`;
+      const x = R.supply.find((y) => y.s === lens), H = st.history.slice(-12).map((y) => y.fills[lens]);
+      lp.innerHTML = `<h4 style="--c:${COL[lens]}">${secIc(lens)}${SEC[lens]}</h4><div class="lpbig">${ring(x.judge, COL[lens], { size: 92, w: 9 })}<b class="num">${pct(x.judge)}</b></div>${H.length > 1 ? `<div class="row"><span>흐름</span>${spark(H, COL[lens], 120, 30)}</div>` : ""}
+        ${row("느끼는 충족률", pct(x.felt))}${row("하한선", pct(coef.get("judge.floor")), x.low ? "bad" : "")}${x.vacancy != null ? row("빈 곳", pct(Math.max(0, x.vacancy))) : ""}${x.over != null ? row("공급과잉", x.over > 20 ? "수요 없음" : x.over.toFixed(2), x.over > coef.get("yearMult").supplyCtrlMax ? "bad" : "") : ""}${row("계획 배분", st.plan[lens] + "점")}${row("실제 투자", Math.round(R.share.find((y) => y.s === lens).spent) + "%")}`;
     } else if (lens === "pop") {
-      const d = st.pop.night - st.pop0.night;
-      lp.innerHTML = `<h4>👥 인구</h4><div class="row"><span>야간(사는 사람)</span><b class="num">${fmt(st.pop.night)}</b></div>
-        <div class="row"><span>주간(일하는 사람 포함)</span><b class="num">${fmt(st.pop.day)}</b></div>
-        <div class="row"><span>처음보다</span><b class="num" style="color:${d >= 0 ? "var(--ok)" : "var(--bad)"}">${d >= 0 ? "+" : ""}${fmt(d)}</b></div>`;
-    } else {
-      const lim = E.borrowLimit(st, coef);
-      lp.innerHTML = `<h4>🪙 돈</h4><div class="row"><span>금고</span><b class="num">${fmt(st.cash)}</b></div>
-        <div class="row"><span>쓸 수 있는 돈</span><b class="num">${fmt(E.available(st, coef))}</b></div>
-        <div class="row"><span>지난달 수입</span><b class="num">+${fmt(st.money.income)}</b></div>
-        <div class="row"><span>유지비·이자</span><b class="num">−${fmt(st.money.upkeep + st.money.interest)}</b></div>
-        <div class="row"><span>부채</span><b class="num">${fmt(st.debt)}</b></div>
-        <div class="row"><span>더 빌릴 수 있는 돈</span><b class="num">${fmt(Math.max(0, lim))}</b></div>
-        <div style="display:flex;gap:6px;margin-top:8px"><button class="gbtn sm blue" data-k="bor" ${lim < 100 ? "disabled" : ""}>빌리기 +${fmt(Math.min(500, Math.max(0, lim)))}</button><button class="gbtn sm white" data-k="rep" ${st.debt <= 0 ? "disabled" : ""}>갚기 ${fmt(Math.min(500, st.debt))}</button></div>`;
-      // 차입·상환은 「돈」 렌즈에서 즉시(SCN-04 · FIN-03)
-      lp.querySelector('[data-k="bor"]').onclick = () => instant({ type: "borrow", amount: Math.min(500, lim) });
-      lp.querySelector('[data-k="rep"]').onclick = () => instant({ type: "repay", amount: Math.min(500, st.debt, st.cash) });
+      const H = st.history.slice(-12).map((y) => y.night);
+      lp.innerHTML = `<h4 style="--c:#6478d6"><span class="sic" style="--c:#6478d6">${ic("people")}</span>인구</h4>${row("사는 사람", fmt(st.pop.night))}${row("낮에 있는 사람", fmt(st.pop.day))}${row("처음보다", sgn(st.pop.night - st.pop0.night), st.pop.night < st.pop0.night ? "bad" : "ok")}${H.length > 1 ? `<div class="row"><span>흐름</span>${spark(H, "#6478d6", 120, 30)}</div>` : ""}`;
+    } else if (lens === "money") {
+      const m = R.money, lim = Math.max(0, E.borrowLimit(st, coef)), H = st.history.slice(-12).map((y) => y.cash);
+      lp.innerHTML = `<h4 style="--c:#f5b51f"><span class="sic" style="--c:#f5b51f">${ic("coin")}</span>돈</h4>${row("금고", fmt(m.cash))}${row("공사에 묶인 돈", "−" + fmt(m.reserved))}${row("쓸 수 있는 돈", fmt(m.available), m.available < 0 ? "bad" : "")}<hr>${row("다달이 수입", "+" + fmt(m.income), "ok")}${row("유지비", "−" + fmt(m.upkeep))}${m.interest ? row("이자", "−" + fmt(m.interest)) : ""}${row("공사비", "−" + fmt(m.spend))}${H.length > 1 ? `<div class="row"><span>흐름</span>${spark(H, "#e29a00", 120, 30)}</div>` : ""}
+        ${F("borrow") ? `<hr>${row("부채", fmt(st.debt), st.debt ? "bad" : "")}${row("더 빌릴 수 있는 돈", fmt(lim))}<div class="btns"><button class="gbtn sm blue" data-k="bor" ${lim < 100 ? "disabled" : ""}>빌리기 ${fmt(Math.min(500, lim))}</button><button class="gbtn sm white" data-k="rep" ${st.debt <= 0 ? "disabled" : ""}>갚기 ${fmt(Math.min(500, st.debt))}</button></div>` : ""}`;
+      const b = lp.querySelector('[data-k="bor"]'), r = lp.querySelector('[data-k="rep"]');
+      if (b) b.onclick = () => instant({ type: "borrow", amount: Math.min(500, lim) }, "coin"); // 차입·상환은 여기서 바로(SCN-04 · FIN-03)
+      if (r) r.onclick = () => instant({ type: "repay", amount: Math.min(500, st.debt, st.cash) }, "coin");
+    } else if (lens === "agg") {
+      const g = R.main, done = (x) => x.done;
+      lp.innerHTML = `<h4 style="--c:#ef476f"><span class="sic" style="--c:#ef476f">${ic("magnet")}</span>집적</h4>${R.agg.length ? R.agg.sort((a, b) => b.size / b.need - a.size / a.need).map((a) => `<div class="agg ${done(a) ? "done" : ""}" style="--c:${COL[a.tag]}">${secIc(a.tag)}<span>${TAG[a.tag]}</span><span class="dots">${Array.from({ length: a.need }, (_, i) => `<i class="${i < a.size ? "on" : ""}"></i>`).join("")}</span></div>`).join("") : `<p class="empty">같은 부문을 이웃한 블록에 모으면 터진다</p>`}
+        ${g ? `<hr><h4 style="--c:#e29a00"><span class="sic" style="--c:#e29a00">${ic("crown")}</span>주력산업</h4>${g.declared ? `<div class="agg done" style="--c:${COL[st.main.sector]}">${secIc(st.main.sector)}<span>${SEC[st.main.sector]} 선포</span></div>` : `<div class="gate">${gate(g.fill >= g.need, `${SEC[g.sector]} ${pct(g.fill)}/${pct(g.need)}`)}${gate(!g.low.length, g.low.length ? `${g.low.map((s) => SEC[s]).join("·")} 하한선 아래` : "나머지 하한선 이상")}${gate(g.net >= 0, `살림 ${sgn(g.net)}/월`)}${gate(g.hold >= g.sustain, `지킨 달 ${g.hold}/${g.sustain}`)}</div>`}` : ""}`;
+    } else recruitPanel(lp);
+  }
+  const gate = (ok, t) => `<div class="${ok ? "ok" : ""}">${ic(ok ? "check" : "lock")}<span class="num">${t}</span></div>`;
+  function instant(a, snd) {
+    const r = step(run, { t: "commit", actions: [a] }).results[0];
+    if (!r.ok) { run.actions.pop(); toast(say1(r.reasons), "warn"); audio.play("warn"); return null; }
+    if (snd) audio.play(snd); if (snd === "coin") fx.coins(innerWidth / 2, innerHeight * 0.3, 36);
+    saveRun(run); restage(); render(); return r;
+  }
+
+  // ---------- 소식·경고·권고 말풍선(RPT-05·06). 누르면 그 자리로 ----------
+  function bubbles() {
+    const st = S(), R = E.report(st), out = [], add = (p, icon, col, t, s = "", on = null, key = null) => out.push({ p, icon, col, t, s, on, key });
+    for (const c of st.recruits.filter((x) => x.st === "won")) add(0, "hand", "#22b573", `${cardShort(c)} 자리 고르기`, "놓을 블록을 누른다", () => startPlace(c));
+    for (const k of st.contracts.filter((x) => x.st === "due")) add(0, "time", "#ef476f", "계약 만료", "이번 달 안에 답한다", () => renewAsk(k));
+    if (st.events.pendingShock) add(0, "crash", "#ef476f", "기업이 떠났다", "대응 고르기", () => respondAsk(), "ev:leave");
+    for (const t of st.aggPicks) add(0, "magnet", "#ef476f", `${TAG[t]} 집적 보상`, "카드 하나 올리기", () => aggPickAsk(t));
+    if (st.main.offer) add(0, "crown", "#e29a00", "주력산업 전설 카드", card(st.main.offer).name, () => mainCardAsk());
+    for (const w of R.warnings) {
+      if (w.k === "crisis") add(1, "warn", "#ef476f", `재정위기까지 ${w.of - w.n}개월`, "빚을 줄인다", () => setLens("money"));
+      if (w.k === "extinct") add(1, "warn", "#ef476f", `소멸위험까지 ${w.of - w.n}개월`, "사람이 떠나고 있다", () => F("lens") && setLens("pop"));
+      if (w.k === "fgrade") add(1, "warn", "#ef476f", `F등급까지 ${w.of - w.n}개월`, "낮은 부문 둘 이상");
+      if (w.k === "floor") add(1, "warn", "#ff9f1c", `하한선 아래 ${w.n}개월째`, st.sectorsOn.filter((s) => st.sector[s].fill < coef.get("judge.floor")).map((s) => SEC[s]).join(" · "));
+      if (w.k === "stall") add(1, "build", "#ef476f", "공사가 멈출 수 있다", `다음 달 공사비 ${fmt(w.need)}`, () => setLens("money"));
+      if (w.k === "expire") add(3, "time", "#ff9f1c", `감면 만료 ${w.left}개월 전`, "", () => setLens("recruit"));
+      if (w.k === "over") add(2, "box", "#ff9f1c", `${SEC[w.s]} 공급과잉`, w.v > 20 ? "들어올 사람이 없다" : `${w.v.toFixed(1)}배로 짓는 중`, () => F("lens") && setLens(w.s));
+      if (w.k === "cashDown") add(3, "coin", "#ff9f1c", "금고가 석 달째 준다", `${sgn(w.net)}/월`, () => setLens("money"));
+      if (w.k === "livability") add(3, "heart", "#ff9f1c", "살기 좋은 정도가 내려간다");
     }
-  }
-  function instant(a) {
-    const r = step(run, { t: "commit", actions: [a] });
-    if (!r.results[0].ok) toast(r.results[0].reasons.join(" · "));
-    else { fx.coins(innerWidth / 2, innerHeight * 0.3, 40); fx.tone(900, 0.1); }
-    saveRun(run); restage(); render();
-  }
-  // 이번 달 소식 · 급한 것(말풍선) — 렌즈를 켜거나 카드를 집으면 접는다(SCN-03)
-  function renderFeed() {
-    const F = Q("feed"), st = run.state;
-    if (lens || picked) { F.innerHTML = ""; return; }
-    const items = [];
-    if (st.stalledNow?.length) items.push(["urgent", "🚧", `공사 ${st.stalledNow.length}건이 돈이 모자라 멈춤`, "금고를 채우거나 빌려야 다시 간다", "#ffe1e8"]);
-    if (st.fail?.floor > 0) items.push(["urgent", "⚠️", `하한선 아래 ${st.fail.floor}개월째`, "충족률이 낮은 부문을 채우세요", "#fff0dc"]);
-    for (const n of st.events.notices ?? []) items.push(["", "📢", `공고 · ${n.cond?.s ? SEC[n.cond.s][0] : ""} ${n.cond?.t === "fill" ? `충족률 ${n.cond.v} 이상` : `${n.cond?.v}위 안`}이면 +${fmt(n.amount)}`, `${ym(n.deadline)} 마감`, "#e7f0ff"]);
+    for (const n of st.events.notices ?? []) add(2, "horn", "#3d8bfd", `국비 +${fmt(E.noticeAmount(st, coef, n))}`, `${SEC[n.cond.s]} ${n.cond.t === "fill" ? pct(n.cond.v) + " 이상" : n.cond.v + "위 안"} · ${n.deadline - st.month}개월`, () => focusSector(n.cond.s), "ev:notice");
+    for (const c of st.chances ?? []) add(2, c.kind, "#9a6bff", c.kind === "dice" ? "주사위 기회" : "퍼즐 기회", `${c.until - st.month + 1}개월 안`, () => { const b = world.blockMap.get(c.blockId); map.flyTo(...b.centroid, 1100); chance(c); }, "mini:" + c.kind);
     const m = st.events.mods ?? {};
-    if (m.material && m.material !== 1) items.push(["", "🧱", `자재비 ×${m.material}`, "이번 달 짓는 비용", "#f1f3f9"]);
-    if (m.offer && !m.offerUsed) items.push(["", "🤝", `업체 제안 · ${SEC[m.offer.sector]?.[0]} ×${m.offer.mult}`, "이번 달 한 건", "#e6f9ef"]);
-    for (const s of lastStops) if (s.kind === "noticeClose") items.push(["", s.met ? "🎉" : "😢", s.met ? `공고 달성 +${fmt(s.amount)}` : "공고 놓침", "", s.met ? "#e6f9ef" : "#f1f3f9"]);
-    F.innerHTML = items.slice(0, 3).map(([c, ic, tt, ss, bg]) => `<div class="bubble ${c}"><div class="ic" style="background:${bg}">${ic}</div><div><div class="tt">${tt}</div>${ss ? `<div class="ss">${ss}</div>` : ""}</div></div>`).join("");
+    if (m.offer && !m.offerUsed) add(3, "hand", "#22b573", `${SEC[m.offer.sector]} 한 건 ×${m.offer.mult}`, "이번 달만", () => focusSector(m.offer.sector), "ev:offer");
+    if (m.material && Math.abs(m.material - 1) >= 0.05) add(4, "box", m.material < 1 ? "#22b573" : "#ff9f1c", `자재비 ${m.material < 1 ? "−" : "+"}${Math.round(Math.abs(m.material - 1) * 100)}%`, "이번 달 짓는 비용");
+    if (m.labor) add(4, "people", "#ff9f1c", "일손이 모자란다", "공사가 더디다");
+    if (st.events.rival && st.events.rival.until >= st.month) add(3, "warn", "#ff9f1c", "인근 시와 경쟁 중", SEC[st.events.rival.sector], null, "ev:rival");
+    if (st.month < st.reviewUntil) add(2, "map", "#3d8bfd", "재정비 심의 중", `${st.reviewUntil - st.month}개월 뒤 착공`);
+    for (const c of st.recruits.filter((x) => x.st === "open").slice(0, 1)) add(3, "hand", "#22b573", `${cardShort(c)} 협상 가능`, `일자리 ${fmt(c.jobs)}`, () => setLens("recruit"));
+    if (st.month && !st.projects.some((p) => !p.done) && R.money.available > 1500) add(3, "build", "#22b573", "짓고 있는 것이 없다", `쓸 수 있는 돈 ${fmt(R.money.available)}`);
+    if (F("lens")) for (const a of R.advice) {
+      if (a.k === "low") add(4, a.s, COL[a.s], `${SEC[a.s]} 부족`, `${pct(a.v)} → ${pct(a.to)}`, () => focusSector(a.s));
+      if (a.k === "aggNear") add(3, "magnet", COL[a.tag], `${TAG[a.tag]} 집적까지 하나`, "", () => { setLens("agg"); });
+      if (a.k === "mainNear") add(4, "crown", "#e29a00", `${SEC[a.s]} 주력산업이 가깝다`, "", () => setLens("agg"));
+      if (a.k === "behind") add(5, "scroll", COL[a.s], `${SEC[a.s]} 투자 부족`, `공약 ${a.plan} · 실제 ${Math.round(a.spent)}`, () => focusSector(a.s));
+      if (a.k === "edge") add(6, a.s, COL[a.s], `${SEC[a.s]} 아슬아슬`, pct(a.v), () => focusSector(a.s));
+    }
+    return out.sort((a, b) => a.p - b.p);
   }
+  let feedAll = false;
+  function renderFeed() {
+    const el = Q("feed"); el.innerHTML = ""; if (lens || pick || sel || !Q("vp").classList.contains("hidden")) return;
+    const list = bubbles(), n = feedAll ? list.length : 4;
+    for (const b of list.slice(0, n)) { const e = h(`<button class="bubble p${b.p} ${b.on ? "" : "flat"} ${b.key && fresh(b.key) ? "fresh" : ""}"><span class="bic" style="--c:${b.col}">${ic(b.icon)}</span><span><b>${b.t}</b>${b.s ? `<small>${b.s}</small>` : ""}</span></button>`); e.onclick = () => { if (b.key) met(b.key); if (b.on) { audio.play("click"); b.on(); } else render(); }; el.append(e); }
+    if (list.length > 4) { const e = h(`<button class="morefeed">${feedAll ? "접기" : `+${list.length - 4}`}</button>`); e.onclick = () => { feedAll = !feedAll; renderFeed(); }; el.append(e); }
+  }
+  // 그 부문에 맞는 손패 카드를 띄워 준다(고르지는 않는다)
+  function focusSector(s) { if (F("lens")) setLens(s); hud.querySelectorAll(".hand .card").forEach((e) => e.classList.toggle("glow", (card(e.dataset.id).w[s] ?? 0) > 0)); }
+
+  // ---------- 손패 ----------
   function renderHand() {
-    const H = Q("hand"), st = run.state;
-    H.innerHTML = "";
-    const glow = selBlock && !picked ? new Set(st.deck.filter((id) => { const c = data.cardMap.get(id); return c.kind === "build" && emptyParcels(selBlock, c).length && !(c.tier === "LM" && selBlock.kind !== "landmark"); })) : null;
-    const n = st.deck.length;
-    st.deck.forEach((id, i) => {
-      const c = data.cardMap.get(id);
-      const el = cardEl(c, { cls: `${picked === id ? "pick" : picked ? "off" : ""} ${glow?.has(id) ? "glow" : ""}` });
-      const t = n > 1 ? i / (n - 1) - 0.5 : 0;
-      el.style.transform = `rotate(${t * 18}deg) translateY(${Math.abs(t) * 30}px)`; el.style.zIndex = i;
-      el.onclick = (e) => { e.stopPropagation(); pickCard(picked === id ? null : id); };
-      H.append(el);
+    const H = Q("hand"), st = S(), n = st.deck.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...st.deck].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef); H.innerHTML = "";
+    const small = innerWidth <= 700, cw = small ? 72 : 98, room = innerWidth - (small ? 16 : 264), gap = Math.min(cw * 1.04, (room - cw) / Math.max(1, n - 1)), mid = small ? innerWidth / 2 : Math.min(innerWidth / 2, innerWidth - 252 - ((n - 1) * gap + cw) / 2);
+    H.style.setProperty("--cw", cw + "px"); const roll = small && n > 5, at = H.scrollLeft; H.classList.toggle("scroll", roll); // 휴대폰에서는 부채꼴 대신 옆으로 민다
+    ids.forEach((id, i) => {
+      const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
+      const cost = c.cost == null ? 0 : c.cost * 0.7, done = c.kind === "policy" && stagedState.policies[id];
+      const e = cardEl(c, { st, coef, fresh: fresh("card:" + id), poor: cost > av, cls: `${pick?.id === id ? "pick" : pick ? "off" : ""} ${ok ? "glow" : ""} ${done ? "used" : ""}` });
+      e.style.setProperty("--r", `${t * Math.min(16, n)}deg`); e.style.setProperty("--dy", `${t * t * 46}px`); e.style.left = `calc(${mid}px + ${(i - (n - 1) / 2) * gap}px)`; e.style.zIndex = i;
+      e.title = cardDesc(c); e.onclick = (ev) => { ev.stopPropagation(); pickCard(id); }; e.onpointerenter = () => audio.play("hover"); H.append(e);
     });
-    H.style.pointerEvents = "none";
+    if (roll) H.scrollLeft = at;
   }
   function pickCard(id) {
-    picked = id; Q("vp").classList.add("hidden");
-    const card = id && data.cardMap.get(id);
-    if (card && card.kind !== "build") { selBlock = null; showValue({ type: card.kind, cardId: id, scale: 0 }); }   // 제도·행사: 지도 고르기 없음(PRJ-04·05)
-    else if (card && selBlock && emptyParcels(selBlock, card).length) chooseBlock(selBlock);
-    else selBlock = null;
-    const hint = Q("hint");
-    if (card && card.kind === "build") { const n = placeableIds(card).size; hint.textContent = n ? `반짝이는 블록 ${n}곳에 놓을 수 있어요` : "놓을 자리가 없어요"; hint.classList.remove("hidden"); }
-    else hint.classList.add("hidden");
-    fx.tone(520, 0.05, "sine", 0.05);
-    render();
+    if (busy || telling) return; const c = card(id); if (pick?.id === id) return cancelPick();
+    audio.play("pick"); met("card:" + id);
+    if (c.kind === "recruit") { cancelPick(false); const has = S().recruits.some((x) => x.cardId === id && ["open", "won", "talk"].includes(x.st)); if (!has) toast("지금은 협상할 곳이 없다", "hand"); setLens("recruit"); return; }
+    if (lens) { lens = null; world.setLens(null); }
+    const was = sel; cancelPick(false); pick = { id, cand: null }; opt = {};
+    if (c.kind === "policy" || c.kind === "event") { showValue({ type: c.kind, cardId: id, ...(c.kind === "event" ? { scale: 0 } : {}) }); render(); return; } // 지도 고르기 없음(PRJ-04·05)
+    makeHeat(); if (was && heat.has(was.id)) choose(was); else render();
   }
-  // 지도 누르기(SCN-04 양방향)
-  let down = null;
+  function startPlace(c) { cancelPick(false); lens = null; world.setLens(null); pick = { id: c.cardId, cand: c.id }; opt = {}; makeHeat(); render(); }
+  function cancelPick(draw = true) { pick = sel = heat = null; opt = {}; world.showGhost(null); world.clearTags(); Q("vp")?.classList.add("hidden"); Q("hint")?.classList.add("hidden"); if (draw) { audio.play("undo"); render(); } }
+
+  // 놓을 수 있는 블록과 입지 배율. 지도는 배율 색으로, 좋은 자리 몇 곳엔 배율을 적는다
+  function actionAt(b) {
+    const c = card(pick.id), ps = world.empties(stagedState, b, c); if (!ps.length) return null;
+    if (c.kind === "landmark") return { type: "landmark", cardId: c.id, blockId: b.id, scale: opt.scale ?? "large", ...(opt.ratio != null ? { ratio: opt.ratio } : {}) };
+    const p = ps[(opt.ix ?? 0) % ps.length];
+    if (pick.cand) return { type: "place", id: pick.cand, blockId: b.id, parcelId: p.id };
+    return { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: opt.count ?? 1, ...(c.forms ? { form: opt.form ?? c.forms[0].id } : {}) };
+  }
+  const ghostOf = (a) => ({ ...a, cardId: pick.id });
+  function makeHeat() {
+    heat = new Map(); const c = card(pick.id), ctx = E.ctxOf(stagedState), list = [];
+    for (const b of data.blocks) { const a = actionAt(b); if (!a) continue; const p = E.preview(stagedState, a), m = p.scoreParts?.synergy ?? 1; heat.set(b.id, m); list.push([m, p.score ?? 0, b]); }
+    const best = list.filter((x) => x[0] > 1.02).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, 5);
+    world.buildTags(best.map(([m, , b]) => ({ blockId: b.id, html: `${ic("star")}×${m.toFixed(1)}`, cls: "good" })));
+    const hint = Q("hint"); hint.innerHTML = heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.remove("hidden");
+  }
+  function paint() {
+    let zones = null, hint = null;
+    if (lens === "agg") { zones = new Map(); for (const a of E.report(S()).agg) for (const id of a.blocks) zones.set(id, COL[a.tag]); }
+    if (!pick && !lens && !sel) hint = goodSpots();
+    world.paint({ state: stagedState ?? S(), heat: pick ? heat : null, sel: sel?.id ?? null, zones, hint });
+  }
+  // 지금 손패로 지으면 입지가 좋은 블록 세 곳(SCN-13)
+  function goodSpots() {
+    const st = stagedState, near = new Set(); for (const b of Object.values(st.buildings)) { near.add(b.blockId); for (const n of world.blockMap.get(b.blockId).nbr) near.add(n); }
+    const cs = st.deck.map(card).filter((c) => c.kind === "build" && c.tier !== "L"), out = [];
+    for (const id of near) { const b = world.blockMap.get(id); let m = 1; for (const c of cs) { if (!world.empties(st, b, c).length) continue; m = Math.max(m, E.preview(st, { type: "build", cardId: c.id, blockId: id, parcelId: world.empties(st, b, c)[0].id }).scoreParts?.synergy ?? 1); } if (m > 1.02) out.push([m, id]); }
+    return new Set(out.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]));
+  }
+
+  // ---------- 지도 누르기·올리기 ----------
+  let down = null, hover = null;
+  const usable = () => hud && !busy && !telling && run?.state.phase === "run" && !ui.querySelector("[data-win]");
   map.canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
-  map.canvas.addEventListener("pointerup", (e) => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || !hudEl || busy || run?.state.phase !== "run") return;
-    Q("menu")?.classList.add("hidden");
-    const b = map.blockAt(e.clientX, e.clientY);
-    if (!b) { selBlock = null; if (!picked) Q("vp").classList.add("hidden"); render(); return; }
-    if (picked) {
-      const card = data.cardMap.get(picked);
-      if (card.kind === "build" && placeableIds(card).has(b.id)) chooseBlock(b);
-      else { toast(b.kind === "none" ? "고를 수 없는 블록" : "이 블록에는 이 카드를 놓을 자리가 없어요"); return; }
-    } else {
-      selBlock = b; Q("vp").classList.add("hidden");
-      const hint = Q("hint"); hint.textContent = `블록 ${b.id} · ${b.area_ha}ha · ${b.kind === "landmark" ? "🟦 단지 가능" : "🟨 건물"} — 반짝이는 카드를 집어 보세요`; hint.classList.remove("hidden");
-    }
-    render();
+  map.canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch" || down || !usable() || !pick || !heat || sel) return;
+    const b = map.blockAt(e.clientX, e.clientY), id = b && heat.has(b.id) ? b.id : null; if (id === hover) return; hover = id;
+    if (!id) { world.showGhost(null); return; } const a = actionAt(b); world.showGhost(ghostOf(a)); audio.play("hover");
   });
-  let parcelIx = 0, count = 1, form = null;
-  function chooseBlock(b) {
-    selBlock = b; parcelIx = 0; count = 1; form = null;
-    showValue(buildAction());
+  addEventListener("pointerup", (e) => {
+    const d = down; down = null; if (!d || e.target !== map.canvas || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 7 || !usable()) return;
+    Q("menu").classList.add("hidden"); const b = map.blockAt(e.clientX, e.clientY);
+    if (pick && heat) { if (b && heat.has(b.id)) choose(b); else if (b) { toast("이 블록에는 놓을 자리가 없다", "warn"); audio.play("undo"); } return; }
+    if (pick) return cancelPick();
+    if (lens) return setLens(null);
+    if (!b || sel?.id === b.id) { sel = null; Q("vp").classList.add("hidden"); render(); return; }
+    sel = b; audio.play("click"); blockPanel(b); render();
+  });
+  function choose(b) { sel = b; opt = { ...opt, ix: 0 }; const a = actionAt(b); if (!a) return; audio.play("drop"); showValue(a); render(); if (innerWidth <= 700) map.flyTo(b.centroid[0], b.centroid[1] - 120, 1100); }
+
+  // ---------- 블록 살펴보기: 지금 있는 것 · 빈 자리 · 내 건물 철거(PRJ-09) ----------
+  function blockPanel(b) {
+    const st = stagedState, vp = Q("vp"), ex = b.existing.filter((e) => !st.removedExisting.includes(e.bid)), by = {}; for (const e of ex) by[e.sector] = (by[e.sector] ?? 0) + 1;
+    const own = Object.entries(st.buildings).filter(([, x]) => x.blockId === b.id), ctx = E.ctxOf(st), empty = b.parcels.filter((p) => E.parcelState(st, ctx, p.id) === "empty").length, bad = ex.filter((e) => (st.vacantExisting ?? []).includes(e.bid));
+    const line = (id, name, icon, a) => { const p = E.preview(st, a); return `<div class="own"><span class="oart">${icon}</span><span>${name}<small class="num">${p.ok ? `철거 ${fmt(p.cost)} · ${p.months}개월` : ""}</small></span><button class="gbtn white sm" data-d="${id}" ${p.ok ? "" : "disabled"}>철거</button></div>`; };
+    vp.style.setProperty("--c", "#4a5578");
+    vp.innerHTML = `<div class="head plain">${ic(b.kind === "landmark" ? "map" : "housing")}<div><b>${b.area_ha}ha 블록</b><small>${b.kind === "landmark" ? "단지를 앉힐 수 있다" : b.kind === "none" ? "고를 수 없다" : "건물 자리"}</small></div><button class="xbtn" data-k="x">${ic("close")}</button></div><div class="body">
+      <div class="bsum">${ORDER.filter((s) => by[s]).map((s) => `<span title="${SEC[s]}">${secIc(s)}<b class="num">${by[s]}</b></span>`).join("") || "<small>기존 건물 없음</small>"}</div>${row("빈 필지", empty)}
+      ${own.map(([id, x]) => line(id, `${cardName(card(x.cardId), x.lv)}${x.vacant ? " · 비었음" : ""}`, cardArt(card(x.cardId)), { type: "demolish", buildingId: id })).join("")}${bad.map((e) => line("e:" + e.bid, "빈 건물", ic("crash"), { type: "demolish", bid: e.bid })).join("")}</div>`;
+    vp.classList.remove("hidden"); vp.querySelector('[data-k="x"]').onclick = () => { sel = null; vp.classList.add("hidden"); render(); };
+    vp.querySelectorAll("[data-d]").forEach((e) => (e.onclick = () => { const id = e.dataset.d; staged.push(id.startsWith("e:") ? { type: "demolish", bid: id.slice(2) } : { type: "demolish", buildingId: id }); restage(); audio.play("drop"); sel = null; vp.classList.add("hidden"); render(); }));
   }
-  function buildAction() {
-    const card = data.cardMap.get(picked);
-    const ps = emptyParcels(selBlock, card).sort((a, b) => (b.road - a.road) || (b.area - a.area));
-    const p = ps[parcelIx % ps.length];
-    const forms = data.cardMap.get(picked).forms;
-    return { type: "build", cardId: picked, blockId: selBlock.id, parcelId: p.id, count, ...(forms ? { form: form ?? forms[0].id } : {}), _n: ps.length };
-  }
-  // 값 카드(SCN-04): 비용·기간·점수 세 칸 + 예산선, 경고는 있을 때만, 식은 「자세히」
+
+  // ---------- 값 카드(SCN-04): 비용·기간·점수 + 예산선 + 충족률이 어디까지 + 둘레 궁합 ----------
   function showValue(a) {
-    const card = data.cardMap.get(a.cardId), s = mainOf(card);
-    const { _n, ...act } = a;
-    const pv = E.preview(stagedState, act);
-    const av0 = E.available(run.state, coef);
-    const used = av0 - (pv.availableAfter ?? av0);
-    const bar = av0 > 0 ? used / av0 : 9;
-    const vp = Q("vp");
-    vp.style.setProperty("--c", css(SEC[s] ? s : "common"));
-    const parts = pv.scoreParts ? Object.entries(pv.scoreParts).map(([k, v]) => `<tr><td>${k}</td><td class="num">${typeof v === "number" ? (Math.abs(v) < 10 ? v.toFixed(2) : fmt(v)) : v}</td></tr>`).join("") : "";
-    const fills = pv.fillDelta ? Object.entries(pv.fillDelta).filter(([, v]) => v).map(([k, v]) => `<tr><td>${SEC[k]?.[1] ?? ""} ${SEC[k]?.[0] ?? k} 충족률</td><td class="num">+${v.toFixed(3)}</td></tr>`).join("") : "";
-    vp.innerHTML = `<div class="head"><span class="em">${EM[card.id] ?? SEC[s]?.[1] ?? "⭐"}</span><div><b>${card.lv?.[(pv.lv ?? 1) - 1] ?? card.name}</b><div style="font-size:12px;opacity:.9">${card.tier} · ${a.blockId ? `블록 ${a.blockId}` : card.kind === "policy" ? "제도 · 즉시" : "행사 · 즉시"}</div></div></div>
-      <div class="body"><div class="stat"><div><i>🪙</i><b class="num">${pv.cost != null ? fmt(pv.cost) : "—"}</b><small>비용</small></div><div><i>⏳</i><b class="num">${pv.months ?? "—"}</b><small>개월</small></div><div><i>⭐</i><b class="num">${pv.score != null ? fmt(pv.score) : "—"}</b><small>점수</small></div></div>
-      <div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, Math.max(0, bar * 100))}%"></u></div>
-      <div class="bnote"><span>예산선 ${Math.round(bar * 100)}%</span><span>남는 돈 🪙${fmt(pv.availableAfter ?? 0)}</span></div>
-      ${(pv.warnings ?? []).map((x) => `<div class="wtag">⚠️ ${x}</div>`).join("")}
-      ${pv.ok ? "" : `<div class="wtag" style="color:var(--bad);background:#ffe8ee">⛔ ${(pv.reasons ?? []).join(" · ")}</div>`}
-      ${a.form ? `<div style="display:flex;gap:6px;margin-top:8px;align-items:center;font-size:12px;font-weight:800">형태 ${card.forms.map((f) => `<button class="mini ${a.form === f.id ? "on" : ""}" data-f="${f.id}">${f.label}</button>`).join("")}</div>` : ""}
-      ${a.type === "build" ? `<div style="display:flex;gap:6px;margin-top:8px;align-items:center;font-size:12px;font-weight:800">동수 ${[1, 2, 3].map((k) => `<button class="mini ${count === k ? "on" : ""}" data-c="${k}">${k}</button>`).join("")}${_n > 1 ? `<button class="link" data-k="next" style="margin-left:auto">다른 자리 (${(parcelIx % _n) + 1}/${_n})</button>` : ""}</div>` : ""}
-      ${a.type === "event" ? `<div style="display:flex;gap:6px;margin-top:8px;font-size:12px;font-weight:800">규모 ${["소", "중", "대"].map((k, i) => `<button class="mini ${a.scale === i ? "on" : ""}" data-sc="${i}">${k}</button>`).join("")}</div>` : ""}
-      <div class="more"><button class="link" data-k="more">자세히 ▾</button><div class="hidden" data-k="tbl"><table>${parts}${fills}${pv.jobs ? `<tr><td>일자리</td><td class="num">+${fmt(pv.jobs)}</td></tr>` : ""}</table></div></div>
-      <div class="vfoot"><button class="gbtn white sm" data-k="x">닫기</button><button class="gbtn sm" data-k="add" ${pv.ok ? "" : "disabled"}>📝 이번 계획에 넣기</button></div></div>`;
+    const c = card(pick.id), s = mainOf(c), pv = E.preview(stagedState, a), vp = Q("vp"), av0 = E.available(S(), coef), used = av0 - (pv.availableAfter ?? av0), bar = av0 > 0 ? used / av0 : 9;
+    if (a.blockId) world.showGhost(ghostOf(a));
+    const why = {}; for (const w of pv.why ?? []) { (why[w.sector] ??= { m: w.m, n: 0, town: w.town }).n++; }
+    const ctx = E.ctxOf(stagedState), n = a.blockId && c.kind !== "landmark" ? world.empties(stagedState, sel, c).length : 0, chips = (name, list, cur, k) => `<div class="opts"><span>${name}</span>${list.map(([v, t]) => `<button class="mini ${cur === v ? "on" : ""}" data-o="${k}" data-v="${v}">${t}</button>`).join("")}</div>`;
+    const over = Object.entries(pv.oversupply ?? {}).filter(([, [x, y]]) => y > 2 && y > x), gt = pv.mainGate, ag = pv.agg;
+    vp.style.setProperty("--c", COL[s]);
+    vp.innerHTML = `<div class="head"><span class="hart">${cardArt(c)}</span><div><b>${cardName(c, pv.lv ?? S().built?.[c.id]?.lv ?? 1)}</b><small>${cardDesc(c)}</small></div><button class="xbtn" data-k="x">${ic("close")}</button></div>
+      <div class="body"><div class="stat"><div>${ic("coin")}<b class="num">${pv.cost != null ? fmt(pv.cost) : "—"}</b><small>비용</small></div><div>${ic("time")}<b class="num">${pv.months ?? "—"}</b><small>개월</small></div><div>${ic("star")}<b class="num">${pv.score != null ? fmt(pv.score) : "—"}</b><small>점수</small></div></div>
+      <div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, Math.max(0, bar * 100))}%"></u></div><div class="bnote"><span>예산선 <b class="num">${Math.round(Math.min(999, bar * 100))}%</b></span><span>남는 돈 <b class="num">${fmt(pv.availableAfter ?? 0)}</b></span></div>
+      ${Object.entries(pv.fillDelta ?? {}).filter(([k, v]) => v > 0.0005 && stagedState.sectorsOn.includes(k)).map(([k, v]) => { const f = stagedState.sector[k].fill; return `<div class="fd" style="--c:${COL[k]}">${secIc(k)}<span class="fb"><i style="width:${Math.min(100, (f / 1.5) * 100)}%"></i><u style="left:${Math.min(100, (f / 1.5) * 100)}%;width:${Math.min(100 - Math.min(100, (f / 1.5) * 100), (v / 1.5) * 100)}%"></u><em style="left:${(coef.get("judge.floor") / 1.5) * 100}%"></em></span><b class="num">${v < 0.01 ? `${pct(f)} +${(v * 100).toFixed(1)}` : `${pct(f)} → ${pct(f + v)}`}</b></div>`; }).join("")}
+      ${Object.entries(why).map(([k, w]) => `<div class="syn ${w.m > 1 ? "good" : "badc"}">${secIc(k)}<span>${w.town ? `${SEC[k]} 동네` : `${SEC[k]} 곁`}${w.n > 1 ? ` ${w.n}곳` : ""}</span><b class="num">×${w.m}</b></div>`).join("")}
+      ${pv.jobs > 5 ? `<div class="syn"><span class="sic" style="--c:#6478d6">${ic("people")}</span><span>일자리</span><b class="num">+${fmt(pv.jobs)}</b></div>` : ""}
+      ${(pv.warnings ?? []).filter((w) => !/^공급과잉/.test(w)).map((x) => `<div class="wtag">${ic("warn")}${x}</div>`).join("")}${pv.months > S().length - S().month && (a.type === "build" || a.type === "landmark" || a.type === "place") ? `<div class="wtag">${ic("time")}임기 안에 완공되지 않는다 (남은 ${S().length - S().month}개월)</div>` : ""}${over.map(([k, [, y]]) => `<div class="wtag">${ic("warn")}${SEC[k]} 공급과잉${y > 20 ? "" : " " + y.toFixed(1)}</div>`).join("")}${pv.ok ? "" : `<div class="wtag no">${ic("lock")}${say1(pv.reasons ?? [])}</div>`}
+      ${c.forms ? chips("형태", c.forms.map((f) => [f.id, f.label]), a.form, "form") : ""}${a.type === "build" ? chips("동수", [[1, "1"], [2, "2"], [3, "3"]], a.count, "count") : ""}${a.type === "event" ? chips("규모", [[0, "소"], [1, "중"], [2, "대"]], a.scale, "scale") : ""}
+      ${a.type === "landmark" ? chips("규모", [["mid", "중형"], ["large", "대형"], ["xl", "특대"]], a.scale, "scale") : ""}${a.type === "landmark" && Object.keys(c.w).length === 2 && Object.values(c.w).every((v) => v > 0) ? `<div class="opts"><span>비율</span><i style="color:${COL[Object.keys(c.w)[0]]}">${ic(Object.keys(c.w)[0])}</i><input type="range" min="20" max="80" step="10" value="${Math.round((a.ratio ?? Object.values(c.w)[0]) * 100)}" data-k="ratio" aria-label="비율"><i style="color:${COL[Object.keys(c.w)[1]]}">${ic(Object.keys(c.w)[1])}</i></div>` : ""}
+      <div class="more"><button class="link" data-k="detail">자세히</button>${n > 1 ? `<button class="link" data-k="next">다른 자리 ${((opt.ix ?? 0) % n) + 1}/${n}</button>` : ""}<div class="hidden" data-k="tbl"><table>${Object.entries(pv.scoreParts ?? {}).map(([k, v]) => `<tr><td>${PART[k] ?? k}</td><td class="num">${k === "base" ? fmt(v) : "×" + v.toFixed(2)}</td></tr>`).join("")}${gt ? `<tr><td>주력산업 ${SEC[gt.sector]}</td><td class="num">${pct(gt.to)}/${pct(gt.need)}</td></tr>` : ""}${pv.monthly ? `<tr><td>다달이</td><td class="num">−${pv.monthly.toFixed(1)}</td></tr>` : ""}</table></div></div>
+      <div class="vfoot"><button class="gbtn" data-k="add" title="Enter" ${pv.ok ? "" : "disabled"}>${ic("check")}이번 계획에 넣기</button></div></div>`;
     vp.classList.remove("hidden");
-    vp.querySelector('[data-k="more"]').onclick = () => vp.querySelector('[data-k="tbl"]').classList.toggle("hidden");
-    vp.querySelector('[data-k="x"]').onclick = () => { vp.classList.add("hidden"); selBlock = null; render(); };
-    vp.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { count = +b.dataset.c; showValue(buildAction()); }));
-    vp.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { form = b.dataset.f; showValue(buildAction()); }));
-    vp.querySelectorAll("[data-sc]").forEach((b) => (b.onclick = () => showValue({ ...a, scale: +b.dataset.sc })));
-    const nx = vp.querySelector('[data-k="next"]'); if (nx) nx.onclick = () => { parcelIx++; showValue(buildAction()); };
-    vp.querySelector('[data-k="add"]').onclick = () => {
-      staged.push(act); restage();
-      if (!staged.includes(act)) { toast("넣을 수 없어요"); return; }
-      fx.tone(760, 0.08); const p = act.blockId && centerOf(act.blockId); if (p) fx.sparkle(p[0], p[1], "#ffcf4a", 16);
-      vp.classList.add("hidden"); picked = null; selBlock = null; Q("hint").classList.add("hidden"); render();
-    };
-  }
-  const centerOf = (blockId) => { const b = data.blocks[map.blockIx.get(blockId)]; return b && map.screenOf(b.centroid[0], b.centroid[1], 10); };
-  // 「이번 계획」 상자 — 넣었을 때만 보인다(SCN-03 ⓔ)
-  function renderStage() {
-    const box = Q("stage"), on = staged.length > 0;
-    Q("undo").classList.toggle("hidden", !on); Q("commit").classList.toggle("hidden", !on); box.classList.toggle("hidden", !on);
-    if (!on) return;
-    const r = E.commit(run.state, staged);
-    const total = r.results.reduce((a, x) => a + (x.preview.cost ?? 0), 0);
-    const score = r.results.reduce((a, x) => a + (x.preview.score ?? 0), 0);
-    const av0 = E.available(run.state, coef), after = E.available(r.state, coef);
-    const bar = av0 > 0 ? (av0 - after) / av0 : 9;
-    box.innerHTML = `<b>📝 이번 계획 ${staged.length}건</b><div>${staged.map((a) => `${EM[a.cardId] ?? "⭐"}`).join(" ")}</div>
-      <div>🪙 <b class="num">${fmt(total)}</b> · ⭐ <b class="num">${fmt(score)}</b></div>
-      <div class="budget ${bar > 1 ? "over" : ""}" style="margin:4px 0 0;height:10px"><u style="width:${Math.min(100, bar * 100)}%"></u></div><div class="bnote"><span>예산선</span><span>${Math.round(bar * 100)}%</span></div>`;
-    Q("commit").disabled = bar > 1;
-  }
-  // [확정](SCN-04): 돈이 나가고 공사가 시작된다 — 작은 연출(SCN-08)
-  function doCommit() {
-    if (!staged.length) return;
-    const acts = staged; staged = [];
-    const r = step(run, { t: "commit", actions: acts });
-    saveRun(run); restage(); syncMap(run.state);
-    let k = 0;
-    r.results.forEach((x, i) => {
-      if (!x.ok) return;
-      const p = acts[i].blockId && centerOf(acts[i].blockId);
-      setTimeout(() => { if (p) { fx.sparkle(p[0], p[1], "#6ee7a0", 26); fx.dust(p[0], p[1], 14); fx.floaty("✓ 착공", p[0], p[1] - 20, "#22b573", 20); } fx.tone(600 + k * 120, 0.09); }, k++ * 160);
+    const re = () => showValue(a.type === "event" ? { ...a, scale: opt.scale ?? a.scale } : actionAt(sel)), on = (k, f) => { const e = vp.querySelector(`[data-k="${k}"]`); if (e) e.onclick = f; };
+    on("detail", () => vp.querySelector('[data-k="tbl"]').classList.toggle("hidden")); on("x", () => cancelPick()); on("next", () => { opt.ix = (opt.ix ?? 0) + 1; audio.play("click"); re(); });
+    vp.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => { const v = b.dataset.v; opt[b.dataset.o] = /^\d+$/.test(v) ? +v : v; audio.play("click"); re(); }));
+    const rt = vp.querySelector('[data-k="ratio"]'); if (rt) rt.onchange = () => { opt.ratio = +rt.value / 100; re(); };
+    on("add", () => {
+      staged.push(a); restage(); if (!staged.includes(a)) { toast("넣을 수 없다", "warn"); return; }
+      const p = a.blockId && world.near(a.blockId); audio.play("drop"); if (p) { fx.dust(p[0], p[1], 14); fx.sparkle(p[0], p[1], "#ffcf4a", 16); }
+      const again = a.type === "build" ? pick.id : null; cancelPick(false); render(); if (again) hud.querySelector(`.hand .card[data-id="${again}"]`)?.classList.add("just");
     });
-    render();
   }
 
-  // ---------- 진행(SCN-05) ----------
-  const SPEEDS = [1, 2, 4]; let speed = 0;   // 배속은 애니메이션 속도만 바꾼다 — 게임 시간·결과와 무관(SCN-05)
-  async function doAdvance(how) {
-    if (busy || staged.length) { if (staged.length) toast("이번 계획을 먼저 확정하거나 빼 주세요"); return; }
-    busy = true; picked = null; selBlock = null; lens = null; Q("vp").classList.add("hidden"); Q("hint").classList.add("hidden");
-    const m0 = run.state.month, before = run.state;
-    const months = advanceMonths(run, how);
-    saveRun(run); stagedState = run.state;
-    const all = months.flatMap((r) => r.stops);
-    lastStops = all;
-    let done = 0;
-    for (const r of months) {                 // 지나가는 달: 달마다 공사가 올라가고 완공이 터진다
-      const risen = syncMap(r.state, true);
-      done += risen.length;
-      hudEl && (Q("res").querySelector(".num").textContent = ym(r.state.month));
+  // ---------- 「이번 계획」(SCN-03 ⓔ) ----------
+  const actName = (a) => (a.type === "demolish" ? "철거" : a.type === "place" ? card(S().recruits.find((c) => c.id === a.id).cardId).name : card(a.cardId).name);
+  function renderStage() {
+    const box = Q("stage"), on = staged.length > 0; for (const k of ["undo", "commit"]) Q(k).classList.toggle("hidden", !on); box.classList.toggle("hidden", !on); Q("adv").classList.toggle("dimmed", on); if (!on) return;
+    const r = E.commit(S(), staged), sum = (k) => r.results.reduce((a, x) => a + (x.preview[k] ?? 0), 0), av0 = E.available(S(), coef), after = E.available(r.state, coef), bar = av0 > 0 ? (av0 - after) / av0 : 9;
+    box.innerHTML = `<b>이번 계획 <em class="num">${staged.length}</em></b><div class="slist">${staged.map((a, i) => `<button data-i="${i}" title="빼기">${a.type === "demolish" ? ic("crash") : cardArt(card(a.type === "place" ? S().recruits.find((c) => c.id === a.id).cardId : a.cardId))}<span>${actName(a)}${a.count > 1 ? " ×" + a.count : ""}</span>${ic("close")}</button>`).join("")}</div>
+      <div class="ssum"><span>${ic("coin")}<b class="num">${fmt(sum("cost"))}</b></span><span>${ic("star")}<b class="num">${fmt(sum("score"))}</b></span></div><div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, bar * 100)}%"></u></div>`;
+    box.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { staged.splice(+b.dataset.i, 1); restage(); audio.play("undo"); render(); })); Q("commit").disabled = bar > 1;
+  }
+  function undo() { if (!staged.length) return; staged.pop(); restage(); audio.play("undo"); render(); }
+  // [확정]: 돈이 나가고 공사가 시작된다 — 작은 연출
+  function commit() {
+    if (!staged.length || busy || telling) return; const acts = staged; staged = []; cancelPick(false);
+    const r = step(run, { t: "commit", actions: acts }); saveRun(run); restage(); world.sync(S()); audio.play("commit"); let k = 0;
+    r.results.forEach((x, i) => { if (!x.ok) return; const a = acts[i], id = a.blockId, p = id && world.near(id); setTimeout(() => { if (p) { fx.dust(p[0], p[1], 18); fx.sparkle(p[0], p[1], "#6ee7a0", 26); fx.floaty("착공", p[0], p[1] - 20, "#3ddc91", 22); } else { fx.sparkle(innerWidth / 2, innerHeight / 2, "#ffcf4a", 40); fx.floaty(`${actName2(a)} ${a.type === "event" ? "+" + fmt(x.preview.score) : "시행"}`, innerWidth / 2, innerHeight * 0.45, "#ffcf4a", 26); audio.play("good"); } }, k++ * 170); });
+    render();
+  }
+  const actName2 = (a) => (a.cardId ? card(a.cardId).name : "철거");
+
+  // ================= 진행(SCN-05) =================
+  async function advance(how) {
+    if (busy || telling || S().phase !== "run") return;
+    if (staged.length) { toast("이번 계획을 확정하거나 뺀다", "warn"); Q("stage").classList.add("nudge"); setTimeout(() => Q("stage")?.classList.remove("nudge"), 500); audio.play("warn"); return; }
+    if (S().recruits.some((c) => c.st === "won") && !advance.asked) { advance.asked = true; toast("유치한 기업이 자리를 기다린다", "hand"); return; }
+    advance.asked = false; busy = true; lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy");
+    const m0 = S().month, months = advanceMonths(run, how), v = SPEEDS[speed]; saveRun(run); restage();
+    const all = months.flatMap((r) => r.stops); lastStops = all; let done = 0;
+    for (const r of months) { // 지나가는 달: 달마다 공사가 올라가고 완공이 터진다
+      const risen = world.sync(r.state, true); done += risen.length; audio.play("month"); const T = Q("res").querySelector(".date b:not(.num)"); if (T) T.textContent = ym(r.state.month);
       let i = 0;
-      for (const [bid, s] of risen) {
-        const b = r.state.buildings[bid];
-        setTimeout(() => {
-          const p = map.screenOf(s.cx, s.cn, s.h + 6);
-          if (!p) return;
-          fx.dust(p[0], p[1] + 20, 24); fx.sparkle(p[0], p[1], "#ffcf4a", 30); fx.floaty(`🏗️ 완공 +${fmt(b.score)}`, p[0], p[1] - 10, "#ffcf4a", 22); fx.tone(700 + i * 80, 0.12); fx.boom(0.15);
-          if (s.card.tier === "L" || s.card.tier === "LM") fx.show(4, 1.1);   // 큰 건물·랜드마크는 폭죽
-        }, 200 + i++ * 300 / SPEEDS[speed]);
-      }
-      await wait((months.length > 1 ? 450 : 250) / SPEEDS[speed] + risen.length * 300 / SPEEDS[speed]);
+      for (const [bid, s] of risen) { const b = r.state.buildings[bid]; setTimeout(() => { const p = map.screenOf(s.cx, s.cn, s.h + 6); audio.play("build"); if (!p) return; fx.dust(p[0], p[1] + 20, 26); fx.sparkle(p[0], p[1], "#ffcf4a", 30); fx.floaty(`완공 +${fmt(b.score)}`, p[0], p[1] - 10, "#ffcf4a", 24); if (s.card.tier === "L" || s.card.tier === "LM") { fx.show(4, 1.1); fx.shake(true); } }, (120 + i++ * 330) / v); }
+      await wait(((months.length > 1 ? 420 : 240) + risen.length * 330) / v);
     }
-    repaint();
-    const n = run.state.month - m0;
-    const cancel = all.filter((x) => x.kind === "cancel").length, notice = all.filter((x) => x.kind === "noticeClose");
-    toast([`${n}개월 지남`, done && `완공 ${done}`, cancel && `🚧 해지 ${cancel}`, ...notice.map((x) => (x.met ? `📢 공고 달성 +${fmt(x.amount)}` : "📢 공고 놓침"))].filter(Boolean).join(" · "));
-    for (const x of notice) if (x.met) setTimeout(() => fx.coins(innerWidth / 2, innerHeight * 0.35, 80), 300);
+    busy = false; hud.classList.remove("busy"); const n = S().month - m0, note = all.filter((x) => x.kind === "noticeClose"), cancel = all.filter((x) => x.kind === "cancel").length, stall = all.filter((x) => x.kind === "stall").length;
+    toast([`${n}개월 지남`, done && `완공 ${done}`, stall && `공사 중단 ${stall}`, cancel && `해지 ${cancel}`, ...note.map((x) => (x.met ? `국비 +${fmt(x.amount)}` : "국비 놓침"))].filter(Boolean).join(" · "), stall || cancel ? "warn" : "time");
+    if (note.some((x) => x.met)) { fx.coins(innerWidth / 2, innerHeight * 0.35, 80); audio.play("coin"); }
+    render(); await after(all);
+  }
+  // 멈춘 까닭을 하나씩 보여 주고 고르게 한다(RUN-07)
+  async function after(stops) {
+    if (S().phase !== "run") stops = stops.filter((s) => !["shock", "expire"].includes(s.kind)); // 해가 넘어가는 달이면 결산부터. 고를 것은 새해 첫 달 말풍선에 남는다
+    telling = true; // 보여 주는 사이(창과 창 사이 짧은 틈)에 진행을 누르면 창이 겹친다
+    try { for (const s of stops) {
+      if (s.kind === "shock") await shock(s);
+      else if (s.kind === "recruit") await recruitResult(s);
+      else if (s.kind === "agg") await aggBurst(s);
+      else if (s.kind === "main") await mainBurst(s);
+      else if (s.kind === "recover") toast(s.choice === "A" ? "떠난 자리에 다시 들어왔다" : `빈 건물이 ${SEC[s.sector]}로 바뀌었다`, "check");
+      else if (s.kind === "contractOver") toast(s.left ? "계약이 끝나 기업이 떠났다" : "감면 없이 남기로 했다", s.left ? "warn" : "check");
+      else if (s.kind === "expire") { const k = S().contracts.find((x) => x.id === s.id); if (k?.st === "due") await renewAsk(k); }
+      else if (s.kind === "chance") { audio.play("good"); const b = world.blockMap.get(s.blockId); if (fresh("mini:" + s.mini)) map.flyTo(...b.centroid, 1500); }
+    }
+    if (S().phase === "run" && S().pinball) await pinball("분기 결산");
+    } finally { telling = false; }
+    if (S().phase === "yearEnd") return yearEnd();
+    if (S().phase === "ended") return ended();
     render();
-    busy = false;
-    if (run.state.phase === "yearEnd") settleYear();
-    else if (run.state.phase === "ended") settleEnd();
+  }
+  const cardShort = (c) => `${card(c.cardId).name.replace(/ (유치|이전)$/, "")} ${String(c.no).padStart(2, "0")}`; // 실제 상호를 쓰지 않는다(BLK-08)
+  async function pinball(title) {
+    if (!E.board(S(), E.ctxOf(S())).pins.length) { step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops: [] }] }); saveRun(run); restage(); return; } // 핀이 될 건물이 아직 없으면 판을 열지 않는다
+    await wait(500); fx.clear(); ui.querySelector(".toast")?.remove(); // 완공 연출을 보고 나서
+    met("mini:pinball"); audio.mood(2); hud?.classList.add("away");
+    const drops = await playPinball({ state: S(), data, fx, audio, title }); audio.mood(0); hud?.classList.remove("away");
+    step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops }] }); saveRun(run); restage();
+  }
+  async function chance(c) {
+    if (busy || telling || ui.querySelector("[data-win]") || S().phase !== "run") return; cancelPick(false); met("mini:" + c.kind); audio.play("click");
+    if (c.kind === "dice") { const r = await playDice({ state: S(), ch: c, audio, fx }); if (r) { const x = instant({ type: "mini", kind: "dice", id: c.id, reroll: r }); if (x) toast(`놀이 점수 +${fmt(x.preview.score)}`, "dice"); } else render(); return; }
+    const r = await playPuzzle({ state: S(), ch: c, audio, fx, openLevel: profile.puzzle ?? 1 }); if (!r) return render();
+    const x = instant({ type: "mini", kind: "puzzle", id: c.id, ...r }); if (!x || r.giveUp) return;
+    toast(`놀이 점수 +${fmt(x.preview.score)}`, "puzzle"); if (x.preview.mult === 3 && r.level === (profile.puzzle ?? 1) && r.level < 3) { profile.puzzle = r.level + 1; saveProfile(profile); toast(`${["", "6×6", "9×9"][r.level]} 퍼즐이 열렸다`, "puzzle"); } // RUN-15
   }
 
-  // ---------- 결산(SCN-08): 핀볼 → 배수 → 보상·등급 ----------
-  async function playPinball(ys) {
-    const st = run.state;
-    const y0 = (ys.n - 1) * 12;
-    const mine = Object.entries(st.buildings);
-    if (mine.length) {   // 내 건물들이 화면에 들어오게
-      const cs = mine.map(([, b]) => parcelMap.get(b.parcelId).poly[0]);
-      const cx = cs.reduce((a, p) => a + p[0], 0) / cs.length, cn = cs.reduce((a, p) => a + p[1], 0) / cs.length;
-      const span = Math.max(600, ...cs.map((p) => Math.hypot(p[0] - cx, p[1] - cn) * 2.6));
-      map.flyTo(cx, cn, Math.min(5500, span * 1.8));
-      await wait(900);
-    }
-    const pegs = [];
-    for (const [bid, b] of mine) {
-      const s = shapeOf(b.cardId, b.parcelId);
-      const p = map.screenOf(s.cx, s.cn, s.h + 4);
-      if (!p || p[1] < 170 || p[1] > innerHeight - 60) continue;
-      const thisYear = b.builtMonth > y0;
-      pegs.push({ x: p[0], y: p[1], icon: EM[b.cardId] ?? "🏢", v: thisYear ? b.score : 0, big: s.card.tier === "L" || s.card.tier === "LM" });
-    }
-    // 겹친 핀은 하나로(점수는 합친다)
-    const merged = [];
-    for (const p of pegs) { const q = merged.find((m) => Math.hypot(m.x - p.x, m.y - p.y) < 26); if (q) { q.v += p.v; q.big ||= p.big; } else merged.push({ ...p }); }
-    const mults = Object.entries(ys.mults).map(([k, v]) => [MULT_NAME[k] ?? k, v]);
-    if (ys.weight !== 1) mults.push([`${ys.n}년차 가중`, ys.weight]);
-    await pinball(fx, { pegs: merged.slice(0, 60), parts: { chips: ys.base, mults, total: ys.score }, title: `🏆 ${ys.n}년차 결산 — 공이 내 건물에 부딪히면 그 건물 점수가 쌓여요` });
+  // ---------- 고르는 창 ----------
+  const ask = (o) => new Promise((done) => { const el = win({ ...o, clear: false }); o.wire(el, (v) => { el.remove(); done(v); }); });
+  const btn = (el, k, f) => { const b = el.querySelector(`[data-k="${k}"]`); if (b) b.onclick = () => { audio.play("click"); f(b); }; };
+  async function shock(s) {
+    audio.play("shock"); fx.shake(true);
+    if (s.shock === "leave") { const b = world.blockMap.get(s.target.blockId); map.flyTo(...b.centroid, 1300); await wait(700); return respondAsk(); }
+    const T = s.shock === "fundCut" ? ["국비 삭감", "coin", `${s.months}개월 동안 국비 공고가 줄어든다`] : ["인근 시가 나섰다", "warn", `${s.months}개월 동안 ${SEC[s.sector]} 경쟁이 붙는다`]; met("ev:" + s.shock);
+    await ask({ ribbon: `${ic("bolt")} 돌발`, color: "rb-red", width: 440, cls: "shockwin", body: `<div class="shk">${ic(T[1])}<b>${T[0]}</b><p>${T[2]}</p></div>`, foot: `<span class="grow"></span><button class="gbtn" data-k="ok">알았다</button>`, wire: (el, d) => btn(el, "ok", d) });
   }
-  async function settleYear() {
-    const st = run.state, ys = st.yearScores[st.yearScores.length - 1], rw = st.settle.reward;
-    hud(false);
-    await playPinball(ys);
-    const ups = new Set(); let newCard = null, replace = null;
-    const all = ["agg", "supplyCtrl", "fillGap"];
-    const body = h(`<div><div class="stepbox">${all.map((k) => `<div class="mrow"><span>${MULT_NAME[k]}</span><span class="mbadge ${ys.mults[k] ? "" : "no"}">${ys.mults[k] ? "×" + ys.mults[k] : "—"}</span></div>`).join("")}
-      <div class="bigscore num">${fmt(ys.score)}</div>
-      <div class="mrow"><span>🪙 금고 보상</span><b class="num">+${fmt(rw.cash)}</b></div>
-      ${rw.upgrades ? `<div style="font-weight:800;margin:8px 0 4px">⬆️ 카드 업그레이드 ${rw.upgrades}장 고르기</div><div class="minis" data-k="ups">${st.deck.map((id) => `<span class="mini" data-id="${id}">${EM[id] ?? "⭐"} ${data.cardMap.get(id).name}</span>`).join("")}</div>` : ""}
-      ${rw.newCardOffer.length ? `<div style="font-weight:800;margin:10px 0 4px">🎁 새 카드 1종(덱의 한 장과 바꿈, 안 골라도 됨)</div><div class="choose" data-k="offer">${rw.newCardOffer.map((id) => { const c = data.cardMap.get(id); return `<div class="opt" data-id="${id}"><span class="em">${EM[id] ?? "⭐"}</span><b>${c.name}</b>🪙${fmt(c.cost)}</div>`; }).join("")}</div><div class="minis hidden" data-k="rep" style="margin-top:6px"></div>` : ""}</div></div>`);
-    const w = win({ ribbon: `🏆 ${ys.n}년차 결산<small>${ym(st.month)}</small>`, color: "rb-gold", body, width: 600, foot: `<span></span><button class="gbtn" data-k="go">다음 해 ▶</button>` });
-    w.querySelectorAll('[data-k="ups"] .mini').forEach((m) => (m.onclick = () => { const id = m.dataset.id; if (ups.has(id)) ups.delete(id); else if (ups.size < rw.upgrades) ups.add(id); m.classList.toggle("on", ups.has(id)); }));
-    w.querySelectorAll('[data-k="offer"] .opt').forEach((o) => (o.onclick = () => {
-      newCard = newCard === o.dataset.id ? null : o.dataset.id; replace = null;
-      w.querySelectorAll('[data-k="offer"] .opt').forEach((x) => x.classList.toggle("on", x.dataset.id === newCard));
-      const rp = w.querySelector('[data-k="rep"]'); rp.classList.toggle("hidden", !newCard);
-      rp.innerHTML = "바꿀 카드: " + st.deck.map((id) => `<span class="mini" data-id="${id}">${EM[id] ?? "⭐"} ${data.cardMap.get(id).name}</span>`).join("");
-      rp.querySelectorAll(".mini").forEach((m) => (m.onclick = () => { replace = m.dataset.id; rp.querySelectorAll(".mini").forEach((x) => x.classList.toggle("on", x.dataset.id === replace)); }));
-    }));
-    fx.coins(innerWidth / 2, innerHeight * 0.4, 60);
-    w.querySelector('[data-k="go"]').onclick = () => {
-      const choices = { upgrade: [...ups], newCard: newCard && replace ? { id: newCard, replace } : null };
-      step(run, { t: "yearEnd", choices }); saveRun(run); stagedState = run.state; lastStops = []; closeWin(); enterMonth();
-    };
+  async function respondAsk() {
+    const st = S(), o = E.respondOptions(st, coef), t = st.events.pendingShock; if (!o) return; met("ev:leave");
+    const r = await ask({ ribbon: `${ic("bolt")} 돌발 · 기업 철수`, color: "rb-red", width: 640, cls: "shockwin", body: `<div class="shk">${ic("crash")}<b>${t.cardId ? card(t.cardId).name : "공장"}이 문을 닫는다</b><p class="num">일자리 −${fmt(t.jobs)}${o.crisis ? ` · 위기 지원 +${fmt(o.fund)} · 대응 비용 절반` : ""}</p></div>
+      <div class="choices"><button class="opt" data-c="A" ${o.A.cost > st.cash + o.fund ? "disabled" : ""}>${ic("hand")}<b>다시 채운다</b><span class="num">${fmt(o.A.cost)} · ${o.A.months}개월</span></button>
+        <button class="opt" data-c="B" ${o.B.cost > st.cash + o.fund ? "disabled" : ""}>${ic("build")}<b>쓰임을 바꾼다</b><span class="num">${fmt(o.B.cost)} · ${o.B.months}개월</span></button><button class="opt" data-c="C">${ic("time")}<b>그냥 둔다</b><span>빈 건물로 남는다</span></button></div><div class="secpick hidden">${o.B.sectors.map((s) => `<button data-s="${s}" title="${SEC[s]}">${secIc(s)}<small>${SEC[s]}</small></button>`).join("")}</div>`,
+      foot: "", wire: (el, d) => { el.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { audio.play("click"); if (b.dataset.c === "B") { el.querySelector(".secpick").classList.remove("hidden"); b.classList.add("on"); } else d({ choice: b.dataset.c }); })); el.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => d({ choice: "B", sector: b.dataset.s }))); } });
+    instant({ type: "respond", ...r }, "commit"); if (F("replan")) await replanAsk();
   }
-  async function settleEnd() {
-    const st = run.state, e = st.ended;
-    hud(false);
-    const ys = st.yearScores[st.yearScores.length - 1];
-    if (ys) await playPinball(ys);
-    const rec = await record(run);
-    const tm = Object.entries(e.termMults);
-    const body = h(`<div><div class="stepbox">
-      ${st.yearScores.map((y) => `<div class="mrow"><span>${y.n}년차</span><b class="num">${fmt(y.score)}</b></div>`).join("")}
-      <div data-k="tm"></div><div class="bigscore num" data-k="score">0</div>
-      <div class="medals"><span data-m="bronze">🥉</span><span data-m="silver">🥈</span><span data-m="gold">🥇</span></div>
-      <div style="text-align:center;font-weight:800" data-k="line"></div></div></div>`);
-    const w = win({ ribbon: `🎖️ 임기 종료 · 최종 보고<small>${st.month}/${st.length}개월 · 판 #${run.seed}</small>`, color: "rb-purple", body, width: 600,
-      foot: `<button class="gbtn white" data-k="again">🔁 같은 판 번호로 다시</button><button class="gbtn" data-k="new">새 판 ▶</button>` });
-    const T = w.querySelector('[data-k="tm"]');
-    let mult = 1;
-    for (const [k, v] of tm) { await wait(450); mult *= v; T.append(h(`<div class="mrow"><span>${MULT_NAME[k] ?? k}</span><span class="mbadge">×${v}</span></div>`)); fx.boom(0.2); fx.tone(500 + mult * 200, 0.1); }
-    await wait(300);
-    const sc = w.querySelector('[data-k="score"]');
-    await fx.countUp(sc, 0, e.score, 1400, fmt);
-    sc.classList.add("pop");
-    let n = 0;
-    for (const m of ["bronze", "silver", "gold"]) if (e.medals[m]) { await wait(450); w.querySelector(`[data-m="${m}"]`).classList.add("on"); fx.show(3 + n * 2, 1 + n * 0.3); n++; }
-    if (n) fx.confetti(120 + n * 80);
-    w.querySelector('[data-k="line"]').textContent = `${e.line}${rec.isBest && rec.prev !== undefined ? " · 🏅 최고 기록!" : ""}`;
-    if (rec.isBest && rec.prev !== undefined) { fx.show(8, 1.5); fx.confetti(300); }
-    w.querySelector('[data-k="again"]').onclick = () => restart(run.seed);
-    w.querySelector('[data-k="new"]').onclick = () => restart(null);
+  // 돌발 직후에는 수수료 없이 재정비할 수 있다(PLN-07)
+  async function replanAsk() {
+    const st = S(), p = E.evalReplan(st, E.ctxOf(st), st.plan); if (!p.ok || !p.free) return;
+    const yes = await ask({ ribbon: `${ic("map")} 재정비`, color: "rb-blue", width: 420, body: `<div class="shk calm">${ic("map")}<b>지금은 수수료가 없다</b><p>심의 ${p.months}개월 동안 새로 착공하지 못한다</p></div>`, foot: `<button class="gbtn white" data-k="no">그대로</button><span class="grow"></span><button class="gbtn" data-k="ok">계획 고치기</button>`, wire: (el, d) => { btn(el, "no", () => d(false)); btn(el, "ok", () => d(true)); } });
+    if (!yes) return; met("fn:replan");
+    await new Promise((done) => { const el = scr.plan({ st, start: st.plan, clear: false, ribbon: `${ic("map")} 재정비<small>심의 ${p.months}개월</small>`, foot: "이 계획으로", onBack: () => { el.remove(); done(); }, onGo: (P) => { el.remove(); instant({ type: "replan", plan: P }, "commit"); done(); } }); });
   }
-  // 새 판은 페이지를 다시 읽는다 — 숨긴 건물·지은 건물 묶음을 깨끗이 되돌리는 가장 단순한 길
-  async function restart(seed) {
-    await clearRun();
-    location.hash = seed ? `seed=${seed}` : "";
-    location.reload();
+  async function recruitResult(s) {
+    const c = S().recruits.find((x) => x.id === s.id); audio.play(s.ok ? "good" : "bad"); if (s.ok) fx.confetti(90);
+    const go = await ask({ ribbon: `${ic("hand")} 협상 결과`, color: s.ok ? "rb-gold" : "rb-red", width: 440, body: `<div class="shk ${s.ok ? "calm" : ""}"><span class="bigart">${cardArt(card(c.cardId))}</span><b>${cardShort(c)}</b><p class="num">${s.ok ? "온다" : "거절"} · 성사 가능성 ${pct(s.p)}</p></div>`, foot: `<span class="grow"></span><button class="gbtn" data-k="ok">${s.ok ? "자리 고르기" : "닫기"}</button>`, wire: (el, d) => btn(el, "ok", d) });
+    if (s.ok) startPlace(c);
+  }
+  async function renewAsk(k) {
+    const st = S(), c = st.recruits.find((x) => x.id === k.id), P = [1, 2, 3, 4, 5].map((y) => E.preview(st, { type: "renew", id: k.id, years: y })); let y = 3;
+    const r = await ask({ ribbon: `${ic("time")} 계약 만료`, color: "rb-orange", width: 480, body: `<div class="shk calm"><span class="bigart">${cardArt(card(c.cardId))}</span><b>${cardShort(c)}</b></div><div class="opts big"><span>감면 연장</span>${P.map((p, i) => `<button class="mini" data-y="${i + 1}">${i + 1}년</button>`).join("")}</div><div class="prob" data-k="pr"></div>`,
+      foot: `<button class="gbtn white" data-k="no">연장하지 않는다</button><span class="grow"></span><button class="gbtn" data-k="ok">제안</button>`, wire: (el, d) => { const up = () => { el.querySelectorAll("[data-y]").forEach((b) => b.classList.toggle("on", +b.dataset.y === y)); el.querySelector('[data-k="pr"]').innerHTML = probBar(P[y - 1].p) + `<small class="num">해마다 −${fmt(P[y - 1].yearly)}</small>`; }; el.querySelectorAll("[data-y]").forEach((b) => (b.onclick = () => { y = +b.dataset.y; audio.play("click"); up(); })); btn(el, "no", () => d(null)); btn(el, "ok", () => d(y)); up(); } });
+    const x = instant(r ? { type: "renew", id: k.id, years: r } : { type: "release", id: k.id }); world.sync(S()); if (!x) return;
+    const left = x.outcome?.left; toast(x.outcome?.ok ? "계약을 이었다" : left ? "기업이 떠났다" : "감면 없이 남기로 했다", left ? "warn" : "check"); audio.play(left ? "bad" : "good");
+  }
+  const probBar = (p) => `<div class="pbar"><u style="width:${p * 100}%;background:${p > 0.66 ? "var(--ok)" : p > 0.33 ? "var(--gold)" : "var(--bad)"}"></u><b class="num">${pct(p)}</b></div>`;
+  async function aggBurst(s) {
+    const bs = s.blocks.map((id) => world.blockMap.get(id)), cx = bs.reduce((a, b) => a + b.centroid[0], 0) / bs.length, cn = bs.reduce((a, b) => a + b.centroid[1], 0) / bs.length; map.flyTo(cx, cn, 1300); audio.play("shock"); await wait(650);
+    world.paint({ state: S(), zones: new Map(s.blocks.map((id) => [id, COL[s.tag]])) });
+    for (const b of bs) { const p = world.near(b.id); if (p) { fx.burst(p[0], p[1], fx.PAL[0], 1.2); await wait(150); } }
+    audio.play("big"); fx.show(5, 1.3); const el = h(`<div class="banner" style="--c:${COL[s.tag]}">${ic(s.tag === "food" ? "food" : s.tag)}<span><small>집적 선언</small><b>${TAG[s.tag]}</b></span><em class="num">+${fmt(s.cash)}</em></div>`); ui.append(el); fx.coins(innerWidth / 2, innerHeight * 0.4, 70); await wait(1900); el.remove();
+    if (S().phase === "run" && S().aggPicks.includes(s.tag)) await aggPickAsk(s.tag);
+  }
+  const chooseCards = (ribbon, color, ids, cls, extra = "") => ask({ ribbon, color, width: 720, body: `<div class="row cards wrap ${cls}" data-k="cs"></div>`, foot: extra || `<span class="grow"></span><button class="link" data-k="no">나중에</button>`, wire: (el, d) => { for (const id of ids) { const e = cardEl(card(id), { st: S(), coef }); e.onclick = () => { audio.play("pick"); d(id); }; el.querySelector('[data-k="cs"]').append(e); } btn(el, "no", () => d(null)); } });
+  async function aggPickAsk(tag) { const id = await chooseCards(`${ic("up")} 카드 하나를 한 단계 올린다`, "rb-gold", E.aggPickable(S(), E.ctxOf(S()), tag), ""); if (id) instant({ type: "aggPick", tag, cardId: id }, "good"); }
+  async function mainBurst(s) {
+    audio.play("big"); fx.show(12, 1.7); fx.confetti(260); fx.shake(true); map.orbit(true);
+    await ask({ ribbon: "", width: 520, cls: "mainwin", body: `<div class="crowned" style="--c:${COL[s.sector]}">${ic("crown")}<small>주력산업 선포</small><b>${SEC[s.sector]} 도시</b><div class="bigart">${cardArt(card(s.card))}</div><p>전설 카드 · ${card(s.card).name}</p></div>`, foot: `<span class="grow"></span><button class="gbtn" data-k="ok">받는다</button>`, wire: (el, d) => btn(el, "ok", d) }); map.orbit(false); if (S().phase === "run") await mainCardAsk();
+  }
+  async function mainCardAsk() {
+    const id = S().main.offer; if (!id) return; if (S().deck.includes(id)) return void instant({ type: "mainCard", replace: null }, "good");
+    const r = await chooseCards(`${ic("crown")} ${card(id).name}와 바꿀 카드<small>고르지 않으면 받지 않는다</small>`, "rb-gold", S().deck, "small", `<button class="link" data-k="no">받지 않는다</button>`); instant({ type: "mainCard", replace: r }, r ? "good" : null);
   }
 
+  // ---------- 유치(REC) ----------
+  function recruitPanel(lp) {
+    const st = S(), L = st.recruits.filter((c) => ["open", "talk", "won"].includes(c.st)), K = st.contracts.filter((k) => k.st !== "over");
+    lp.innerHTML = `<h4 style="--c:#22b573"><span class="sic" style="--c:#22b573">${ic("hand")}</span>유치</h4>${row("가용 일손", fmt(E.freeLabor(st, coef)))}<div class="clist">${L.map((c) => `<button class="cand ${c.st}" data-id="${c.id}"><span class="oart">${cardArt(card(c.cardId))}</span><span><b>${cardShort(c)}</b><small class="num">일자리 ${fmt(c.jobs)} · ${{ open: `감면 ${c.tax}년 원함`, talk: `협상 중 ${pct(c.p)}`, won: "자리 고르기" }[c.st]}</small></span></button>`).join("") || `<p class="empty">후보가 없다. 유치 카드를 덱에 넣으면 해마다 찾아온다</p>`}</div>
+      ${K.length ? `<hr><small>계약</small>${K.map((k) => { const c = st.recruits.find((x) => x.id === k.id); return row(c ? cardShort(c) : "기업", k.st === "due" ? "만료" : `${k.until - st.month}개월 남음`, k.until - st.month <= 8 ? "bad" : ""); }).join("")}` : ""}`;
+    lp.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => { const c = st.recruits.find((x) => x.id === b.dataset.id); audio.play("click"); if (c.st === "won") startPlace(c); else if (c.st === "open") negotiate(c); }));
+  }
+  async function negotiate(c) {
+    const o = { tax: c.tax, land: c.land, road: c.road }, cd = card(c.cardId); met("card:" + c.cardId);
+    const r = await ask({ ribbon: `${ic("hand")} 유치 협상`, color: "rb-blue", width: 600, body: `<div class="nego"><span class="bigart">${cardArt(cd)}</span><div><b>${cardShort(c)}</b><p>${cardDesc(cd).replace(/^협상해서 데려온다\. /, "")}</p><p class="num">일자리 ${fmt(c.jobs)} · 필요한 일손 ${fmt(c.labor)}</p></div></div>
+        <div class="opts big"><span>세금 감면<small>원함 ${c.tax}년</small></span>${[0, 1, 2, 3, 4, 5].map((y) => `<button class="mini" data-y="${y}">${y}년</button>`).join("")}</div><div class="opts big"><span>부지${c.land ? "<small>원함</small>" : ""}</span><button class="mini" data-b="land">시가 마련</button></div><div class="opts big"><span>진입도로${c.road ? "<small>원함</small>" : ""}</span><button class="mini" data-b="road">시가 낸다</button></div><div class="prob" data-k="pr"></div>`,
+      foot: `<button class="gbtn white" data-k="no">닫기</button><span class="grow"></span><button class="gbtn" data-k="ok">제안하기</button>`, wire: (el, d) => {
+        const up = () => { const p = E.preview(S(), { type: "negotiate", id: c.id, offer: o }); el.querySelectorAll("[data-y]").forEach((b) => b.classList.toggle("on", +b.dataset.y === o.tax)); el.querySelectorAll("[data-b]").forEach((b) => b.classList.toggle("on", o[b.dataset.b])); if (!p.parts) return; el.querySelector('[data-k="pr"]').innerHTML = `<small>성사 가능성</small>${probBar(p.p)}<div class="parts">${Object.entries(p.parts).filter(([, v]) => Math.abs(v) > 0.004).map(([k, v]) => `<span class="${v < 0 ? "bad" : "ok"} num">${RPART[k] ?? k} ${v > 0 ? "+" : "−"}${Math.round(Math.abs(v) * 100)}</span>`).join("")}</div><small class="num">감면으로 해마다 −${fmt(p.yearly)}</small>`; el.querySelector('[data-k="ok"]').disabled = !p.ok; };
+        el.querySelectorAll("[data-y]").forEach((b) => (b.onclick = () => { o.tax = +b.dataset.y; audio.play("click"); up(); })); el.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { o[b.dataset.b] = !o[b.dataset.b]; audio.play("click"); up(); })); btn(el, "no", () => d(null)); btn(el, "ok", () => d(o)); up(); } });
+    if (r && instant({ type: "negotiate", id: c.id, offer: r }, "commit")) toast("다음 달에 답이 온다", "hand");
+  }
+
+  // ================= 결산(SCN-08) =================
+  async function yearEnd() {
+    const ys = S().yearScores.at(-1); cancelPick(false);
+    if (S().pinball) await pinball(`${ys.n}년차 결산`);
+    showHud(false); world.marksOn = false; map.orbit(true);
+    scr.year({ st: S(), onNext: (choices) => { step(run, { t: "yearEnd", choices }); saveRun(run); lastStops = []; enter(true); } });
+  }
+  async function ended() {
+    const n = S().yearScores.at(-1)?.n; cancelPick(false); if (S().pinball) await pinball(`${n}년차 결산`);
+    showHud(false); world.marksOn = false; map.orbit(true);
+    for (const id of S().deck) seen.add("card:" + id);
+    const rec = await record(run); profile = rec.profile; clearRun(); const more = [...seen].filter((k) => k.startsWith("card:")), i = LADDER.indexOf(run.taskId), nx = LADDER[i + 1];
+    const cards = meet(data, profile, more); await saveProfile(profile); rec.cards.push(...cards); const r0 = run;
+    await scr.end({ st: S(), seed: S().seed, rec, onHome: () => leave("home", home), onRetry: () => brief(r0.taskId, r0.seed), onNew: () => brief(r0.taskId), onNext: nx ? () => (dirty() ? reopen("ladder") : (world.clearAll(), ladder(nx))) : null, onRenew: () => { step(run, { t: "renew", seed: newSeed() }); saveRun(run); staged = []; stagedState = S(); planning(); } });
+  }
+  const leave = (hash, f) => { if (dirty()) return reopen(hash); world.clearAll(); run = null; f(); };
+
+  // ---------- 자판 ----------
+  addEventListener("keydown", (e) => {
+    if (e.repeat || /INPUT|TEXTAREA/.test(e.target.tagName) && e.key !== "Escape") return; const w = ui.querySelector("[data-win]:last-of-type");
+    if (e.key === "Escape") { if (w?.querySelector('[data-k="back"]') && hud) return w.querySelector('[data-k="back"]').click(); if (!w && hud) { if (pick) cancelPick(); else if (sel) { sel = null; Q("vp").classList.add("hidden"); render(); } else if (lens) setLens(null); } return; }
+    if (w || !hud || busy || telling) return;
+    if (e.code === "Space") { e.preventDefault(); document.activeElement?.blur?.(); advance(1); } else if (e.key === "Enter") { const a = hud.querySelector('.vp:not(.hidden) [data-k="add"]:not(:disabled)'); e.preventDefault(); if (a) a.click(); else commit(); } else if (e.key === "z" || e.key === "ㅋ") undo();
+  });
+  addEventListener("resize", () => hud && renderHand());
+  document.addEventListener("pointerdown", () => audio.start(), { once: true });
   let toastT = 0;
-  function toast(text) {
-    ui.querySelector(".toast")?.remove();
-    const t = h(`<div class="toast"></div>`); t.textContent = text; ui.append(t);
-    clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3500);
-  }
+  function toast(text, icon = "check") { ui.querySelector(".toast")?.remove(); const t = h(`<div class="toast" role="status">${ic(icon)}<span></span></div>`); t.lastElementChild.textContent = text; ui.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
 
   // 검수 약속(scripts/qa/sim_test.py)
-  window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return siteG.children.length; }, get mine() { return drawn.size; }, get marks() { return marks.length; }, get hiddenN() { return hidden.size; }, get lens() { return lens; }, blockScreen: (id) => centerOf(id), placeable: (id) => [...placeableIds(data.cardMap.get(id))], map, ready: true };
-  const want = +(location.hash.match(/seed=(\d+)/) || [])[1];
-  if (want) { history.replaceState(null, "", location.pathname); run = createRun(data, { seed: want, taskId: "t1" }); screenPlan(); }
-  else screenStart();
+  window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
+  const q = new URLSearchParams(location.hash.slice(1)); if (location.hash) history.replaceState(null, "", location.pathname);
+  if (LADDER.includes(q.get("task"))) brief(q.get("task"), +q.get("seed") || newSeed()); else if (+q.get("seed")) brief("t1", +q.get("seed")); else if (q.has("ladder")) ladder(); else home();
 }
 createApp.loadData = loadData;

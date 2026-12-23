@@ -1,0 +1,39 @@
+// 카드 한 장 — 덱·손패·보상·도감이 같은 카드를 쓴다. 그림은 지도에 서는 모형과 같다(SCN-12).
+// 규칙: SCN-03(손패) · SCN-10(덱 빌딩) · DCK-04(카드에 적는 비용 = 기준값 × 계획 배율) · RUN-16(처음 보는 카드만 반짝인다).
+import { art } from "./models.js";
+import { h, ic, fmt, SEC, COL, TIER, KIND, mainOf } from "./base.js";
+import { E } from "../index.js";
+
+const inner = (k) => ic(k).replace(/<\/?svg[^>]*>/g, "");
+export const cardArt = (card) => { const s = mainOf(card); return art(card.id, COL[s], inner(s === "common" ? "scroll" : s)); };
+/** 카드에 적는 비용. 단지는 블록 넓이, 유치는 협상으로 정해져 물음표다 */
+export const shownCost = (card, st, coef) => (card.cost == null ? null : st?.plan && card.w && Object.keys(card.w).length ? card.cost * E.planMult(st, coef, card.w) : card.cost);
+/** 카드에 적는 기간 = 실제로 걸리는 달(진입도로·철거는 자리마다 달라 빼고) */
+export const shownMonths = (card, st, coef) => (!card.months ? 0 : Math.max(1, Math.round(card.months * coef.get("cost.monthsMult") * (st?.plan && card.kind === "build" ? E.planMult(st, coef, card.w) : 1))));
+export const cardName = (card, lv = 1) => card.lv?.[lv - 1] ?? card.name;
+
+export function cardEl(card, { cls = "", st = null, coef, fresh = false, poor = false } = {}) {
+  const s = mainOf(card), lv = st?.built?.[card.id]?.lv ?? 1, cost = shownCost(card, st, coef);
+  return h(`<div class="card r-${card.rarity} k-${card.kind} ${cls} ${fresh ? "fresh" : ""} ${poor ? "poor" : ""}" data-id="${card.id}" style="--c:${COL[s]}">
+    <span class="cost">${ic("coin")}<b class="num">${cost == null ? "?" : fmt(cost)}</b></span>${lv > 1 ? `<span class="lvt">Lv${lv}</span>` : ""}
+    <div class="art">${cardArt(card)}</div><div class="nm">${cardName(card, lv)}</div>
+    <div class="meta">${Object.entries(card.w ?? {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k]) => `<i style="color:${COL[k]}">${ic(k)}</i>`).join("") || `<i style="color:${COL[s]}">${ic(s === "common" ? "scroll" : s)}</i>`}<span>${card.kind === "build" ? TIER[card.tier] : KIND[card.kind]}</span><span>${card.kind === "landmark" ? "넓이만큼" : card.months ? shownMonths(card, st, coef) + "개월" : "즉시"}</span></div></div>`);
+}
+/** 카드가 하는 일 한 줄 */
+export function cardDesc(card) {
+  const e = card.effect;
+  if (e) return { scoreMult: () => `${e.sectors.map((s) => SEC[s]).join("·")} 점수 ×${e.v}`, recruitProb: () => `유치 성사 +${Math.round(e.v * 100)}%p`, absorbMult: () => `${SEC[e.sector]} 채워지는 속도 ×${e.v}`, settleMult: () => `이사 오는 사람 ×${e.v}`, upkeepMult: () => `유지비 ×${e.v}` }[e.type]?.() ?? "";
+  const w = Object.entries(card.w).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const to = w.map(([s, v]) => (w.length > 1 ? `${SEC[s]} ${Math.round(v * 100)}%` : SEC[s])).join(" · ");
+  return { build: `${to} 충족률을 올린다`, landmark: `블록 하나를 통째로. ${to}`, recruit: `협상해서 데려온다. ${to}`, event: `한 번 쓰면 바로 점수. ${to}` }[card.kind];
+}
+/** 추천 덱: 부문마다 싼 것·큰 것을 먼저 담고, 남는 자리는 계획 배분이 큰 부문부터 */
+export function suggestDeck(data, st, usable) {
+  const by = {}; for (const c of usable) (by[mainOf(c)] ??= []).push(c);
+  const out = [], put = (c) => { if (c && out.length < 20 && !out.includes(c.id)) out.push(c.id); };
+  const on = [...st.sectorsOn].sort((a, b) => st.plan[b] - st.plan[a]);
+  for (const s of on) { const l = (by[s] ?? []).filter((c) => c.kind === "build").sort((a, b) => a.cost - b.cost); put(l[0]); put(l.find((c) => c.tier === "M" && c.w[s] === 1) ?? l[1]); }
+  const rest = usable.filter((c) => !out.includes(c.id)).map((c) => [(st.plan[mainOf(c)] ?? 8) + (c.kind === "policy" ? 5 : c.tier === "M" ? 4 : c.kind === "recruit" ? 3 : c.tier === "L" ? 2 : 0), c]).sort((a, b) => b[0] - a[0]);
+  for (const [, c] of rest) put(c);
+  return out;
+}

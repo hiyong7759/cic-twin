@@ -40,16 +40,17 @@ const Y = (h) => h - minH;
 // 바닥: 지금 바닥 그림을 밝게(바닥 재질 색 한 곳, SCN-06). 조각 관리자가 이 함수로 재질을 만든다
 const terrain = createTerrain({ scene, renderer, index, Y });
 const baseGround = terrain.groundMaterial;
-terrain.groundMaterial = (m, tex) => { const mt = baseGround(m, tex); mt.color.setScalar(1.28); return mt; };
+terrain.groundMaterial = (m, tex) => { const mt = baseGround(m, tex); mt.color.setRGB(1.2, 1.26, 1.12); return mt; };
 // 하늘: 맑은 낮 고정(날씨·시각과 연결하지 않음, GEN-02)
 const sky = createSky({ scene, sun, hemi, ctx: { nightMats: [] }, label: document.createElement("span") });
 sky.setWeather("맑음"); sky.setSun(13.5);
+// 그늘진 벽이 갈색으로 죽지 않게 하늘빛을 올리고 땅에서 되비치는 빛을 밝게(SCN-06 「밝은 3D 미니어처」)
+hemi.intensity = 1.75; hemi.groundColor.set(0xe9e6f2); sun.intensity = 2.1; sun.color.set(0xfff4e0);
 scene.fog.near = 5000; scene.fog.far = 14000;
 await addOuterTerrain({ scene, Y, minH });
 
-// 건물: 옆으로만 1.25배(SCN-06, 보고 정함). 게임이 지은 건물은 따로 묶는다(SCN-07, 늘리지 않음)
+// 건물: 옆으로만 1.25배(SCN-06, 보고 정함). 게임이 지은 건물은 카드 모형이라 game/ui/world.js 가 따로 세운다(SCN-07)
 const bld = createBuildings({ scene, Y, widen: 1.25 });
-const mine = createBuildings({ scene, Y });
 const noForest = { addTile() {}, removeTile() {}, nearCount: 0 };   // 나무 끔(SCN-06·11)
 const app = { onTile: null };
 const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, onData: (T) => app.onTile?.(T) });
@@ -57,8 +58,8 @@ const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSe
 // ---------- 카메라: 비스듬히 내려다보는 고정 시점, 돌리기·확대는 범위 안에서만(SCN-06) ----------
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(0, 30, 0);
-camera.position.set(-700, 2600, 3300);
-Object.assign(controls, { minDistance: 700, maxDistance: 6800, minPolarAngle: 0.45, maxPolarAngle: 1.12, enableDamping: true, dampingFactor: 0.12, screenSpacePanning: false });
+camera.position.set(-700, 1500, 2300);
+Object.assign(controls, { minDistance: 420, maxDistance: 5200, minPolarAngle: 0.35, maxPolarAngle: 1.16, autoRotateSpeed: 0.35, enableDamping: true, dampingFactor: 0.12, screenSpacePanning: false });
 controls.update();
 // ---------- 틸트시프트: 화면 위아래 흐림, 후처리 한 번(SCN-06). 느린 기기는 끔(SCN-11) ----------
 const rt = lite ? null : new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
@@ -182,22 +183,32 @@ function screenOf(x, n, up = 0) {
   if (v3.z > 1) return null;
   return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight];
 }
-function flyTo(x, n, dist = 1600) {
-  const from = controls.target.clone(), to = new THREE.Vector3(x, Y(heightAt(x, n)), -n);
-  const off = camera.position.clone().sub(controls.target).setLength(dist), off0 = camera.position.clone().sub(controls.target);
-  const t0 = performance.now();
+let flyN = 0;
+function flyTo(x, n, dist = 1600, ms = 700) {
+  const from = controls.target.clone(), to = new THREE.Vector3(x, Y(heightAt(x, n)), -n), me = ++flyN;
+  const off0 = camera.position.clone().sub(controls.target), off = off0.clone().setLength(dist), t0 = performance.now();
   (function g() {
-    const t = Math.min(1, (performance.now() - t0) / 700), e = 1 - Math.pow(1 - t, 3);
+    if (me !== flyN) return;                                              // 새로 날아가면 앞의 것은 그만
+    const t = Math.min(1, (performance.now() - t0) / ms), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     controls.target.lerpVectors(from, to, e); camera.position.copy(controls.target).add(off0.clone().lerp(off, e));
     if (t < 1) requestAnimationFrame(g);
   })();
 }
+canvas.addEventListener("pointerdown", () => { flyN++; });                 // 손으로 잡으면 날아가기를 멈춘다
+/** 첫 화면·결산에서 도시를 천천히 돈다 */
+const orbit = (on) => { controls.autoRotate = on && !matchMedia("(prefers-reduced-motion: reduce)").matches; };
+// 처음 보는 곳 = 고를 수 있는 블록이 모인 한가운데
+const mid = (k) => { const v = blocks.filter((b) => b.kind !== "none").map((b) => b.centroid[k]).sort((a, b) => a - b); return v[v.length >> 1] ?? 0; };
+const home = [mid(0), mid(1)];
+controls.target.set(home[0], Y(heightAt(...home)), -home[1]); camera.position.set(home[0] - 480, 1150, -home[1] + 1500); controls.update();
 
+// 건물 벽 바탕 무늬가 어두워 게임 색이 칙칙해진다 → 이 화면의 건물 재질만 밝힌다(지도 화면은 그대로)
+const bright = () => { for (const g of bld.bgroup.children) for (const m of g.children ?? []) if (!m.material.userData.sim) { m.material.userData.sim = true; m.material.color.setScalar(1.22); } };
 // ---------- 매 프레임 ----------
 let pulse = 0;
 renderer.setAnimationLoop((t) => {
   tiles.frame();
-  if ((pulse += 1) % 12 === 0) tiles.tick(9000, 6500, false);
+  if ((pulse += 1) % 12 === 0) { tiles.tick(9000, 6500, false); bright(); }
   lineMesh.material.opacity = 0.75 + 0.25 * Math.sin(t / 180);           // 놓을 수 있는 블록 테두리가 반짝임(SCN-03 ⓒ)
   const c = controls.target;                                                // 판 밖으로 너무 나가지 않게
   c.x = Math.max(-W * 0.6, Math.min(W * 0.6, c.x)); c.z = Math.max(-D * 0.6, Math.min(D * 0.6, c.z));
@@ -209,7 +220,7 @@ renderer.setAnimationLoop((t) => {
   app.frame?.(t);
 });
 
-initCredits();
+initCredits(); bright();
 $("boot").remove();
-const map = { THREE, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, mine, blocks, blockIx, blockOfPoint, paintBlocks, blockAt, screenOf, flyTo, app };
+const map = { THREE, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, blockAt, screenOf, flyTo, orbit, home, homeDist: 1650, app };
 await createApp(map, gameData);
