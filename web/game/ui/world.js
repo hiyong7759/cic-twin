@@ -45,7 +45,7 @@ function geoOf(THREE, prims, { gray = false, solid = null } = {}) {
 const Y1 = "#ffc21f", Y2 = "#e39a00";
 const MAST = [{ t: "box", x: 0, z: 0, y: 0, w: 0.09, d: 0.09, h: 1, c: Y1 }];
 const JIB = [{ t: "box", x: 0.42, z: 0, y: 0, w: 1.5, d: 0.07, h: 0.07, c: Y1 }, { t: "box", x: -0.32, z: 0, y: -0.12, w: 0.2, d: 0.16, h: 0.16, c: "#5b6478" }, { t: "box", x: 0, z: 0, y: 0.05, w: 0.14, d: 0.14, h: 0.2, c: Y2 }, { t: "box", x: 0.95, z: 0, y: -0.5, w: 0.02, d: 0.02, h: 0.5, c: "#5b6478" }, { t: "box", x: 0.95, z: 0, y: -0.62, w: 0.16, d: 0.16, h: 0.12, c: "#ff6b6b" }];
-const MIN_HALF = { S: 15, M: 22, L: 32, LM: 60 }, MAX_HALF = { S: 24, M: 36, L: 58, LM: 120 }; // 모형 반 변(m) — 멀리서도 알아보게 필지보다 조금 크게(화면 상수)
+const MIN_HALF = { S: 19, M: 27, L: 38, LM: 62 }, MAX_HALF = { S: 28, M: 40, L: 60, LM: 120 }; // 모형 반 변(m) — 멀리서도 알아보게 필지보다 조금 크게(화면 상수)
 
 export function createWorld(map, data, { fx, onChance }) {
   const { THREE } = map, blocks = data.blocks, C = (x) => new THREE.Color(x);
@@ -84,6 +84,7 @@ export function createWorld(map, data, { fx, onChance }) {
     if (!spots.has(k)) spots.set(k, spot(lm ? blockMap.get(x.blockId).poly : parcelMap.get(x.parcelId).poly, card.tier));
     return { ...spots.get(k), card };
   };
+  place.key = (x) => x.parcelId ?? x.blockId;
   const OFF = { 1: [[0, 0, 1]], 2: [[-0.55, 0, 0.62], [0.6, 0.1, 0.62]], 3: [[-0.55, -0.5, 0.55], [0.58, -0.45, 0.55], [0, 0.6, 0.55]] };
   function put(s, id, { gray = false, lv = 1, count = 1, material = mat } = {}) {
     const g = new THREE.Group(), gg = geo(id, gray, lv);
@@ -94,26 +95,38 @@ export function createWorld(map, data, { fx, onChance }) {
   }
 
   // ---------- 지도와 상태 맞추기 ----------
-  const drawn = new Map(), hidden = new Set(); let sites = [], vacant = new Set();
+  const drawn = new Map(), hidden = new Set(), grown = new Map(); let sites = [], vacant = new Set(); // grown = 공사마다 지난번에 그린 높이(0~1)
+  const bounce = (t) => 1 + Math.sin(t * Math.PI * 2.6) * (1 - t) * 0.3;
   const tween = (ms, f, done) => { map.touch(ms + 60); const t0 = performance.now(); (function g() { const t = Math.min(1, (performance.now() - t0) / ms); f(t); if (t < 1) requestAnimationFrame(g); else { done?.(); map.touch(0, true); } })(); };
+  /** 철거·철수: 기울며 주저앉는다 */
+  function fall(o) { const g = o.g, y = g.position.y; const p = map.screenOf(o.s.cx, o.s.cn, 4); if (p) fx.dust(p[0], p[1], 34); tween(650, (t) => { g.position.y = y - o.top * t * t; g.rotation.z = 0.12 * Math.sin(t * 9) * (1 - t); }, () => root.remove(g)); }
+  /** 확정 전 계획: 넣은 자리에 옅은 모형이 남아 있어 무엇을 어디에 짓기로 했는지 지도에서 보인다(SCN-04) */
+  const planMat = ghostMat.clone(); planMat.opacity = 0.62; const planG = new THREE.Group(); map.scene.add(planG); let planN = 0;
+  function showPlan(list) {
+    if (!list.length && !planG.children.length) return; planG.clear();
+    for (const a of list) if (a.blockId) planG.add(put(place(a), a.cardId, { count: a.count ?? 1, material: planMat }));
+    const g = planG.children.at(-1), add = list.length > planN; planN = list.length; map.touch();
+    if (g && add && !calm()) { const y = g.position.y, s = g.scale.x; tween(520, (t) => { const d = Math.max(0, 1 - t * 2.4); g.position.y = y + d * d * s * 4; const b = t < 0.42 ? 1 : bounce((t - 0.42) / 0.58); g.scale.set(s * (2 - b), s * b, s * (2 - b)); }, () => { g.position.y = y; g.scale.setScalar(s); }); }
+  }
   function sync(state, anim = false) {
     const risen = [];
-    for (const [bid, o] of drawn) if (!state.buildings[bid]) { root.remove(o.g); drawn.delete(bid); }
+    for (const [bid, o] of drawn) if (!state.buildings[bid]) { drawn.delete(bid); if (anim && !calm()) fall(o); else root.remove(o.g); }
     for (const [bid, b] of Object.entries(state.buildings)) {
       let o = drawn.get(bid);
       if (o && o.vac === !!b.vacant) continue;
       if (o) root.remove(o.g);
       const s = place(b), g = put(s, b.cardId, { gray: b.vacant, lv: b.lv ?? 1, count: b.count ?? 1 });
       root.add(g); const fresh = !o; o = { g, vac: !!b.vacant, s, top: g.userData.top }; drawn.set(bid, o);
-      if (fresh) { risen.push([bid, { ...s, h: o.top }]); if (anim && !calm()) tween(750, (t) => { const e = 1 + Math.sin(t * Math.PI * 2.6) * (1 - t) * 0.35; g.scale.set(s.half * (2 - e), s.half * Math.max(0.02, Math.min(1, t * 3) * e), s.half * (2 - e)); }, () => g.scale.setScalar(s.half)); }
+      if (fresh) { risen.push([bid, { ...s, h: o.top }]); if (anim && !calm()) { const k0 = Math.min(0.9, grown.get(place.key(b)) ?? 0.05); tween(720, (t) => { const e = bounce(t); g.scale.set(s.half * (2 - e), s.half * (k0 + (1 - k0) * Math.min(1, t * 3.5)) * e, s.half * (2 - e)); }, () => g.scale.setScalar(s.half)); } }
     }
     for (const m of [...siteG.children]) { siteG.remove(m); if (m.isLineSegments) m.material.dispose(); }
     map.touch(anim ? 900 : 0, true);
-    sites = [];
+    sites = []; const live = new Set();
     for (const p of state.projects) {
       if (p.done || p.cancelled || p.kind === "demolish") continue;
       const s = place(p), g = put(s, p.cardId, { count: p.count ?? 1 }), k = Math.max(0.06, p.elapsed / p.months), top = g.userData.top;
-      g.scale.y = s.half * k; siteG.add(g);
+      const id = place.key(p), was = grown.get(id), isNew = was === undefined, k0 = was ?? 0; grown.set(id, k); live.add(id);
+      g.scale.y = s.half * k; siteG.add(g); g.userData.site = s;
       const frame = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: p.stall ? "#ef476f" : "#ffb01f", transparent: true, opacity: 0.9 }));
       frame.position.copy(g.position); frame.rotation.y = s.rot; frame.scale.set(s.half * 0.96, top, s.half * 0.96); siteG.add(frame);
       const mast = new THREE.Mesh(mastGeo, mat), jib = new THREE.Mesh(jibGeo, mat), hh = Math.max(top * 1.35, s.half * 1.1);
@@ -122,7 +135,12 @@ export function createWorld(map, data, { fx, onChance }) {
       jib.position.set(mast.position.x, g.position.y + hh, mast.position.z); jib.scale.setScalar(s.half); jib.userData.spin = p.stall ? 0 : 1; jib.rotation.y = s.cx;
       mast.castShadow = true; siteG.add(mast, jib);
       sites.push({ p, s, top: Math.max(top, hh) });
+      if (anim && !calm() && k !== k0) tween(isNew ? 620 : 420, (t) => { // 한 달치가 자라고, 새 현장은 비계가 펴지며 크레인이 내려앉는다
+        const e = 1 - Math.pow(1 - t, 3); g.scale.y = s.half * (k0 + (k - k0) * e);
+        if (isNew) { const b = bounce(t), d = (1 - Math.min(1, t * 1.8)) ** 2 * s.half * 5; frame.scale.y = top * Math.max(0.02, Math.min(1, t * 2)) * b; mast.position.y = g.position.y + d; mast.scale.y = hh * b; jib.position.y = g.position.y + hh * b + d; }
+      });
     }
+    for (const id of [...grown.keys()]) if (!live.has(id)) grown.delete(id);
     vacant = new Set(state.vacantExisting ?? []);
     for (const bid of state.removedExisting) { hidden.add(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.hideBuilding(i); }
     return risen;
@@ -221,6 +239,7 @@ export function createWorld(map, data, { fx, onChance }) {
     const min = data.coef.get("parcelMin")[card.tier] ?? 0;
     return b.parcels.filter((p) => p.area >= min && E.parcelState(st, ctx, p.id) === "empty").sort((x, y) => y.road - x.road || y.area - x.area);
   }
-  return { sync, showGhost, setLens, blockShare, paint, buildMarks, buildTags, clearTags: () => clear(tags), empties, near, place, buildingScreen, blockMap, exist, parcelMap,
-    set marksOn(v) { showMarks = v; map.touch(); }, get sites() { return sites.length; }, get mine() { return drawn.size; }, get marks() { return marks.length; }, get hiddenN() { return hidden.size; }, get ghost() { return ghost?.k ?? null; }, clearAll() { for (const [, o] of drawn) root.remove(o.g); drawn.clear(); showGhost(null); clear(marks); clear(tags); } };
+  map.app.ambient = () => sites.length > 0 && showMarks; // 공사 중인 것이 있으면 크레인이 계속 돈다
+  return { sync, has: (id) => drawn.has(id), showPlan, showGhost, setLens, blockShare, paint, buildMarks, buildTags, clearTags: () => clear(tags), empties, near, place, buildingScreen, blockMap, exist, parcelMap,
+    set marksOn(v) { showMarks = v; map.touch(); }, get sites() { return sites.length; }, get planned() { return planG.children.length; }, get mine() { return drawn.size; }, get marks() { return marks.length; }, get hiddenN() { return hidden.size; }, get ghost() { return ghost?.k ?? null; }, clearAll() { for (const [, o] of drawn) root.remove(o.g); drawn.clear(); grown.clear(); siteG.clear(); sites = []; showPlan([]); showGhost(null); clear(marks); clear(tags); } };
 }

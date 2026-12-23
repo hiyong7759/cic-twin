@@ -164,7 +164,7 @@ export function createCoach(a) {
   function refresh() {
     const el = Q("guide"); if (!el) return;
     const hide = !on() || a.S()?.phase !== "run" || a.busy() || (steps && !steps[at].guide); el.classList.toggle("hidden", !!hide); if (hide) return;
-    const n = next(); el.classList.toggle("vpon", vpOpen());
+    const n = next(); el.classList.toggle("vpon", vpOpen()); el.classList.toggle("up", !!a.pick()); el.classList.toggle("stg", stagedN() > 0);
     el.innerHTML = `<span class="gface">${FACE}</span><span class="gt"><small>지금 할 일</small><b>${n.t}</b>${n.s ? `<em>${n.s}</em>` : ""}</span><button class="gbtn sm" data-g="do">${n.b}</button>`;
     el.querySelector('[data-g="do"]').onclick = () => { if (a.usable()) n.do(); };
   }

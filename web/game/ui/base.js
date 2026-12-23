@@ -7,7 +7,7 @@ export const MULT_NAME = { agg: "집적효과", supplyCtrl: "공급 조절", fil
 export const MULT_ICON = { agg: "magnet", supplyCtrl: "box", fillGap: "check", pledge: "scroll", noDemolish: "shield", balance: "scale", noReplan: "map", main: "crown" };
 export const TIER = { S: "소형", M: "중형", L: "대형", LM: "단지" };
 export const KIND = { build: "건물", landmark: "단지", policy: "제도", event: "행사", recruit: "유치" };
-const START = { y: 2031, m: 3 }; // 부임 연월(시안 「부임 · 2031년 3월」, 화면 표시용)
+export const START = { y: 2031, m: 3 }; // 부임 연월(시안 「부임 · 2031년 3월」, 화면 표시용)
 
 export const fmt = (n) => Math.round(n).toLocaleString("ko-KR");
 export const sgn = (n) => (Math.round(n) >= 0 ? "+" : "−") + fmt(Math.abs(n));

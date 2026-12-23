@@ -4,7 +4,7 @@
 //       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
 // 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
 import { loadData, createRun, step, advanceMonths, replay, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
-import { h, ic, fmt, sgn, pct, ym, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND } from "./base.js";
+import { h, ic, fmt, sgn, pct, ym, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
 import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
@@ -82,7 +82,7 @@ export async function createApp(map, data) {
   }
   function enter(intro) {
     closeWin(); map.orbit(false); audio.mood(0); world.marksOn = true; staged = []; stagedState = S(); pick = sel = null; lens = null;
-    world.sync(S()); buildHud(); if (intro) { map.flyTo(...map.home, map.homeDist, 900); audio.play("commit"); }
+    world.sync(S()); map.passMonth(START.m + S().month, 0); shownRes = {}; buildHud(); if (intro) { Q("hand").classList.add("deal"); setTimeout(() => Q("hand")?.classList.remove("deal"), 1200); map.flyTo(...map.home, map.homeDist, 900); audio.play("commit"); }
     for (const [k, on] of [["fn:lens", F("lens")], ["fn:borrow", F("borrow")], ["fn:agg", F("agg")], ["fn:recruit", F("recruit")], ["fn:main", F("main")], ["fn:replan", F("replan")]]) if (on) seen.add(k);
     render(); setTimeout(() => S()?.phase === "run" && coach.entered(), intro ? 950 : 300);
   }
@@ -113,7 +113,7 @@ export async function createApp(map, data) {
     if (bad >= 0) { staged = staged.slice(0, bad); return restage(); }
     stagedState = r.state;
   }
-  function render() { if (!hud) return; renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.buildMarks(S(), { fresh }); coach.refresh(); coach.noticeNew(); }
+  function render() { if (!hud) return; renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.showPlan(staged.map(planOf).filter((a) => a.cardId)); world.buildMarks(S(), { fresh }); coach.refresh(); coach.noticeNew(); }
 
   function goalView(g, st = S()) {
     const v = E.taskNum(coef, g.v);
@@ -126,14 +126,25 @@ export async function createApp(map, data) {
     if (g.t === "grade") { const gr = coef.entries.grades.value; return [now / gr[g.v], `${fmt(now)}/${fmt(gr[g.v])}`]; }
     return [0, ""];
   }
-  function renderRes() {
-    const st = S(), av = E.available(staged.length ? stagedState : st, coef), R = E.report(st), d = R.pop.delta, G = scr.taskOf(st.taskId).goals;
+  // 숫자는 바뀐 만큼 굴러가고 막대는 자란다(SCN-15). 지난번에 보인 값을 적어 두고 거기서부터 움직인다
+  let shownRes = {};
+  function rollRes(box) {
+    box.querySelectorAll("[data-n]").forEach((e) => {
+      const k = e.dataset.n, v = +e.dataset.to, was = shownRes[k]; shownRes[k] = v; if (was === undefined || was === v || calm()) return;
+      fx.countUp(e, was, v, 420, fmt); e.classList.add(v > was ? "up" : "down");
+    });
+    box.querySelectorAll("[data-w]").forEach((e) => { const k = e.dataset.w, v = e.style.width, was = shownRes[k]; shownRes[k] = v; if (was === undefined || was === v || calm()) return; e.style.width = was; void e.offsetWidth; e.style.width = v; });
+    box.querySelectorAll("[data-met]").forEach((e) => { const k = e.dataset.met, v = e.classList.contains("met"); if (shownRes[k] === false && v) { const r = e.getBoundingClientRect(); e.classList.add("won"); fx.sparkle(r.left + 14, r.top + 16, "#ffcf4a", 34); audio.play("good"); } shownRes[k] = v; });
+  }
+  function renderRes(st = S()) {
+    const av = E.available(staged.length && st === S() ? stagedState : st, coef), R = E.report(st), d = R.pop.delta, G = scr.taskOf(st.taskId).goals;
     // 세 메달이 같은 잣대(점수·등급)면 아직 못 딴 것 하나만 보여 준다
-    const all = ["bronze", "silver", "gold"], same = G.bronze.length && all.every((k) => G[k][0].t === G.bronze[0].t), shown = same ? [all.find((k) => goalView(G[k][0])[0] < 1) ?? "gold"] : all;
+    const all = ["bronze", "silver", "gold"], same = G.bronze.length && all.every((k) => G[k][0].t === G.bronze[0].t), shown = same ? [all.find((k) => goalView(G[k][0], st)[0] < 1) ?? "gold"] : all;
     Q("res").innerHTML = `<div class="res date"><span class="rg">${ring(st.month / st.length, "#22b573", { size: 34, max: 1, mark: 0, w: 5 })}<b class="num">${st.length - st.month}</b></span><span><b>${ym(st.month)}</b><small class="num">${st.month}/${st.length}개월 · 남은 ${st.length - st.month}</small></span></div>
-      <div class="res cash" title="쓸 수 있는 돈">${`<i class="rico coin">${ic("coin")}</i>`}<span><b class="num ${av < 0 ? "bad" : ""}" data-v="cash">${fmt(av)}</b><small class="num ${R.money.net < 0 ? "bad" : "ok"}">${sgn(R.money.net)}/월</small></span></div>
-      <div class="res pop" title="사는 사람"><i class="rico" style="--c:#6478d6">${ic("people")}</i><span><b class="num">${fmt(st.pop.night)}</b><small class="num ${d < 0 ? "bad" : d > 0 ? "ok" : ""}">${d ? sgn(d) : "±0"}/월</small></span></div>
-      ${G.bronze.length ? `<div class="res goal">${shown.map((k) => { const [t, x] = goalView(G[k][0]); return `<span class="gl ${t >= 1 ? "met" : ""}" title="${scr.goalText(G[k][0])}">${medal(k, t >= 1)}<span><small>${scr.goalIcon(G[k][0])}</small><b class="num">${x}</b><u><i style="width:${Math.min(100, Math.max(0, t * 100))}%"></i></u></span></span>`; }).join("")}</div>` : ""}`;
+      <div class="res cash" title="쓸 수 있는 돈">${`<i class="rico coin">${ic("coin")}</i>`}<span><b class="num ${av < 0 ? "bad" : ""}" data-v="cash" data-n="cash" data-to="${av}">${fmt(av)}</b><small class="num ${R.money.net < 0 ? "bad" : "ok"}">${sgn(R.money.net)}/월</small></span></div>
+      <div class="res pop" title="사는 사람"><i class="rico" style="--c:#6478d6">${ic("people")}</i><span><b class="num" data-n="pop" data-to="${st.pop.night}">${fmt(st.pop.night)}</b><small class="num ${d < 0 ? "bad" : d > 0 ? "ok" : ""}">${d ? sgn(d) : "±0"}/월</small></span></div>
+      ${G.bronze.length ? `<div class="res goal">${shown.map((k) => { const [t, x] = goalView(G[k][0], st); return `<span class="gl ${t >= 1 ? "met" : ""}" data-met="m:${k}" title="${scr.goalText(G[k][0])}">${medal(k, t >= 1)}<span><small>${scr.goalIcon(G[k][0])}</small><b class="num">${x}</b><u><i data-w="w:${k}" style="width:${Math.min(100, Math.max(0, t * 100))}%"></i></u></span></span>`; }).join("")}</div>` : ""}`;
+    rollRes(Q("res"));
   }
 
   // ---------- 렌즈 = 보고서 칸 ----------
@@ -241,7 +252,7 @@ export async function createApp(map, data) {
       const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
       const cost = c.cost == null ? 0 : c.cost * 0.7, done = c.kind === "policy" && stagedState.policies[id];
       const e = cardEl(c, { st, coef, fresh: fresh("card:" + id), poor: cost > av, cls: `${pick?.id === id ? "pick" : pick ? "off" : ""} ${ok ? "glow" : ""} ${done ? "used" : ""}` });
-      e.style.setProperty("--r", `${t * Math.min(16, n)}deg`); e.style.setProperty("--dy", `${t * t * 46}px`); e.style.left = `calc(${mid}px + ${(i - (n - 1) / 2) * gap}px)`; e.style.zIndex = i;
+      e.style.setProperty("--r", `${t * Math.min(16, n)}deg`); e.style.setProperty("--dy", `${t * t * 46}px`); e.style.left = `calc(${mid}px + ${(i - (n - 1) / 2) * gap}px)`; e.style.zIndex = i; e.style.setProperty("--i", i);
       e.title = cardDesc(c); e.onclick = (ev) => { ev.stopPropagation(); pickCard(id); }; e.onpointerenter = () => audio.play("hover"); H.append(e);
     });
     if (roll) H.scrollLeft = at;
@@ -266,6 +277,7 @@ export async function createApp(map, data) {
     if (pick.cand) return { type: "place", id: pick.cand, blockId: b.id, parcelId: p.id };
     return { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: opt.count ?? 1, ...(c.forms ? { form: opt.form ?? c.forms[0].id } : {}) };
   }
+  const planOf = (a) => (a.type === "place" ? { ...a, cardId: S().recruits.find((c) => c.id === a.id)?.cardId } : a.type === "demolish" ? {} : a);
   const ghostOf = (a) => ({ ...a, cardId: pick.id });
   function makeHeat() {
     heat = new Map(); const c = card(pick.id), ctx = E.ctxOf(stagedState), list = [];
@@ -275,9 +287,10 @@ export async function createApp(map, data) {
     world.buildTags(best.map(([m, , b]) => ({ blockId: b.id, html: `${ic("star")}${b === top ? "추천 " : ""}${m > 1.02 ? `×${m.toFixed(1)}` : ""}`, cls: b === top ? "good top" : "good" })));
     const hint = Q("hint"); hint.innerHTML = heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.toggle("hidden", profile.help !== false && heat.size > 0); // 도우미가 같은 말을 하면 겹치지 않게 뺀다
   }
-  /** 고른 카드를 놓기 가장 좋은 블록: 입지 배율이 높은 곳, 같으면 도시 한가운데에 가까운 곳. count 동이 실제로 들어가는 곳만 */
+  /** 고른 카드를 놓기 가장 좋은 블록: 입지 배율이 높은 곳, 같으면 한가운데에 가깝고 트인 곳(높은 건물 틈에 지으면 지은 게 안 보인다). count 동이 실제로 들어가는 곳만 */
+  const crowd = new Map(); // 블록 → 연면적 ÷ 땅 넓이
   function bestBlock(count = 1) {
-    if (!heat?.size) return null; const far = (b) => Math.hypot(b.centroid[0] - map.home[0], b.centroid[1] - map.home[1]);
+    if (!heat?.size) return null; const far = (b) => (crowd.has(b.id) || crowd.set(b.id, b.existing.reduce((a, e) => a + e.m2, 0) / Math.max(1, b.area_ha * 1e4)), Math.hypot(b.centroid[0] - map.home[0], b.centroid[1] - map.home[1]) + 1500 * Math.min(1, crowd.get(b.id)));
     return [...heat].map(([id, m]) => [m, world.blockMap.get(id)]).sort((a, b) => b[0] - a[0] || far(a[1]) - far(b[1])).slice(0, 80).find(([, b]) => { const a = actionAt(b); return a && E.preview(stagedState, a.type === "build" ? { ...a, count } : a).ok; })?.[1] ?? null;
   }
   function paint() {
@@ -355,9 +368,18 @@ export async function createApp(map, data) {
     const rt = vp.querySelector('[data-k="ratio"]'); if (rt) rt.onchange = () => { opt.ratio = +rt.value / 100; re(); };
     on("add", () => {
       staged.push(a); restage(); if (!staged.includes(a)) { toast("넣을 수 없다", "warn"); return; }
-      const p = a.blockId && world.near(a.blockId); audio.play("drop"); if (p) { fx.dust(p[0], p[1], 14); fx.sparkle(p[0], p[1], "#ffcf4a", 16); }
+      const p = a.blockId && map.screenOf(world.place(ghostOf(a)).cx, world.place(ghostOf(a)).cn, 6); audio.play("drop");
+      if (p) { fly(vp.querySelector(".hart"), p, () => { fx.dust(p[0], p[1], 14); fx.sparkle(p[0], p[1], "#ffcf4a", 16); }); }
       const again = a.type === "build" ? pick.id : null; cancelPick(false); render(); if (again) hud.querySelector(`.hand .card[data-id="${again}"]`)?.classList.add("just");
     });
+  }
+
+  /** 카드 그림이 화면의 그 자리에서 땅으로 날아가 꽂힌다 — 카드와 건물이 같은 것임을 눈으로 잇는다(SCN-15) */
+  function fly(from, to, done) {
+    const r = from?.getBoundingClientRect(); if (!r?.width || calm() || !from.animate) return done();
+    const e = from.cloneNode(true); e.classList.add("flyer"); Object.assign(e.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); ui.append(e);
+    const dx = to[0] - r.left - r.width / 2, dy = to[1] - r.top - r.height / 2;
+    e.animate([{ transform: "none" }, { transform: `translate(${dx * 0.45}px,${dy * 0.45 - 90}px) scale(1.25) rotate(-8deg)`, offset: 0.45 }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0.6 }], { duration: 360 / Math.sqrt(SPEEDS[speed]), easing: "cubic-bezier(.4,.1,.7,1)" }).finished.catch(() => {}).then(() => { e.remove(); done(); });
   }
 
   // ---------- 「이번 계획」(SCN-03 ⓔ) ----------
@@ -373,22 +395,28 @@ export async function createApp(map, data) {
   // [확정]: 돈이 나가고 공사가 시작된다 — 작은 연출
   function commit() {
     if (!staged.length || busy || telling) return; const acts = staged; staged = []; cancelPick(false);
-    const r = step(run, { t: "commit", actions: acts }); saveRun(run); restage(); world.sync(S()); audio.play("commit"); let k = 0;
+    const r = step(run, { t: "commit", actions: acts }); saveRun(run); restage(); world.showPlan([]); world.sync(S(), true); audio.play("commit"); let k = 0;
     r.results.forEach((x, i) => { if (!x.ok) return; const a = acts[i], id = a.blockId, p = id && world.near(id); setTimeout(() => { if (p) { fx.dust(p[0], p[1], 18); fx.sparkle(p[0], p[1], "#6ee7a0", 26); fx.floaty("착공", p[0], p[1] - 20, "#3ddc91", 22); } else { fx.sparkle(innerWidth / 2, innerHeight / 2, "#ffcf4a", 40); fx.floaty(`${actName2(a)} ${a.type === "event" ? "+" + fmt(x.preview.score) : "시행"}`, innerWidth / 2, innerHeight * 0.45, "#ffcf4a", 26); audio.play("good"); } }, k++ * 170); });
     render();
   }
   const actName2 = (a) => (a.cardId ? card(a.cardId).name : "철거");
 
   // ================= 진행(SCN-05) =================
+  /** 완공되는 건물이 화면 밖이면 그쪽으로 먼저 간다 — 안 보이는 데서 터지면 보람이 없다. 보이면 카메라를 건드리지 않는다 */
+  async function lookAt(b) {
+    const s = world.place(b), p = map.screenOf(s.cx, s.cn, 10), m = innerWidth <= 700 ? 40 : 120; if (p && p[0] > m && p[0] < innerWidth - m && p[1] > 110 && p[1] < innerHeight - 190) return;
+    map.flyTo(s.cx, s.cn, Math.min(1900, map.camera.position.distanceTo(map.controls.target)), calm() ? 0 : 420 / SPEEDS[speed]); await wait(440 / SPEEDS[speed]);
+  }
   async function advance(how) {
     if (busy || telling || S().phase !== "run") return;
     if (staged.length) { toast("이번 계획을 확정하거나 뺀다", "warn"); Q("stage").classList.add("nudge"); setTimeout(() => Q("stage")?.classList.remove("nudge"), 500); audio.play("warn"); return; }
     if (S().recruits.some((c) => c.st === "won") && !advance.asked) { advance.asked = true; toast("유치한 기업이 자리를 기다린다", "hand"); return; }
-    advance.asked = false; busy = true; coach.refresh(); lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy");
+    advance.asked = false; busy = true; coach.refresh(); lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy"); world.showPlan([]); paint();
     const m0 = S().month, months = advanceMonths(run, how), v = SPEEDS[speed]; saveRun(run); restage();
     const all = months.flatMap((r) => r.stops); lastStops = all; let done = 0;
     for (const r of months) { // 지나가는 달: 달마다 공사가 올라가고 완공이 터진다
-      const risen = world.sync(r.state, true); done += risen.length; audio.play("month"); const T = Q("res").querySelector(".date b:not(.num)"); if (T) T.textContent = ym(r.state.month);
+      const next = Object.keys(r.state.buildings).find((id) => !world.has(id)); if (next) await lookAt(r.state.buildings[next]);
+      const risen = world.sync(r.state, true); done += risen.length; audio.play("month"); map.passMonth(START.m + r.state.month, calm() ? 0 : (months.length > 1 ? 420 : 520) / v); renderRes(r.state);
       let i = 0;
       for (const [bid, s] of risen) { const b = r.state.buildings[bid]; setTimeout(() => { const p = map.screenOf(s.cx, s.cn, s.h + 6); audio.play("build"); if (!p) return; fx.dust(p[0], p[1] + 20, 26); fx.sparkle(p[0], p[1], "#ffcf4a", 30); fx.floaty(`완공 +${fmt(b.score)}`, p[0], p[1] - 10, "#ffcf4a", 24); if (s.card.tier === "L" || s.card.tier === "LM") { fx.show(4, 1.1); fx.shake(true); } }, (120 + i++ * 330) / v); }
       await wait(((months.length > 1 ? 300 : 160) + Math.min(3, risen.length) * 240) / v);
@@ -537,7 +565,7 @@ export async function createApp(map, data) {
   function toast(text, icon = "check") { ui.querySelector(".toast")?.remove(); const t = h(`<div class="toast" role="status">${ic(icon)}<span></span></div>`); t.lastElementChild.textContent = text; ui.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
 
   // 검수 약속(scripts/qa/sim_test.py)
-  window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
+  window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get planned() { return world.planned; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
   const q = new URLSearchParams(location.hash.slice(1)); if (location.hash) history.replaceState(null, "", location.pathname);
   if (LADDER.includes(q.get("task"))) brief(q.get("task"), +q.get("seed") || newSeed()); else if (+q.get("seed")) brief("t1", +q.get("seed")); else if (q.has("ladder")) ladder(); else home();
 }

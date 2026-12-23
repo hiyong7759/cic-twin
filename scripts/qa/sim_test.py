@@ -170,9 +170,9 @@ def plan(p):
     c0 = S(pg, "state.cash"); js(pg, '[data-k="bor"]'); pg.wait_for_timeout(200); need(S(pg, "state.cash") - c0 == 500 and S(pg, "state.debt") == 500, "FIN-03 차입은 바로 금고로"); js(pg, '.lenspanel [data-k="rep"]'); pg.wait_for_timeout(150); need(S(pg, "state.debt") == 0, "FIN-03 상환")
     js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(200); need(not vis(pg, ".lenspanel"), "SCN-03 렌즈를 다시 누르면 접힌다")
     build = [c for c in st["deck"] if c in ("daycare", "rowhouse", "pocketPark", "store", "busStop", "house")]
-    need(place_one(pg, build[0]) and place_one(pg, build[1]), "SCN-04 두 장을 이번 계획에 쌓는다"); need(S(pg, "staged.length") == 2, "SCN-04 확정 전에는 쌓이기만 한다"); need(S(pg, "state.projects.length") == 0, "SCN-04 확정 전에는 돈·공사가 움직이지 않는다")
+    need(place_one(pg, build[0]) and place_one(pg, build[1]), "SCN-04 두 장을 이번 계획에 쌓는다"); need(S(pg, "staged.length") == 2, "SCN-04 확정 전에는 쌓이기만 한다"); need(S(pg, "planned") == 2, "SCN-15 확정 전 계획이 지도에 옅은 모형으로 남는다"); need(S(pg, "state.projects.length") == 0, "SCN-04 확정 전에는 돈·공사가 움직이지 않는다")
     js(pg, '[data-k="adv"]'); pg.wait_for_timeout(200); need(S(pg, "state.month") == 0, "SCN-05 확정하지 않은 계획이 있으면 진행하지 않는다")
-    pg.keyboard.press("z"); pg.wait_for_timeout(150); need(S(pg, "staged.length") == 1, "SCN-04 빼기"); pg.keyboard.press("Enter"); pg.wait_for_timeout(300); need(S(pg, "state.projects.length") == 1, "SCN-04 Enter 로 확정")
+    pg.keyboard.press("z"); pg.wait_for_timeout(150); need(S(pg, "staged.length") == 1, "SCN-04 빼기"); pg.keyboard.press("Enter"); pg.wait_for_timeout(300); need(S(pg, "state.projects.length") == 1, "SCN-04 Enter 로 확정"); need(S(pg, "planned") == 0 and S(pg, "sites") == 1, "SCN-15 확정하면 옅은 모형이 공사 현장으로 바뀐다"); pg.wait_for_timeout(900); need(pg.locator(".flyer").count() == 0, "SCN-15 날아간 카드가 화면에 남지 않는다")
     pol = next(c for c in st["deck"] if S(pg, f"E.ctxOf(__sim.state).cardMap.get('{c}').kind") == "policy"); js(pg, f'.hand .card[data-id="{pol}"]'); pg.wait_for_timeout(250); need(vis(pg, '.vp [data-k="add"]'), "PRJ-04 제도는 자리를 고르지 않고 바로 값 카드"); pg.keyboard.press("Escape")
     js(pg, '.corner [data-k="set"]'); pg.wait_for_timeout(200); need(pg.locator('.setwin input[type=range]').count() == 2, "소리 설정(음악·효과음)"); js(pg, '.setwin [data-k="back"]')
     b.close()

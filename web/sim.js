@@ -45,7 +45,9 @@ const Y = (h) => h - minH;
 // 바닥: 지금 바닥 그림을 밝게(바닥 재질 색 한 곳, SCN-06). 조각 관리자가 이 함수로 재질을 만든다
 const terrain = createTerrain({ scene, renderer, index, Y });
 const baseGround = terrain.groundMaterial;
-terrain.groundMaterial = (m, tex) => { const mt = baseGround(m, tex); mt.color.setRGB(1.2, 1.26, 1.12); return mt; };
+// 계절 빛(SCN-15): 게임 달력의 달에 따라 땅 색만 조금 바꾼다. 봄 · 여름 · 가을 · 겨울, 보고 정함
+const SEASON = [[1.2, 1.26, 1.12], [1.12, 1.27, 1.04], [1.36, 1.2, 0.98], [1.26, 1.27, 1.32]], ground = new THREE.Color().setRGB(...SEASON[0]), groundTo = ground.clone();
+terrain.groundMaterial = (m, tex) => { const mt = baseGround(m, tex); mt.color.copy(ground); return mt; };
 // 하늘: 맑은 낮 고정(날씨·시각과 연결하지 않음, GEN-02)
 const sky = createSky({ scene, sun, hemi, ctx: { nightMats: [] }, label: document.createElement("span") });
 sky.setWeather("맑음"); sky.setSun(13.5);
@@ -240,7 +242,32 @@ controls.target.set(home[0], Y(heightAt(...home)), -home[1]); camera.position.se
 
 // 건물 벽 바탕 무늬가 어두워 게임 색이 칙칙해진다 → 이 화면의 건물 재질만 밝힌다(지도 화면은 그대로)
 const bright = () => { for (const g of bld.bgroup.children) for (const m of g.children ?? []) if (!m.material.userData.sim) { m.material.userData.sim = true; m.material.color.setScalar(1.22); } };
+// ---------- 시간이 흐르는 느낌(SCN-15): 달이 바뀌면 해가 한 번 기울었다 돌아오고 땅 색이 계절로 간다. 그림자는 다시 만들지 않는다 ----------
+const sun0 = { i: sun.intensity, c: sun.color.clone() }, dusk = new THREE.Color(0xff9a4d); let dayN = 0;
+function passMonth(month, ms = 420) {
+  groundTo.setRGB(...SEASON[Math.floor((((month - 3) % 12) + 12) % 12 / 3)]);
+  const from = ground.clone(), t0 = performance.now(), me = ++dayN; touch(ms + 60);
+  const paint = (t) => { ground.copy(from).lerp(groundTo, t); for (const T of tiles.all) if (T.gMesh) T.gMesh.material.color.copy(ground); const k = ms ? Math.sin(t * Math.PI) : 0; sun.intensity = sun0.i * (1 - 0.32 * k); sun.color.copy(sun0.c).lerp(dusk, 0.75 * k); };
+  if (!ms) return paint(1);
+  (function g() { if (me !== dayN) return; const t = Math.min(1, (performance.now() - t0) / ms); paint(t); if (t < 1) requestAnimationFrame(g); })();
+}
+// 구름 그림자: 부드러운 얼룩 몇 장이 도시 위를 천천히 지나간다. 낮은 화질에서는 만들지 않는다
+const clouds = new THREE.Group(); scene.add(clouds);
+{
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  for (const [x, y, r] of [[50, 66, 42], [82, 58, 38], [66, 80, 34], [36, 78, 26]]) { const d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, "rgba(28,38,84,.55)"); d.addColorStop(1, "rgba(28,38,84,0)"); g.fillStyle = d; g.fillRect(0, 0, 128, 128); }
+  const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, fog: false }), geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 6; i++) { const q = new THREE.Mesh(geo, m); q.scale.set(900 + i * 130, 1, 620 + i * 90); q.renderOrder = 4; q.userData = { x: i * 1150, z: ((i * 7) % 6 - 2.5) * 620 }; clouds.add(q); }
+}
+const moveClouds = (t) => { clouds.visible = quality.level > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches; if (clouds.visible) for (const q of clouds.children) q.position.set(((q.userData.x + t * 0.018) % 6900) - 3450 + home[0], 60, q.userData.z - home[1]); };
 // ---------- 매 프레임 ----------
+// 살아 있는 배경(크레인·구름): 가만히 있을 때도 띄엄띄엄 그린다. 낮은 화질에서는 하지 않고, 해 봐서 버거우면 이번에는 그만둔다(SCN-11)
+const AMBIENT = [0, 50, 33]; let ambBad = 0, ambLast = false;
+const ambient = (t, dt) => {
+  if (ambLast && dt > 45) ambBad++; ambLast = false;
+  if (!AMBIENT[quality.level] || ambBad > 20 || document.hidden || !app.ambient?.() || t - lastDraw < AMBIENT[quality.level]) return false;
+  return (ambLast = true);
+};
 const orbiting = () => controls.autoRotate;
 let tickN = 0, last = 0, lastDraw = 0, anim = 0, restAt = 0;
 const sunAt = new THREE.Vector3(1e9, 0, 0);
@@ -251,7 +278,7 @@ renderer.setAnimationLoop((t) => {
   const c = controls.target;                                                // 판 밖으로 너무 나가지 않게
   c.x = Math.max(-W * 0.6, Math.min(W * 0.6, c.x)); c.z = Math.max(-D * 0.6, Math.min(D * 0.6, c.z));
   const moved = controls.update(), live = moved || t < liveUntil || app.live?.();
-  if (!live && still) return;                                              // 바뀐 것이 없으면 그리지 않는다
+  if (!live && still && !ambient(t, dt)) return;                           // 바뀐 것이 없으면 그리지 않는다
   if (orbiting() && t - lastDraw < 30) return;                             // 첫 화면에서 도는 동안은 초당 30장이면 된다
   const q = LEVELS[quality.level];
   if (moved) restAt = t + 140;
@@ -261,11 +288,11 @@ renderer.setAnimationLoop((t) => {
   const gx = Math.round(c.x / 600) * 600, gz = Math.round(c.z / 600) * 600;  // 그림자 범위는 600m 씩만 따라온다
   if (sunAt.x !== gx || sunAt.z !== gz) { sunAt.set(gx, c.y, gz); sun.target.position.copy(sunAt); sun.position.copy(sunAt).add(sky.sunOff); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; }
   sky.skyDome.position.copy(camera.position);
-  app.frame?.(anim);
+  moveClouds(anim); app.frame?.(anim);
   draw();
 });
 
 initCredits(); bright();
 $("boot").remove();
-const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, blockAt, screenOf, flyTo, orbit, home, homeDist: 1650, app };
+const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);
