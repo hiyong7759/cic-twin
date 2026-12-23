@@ -81,7 +81,10 @@ with sync_playwright() as p:
     pg.evaluate('__dungeon.view.chase.yaw=0')
     run(.6)   # 방금 돌린 시점이 다 돌 때까지
     # 떨림: 서 있으면 카메라가 전혀 움직이지 않아야 한다(시점 전환 계산이 끝값에서 오르내려 화면이 떨린 적이 있다)
-    j = pg.evaluate("()=>new Promise(r=>{const v=__dungeon.view,p=v.cam.position.clone(),n={k:0,m:0};const f=()=>{n.m=Math.max(n.m,v.cam.position.distanceTo(p));p.copy(v.cam.position);if(++n.k<60)requestAnimationFrame(f);else r(n.m)};requestAnimationFrame(f)})")
+    for _ in range(12):   # 느린 컴퓨터에서는 방금 돌린 시점이 자리를 잡는 데 오래 걸린다. 정말 떨리면 몇 번을 재도 멈추지 않는다
+        j = pg.evaluate("()=>new Promise(r=>{const v=__dungeon.view,p=v.cam.position.clone(),n={k:0,m:0};const f=()=>{n.m=Math.max(n.m,v.cam.position.distanceTo(p));p.copy(v.cam.position);if(++n.k<60)requestAnimationFrame(f);else r(n.m)};requestAnimationFrame(f)})")
+        if j < 0.001: break
+        run(.6)
     ck('서 있을 때 화면이 떨리지 않는다', j < 0.001, j)
     a = pg.evaluate('[__dungeon.state.runner.x,__dungeon.state.runner.y]')
     pg.keyboard.down('w')

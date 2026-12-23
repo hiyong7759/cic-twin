@@ -8,6 +8,7 @@ export const DEF = {
   quality: 'auto', bright: 100, glow: 100, fps: false,           // 그림 품질, 밝기 %, 빛 번짐 %, 초당 장면 수 보기
   foe: 'red', walkT: false, namesT: false, swap: false,           // 적·위험 표시 색(red·yellow·white·sky), 걷기·이름 보기를 누를 때마다 바꾸기, 좌우 스틱 바꾸기
   mono: false, away: true,                                       // 양쪽 귀에 같은 소리, 다른 창으로 가면 소리 끄기
+  loot: 'all', mapN: false, mapW: 110,                           // 떨어진 장비 이름표 거르기(all·magic·rare·up), 작은 지도 북쪽 고정, 작은 지도에 보이는 너비(m)
   bagSort: 'new',                                                // 가방 줄 세우기: new 들어온 차례, grade 등급 높은 것부터, kind 종류끼리
   sensM: 100, sensP: 100, invY: false, dead: 22, rumble: 100,    // 마우스·패드 시점 감도 %, 상하 반전, 스틱이 반응하기 시작하는 기울기 %, 진동 세기 %
 };

@@ -119,6 +119,18 @@ with sync_playwright() as p:
     check("도착하면 표시가 지워짐", until(f"!{V}.mark", 10))
     check("처음 안내가 한 번 떴음", "city" in js("localStorage.getItem('dungeon.coach') || ''"), js("localStorage.getItem('dungeon.coach')"))
 
+    # ── 줍기·작은 지도·계속 달리기 ──
+    DROP = """window.__dungeon.patch(st => { const R = st.runner, a = st.gear.arm; st.ground = [[0, 0.6], [1, 0.9], [2, 1.2], [0, 0.3]].map(([g, d], i) => ({ id: 'h' + i, kind: 'item', item: { ...structuredClone(a), id: 'hi' + i, grade: g, up: 0, kind: 'part', chips: [] }, x: R.x + d, y: R.y, where: st.mode })); return st; })"""
+    js(DROP); frames(); R = js(f"{V}.labelRects.filter(r => r.id.startsWith('h')).map(r => [r.x0, r.x1, r.t0, r.t1])")
+    lap = sum(1 for i in range(len(R)) for j in range(i) if R[i][0] < R[j][1] - 7 and R[i][1] > R[j][0] + 7 and R[i][2] < R[j][3] - 4 and R[i][3] > R[j][2] + 4)
+    check("겹친 자리에 떨어진 장비 넷의 이름표가 서로 겹치지 않음", len(R) == 4 and lap == 0, R)
+    if os.environ.get("SHOT9"): page.screenshot(path=os.environ["SHOT9"])
+    tab("게임"); js(f"({ROW % '떨어진 장비 이름표'}).querySelectorAll('button')[1].click()"); js(f"({ROW % '작은 지도 방향'}).querySelectorAll('button')[1].click()"); leave()
+    check("마법 이상만 보이게 거름", js(f"{V}.labelRects.filter(r => r.id.startsWith('h')).length") == 2 and js(f"{V}.mapN") is True)
+    page.keyboard.down("f"); left = until("window.__dungeon.state.ground.length === 2", 10); time.sleep(0.8); page.keyboard.up("f")
+    check("줍기 단추를 누르고 있으면 보이는 것만 이어서 주움", left and js("window.__dungeon.state.ground.every(d => d.item.grade === 0)"), js("window.__dungeon.state.ground.length"))
+    key("x"); go = until(f"{MV} > 3", 5); key("d"); stop = until(f"!{MV}", 5); check("계속 달리기: 손을 떼도 달리고 이동 키를 누르면 멈춤", go and stop, (go, stop))
+
     # ── 저장 칸과 저장 파일 ──
     PICK = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent.startsWith('%s')).click()"
     TITLE = "document.querySelector('#menu').classList.contains('p-title')"
