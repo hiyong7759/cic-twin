@@ -267,7 +267,7 @@ function groundItemAt(all = false) {
     return best;
   }
   if (mouse.overUi) return null;
-  const hit = (view.labelRects || []).find((q) => mouse.x >= q.x0 && mouse.x <= q.x1 && mouse.y >= q.y0 && mouse.y <= q.y1 && list.some((d) => d.id === q.id));   // 이름표 글자 위에 있으면 그것(장르 관례)
+  const hit = (view.labelRects || []).find((q) => mouse.x >= q.x0 * UI && mouse.x <= q.x1 * UI && mouse.y >= q.y0 * UI && mouse.y <= q.y1 * UI && list.some((d) => d.id === q.id));   // 이름표 글자 위에 있으면 그것(장르 관례)
   if (hit) return list.find((d) => d.id === hit.id);
   let best = null, bd = 1.3;
   for (const d of list) { const g = Math.hypot(d.x - mouse.gx, d.y - mouse.gy); if (g < bd) { bd = g; best = d; } }
@@ -658,7 +658,7 @@ const DMG_COLOR = { 전기: '#8fe6ff', 물: '#7fa8ff', 열: '#ff9a5a', 바이러
 function num(x, y, text, color, small) {
   const box = $('#nums'); if (box.childElementCount > 30 || (small && !opt.nums)) return;
   const [sx, sy, ok] = view.toScreen(x, y, 2); if (!ok) return;
-  const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.style.fontSize = '12px';
+  const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.className = 'sm';
   box.append(e); setTimeout(() => e.remove(), 800);
 }
 // 같은 알림이 이미 떠 있으면 새로 쌓지 않고 몇 번인지만 센다. 지나간 알림은 멈춤 메뉴의 「지난 알림」에서 다시 본다
@@ -692,7 +692,7 @@ function coachTick() {
   box.replaceChildren(el('b', {}, t), el('p', {}, ...rich(x))); box.hidden = false; SFX.ui();
 }
 function edgeMarks() {
-  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak) : [], x0 = 70, x1 = innerWidth - 70, y0 = 110, y1 = innerHeight - 190, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
+  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak) : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 190 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
   for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1) continue; if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy, k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
   while (box.childElementCount > out.length) box.lastChild.remove(); while (box.childElementCount < out.length) box.append(el('i'));
   out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.boss ? 'boss' : ''; });
@@ -767,7 +767,7 @@ function renderHud(force) {
   if (gd) {
     let an = $('#gtipAt'); if (!an) { an = el('div', { id: 'gtipAt', style: 'position:fixed;width:1px;height:1px;pointer-events:none' }); document.body.append(an); }
     const [gx, gy, gok] = view.toScreen(gd.x, gd.y, 0.2), lb = (view.labelRects || []).find((q) => q.id === gd.id);   // 이름표 옆에 — 위로 쌓인 다른 이름표를 덮지 않게. 패드 조준으로 가리켜도 같은 자리
-    an.style.left = (lb ? lb.x1 : gok ? gx : mouse.x) + 'px'; an.style.top = (lb ? (lb.t0 + lb.t1) / 2 : gok ? gy - 24 : mouse.y - 24) + 'px';
+    an.style.left = (lb ? lb.x1 * UI : gok ? gx : mouse.x) + 'px'; an.style.top = (lb ? (lb.t0 + lb.t1) / 2 * UI : gok ? gy - 24 : mouse.y - 24) + 'px';
     if (groundTip !== gd.id) { groundTip = gd.id; const tip = itemTip(gd.item, gd.item.kind === 'chip' ? 'chip' : 'part', false); tip.rows = tip.rows.filter((r) => !(Array.isArray(r) && /끼우기$|강화 비용|\{lock\}|끌어서/.test(r[1]))).concat([['d', dev.pad ? '{pick} 로 줍는다' : '이름표를 누르거나 {pick} 로 줍는다']]); showTip(tip, an); }
   } else if (groundTip) { groundTip = null; hideTip(); }
   // 위 가운데: 보스 > 겨눈 몹
@@ -1052,14 +1052,23 @@ function openPicker(i, anchor) {
   pk.replaceChildren(...[...owned.map((id) => { const s = el('div', { class: 'slot', style: skillTint(id), on: () => pickOne(id) }, skillIc(id)); s.addEventListener('mouseenter', () => showTip(skillTip(id), s)); s.addEventListener('mouseleave', hideTip); return s; }),
     owned.length ? (cur ? el('button', { class: 'none', on: () => pickOne(null) }, '비우기') : null) : el('div', { class: 'none', style: 'grid-column:1/-1;width:220px;color:var(--dim)' }, '아직 생긴 스킬이 없다. 싸우고 걷고 피하다 보면 생긴다.')].filter(Boolean));
   const r = anchor.getBoundingClientRect();
-  pk.hidden = false; pk.style.left = Math.max(8, r.left - 80) + 'px'; pk.style.top = (r.top - pk.offsetHeight - 8) + 'px';
+  pk.hidden = false; pk.style.left = Math.max(8, r.left / UI - 80) + 'px'; pk.style.top = (r.top - pk.getBoundingClientRect().height - 8) / UI + 'px';
 }
 function hidePicker() { $('#picker').hidden = true; }
 
 // 가방·장비(I): 개조 부위 셋 + 칸 나뉜 가방 + 재화. 부품·칩은 끌어서 끼우고(GER-01, GER-13), 크롬을 오른쪽 단추로 집고 물건을 누르면 강화(GER-08)
 // 칸 크기는 창에 맞춘다: 몸 그림(7칸 높이)·가방 12×5·재화가 옆 창 안에 한 번에 들어오게(28~42 px)
 let CELL = 38;
-const fitCell = () => { const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dockh')) || 208; CELL = Math.max(28, Math.min(42, Math.floor((Math.min(570, innerWidth * 0.42) - 48) / 12), Math.floor((innerHeight - dock - 244) / 12))); };
+// 표시 크기: 자동이면 높이 1000 px 를 1배로 보고 큰 화면일수록 키운다. 고른 값도 화면 밖으로 넘치지 않을 만큼만 쓴다
+let UI = 1;
+function fitUi() {
+  const auto = Math.max(1, Math.min(2, innerHeight / 1000, innerWidth / 1700)), k = opt.ui ? Math.min(opt.ui / 100, Math.max(1, Math.min(innerWidth / 1000, innerHeight / 620))) : auto, root = document.documentElement;
+  UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('narrow', innerWidth / UI <= 1040);
+  if (view && view.ui !== UI) { view.ui = UI; view.resize(); }
+  hideTip(); if (state) { hidePicker(); renderPanels(); }
+}
+addEventListener('resize', fitUi);
+const fitCell = () => { const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dockh')) || 208; CELL = Math.max(28, Math.min(42, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 48) / 12), Math.floor((innerHeight / UI - dock - 244) / 12))); };
 const SIZE = { arm: [2, 3], skin: [2, 3], nerve: [2, 2], chip: [1, 1] };
 const PAPER = { arm: [1, 2.2, 2, 3], nerve: [9, 0.6, 2, 2], skin: [9, 3.5, 2, 3] };   // 장비 칸 자리·크기(칸)
 // 러너 몸 그림: 부위마다 선이 그 칸으로 이어진다(어느 칸이 몸의 어디인지). 12×7 칸을 100 배 한 자리
@@ -1163,7 +1172,7 @@ function itemEl(it, kind, fitted, box) {
     if (armedUpgrade) { armedUpgrade = false; act({ t: 'upgrade', item: it.id }); renderPanels(); return; }
     if (fitted && kind === 'part') return;
     drag = { it, kind, el: e.cloneNode(true), sx: ev.clientX, sy: ev.clientY, moved: false };
-    drag.el.style.cssText += ';position:fixed;pointer-events:none;z-index:30;opacity:.85';
+    drag.el.style.cssText += ';position:fixed;pointer-events:none;z-index:30;opacity:.85;zoom:' + UI;
     hideTip();
   });
   return e;
@@ -1171,7 +1180,7 @@ function itemEl(it, kind, fitted, box) {
 const attrHex = (a) => ({ 전기: '#5fd8ff', 물: '#3c7bff', 열: '#ff6a2a', 바이러스: '#6bff6b' }[a] || '#fff');
 function moveDrag(e) {
   if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) { drag.moved = true; document.body.append(drag.el); }
-  if (drag.moved) { drag.el.style.left = e.clientX - 18 + 'px'; drag.el.style.top = e.clientY - 18 + 'px'; }
+  if (drag.moved) { drag.el.style.left = e.clientX / UI - 18 + 'px'; drag.el.style.top = e.clientY / UI - 18 + 'px'; }
   for (const b of document.querySelectorAll('.eq')) b.classList.toggle('drop', !!drag.moved && inside(b, e) && (drag.kind === 'chip' ? !!state.gear[b.dataset.slot] : b.dataset.slot === drag.it.slot));
 }
 const inside = (node, e) => { const r = node.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
@@ -1348,7 +1357,7 @@ const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get,
 const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1357,6 +1366,7 @@ function optRows(tab) {
     optPick('loot', '떨어진 장비 이름표', '거른 장비는 작은 점으로만 보이고 줍기 단추로도 줍지 않는다. 크롬·재료는 늘 보인다. {names} 를 누르는 동안은 모두 보인다.', [['all', '모두'], ['magic', '마법 이상'], ['rare', '희귀만'], ['up', '지금보다 나은 것']]),
     optPick('mapN', '작은 지도 방향', '뒤따라가는 시점에서 지도의 위쪽을 무엇으로 할지.', [[false, '보는 쪽이 위'], [true, '북쪽이 위']]),
     optPick('mapW', '작은 지도 범위', '도시에서 작은 지도에 얼마나 넓게 보일지.', [[70, '가깝게'], [110, '보통'], [170, '넓게']]),
+    optPick('ui', '화면 표시 크기', '구슬·지도·창·메뉴의 크기. 자동은 큰 화면에서 저절로 키운다. 화면 밖으로 넘칠 만큼은 커지지 않는다.', [[0, '자동'], [85, '85%'], [100, '100%'], [115, '115%'], [130, '130%'], [150, '150%'], [175, '175%'], [200, '200%']]),
     optNum('text', '글자 크기', '창·알림·안내의 글자를 키운다.', 90, 130),
     optPick('nums', '피해 숫자', '때릴 때마다 뜨는 숫자. 맞은 피해와 봉인 글자는 꺼도 보인다.'),
     optPick('calm', '번쩍임 줄이기', '맞았을 때·스킬·보상의 번쩍임을 약하게 한다. 눈이 피로하거나 빛에 민감하면 켠다.'),
@@ -1455,7 +1465,7 @@ const PAGES = {
 // 설정 값을 화면·카메라·글자에 먹인다
 function applyOpt(k, v) {
   const root = document.documentElement;
-  if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') view.post.bright(v / 100); else if (k === 'glow') view.post.glow(v / 100);
+  if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') view.post.bright(v / 100); else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
   else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;
@@ -1471,17 +1481,17 @@ function tipEl(t) {
 }
 function showTip(t, anchor) {
   const tip = $('#tip'); tip.replaceChildren(...tipEl(t).childNodes); tip.hidden = false;
-  const r = anchor.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const r = anchor.getBoundingClientRect(), { width: w, height: h } = tip.getBoundingClientRect();   // 배율이 든 화면 자리로 셈하고, 넣을 때 배율로 나눈다
   let x = r.left + r.width / 2 - w / 2, y = r.top - h - 8;
   if (y < 8) y = r.bottom + 8;
   // 옆 창(가방·기술) 안의 칸이면 설명은 창 바깥 화면 쪽에 칸 높이로 띄운다 — 다른 장비 칸을 덮지 않게(PoE2 와 같은 자리)
   const pn = anchor.closest('.panel'); if (anchor.id === 'gtipAt') { x = r.left + 14; if (x + w > innerWidth - 8) x = r.left - w - 170; y = r.top - h / 2; }
   if (pn) { const pr = pn.getBoundingClientRect(); x = pn.classList.contains('right') ? pr.left - w - 10 : pr.right + 10; y = r.top + r.height / 2 - h / 2; }
-  x = Math.max(8, Math.min(innerWidth - w - 8, x)); tip.style.left = x + 'px'; tip.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px';
+  x = Math.max(8, Math.min(innerWidth - w - 8, x)); y = Math.max(8, Math.min(innerHeight - h - 8, y)); tip.style.left = x / UI + 'px'; tip.style.top = y / UI + 'px';
   // 지금 낀 것을 바로 옆에 나란히 — 하나씩 번갈아 보며 외우지 않게. 자리가 없으면 띄우지 않는다
   const c = $('#tip2'); c.hidden = !t.cmp; if (!t.cmp) return;
   c.replaceChildren(el('em', {}, t.cmp.mark), ...tipEl({ ...t.cmp, rows: t.cmp.rows.filter((r) => !(Array.isArray(r) && /강화 비용|\{lock\}/.test(r[1]))) }).childNodes);
-  const cw = c.offsetWidth, left = pn?.classList.contains('right') || x + w + cw + 12 > innerWidth, cx = left ? x - cw - 8 : x + w + 8;
-  if (cx < 8) { c.hidden = true; return; } c.style.left = cx + 'px'; c.style.top = Math.max(8, Math.min(innerHeight - c.offsetHeight - 8, parseFloat(tip.style.top))) + 'px';
+  const { width: cw, height: ch } = c.getBoundingClientRect(), left = pn?.classList.contains('right') || x + w + cw + 12 > innerWidth, cx = left ? x - cw - 8 : x + w + 8;
+  if (cx < 8) { c.hidden = true; return; } c.style.left = cx / UI + 'px'; c.style.top = Math.max(8, Math.min(innerHeight - ch - 8, y)) / UI + 'px';
 }
 function hideTip() { $('#tip').hidden = $('#tip2').hidden = true; }

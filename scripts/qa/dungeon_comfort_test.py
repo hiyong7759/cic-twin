@@ -150,6 +150,20 @@ with sync_playwright() as p:
     if os.environ.get("SHOT12"): page.screenshot(path=os.environ["SHOT12"])
     key("k")
 
+    # ── 큰 화면에서 함께 커지고 누르는 자리도 맞는지 ──
+    page.set_viewport_size({"width": 2560, "height": 1440}); frames(); frames(); ui = js(f"{V}.ui"); orb = js("document.querySelector('#lifeOrb').getBoundingClientRect().width / innerHeight")
+    check("큰 화면에서 구슬·지도가 저절로 커짐", 1.3 < ui <= 2 and 0.13 < orb < 0.18, (ui, orb))
+    js(DROP.replace("[[0, 0.6], [1, 0.9], [2, 1.2], [0, 0.3]]", "[[2, 2.5]]")); frames(); q = js(f"(() => {{ const r = {V}.labelRects.find(r => r.id === 'h0'), u = {V}.ui; return [(r.x0 + r.x1) / 2 * u, (r.t0 + r.t1) / 2 * u, r.x1 * u]; }})()"); page.mouse.move(q[0], q[1]); frames(); time.sleep(0.3)
+    near = js("(() => { const e = document.querySelector('#tip'), r = e.getBoundingClientRect(); return [e.hidden, r.left, r.right, r.top, r.bottom]; })()"); check("커진 이름표를 가리키면 바로 옆에 설명이 뜸", not near[0] and abs(near[1] - q[2]) < 60 and near[3] >= 0 and near[4] <= 1440, (q, near))
+    js("window.__dungeon.patch(st => { st.ground = []; return st; })"); page.mouse.move(1200, 700); key("Tab"); frames(); frames()
+    gate = js(f"(() => {{ const v = {V}, r = v.mapRifts[0]; return [r.id, v.riftOnMap(r.x * v.ui, r.y * v.ui)?.id]; }})()"); check("커진 큰 지도에서도 문을 누르는 자리가 맞음", gate[0] == gate[1], gate)
+    key("Tab"); key("i"); box = js(f"(() => {{ const e = {ITEM % 'zz'} || document.querySelector('#panelR .grid .item'), r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+    page.mouse.move(*box); page.mouse.down(); page.mouse.move(box[0] - 90, box[1] + 60, steps=4); frames()
+    drag = js("(() => { const e = [...document.body.children].filter(e => e.style.pointerEvents === 'none' && e.style.position === 'fixed' && e.classList.contains('item')).pop(); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+    page.mouse.move(*box); page.mouse.up(); check("끄는 물건이 마우스를 따라옴", bool(drag) and drag[0] <= box[0] - 90 <= drag[2] and drag[1] <= box[1] + 60 <= drag[3], (box, drag))
+    fit = js("(() => { const p = document.querySelector('#panelR').getBoundingClientRect(), o = document.querySelector('#manaNum').getBoundingClientRect(); return [p.bottom, o.top]; })()"); check("커져도 창이 구슬을 덮지 않음", fit[0] <= fit[1] + 2, fit)
+    key("i"); page.set_viewport_size({"width": 1440, "height": 810}); frames(); frames(); check("작아지면 원래 크기로 돌아옴", js(f"{V}.ui") == 1)
+
     # ── 사진 찍기·장 수 제한 ──
     key("p"); hid = js("[getComputedStyle(document.querySelector('#hud')).visibility, getComputedStyle(document.querySelector('#over')).visibility]")
     with page.expect_download() as d: page.keyboard.press("Enter")
@@ -164,7 +178,10 @@ with sync_playwright() as p:
     # ── 이번 판 요약 ──
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.gave", 60)
     js("window.__dungeon.patch(st => { st.run.gave = { '기본 공격': 300, 감염: 100 }; st.run.took = { 추격: 40 }; st.lastHit = { src: '추격', attr: null, v: 9 }; st.runner.hp = 0.01; st.runner.roll = 0; for (const m of st.cb.mobs) { m.x = st.runner.x + 0.5; m.y = st.runner.y; } return st; })")
-    until("document.querySelector('#center').dataset.kind === 'dead'", 60); t = js("document.querySelector('.recap')?.textContent || ''"); check("쓰러지면 무엇으로 깎고 무엇에 맞았는지 보임", "기본 공격" in t and "감염" in t and "추격" in t and "%" in t, t)
+    for _ in range(60):                                     # 몹이 먼저 봉인되면 못 맞으므로 쓰러질 때까지 되풀이한다
+        if until("document.querySelector('#center').dataset.kind === 'dead'", 0.5): break
+        js("window.__dungeon.state.mode === 'rift' && window.__dungeon.patch(st => { st.runner.hp = 0.01; st.runner.roll = 0; for (const m of st.cb.mobs) { m.x = st.runner.x + 0.5; m.y = st.runner.y; } return st; })")
+    t = js("document.querySelector('.recap')?.textContent || ''"); check("쓰러지면 무엇으로 깎고 무엇에 맞았는지 보임", "기본 공격" in t and "감염" in t and "추격" in t and "%" in t, t)
     if os.environ.get("SHOT14"): time.sleep(0.5); page.screenshot(path=os.environ["SHOT14"])
     js("[...document.querySelectorAll('#center button')].find(e => e.textContent.includes('도시로')).click()"); until("window.__dungeon.state.mode === 'field'"); frames()
 
