@@ -132,12 +132,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const xs = blocks.flatMap((b) => b.poly.map((p) => p[0])), zs = blocks.flatMap((b) => b.poly.map((p) => -p[1]));
   const X0 = Math.min(...xs), X1 = Math.max(...xs), Z0 = Math.min(...zs), Z1 = Math.max(...zs);
   const need = tiles.all.filter((T) => T.x1 > X0 && T.x0 < X1 && T.z1 > Z0 && T.z0 < Z1), bar = $("boot").querySelector("[data-bar]");
-  const fails = new Map(), okay = (T) => T.hb && T.data === 2;
-  camera.position.set(0, 1500, 1); controls.target.set(0, 30, 0); controls.update();
+  const xm = xs.sort((a, b) => a - b)[xs.length >> 1], zm = zs.sort((a, b) => a - b)[zs.length >> 1], NEAR = 900, H0 = 2000; // 건물은 첫 화면 한가운데 0.9km 만 기다린다. 둘레는 시작한 뒤 채워진다
+  const fails = new Map(), close = (T) => Math.hypot(Math.max(T.x0 - xm, 0, xm - T.x1), Math.max(T.z0 - zm, 0, zm - T.z1)) < NEAR, okay = (T) => T.hb && (T.data === 2 || !close(T));
+  camera.position.set(xm, H0, zm + 1); controls.target.set(xm, 30, zm); controls.update();   // 처음엔 멀리서 본 것처럼 가벼운 바닥 그림만 받고, 선명한 것은 시작한 뒤 바꿔 끼운다
   for (;;) {
     const done = need.filter(okay).length; if (bar) bar.style.width = `${Math.round((done / need.length) * 100)}%`;
     if (done === need.length || need.every((T) => okay(T) || (fails.get(T) ?? 0) > 200)) break;   // 끝내 못 받은 조각은 비워 두고 시작한다
-    tiles.tick(3000, 3000, false); for (const T of need) if (!okay(T)) fails.set(T, (fails.get(T) ?? 0) + (T.gLoading || T.data === 1 ? 0 : 1));
+    tiles.tick(9000, 9000, false, (T) => (!need.includes(T) ? "all" : close(T) ? null : "data")); for (const T of need) if (!okay(T)) fails.set(T, (fails.get(T) ?? 0) + (T.gLoading || T.data === 1 ? 0 : 1));
     await sleep(30);
   }
 }

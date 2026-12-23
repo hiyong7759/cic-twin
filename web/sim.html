@@ -8,6 +8,9 @@
 <meta name="description" content="충북혁신도시 지도 위에서 하는 도시 키우기 게임입니다. 화면의 숫자는 실제 자료가 아닙니다.">
 <meta name="theme-color" content="#bfe9ff">
 <link rel="stylesheet" href="./game/ui/sim.css">
+<!-- 큰 자료와 깊은 코드를 먼저 받기 시작한다: 코드가 다 온 뒤에야 받으면 휴대폰 회선에서 그만큼 늦게 열린다(SCN-11) -->
+<link rel="modulepreload" href="./vendor/three.module.js"><link rel="modulepreload" href="./game/ui/app.js"><link rel="modulepreload" href="./game/engine/index.js">
+<link rel="preload" as="fetch" crossorigin href="./data/game/blocks.json"><link rel="preload" as="fetch" crossorigin href="./data/outer.json">
 </head>
 <body>
 <canvas id="c"></canvas>

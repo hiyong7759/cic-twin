@@ -89,17 +89,19 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected, 
   }
   // 필요한 조각을 시작한다 — 화면 안 조각을 먼저, 그다음 가까운 순. 시작한 일의 수를 돌려줌.
   // onlyView: 화면 안 조각만 시작(첫 화면 기다릴 때). 내리는 기준은 거리 그대로다.
-  function tick(rg = GROUND_R, rd = DATA_R, onlyView = false) {
+  // skip(T) 가 'all' 이면 그 조각은 건너뛰고 'data' 면 건물만 건너뛴다(/sim 의 첫 화면이 꼭 필요한 조각만 받으려고). 없으면 거리로만 고른다
+  function tick(rg = GROUND_R, rd = DATA_R, onlyView = false, skip = null) {
     const c = camera.position, now = performance.now(), inView = viewTest();
     let started = 0;
     const order = all.map((T) => ({ T, d: near(T, c), v: inView(T) })).sort((a, b) => (b.v - a.v) || (a.d - b.d));
     for (const { T, d, v } of order) {
       if (onlyView && !v) continue;
+      const sk = skip?.(T); if (sk === "all") continue;
       if (d < rg) {
         const want = wantLod(d, T.gl);
         if (!T.gLoading && T.gl !== want && pending < MAX_PENDING && now - T.gFail > 3000) { loadGround(T, want); started++; }
       } else if (T.gMesh && !T.gLoading && d > GROUND_R * 1.15) unloadGround(T);
-      if (d < rd) { if (T.data === 0 && pending < MAX_PENDING && now - T.dFail > 3000) { loadData(T); started++; } }
+      if (d < rd && sk !== "data") { if (T.data === 0 && pending < MAX_PENDING && now - T.dFail > 3000) { loadData(T); started++; } }
       else if (T.data === 2 && d > UNLOAD_R && !holdsSelected(T)) unloadData(T);
     }
     return started;
