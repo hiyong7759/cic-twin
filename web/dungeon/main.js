@@ -779,7 +779,7 @@ function handleFx(fx) {
 case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
       case 'clear': SFX.boom(); clearBox(f); break;
       case 'upgrade': { const it = [...Object.values(state.gear), ...allItems()].find((q) => q?.id === f.item); SFX.stamp(); rumble(0.2, 0.4, 120); lit(f.item); toast(`강화 +${f.up}${it?.slot ? change({ ...it, up: it.up - 1 }, it) : ''}`); break; }
-      case 'merge': SFX.loot(); lit(f.item.id); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
+      case 'merge': if (mergeRun) { mergeRun.push(f.item); log(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break; } SFX.loot(); lit(f.item.id); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
     }
   }
 }
@@ -1321,6 +1321,14 @@ const PAPER = { arm: [1, 2.2, 2, 3], nerve: [9, 0.6, 2, 2], skin: [9, 3.5, 2, 3]
 // 러너 몸 그림: 부위마다 선이 그 칸으로 이어진다(어느 칸이 몸의 어디인지). 12×7 칸을 100 배 한 자리
 const BODY = `<svg viewBox="0 0 1200 700" aria-hidden="true"><g fill="#1b1244" stroke="#7a66cc" stroke-width="5" stroke-linejoin="round" transform="translate(48 4) scale(.92)"><path d="M600 24Q662 24 662 96 658 160 600 172 542 160 538 96 538 24 600 24Z"/><path d="M566 176H634L640 206 742 236 764 300 726 330 712 300 704 420 716 470H484L496 420 488 300 474 330 436 300 458 236 560 206Z"/><path d="M434 312 474 342 452 440 432 520 396 512 408 430ZM766 312 726 342 748 440 768 520 804 512 792 430Z"/><path d="M486 482H594L588 690H516ZM714 482H606L612 690H684Z"/></g><g fill="none" stroke="#19f0ff" stroke-width="4" opacity=".8"><path d="M325 385H410L442 400"/><path d="M880 165H760L638 90"/><path d="M880 500H830L684 326"/></g><g fill="#19f0ff"><circle cx="442" cy="400" r="11"/><circle cx="638" cy="90" r="11"/><circle cx="684" cy="326" r="11"/></g></svg>`;
 const coins = (v) => (v >= 1e5 ? Math.floor(v / 1e4) + '만' : String(Math.floor(v)));   // 재화 칸에 들어가는 길이로
+// 한 번에 모두 합성: 열여덟 번이면 알림도 열여덟 줄이라 마지막 넷만 남았다. 무엇이 몇 개 나왔는지 한 줄로 말하고, 나온 것을 모두 빛낸다(하나하나는 지난 알림에 남긴다)
+let mergeRun = null;
+function mergeAll(merges, N) {
+  mergeRun = []; for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); }
+  const M = mergeRun; mergeRun = null; if (!M.length) return renderPanels();
+  const n = {}; for (const x of M) n[x.grade] = (n[x.grade] || 0) + 1; const top = Math.max(...Object.keys(n).map(Number));
+  SFX.loot(); lit(...M.map((x) => x.id)); toast(`합성 ${M.length}번 — ${Object.entries(n).sort((a, b) => b[0] - a[0]).map(([g, c]) => `${GRADE[g]} ${c}개`).join(' · ')}`, 'r-' + top); renderPanels();
+}
 function invPanel() {
   fitCell();
   const out = [head('가방', () => { openR = null; armedUpgrade = false; heldChip = null; renderPanels(); })];
@@ -1363,11 +1371,12 @@ function invPanel() {
   if (armedUpgrade) foot.append(el('p', { class: 'armhint' }, ...rich('강화할 부품·칩을 누른다. 흐린 것은 지금 강화할 수 없다 · {back} 내려놓기')));
   else if (hc) foot.append(el('p', { class: 'armhint' }, ...rich(`「${hc.attr} 칩」을 꽂을 부품을 누른다 · {back} 내려놓기`)));
   else if (merges.length) {
-    const box = el('div', { class: 'merge' }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
-    if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); } renderPanels(); } }, `한 번에 모두 (${sets}번)`));
+    const many = merges.length > 4, box = el('div', { class: 'merge' + (many ? ' many' : '') }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
+    if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { hideTip(); mergeAll(merges, N); } }, `한 번에 모두 (${sets}번)`));
     for (const g of merges) {
       const f = g[0], name = f.slot ? `${PART_NAME[f.slot]} 부품` : `${f.attr} 칩`, pick = [...g].sort((a, b) => b.up - a.up).slice(0, N);
-      const b = el('button', { class: 'r-' + (f.grade + 1) }, `${f.slot ? PART_NAME[f.slot] : f.attr + ' 칩'} → ${GRADE[f.grade + 1]} (${g.length})`);
+      const b = many ? el('button', { class: 'r-' + (f.grade + 1), 'aria-label': `${name} → ${GRADE[f.grade + 1]}` }, pic(f.slot ? partArt(pick[0]) : chipArt(f.attr), 'mi'), String(g.length))   // 묶음이 많으면 그림으로 줄인다: 글로 쓰면 셋째 줄부터 잘려 안 보였다
+        : el('button', { class: 'r-' + (f.grade + 1) }, `${f.slot ? PART_NAME[f.slot] : f.attr + ' 칩'} → ${GRADE[f.grade + 1]} (${g.length})`);
       const best = pick[0], made = { ...best, id: '', grade: f.grade + 1, chips: [], lock: false };
       tipOn(b, () => { const t = itemTip(made, f.slot ? 'part' : 'chip', false); t.head[1] += ' · 합성하면'; t.rows = [...t.rows.filter((r) => r && !(Array.isArray(r) && /강화 비용|강화하면|\{lock\}|끼우기$|끌어서|칩 칸/.test(r[1]))), 'sep', ['d', `${name} ${GRADE[f.grade]} ${N}개를 합친다 · ${g.length}개 있음`], ['d', `쓰는 것: ${pick.map((x) => (x.family ? x.family + ' ' : '') + '+' + x.up).join(', ')}`]]; return t; });
       b.addEventListener('click', () => { hideTip(); act({ t: 'merge', ids: pick.map((x) => x.id) }); renderPanels(); });
@@ -1408,7 +1417,7 @@ function mergeSets() {   // 셋이 모여 합칠 수 있는 묶음들(끼운 칩
 const betterSet = () => ['arm', 'skin'].map((k) => state.gear.bag.filter((p) => p.slot === k && (k !== 'arm' || p.family === state.gear.arm?.family) && (gearDelta(state, ctx, p) ?? (state.gear[k] ? 0 : 1)) > 0.05).sort((a, b) => (gearDelta(state, ctx, b) || 0) - (gearDelta(state, ctx, a) || 0))[0]).filter(Boolean);
 // 끼우기·강화·합성·칩 꽂기의 되먹임: 그 물건이 잠깐 빛나고, 무엇이 얼마나 달라졌는지 말한다
 // 왜: 눌러도 조용히 자리만 바뀌어, 끼워졌는지와 나아졌는지를 설명 창을 다시 열어 봐야 알았다
-const glow = { id: null, t: -1e9 }, lit = (id) => { glow.id = id; glow.t = performance.now(); };
+const glow = { ids: [], t: -1e9 }, lit = (...ids) => { glow.ids = ids; glow.t = performance.now(); };
 const change = (p, q) => { const a = p && partValue(p), b = partValue(q); return !b ? '' : !a ? ` — ${b[0]} ${Math.round(b[1])}` : Math.round(a[1]) === Math.round(b[1]) ? '' : ` — ${b[0]} ${Math.round(a[1])} → ${Math.round(b[1])}`; };
 function fitSay(id, was) {
   const now = Object.values(state.gear).find((q) => q?.id === id); if (!now || was[now.slot]?.id === id) return;   // 못 끼웠으면 까닭은 엔진이 말한다
@@ -1425,7 +1434,7 @@ function itemEl(it, kind, fitted, box) {
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
   if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`)); if (it.id === heldChip) e.classList.add('held');
   if (armedUpgrade && !canUp(it)) e.classList.add('nope');
-  { const k = performance.now() - glow.t; if (glow.id === it.id && k < 900) { e.classList.add('lit'); e.style.animationDelay = -k + 'ms'; } }
+  { const k = performance.now() - glow.t; if (k < 900 && glow.ids.includes(it.id)) { e.classList.add('lit'); e.style.animationDelay = -k + 'ms'; } }
   e.item = it; if (it.lock) e.append(pic(art('잠김'), 'lk')); if (!fitted && !seenItem.has(it.id)) e.classList.add('fresh');
   if (!fitted && kind === 'part') { const d = gearDelta(state, ctx, it); if (d > 0.05) e.append(el('span', { class: 'bt' }, '▲')); }
   e.addEventListener('mouseenter', () => { if (!fitted && !seenItem.has(it.id)) { seenItem.add(it.id); e.classList.remove('fresh'); } });

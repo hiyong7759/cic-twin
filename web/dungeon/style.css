@@ -177,7 +177,7 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .item .sockets s { width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid #b3a6ee; background: #120a28; }
 .grid { position: relative; margin: 0 auto; background-image: linear-gradient(#3a2c74 1px, transparent 1px), linear-gradient(90deg, #3a2c74 1px, transparent 1px); background-color: #070414; box-shadow: 0 0 0 1px #6a56b8, 0 0 0 4px #150d34, 0 0 0 5px #3a2c74; }
 .currency { display: flex; gap: 8px; justify-content: center; padding: 8px 0; }
-.foot { position: sticky; bottom: -14px; z-index: 2; margin-top: 4px; padding-top: 6px; background: linear-gradient(transparent, #0b071f 10px); }   /* 물건이 많아 굴려도 합성과 가진 재료는 늘 보인다 */
+.foot { position: sticky; bottom: -14px; z-index: 2; margin-top: 4px; padding-top: 6px; background: linear-gradient(transparent, #0b071f 10px); box-shadow: 0 8px 0 #0b071f; }   /* 물건이 많아 굴려도 합성과 가진 재료는 늘 보인다 */
 .cur { position: relative; width: 74px; height: 58px; border: 1px solid #4a3a8a; border-radius: 3px; background: radial-gradient(circle at 50% 40%, #1f1548, #0a0620 85%); display: grid; justify-items: center; align-content: end; padding-bottom: 3px; box-sizing: border-box; font-size: 11px; color: #c9c3ec; cursor: var(--cur-hit, pointer); }
 .cur svg { width: 30px; height: 30px; margin-left: 20px; }
 .currency .cur { flex: 1 1 60px; width: auto; min-width: 0; max-width: 98px; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 5px; row-gap: 2px; padding: 4px 2px; align-content: center; text-align: center; } .currency .cur small { grid-column: 1 / -1; font-size: 11px; white-space: nowrap; } .currency .cur svg { width: 26px; height: 26px; margin: 0; } .currency .cur b { position: static; font-size: 14px; }
@@ -473,6 +473,7 @@ body.photo :is(#over, #hud, #coach, #caps, #gains, #legend, #edges, #hits, #nums
 .tip.cmp { opacity: .96; border-color: #4a3f78; } .tip.cmp em { display: block; font-style: normal; font-size: 12px; font-weight: 700; padding: 4px; color: #fff; background: #3a2f6a; }
 .bagbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; } .bagbar button { padding: 5px 10px; font-size: 13px; } .bagbar .wear { margin-left: auto; } .bagbar .only.on { border-color: var(--cya); color: #fff; } .bagbar .hot { border-color: #7dffb2; color: #7dffb2; } .bagbar button:disabled { opacity: .5; }
 .merge .all { color: #7dffb2; }
+.merge.many button:not(.all) { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px; font-weight: 700; } .merge .mi, .merge .mi svg { width: 24px; height: 24px; display: block; }
 .menus button.new::after { content: attr(data-n); position: absolute; right: -5px; top: -6px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #ffe66b; color: #1a1030; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
 
 /* 싸움 중 알림: 못 쓰는 칸 움찔, 마실 때가 된 물약, 맞은 쪽, 화면 밖 엘리트, 지난 알림 */
