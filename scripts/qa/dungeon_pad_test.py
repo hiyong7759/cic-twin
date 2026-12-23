@@ -172,7 +172,7 @@ with sync_playwright() as p:
     # 패드만으로 설정 → 조작 갈래 → 진동 세기를 0 까지(방향키 ← 로 한 칸씩)
     AT = "document.querySelector('#menu .mrow.at .mname')?.textContent"
     press(13, done=f"{AT} === '설정'"); press(0, done="document.querySelector('#menu').classList.contains('p-opt')")
-    press(4, done="document.querySelector('#menu .mtabs .on')?.textContent === '조작'")
+    for name in ("키·단추", "조작"): press(4, done=f"document.querySelector('#menu .mtabs .on')?.textContent === '{name}'")   # 처음 갈래에서 뒤로 가면 끝 갈래로 돈다
     for _ in range(12):
         if page.evaluate(AT) == "진동 세기": break
         was = page.evaluate(AT); press(13, done=f"{AT} !== '{was}'")

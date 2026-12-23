@@ -88,9 +88,11 @@ with sync_playwright() as p:
         key("Escape"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.startsWith('설정')).click()"); js(f"[...document.querySelectorAll('#menu .mtabs button')].find(e => e.textContent === '{name}').click()"); frames()
     def leave(): key("Escape"); key("Escape"); frames()
     js("window.__dungeon.patch(st => { st.runner.hp = 1e6; return st; })"); js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); time.sleep(0.5)
-    tab("조작"); js(f"({ROW % '앞으로'}).click()"); key("z")
+    tab("키·단추"); most = js("(() => { const T = [...document.querySelectorAll('#menu .mtabs button')].map(b => b.textContent), out = {}; for (const n of T) { [...document.querySelectorAll('#menu .mtabs button')].find(b => b.textContent === n).click(); out[n] = document.querySelectorAll('#menu .mrow').length; } return out; })()")
+    check("설정은 갈래마다 열두 줄을 넘지 않고, 키 바꾸기는 따로 있음", len(most) == 6 and all(v <= 12 for k, v in most.items() if k != "키·단추") and js("document.querySelector('#menu .mrow .mname').textContent") == "앞으로", most)
+    js(f"({ROW % '앞으로'}).click()"); key("z")
     check("이동 키도 바꿀 수 있음", js(f"({ROW % '앞으로'}).textContent").endswith("Z"), js(f"({ROW % '앞으로'}).textContent"))
-    js(f"({ROW % '가방'}).click()"); key("b"); js(f"({ROW % '큰 지도'}).click()"); key("Tab"); js(f"({ROW % '걷기 단추'}).querySelectorAll('button')[1].click()")
+    js(f"({ROW % '가방'}).click()"); key("b"); js(f"({ROW % '큰 지도'}).click()"); key("Tab"); js("[...document.querySelectorAll('#menu .mtabs button')].find(e => e.textContent === '조작').click()"); frames(); js(f"({ROW % '걷기 단추'}).querySelectorAll('button')[1].click()")
     if os.environ.get("SHOT3"): page.screenshot(path=os.environ["SHOT3"])
     leave(); y = js("window.__dungeon.state.runner.y"); page.keyboard.down("z"); moved = until(f"window.__dungeon.state.runner.y > {y} + 0.5", 8); page.keyboard.up("z")
     check("바꾼 키로 걷고, 바꾼 키로 가방이 열림", moved and (key("b") or js("!document.querySelector('#panelR').hidden")), moved)
@@ -101,7 +103,7 @@ with sync_playwright() as p:
     if os.environ.get("SHOT4"):
         leave(); js("window.__dungeon.act({ t: 'quick', tier: 5 })"); until("window.__dungeon.state.cb.mobs.length > 12", 60); time.sleep(3); page.screenshot(path=os.environ["SHOT4"]); js("window.__dungeon.act({ t: 'leave' })"); time.sleep(1); tab("화면")
     leave()
-    tab("조작"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('처음 값으로')).click()"); check("처음 값으로 되돌리면 키도 돌아옴", js(f"({ROW % '앞으로'}).textContent").endswith("W")); leave()
+    tab("키·단추"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('처음 값으로')).click()"); check("처음 값으로 되돌리면 키도 돌아옴", js(f"({ROW % '앞으로'}).textContent").endswith("W")); leave()
 
     # ── 길 찾기와 처음 안내 ──
     V = "window.__dungeon.view"
@@ -133,7 +135,7 @@ with sync_playwright() as p:
     lap = sum(1 for i in range(len(R)) for j in range(i) if R[i][0] < R[j][1] - 7 and R[i][1] > R[j][0] + 7 and R[i][2] < R[j][3] - 4 and R[i][3] > R[j][2] + 4)
     check("겹친 자리에 떨어진 장비 넷의 이름표가 서로 겹치지 않음", len(R) == 4 and lap == 0, R)
     if os.environ.get("SHOT9"): page.screenshot(path=os.environ["SHOT9"])
-    tab("게임"); js(f"({ROW % '떨어진 장비 이름표'}).querySelectorAll('button')[1].click()"); js(f"({ROW % '작은 지도 방향'}).querySelectorAll('button')[1].click()"); leave()
+    tab("표시"); js(f"({ROW % '떨어진 장비 이름표'}).querySelectorAll('button')[1].click()"); js(f"({ROW % '작은 지도 방향'}).querySelectorAll('button')[1].click()"); leave()
     check("마법 이상만 보이게 거름", js(f"{V}.labelRects.filter(r => r.id.startsWith('h')).length") == 2 and js(f"{V}.mapN") is True)
     page.keyboard.down("f"); left = until("window.__dungeon.state.ground.length === 2", 10); time.sleep(0.8); page.keyboard.up("f")
     check("줍기 단추를 누르고 있으면 보이는 것만 이어서 주움", left and js("window.__dungeon.state.ground.every(d => d.item.grade === 0)"), js("window.__dungeon.state.ground.length"))
@@ -239,9 +241,9 @@ with sync_playwright() as p:
     tab("화면"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); leave()
 
     # ── 낮은 화면에서 글자를 가장 크게 ──
-    page.set_viewport_size({"width": 1024, "height": 600}); tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 130; q.dispatchEvent(new Event('input')); }})()"); leave(); key("g"); frames()
+    page.set_viewport_size({"width": 1024, "height": 600}); tab("표시"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 130; q.dispatchEvent(new Event('input')); }})()"); leave(); key("g"); frames()
     box = js("(() => { const c = document.querySelector('#center'), r = c.getBoundingClientRect(); return [c.scrollHeight - c.clientHeight, r.top, r.bottom]; })()"); check("낮은 화면에 큰 글자여도 상자가 한 화면에 다 들어옴", box[0] <= 2 and box[1] >= 0 and box[2] <= 600 and box[2] - box[1] > 300, box); key("Escape")
-    tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); page.set_viewport_size({"width": 1440, "height": 810}); frames()
+    tab("표시"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); page.set_viewport_size({"width": 1440, "height": 810}); frames()
 
     # ── 카드 상자: 큰 글자에서 넘치지도, 필요보다 작아지지도 않게 ──
     page.set_viewport_size({"width": 1280, "height": 720}); js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 130); o.setOpt('ui', 150); o.setOpt('caps', true); })()"); frames()

@@ -1571,19 +1571,14 @@ const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set,
 const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get, set, min, max, step });
 const optPick = (k, name, note, opts) => ({ ...pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), def: DEF[k] }), optNum = (k, name, note, ...r) => ({ ...numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r), def: DEF[k] });
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
-const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps', 'hMap', 'hGoal', 'hMenu', 'hWay'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+// 갈래마다 되도록 한 화면에 다 보이게 나눈다. 키 스물여섯 줄이 조작 아래에 붙어 있을 때는 한참 내려야 나왔다
+const OPT_TABS = ['게임', '화면', '표시', '소리', '조작', '키·단추'];
+const OPT_KEYS = { 게임: ['calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'fov', 'camC', 'camT', 'glow', 'foe'], 표시: ['ui', 'text', 'nums', 'loot', 'hMap', 'mapN', 'mapW', 'hGoal', 'hWay', 'hMenu', 'fps'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'], '키·단추': [] };
 function optRows(tab) {
-  const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
+  const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '키·단추') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
     state && pickRow('보조 모드', '받는 피해가 줄고, 쓰러질 때마다 조금씩 더 준다. 보상과 숙련은 똑같다.', () => !!state.settings.assist, (v) => act({ t: 'assist', on: v })),
     pickRow('도시에서 보는 시점', '뒤따라가기는 러너 등 뒤에서 둘러본다. 적이 몰려오는 곳은 언제나 위에서 본다.', () => view.chase.want !== false, (v) => setChase(v, true), [[true, '뒤따라가기'], [false, '위에서 보기']]),
-    optPick('loot', '떨어진 장비 이름표', '거른 장비는 작은 점으로만 보이고 줍기 단추로도 줍지 않는다. 크롬·재료는 늘 보인다. {names} 를 누르는 동안은 모두 보인다.', [['all', '모두'], ['magic', '마법 이상'], ['rare', '희귀만'], ['up', '지금보다 나은 것']]),
-    optPick('mapN', '작은 지도 방향', '뒤따라가는 시점에서 지도의 위쪽을 무엇으로 할지.', [[false, '보는 쪽이 위'], [true, '북쪽이 위']]),
-    optPick('mapW', '작은 지도 범위', '도시에서 작은 지도에 얼마나 넓게 보일지.', [[70, '가깝게'], [110, '보통'], [170, '넓게']]),
-    optPick('ui', '화면 표시 크기', '구슬·지도·창·메뉴의 크기. 자동은 큰 화면에서 저절로 키운다. 화면 밖으로 넘칠 만큼은 커지지 않는다.', [[0, '자동'], [85, '85%'], [100, '100%'], [115, '115%'], [130, '130%'], [150, '150%'], [175, '175%'], [200, '200%']]),
-    optNum('text', '글자 크기', '창·알림·안내의 글자를 키운다.', 90, 130),
-    optPick('nums', '피해 숫자', '때릴 때마다 뜨는 숫자. 맞은 피해와 봉인 글자는 꺼도 보인다.'),
     optPick('calm', '번쩍임 줄이기', '맞았을 때·스킬·보상의 번쩍임을 약하게 한다. 눈이 피로하거나 빛에 민감하면 켠다.'),
     optPick('shake', '화면 흔들림', '크게 터질 때 화면이 흔들린다.'),
     optPick('coach', '처음 안내', '처음 겪는 일마다 왼쪽에 짧은 안내가 한 번씩 뜬다.'), { name: '처음 안내 다시 보기', cls: 'quiet', note: '이미 본 안내도 처음처럼 다시 뜬다.', run: coachReset }, back];
@@ -1596,25 +1591,36 @@ function optRows(tab) {
     optNum('camC', '카메라 거리 — 뒤따라가기', `러너 등 뒤로 떨어지는 거리. 그 시점에서 ${dev.pad ? '왼쪽 스틱을 눌러' : '마우스 휠로'} 바꿔도 여기 남는다.`, 60, 150), optNum('camT', '카메라 거리 — 위에서 보기', `싸움터와 도시를 위에서 볼 때의 높이. 그 시점에서 ${dev.pad ? '왼쪽 스틱을 눌러' : '마우스 휠로'} 바꿔도 여기 남는다.`, 60, 150),
     optNum('glow', '빛 번짐', '네온과 스킬의 번지는 빛.', 0, 150, 10),
     optPick('foe', '적·위험 표시 색', '적의 윤곽, 날아오는 탄, 위험한 바닥의 색. 빨강이 바닥과 잘 안 갈리면 바꾼다.', [['red', '빨강'], ['yellow', '노랑'], ['white', '하양'], ['sky', '하늘']]),
+    back];
+  if (tab === '표시') return [
+    optPick('ui', '화면 표시 크기', '구슬·지도·창·메뉴의 크기. 자동은 큰 화면에서 저절로 키운다. 화면 밖으로 넘칠 만큼은 커지지 않는다.', [[0, '자동'], [85, '85%'], [100, '100%'], [115, '115%'], [130, '130%'], [150, '150%'], [175, '175%'], [200, '200%']]),
+    optNum('text', '글자 크기', '창·알림·안내의 글자를 키운다.', 90, 130),
+    optPick('nums', '피해 숫자', '때릴 때마다 뜨는 숫자. 맞은 피해와 봉인 글자는 꺼도 보인다.'),
+    optPick('loot', '떨어진 장비 이름표', '거른 장비는 작은 점으로만 보이고 줍기 단추로도 줍지 않는다. 크롬·재료는 늘 보인다. {names} 를 누르는 동안은 모두 보인다.', [['all', '모두'], ['magic', '마법 이상'], ['rare', '희귀만'], ['up', '지금보다 나은 것']]),
+    optPick('hMap', '작은 지도', '오른쪽 위 둥근 지도. 꺼도 큰 지도{map}는 열린다.'),
+    optPick('mapN', '작은 지도 방향', '뒤따라가는 시점에서 지도의 위쪽을 무엇으로 할지.', [[false, '보는 쪽이 위'], [true, '북쪽이 위']]),
+    optPick('mapW', '작은 지도 범위', '도시에서 작은 지도에 얼마나 넓게 보일지.', [[70, '가깝게'], [110, '보통'], [170, '넓게']]),
+    optPick('hGoal', '목표 글', '작은 지도 아래에 뜨는 지금 할 일과 거리.'),
+    optPick('hWay', '발밑 길 화살표', '러너 발밑에서 가까운 문 쪽을 가리킨다. 「찍은 곳만」은 큰 지도에서 직접 고른 곳만 가리킨다.', [['on', '켬'], ['mark', '찍은 곳만'], ['off', '끔']]),
+    optPick('hMenu', '아래 창 단추', '화면 아래 가운데의 가방·스킬 같은 단추. 꺼도 키로 열린다. 새 물건 표시도 함께 사라진다.'),
     optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'),
-    { ...optPick('hMap', '작은 지도', '오른쪽 위 둥근 지도. 꺼도 큰 지도{map}는 열린다.'), head: '화면에 보일 것' },
-    optPick('hGoal', '목표 글', '작은 지도 아래에 뜨는 지금 할 일과 거리.'), optPick('hMenu', '아래 창 단추', '화면 아래 가운데의 가방·스킬 같은 단추. 꺼도 키로 열린다. 새 물건 표시도 함께 사라진다.'),
-    optPick('hWay', '발밑 길 화살표', '러너 발밑에서 가까운 문 쪽을 가리킨다. 「찍은 곳만」은 큰 지도에서 직접 고른 곳만 가리킨다.', [['on', '켬'], ['mark', '찍은 곳만'], ['off', '끔']]), back];
+    back];
   if (tab === '소리') return [
     pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 M)', sfxOn, (v) => setSfx(v)),
     pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
     pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)),
     optPick('caps', '소리 자막', '몹 무리가 들어오는 소리처럼 글 없이 소리만 나는 것을 글과 화살표로 보인다. 화살표는 소리가 난 쪽이다.'), optPick('away', '다른 창에서는 끄기', '다른 프로그램이나 탭을 보는 동안 소리를 끈다.'), optPick('mono', '양쪽에 같은 소리', '한쪽 귀로 들어도 놓치지 않게 왼쪽·오른쪽 소리를 합친다.'), back];
-  const wait = (on, e) => (on ? '새 단추를 누르세요' : e);
-  const binds = dev.pad ? Object.keys(PAD_NAME).map((a, i) => ({ head: i ? '' : '단추 바꾸기', name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
-    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
-  return [
+  if (tab === '조작') return [
     optNum('sensM', '마우스 시점 감도', '뒤따라가는 시점에서 마우스로 둘러보는 빠르기.', 20, 300, 10), optNum('sensP', '컨트롤러 시점 감도', '오른쪽 스틱으로 둘러보는 빠르기.', 20, 300, 10),
     optPick('cur', '마우스 표시', '화면에서 마우스 자리를 놓치면 크게 한다. 「기본」은 컴퓨터가 쓰는 모양 그대로다.', [['mid', '보통'], ['big', '크게'], ['huge', '아주 크게'], ['sys', '기본']]),
     optPick('invY', '위아래 뒤집기', '켜면 위로 밀 때 아래를 본다.'), optNum('dead', '스틱 무시 구간', '스틱을 놓았는데 저절로 움직이면 올린다. 살짝 밀어도 움직이게 하려면 내린다.', 5, 40, 1),
     optPick('walkT', '걷기 단추', '누르고 있기 힘들면 「누를 때마다」로 바꾼다. 스틱은 살짝 기울이면 걷는다.', HOLD), optPick('namesT', '몹 이름 보기 단추', '누르고 있기 힘들면 「누를 때마다」로 바꾼다.', HOLD),
     optPick('swap', '좌우 스틱 바꾸기', '컨트롤러의 이동 스틱과 조준 스틱을 서로 바꾼다.'),
-    optNum('rumble', '진동 세기', '맞을 때·봉인할 때·보상을 받을 때 떤다. 0% 면 떨지 않는다.', 0, 100, 10), ...binds, back];
+    optNum('rumble', '진동 세기', '맞을 때·봉인할 때·보상을 받을 때 떤다. 0% 면 떨지 않는다.', 0, 100, 10), back];
+  const wait = (on, e) => (on ? '새 단추를 누르세요' : e);
+  const binds = dev.pad ? Object.keys(PAD_NAME).map((a, i) => ({ head: i ? '' : '단추 바꾸기', name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
+    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
+  return [...binds, back];
 }
 // 저장 칸(DGE-10)
 const freeSlot = () => Array.from({ length: SLOTS }, (_, i) => i).find((i) => !stage.saves[i] && !stage.bad[i]) ?? -1;
@@ -1688,7 +1694,7 @@ const PAGES = {
 // 처음 맞추기: 게임을 못 볼 만큼 어둡거나 글자가 작은 채로 시작하지 않게, 많이 바꾸는 것만 모은다. 설정의 같은 줄을 그대로 쓴다
 function firstRows() {
   const pick = (tab, ...names) => names.map((n) => optRows(tab).find((r) => r && r.name === n));
-  return [...pick('화면', '밝기'), ...pick('게임', '화면 표시 크기', '글자 크기', '번쩍임 줄이기'), ...pick('화면', '적·위험 표시 색'), ...pick('소리', '전체 크기').map((r) => ({ ...r, name: '소리 크기' })), { name: '이대로 하기', cls: 'big', note: '첫 화면으로 간다. 컨트롤러를 쓰려면 이어 놓고 아무 단추나 누르면 된다.', run: () => menu.back() }];
+  return [...pick('화면', '밝기'), ...pick('표시', '화면 표시 크기', '글자 크기'), ...pick('게임', '번쩍임 줄이기'), ...pick('화면', '적·위험 표시 색'), ...pick('소리', '전체 크기').map((r) => ({ ...r, name: '소리 크기' })), { name: '이대로 하기', cls: 'big', note: '첫 화면으로 간다. 컨트롤러를 쓰려면 이어 놓고 아무 단추나 누르면 된다.', run: () => menu.back() }];
 }
 // 밝기를 맞추는 무늬 셋: 화면에 먹이는 밝기와 같은 셈(감마)으로 칠해, 밀대를 움직이면 바로 달라진다
 function shades() { return el('div', { class: 'shades', id: 'shades' }, ...['보일락 말락', '흐리게', '또렷하게'].map((t) => el('span', {}, el('i'), t))); }
