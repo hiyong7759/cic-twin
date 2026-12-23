@@ -36,7 +36,7 @@ with sync_playwright() as p:
     until("document.querySelector('#menu .mrow')"); shade = lambda: js("getComputedStyle(document.querySelector('#shades i')).backgroundColor")
     dim = shade(); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowRight"); check("처음 켜면 「처음 맞추기」가 뜨고 밝기 무늬가 바로 달라짐", js("document.querySelector('#menu h2').textContent") == "처음 맞추기" and shade() != dim, (dim, shade()))
     if os.environ.get("SHOT15"): time.sleep(1); page.screenshot(path=os.environ["SHOT15"])
-    page.keyboard.press("ArrowLeft"); page.keyboard.press("ArrowLeft"); page.keyboard.press("Escape"); check("뒤로 단추로 바로 첫 화면", until("document.querySelector('#menu .logo')", 5) and js("JSON.parse(localStorage.getItem('dungeon.opt')).bright") == 100)
+    page.keyboard.press("ArrowLeft"); page.keyboard.press("ArrowLeft"); page.keyboard.press("Enter"); check("어느 줄에서든 Enter 로 바로 첫 화면", until("document.querySelector('#menu .logo')", 5) and js("JSON.parse(localStorage.getItem('dungeon.opt')).bright") == 100)
     js("document.querySelector('#menu .mrow').click()"); until("document.querySelector('.fam')"); js("document.querySelector('.fam').click()")
     until("window.__dungeon.state?.mode === 'field'"); frames()
 
@@ -269,7 +269,8 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(st => { st.credit = 4321; st.bests = { 2: 77 }; return st; })")
     key("Escape"); js(PICK % "기록"); frames(); check("기록에 등급별 최고가 보임", "2등급77마리" in js("document.querySelector('.records').textContent"), js("document.querySelector('.records').textContent"))
     if os.environ.get("SHOT7"): page.screenshot(path=os.environ["SHOT7"])
-    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "새로 시작"); until("document.querySelector('.fam')"); js("document.querySelector('.fam').click()"); until("window.__dungeon.state?.mode === 'field'")
+    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "새로 시작"); until("document.querySelector('.fam')"); fst = js("[...document.querySelectorAll('.fam')].map(e => e.textContent)"); page.keyboard.press("3"); until("window.__dungeon.state?.mode === 'field'")
+    check("시작 팔에 바뀌는 값이 보이고 숫자 키로 고름", "재사용 시간 −20%" in fst[0] and "사거리 +50%" in fst[2] and js("window.__dungeon.state.gear.arm.family") == "사출", fst)
     check("새로 시작하면 빈 칸을 씀", js("localStorage.getItem('dungeon.slot')") == "1" and js("window.__dungeon.state.credit") != 4321)
     key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "저장 칸"); frames(); slots = js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)")
     check("하던 것은 첫 칸에 그대로 남음", len(slots) == 3 and "비어" not in slots[0] and "하던 것" in slots[1] and "비어" in slots[2], slots)

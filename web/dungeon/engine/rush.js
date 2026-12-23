@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
+import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -173,7 +173,7 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
 function endRush(s, ctx) {
   const run = s.run, left = s.cb.mobs.filter((m) => !m.sealed);
   note(s, 'rushEnd', { n: left.length, at: left.map((m) => [m.x, m.y]) });
-  run.seals += left.length; run.phase = 'loot'; clearGroup(s, ctx, run.tier);
+  s.seals = sealTotal(s) + left.length; run.seals += left.length; run.phase = 'loot'; clearGroup(s, ctx, run.tier);
   s.cb.mobs = []; s.cb.shots = []; s.cb.tele = []; s.cb.areas = []; s.runner.st = { ...s.runner.st, wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0 };
 }
 export const nearBox = (s, ctx) => isRush(s) && s.run.phase === 'loot' && !s.run.opened && len(RUSH_ROOM.box[0] - s.runner.x, RUSH_ROOM.box[1] - s.runner.y) <= ctx.C['fld.pick_r'];

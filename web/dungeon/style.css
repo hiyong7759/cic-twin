@@ -248,7 +248,7 @@ button.tier:disabled { opacity: .6; border-color: #4a3a8a; background: #0f0926; 
 .fam .ic svg { width: 118px; height: 118px; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 70%, transparent)); }
 .fam:hover { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
 .fam b { display: block; font-size: 26px; color: #fff; margin-bottom: 4px; }
-.fam span:last-child { color: #c9c3ec; }
+.fam > span { color: #c9c3ec; } .fam .fst { display: grid; gap: 3px; margin-top: 10px; min-height: 42px; align-content: start; } .fam .fst i { font-style: normal; font-size: 14px; font-weight: 600; color: #6bff9a; } .fam .fst i.dn { color: #b9b2dc; } .centerbox.start .fam > kbd { margin-top: 8px; }   /* 시작 팔: 바뀌는 값과 숫자 키 */
 /* 90초 폭주: 키울 스킬 카드 셋(RSH-03)과 위 가운데 남은 시간 막대 */
 .centerbox.grow { border-color: #ff7ac8; min-width: 620px; }
 .centerbox.grow .fams { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -466,7 +466,7 @@ body.photo :is(#over, #hud, #coach, #caps, #gains, #legend, #edges, #hits, #nums
 .loglist { display: grid; gap: 2px; } .loglist > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 7px 10px; border-bottom: 1px solid #2c2058; font-size: 15px; } .loglist small { color: var(--dim); }
 #menu .mhead { margin: 16px 0 4px; padding: 0 14px 4px; font-size: 13px; font-weight: 700; color: var(--cya); border-bottom: 1px solid #2c2058; }
 #msg.bad .lb, #msg.bad .tipline { visibility: hidden; } #msg.bad .lt { font-size: 15px; color: #fff; display: grid; gap: 10px; justify-items: center; } #msg.bad small { color: var(--dim); font-size: 12px; } #msg.bad button { padding: 9px 26px; font-size: 15px; }
-.keys .p1, body.pad .keys .k1 { display: none; } body.pad .keys .p1 { display: inline; }   /* 짧은 안내는 지금 쥔 기기의 단추만 */
+.keys .p1, body.pad .keys .k1, body.pad .fam > .k1 { display: none; } body.pad .keys .p1 { display: inline; }   /* 짧은 안내는 지금 쥔 기기의 단추만 */
 #coach { position: fixed; left: 22px; top: 32%; z-index: 7; width: 300px; padding: 12px 16px 13px; pointer-events: none; background: linear-gradient(90deg, rgba(8,4,24,.94), rgba(8,4,24,.8)); border-left: 3px solid var(--cya); animation: coachIn .3s; } #coach b { display: block; color: var(--cya); font-size: 15px; } #coach p { margin: 5px 0 0; color: #efedff; font-size: 14px; line-height: 1.55; } #coach > * { zoom: var(--tx, 1); } @keyframes coachIn { from { opacity: 0; transform: translateX(-16px); } } body.ontitle #coach { visibility: hidden; }
 .records { display: grid; gap: 2px; font-size: 16px; } .records h3 { margin: 14px 0 4px; font-size: 14px; color: var(--cya); } .records > div { display: flex; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid #2c2058; } .records b { color: #ffe66b; }
 body.haveL #coach { left: calc(min(570px, calc(42 * var(--vw))) + 26px); top: auto; bottom: 232px; } body.haveR #gains { right: calc(min(570px, calc(42 * var(--vw))) + 26px); } body.haveL.haveR #coach { visibility: hidden; }

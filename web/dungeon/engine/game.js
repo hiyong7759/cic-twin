@@ -1288,6 +1288,8 @@ function takeDrop(s, d) {
   else giveItem(s, d.item);
   note(s, 'pickup', { id: d.id, kind: d.kind, attr: d.attr, v: d.v, item: d.item, x: d.x, y: d.y });
 }
+// 지금까지 봉인한 마릿수(화면의 「봉인한 몹」). 연구 점수는 폭주에서 반으로 세므로 마릿수로 쓰지 않는다. 세지 않던 예전 저장은 연구 점수에서 이어 센다
+export const sealTotal = (s) => s.seals ?? Math.floor(Object.values(s.research || {}).reduce((a, b) => a + b, 0));
 export function sealMob(s, ctx, m) {
   const C = ctx.C;
   m.sealed = true; m.weak = true;
@@ -1295,6 +1297,7 @@ export function sealMob(s, ctx, m) {
   const rush = isRush(s), one = rush && !m.elite ? C['rsh.count'] : 1;   // 폭주에서는 한 판에 수백을 봉인하므로 한 마리를 적게 센다(RSH-06)
   grow(s, ctx, '봉인', one);
   if (jobGrade(s, '아카이버') >= 1) s.jobData = Math.min(C['skl.job_data']['최대'], (s.jobData || 0) + 1);   // 데이터 스킬: 봉인할 때마다 조각이 쌓임(SKL-14)
+  s.seals = sealTotal(s) + 1;
   if (rush) { s.run.seals++; s.runner.mp = Math.min(maxMp(s, ctx), s.runner.mp + C['rsh.mana_seal']); }   // 폭주 안에서는 봉인할 때마다 마나가 조금 차서 계속 쓸 수 있다(RSH-03)
   const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'] * one * (1 + growBonus(s, ctx, '봉인'));   // 봉인 보상(SKL-15)
   if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));

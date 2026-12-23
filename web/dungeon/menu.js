@@ -23,11 +23,11 @@ export const menu = {
     const s = top(); if (!s) return;
     if (dy) { const n = rows.length; if (!n) return void (box.querySelector('.mbody').scrollTop += dy * 160); s.at = (s.at + dy + n) % n; focus(); sound('move'); } else if (dx) step(rows[s.at], dx);
   },
-  ok() { const r = rows[top()?.at]; if (!r) return; if (r.run) { sound('ok'); r.run(); } else if (r.opts) step(r, 1, true); },
+  ok() { const r = rows[top()?.at]; if (!r) return; if (r.run) { sound('ok'); r.run(); } else if (pages[top().id].done) this.back(); else if (r.opts) step(r, 1, true); },
   undo() { const r = rows[top()?.at]; if (off(r)) { r.set(r.def); if (r.el.isConnected) show(r); sound('back'); } },   // 고른 줄만 처음 값으로
   tab(d) { const s = top(), n = pages[s?.id]?.tabs?.length; if (!n) return; s.tab = (s.tab + d + n) % n; s.at = 0; sound('move'); this.paint(); },
   scroll(px) { const b = box?.querySelector('.mbody'); if (b) b.scrollTop += px; },
-  get legend() { const s = top(), p = s && pages[s.id]; if (!p) return ''; const r = rows[s.at], b = box.querySelector('.mbody'); return [r ? (r.run ? '{ok} 고르기' : '{lr} 값 바꾸기') : b && b.scrollHeight > b.clientHeight + 2 && '{ud} 굴리기', !p.stay && '{back} 뒤로', p.tabs && '{tabL}{tabR} 갈래'].filter(Boolean).join(' · '); },   // 지금 고른 줄에서 되는 것만
+  get legend() { const s = top(), p = s && pages[s.id]; if (!p) return ''; const r = rows[s.at], b = box.querySelector('.mbody'); return [r ? (r.run ? '{ok} 고르기' : '{lr} 값 바꾸기' + (p.done ? ' · {ok} ' + p.done : '')) : b && b.scrollHeight > b.clientHeight + 2 && '{ud} 굴리기', !p.stay && !p.done && '{back} 뒤로', p.tabs && '{tabL}{tabR} 갈래'].filter(Boolean).join(' · '); },   // 지금 고른 줄에서 되는 것만
   paint() {
     const s = top(); box.hidden = !s; box.className = s ? 'mpage p-' + s.id : ''; if (!s) { rows = []; box.replaceChildren(); return; }
     const p = pages[s.id], v = p.make(s.arg, p.tabs?.[s.tab]), keep = box.querySelector('.mbody')?.scrollTop || 0, same = box.dataset.k === s.id + s.tab; box.dataset.k = s.id + s.tab;

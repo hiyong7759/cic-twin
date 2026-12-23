@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
@@ -19,7 +19,9 @@ const $ = (q) => document.querySelector(q);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v !== undefined && v !== false && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
 // 왼쪽 위 상태 아이콘에 마우스를 올리면 뜨는 풀이(PoE2 의 버프·디버프 설명)
 const BUFF_NOTE = { 젖음: '물에 젖었다. 전기에 맞으면 번지고, 열에 맞으면 김이 난다.', 감전: '전기에 맞아 잠깐 움직이지 못한다.', 과열: '열이 쌓인다. 가득 차면 잠시 꺼진다.', 꺼짐: '과열로 꺼졌다. 움직이지도 공격하지도 못한다.', 감염: '바이러스에 감염돼 계속 체력이 준다.', 막: '실드 계열 직업 스킬의 막 — 받는 피해가 줄어든다.', 덮어쓰기: '오버라이터의 덮어쓰기 — 모든 스킬의 재사용 시간이 없다.', 데이터: '아카이버의 데이터 조각 — 몹을 봉인할수록 쌓이고, 데이터 스킬을 쓰면 한꺼번에 터진다.' };
-const FAM_NOTE = { 날: '재사용 시간 짧음', 충격: '피해 큼 · 재사용 김', 사출: '사거리 김 · 피해 조금 작음', 장치: '지속 시간 김' };   // GER-03 표 풀이
+const FAM_NOTE = { 날: '빠르게 자주 벤다', 충격: '느리지만 세게 친다', 사출: '멀리서 쏜다', 장치: '깔아 둔 것이 오래 간다' };   // GER-03 표 풀이
+// 계열이 바꾸는 값을 표에서 그대로 읽어 적는다(숨은 수치 없음). 재사용 시간은 줄어드는 쪽이 좋다
+const famStats = (f) => Object.entries(ctx.C['ger.family_mod'][f] || {}).map(([k, v]) => [{ 재사용: '재사용 시간', 지속: '지속 시간' }[k] || k, `${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%`, (v > 1) !== (k === '재사용')]);
 const GRADE = ['일반', '마법', '희귀'];                       // 장비 등급 0·1·2 → 장르 관례 이름·색(r-0·r-1·r-2)
 const SLOT_KEYS = ['LMB', 'RMB', 'Q', 'E', 'R', 'T'];         // 스킬 칸: 0 = 기본 공격(팔 부품), 1~ = 장착 스킬
 const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
@@ -112,17 +114,17 @@ function startScreen() {
   $('#hud').hidden = true; closePanels();
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
     el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
-    el('h2', {}, '시작 팔 부품을 고르세요'),
-    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { if (stage.pick !== null) useSlot(stage.pick); claim(slotNow()); try { for (const k of ['mark', 'pin']) localStorage.removeItem('dungeon.' + k + slotNow()); } catch { /* 없음 */ } const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
+    el('h2', {}, '시작 팔 부품을 고르세요'), el('p', { class: 'dim' }, '싸움터에서 다른 팔 부품을 주우면 도시에서 언제든 바꿔 끼울 수 있다.'),
+    el('div', { class: 'fams' }, FAMILIES.map((f, i) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { if (stage.pick !== null) useSlot(stage.pick); claim(slotNow()); try { for (const k of ['mark', 'pin']) localStorage.removeItem('dungeon.' + k + slotNow()); } catch { /* 없음 */ } const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f]), el('div', { class: 'fst' }, famStats(f).map(([k, v, good]) => el('i', { class: good ? 'up' : 'dn' }, `${k} ${v}`))), el('kbd', { class: 'k1' }, `${i + 1}`)))),
     keyHelp(), el('button', { style: 'margin-top:12px', on: showTitle }, '뒤로'));
 }
 const kb = (k) => el('kbd', {}, k);
 function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual.js 한 곳에서 온다
-  const row = (names) => names.map((n) => { const m = MANUAL.find((x) => x.name === n); return [m.name, m.kb[0], m.pad[0]]; });
+  const row = (names) => names.map((n) => { const m = MANUAL.find((x) => x.name === n); return [m.name, m.kb, m.pad[0], m.name === '기본 공격' ? '(폭주에서는 저절로)' : '']; });
   // 지금 쥔 기기의 단추만 보인다(body.pad 가 바뀌면 그 자리에서 바뀐다)
   const two = (a, b) => [el('span', { class: 'k1' }, a), el('span', { class: 'p1' }, b)];
   return el('div', { class: 'keys' }, '키보드·마우스와 컨트롤러(Xbox·PlayStation·Switch) 모두 됩니다 — ',
-    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p]) => [n + ' ', ...two(kb(boundLabel(k)), padWord(p) || kb(p)), ' · ']),
+    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p, x]) => [n + ' ', ...two(k.map((q) => kb(boundLabel(q))), padWord(p) || kb(p)), x && ' ' + x, ' · ']),
     ...two(kb('H'), padWord('Start')), ' 전체 조작표');
 }
 const COACH_G = '처음 안내', help = { tab: '전체', q: '' };
@@ -597,6 +599,7 @@ function bindInput() {
     }
     if (boxOpen() && $('#center').dataset.kind !== 'grow' && !rebinding) {   // 상자: 화살표로 옮기고 Enter 로 누르고 Esc 로 닫는다(패드와 같은 길)
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code], k = $('#center').dataset.kind;
+      if (k === 'start' && /^Digit[1-4]$/.test(e.code)) return $('#center').querySelectorAll('.fam')[e.code[5] - 1].click();
       if (d) { e.preventDefault(); $('#center').classList.add('kbnav'); return boxNav(...d); }
       if (e.code === 'Enter' || (e.code === 'Space' && show.on)) { e.preventDefault(); return boxOk(); }
       if (e.code === 'Escape' && BACK[k]) return BACK[k]();
@@ -1353,7 +1356,7 @@ function itemTip(it, kind, fitted) {
   const power = (q) => q ? C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up) : 0;
   const pw = power(it);
   const rows = [['v', `강화 +${it.up}`]];
-  if (it.slot === 'arm') rows.push(['v', `강도 ${fmt(pw)}`], ['d', FAM_NOTE[it.family]]);
+  if (it.slot === 'arm') rows.push(['v', `강도 ${fmt(pw)}`], ['d', FAM_NOTE[it.family]], ['d', famStats(it.family).map(([k, v]) => `${k} ${v}`).join(' · ')]);
   else if (it.slot === 'skin') rows.push(['v', `최대 체력 +${fmt(pw * C['ger.armor_hp'])}`]);
   else rows.push(['d', '칩을 꽂으면 그 속성을 키운다']);
   rows.push('sep', ['d', `칩 칸 ${it.chips?.length || 0} / ${C['ger.chip_slots']}`]);
@@ -1483,13 +1486,13 @@ function knowPanel() {
     ac.append(el('div', { class: 'card' }, el('div', { class: 't ico a-' + a }, pic(attrArt(a), ''), `${a} — 지식 ${n}/${C['knw.per_attr']}${n >= C['knw.principle_n'] ? ' · 시너지 준비됨' : ''}`),
       el('p', {}, `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}${n ? ` · ${a} 스킬 위력 ×${C['knw.bonus']}` : ''}`), bar(n >= C['knw.per_attr'] ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, n >= C['knw.per_attr'] ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`)));
   }
-  out.push(ac, el('h3', {}, '몹 도감'));
+  out.push(ac, el('h3', {}, '몹 도감')); if (Object.keys(state.research).length) out.push(el('p', { class: 'dim' }, `봉인할수록 연구가 쌓인다. 90초 폭주의 졸개는 ${Math.round(1 / C['rsh.count'])}마리를 하나로 센다.`));
   const kinds = Object.keys(state.research).sort();
   if (!kinds.length) out.push(el('p', {}, '아직 봉인한 몹이 없다. 싸움터에서 같은 몹을 여러 번 봉인하면 성질과 습성이 차례로 적힌다.'));
   for (const k of kinds) {
     const n = state.research[k], st = C['knw.research'], stage = st.filter((x) => n >= x).length, seen = state.traitSeen.includes(k);
     const type = k.split(' ').pop();
-    mc.append(el('div', { class: 'card' }, el('div', { class: 't' }, seen ? k : '? ' + type), el('p', {}, `연구 ${stage}단계 · 봉인 ${n}${stage < 3 ? ` · 다음 단계까지 ${st[stage] - n}` : ''}${stage >= 2 ? ' · ' + (HABIT[type] || '') : ''}`), bar(stage < 3 ? n / st[stage] : 1)));
+    mc.append(el('div', { class: 'card' }, el('div', { class: 't' }, seen ? k : '? ' + type), el('p', {}, `연구 ${stage}단계${stage < 3 ? ` · 다음 단계까지 ${fmt(n)} / ${st[stage]}` : ' · 다 알아냈다'}${stage >= 2 ? ' · ' + (HABIT[type] || '') : ''}`), bar(stage < 3 ? n / st[stage] : 1)));
   }
   out.push(mc);
   return out;
@@ -1505,7 +1508,7 @@ function finishRebind(c) {
 }
 const PAD_NAME = { LMB: '기본 공격', RMB: '스킬 칸 1', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', dodge: '구르기' };
 // ───────── 메뉴 쪽(menu.js 가 그린다): 첫 화면 · 멈춤 · 설정 · 조작표 · 물음 ─────────
-const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = Math.floor(Object.values(q.research || {}).reduce((a, b) => a + b, 0)), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
+const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = sealTotal(q), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
 const HOLD = [[false, '누르는 동안'], [true, '누를 때마다']];
 const ONOFF = [[false, '끔'], [true, '켬']];
 const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set, opts });
@@ -1587,7 +1590,7 @@ function readBack(raw) {
   } catch { throw new Error('이 게임에서 쓸 수 없는 저장이다'); }
 }
 function recordList(q) {
-  const T = [...new Set(q.places.map((p) => p.tier))].sort(), n = Math.floor(Object.values(q.research || {}).reduce((a, b) => a + b, 0)), row = (a, b) => el('div', {}, el('span', {}, a), el('b', {}, b));
+  const T = [...new Set(q.places.map((p) => p.tier))].sort(), n = sealTotal(q), row = (a, b) => el('div', {}, el('span', {}, a), el('b', {}, b));
   return el('div', { class: 'records' }, el('h3', {}, `${PLACE_NAME.rush} — 등급마다 가장 많이 봉인한 수`), ...T.map((t) => row(`${t}등급`, q.bests?.[t] ? `${q.bests[t]}마리` : '아직 없음')),
     el('h3', {}, '지금까지'), row('논 시간', playedMin(q)), row('봉인한 몹', `${n}`), row('쓰러진 수', `${q.deaths || 0}`), row('연 직업', `${Object.values(q.jobs || {}).filter((g) => g > 0).length} / ${Object.keys(ctx.jobs || {}).length}`), row('알아낸 몹 성질', `${q.traitSeen.length}`), row('칭호', ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'));
 }
@@ -1620,7 +1623,7 @@ const PAGES = {
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },
   log: { make: () => ({ title: '지난 알림', rows: [], lead: el('div', { class: 'loglist' }, LOG.length ? [...LOG].reverse().map((q) => el('div', { class: q.cls }, el('small', {}, `${Math.max(0, Math.round((state.t - q.t) * ctx.dt / 60))}분 전`), el('span', {}, ...rich(q.text), q.n > 1 ? ` ×${q.n}` : ''))) : el('p', { class: 'dim' }, '아직 지나간 알림이 없다.')) }) },
   keys: { tabs: ['전체', ...GROUPS, COACH_G], make: (_, tab) => ({ title: '조작표', rows: [], lead: el('div', { class: 'keysheet' }, ...helpBody(tab, false)) }) },
-  first: { make: () => ({ title: '처음 맞추기', lead: el('div', { class: 'first' }, el('p', { class: 'asktext' }, '눈과 귀에 맞게 맞추고 시작한다. 나중에 설정에서 언제든 바꿀 수 있다.'), shades()), rows: firstRows() }) },
+  first: { done: '이대로 하기', make: () => ({ title: '처음 맞추기', lead: el('div', { class: 'first' }, el('p', { class: 'asktext' }, '눈과 귀에 맞게 맞추고 시작한다. 나중에 설정에서 언제든 바꿀 수 있다.'), shades()), rows: firstRows() }) },
   ask: { make: (q) => ({ title: q.title, lead: el('p', { class: 'asktext' }, q.text), rows: [{ name: '아니요', cls: 'big', note: '돌아간다.', run: () => menu.back() }, { name: q.yes, cls: 'big warn', note: q.text, run: q.run }] }) },
 };
 // 설정 값을 화면·카메라·글자에 먹인다

@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, skillDamage, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
 import { isRush, doorFront, atDoor, fitOf, rushPlan, rushEdge, rushLeft, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 
@@ -535,5 +535,10 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   const q = step(structuredClone(s), { t: 'equip', slots: ['휩쓸기', '휩쓸기', null] }, ctx); ok(JSON.stringify(q.equipped) === JSON.stringify(['휩쓸기']), '같은 스킬은 한 번만, 뒤쪽 빈 칸은 적지 않음');
   let r = advance(structuredClone(s), Array(40).fill({ x: 0, y: 0 }), ctx); ok(r.t === s.t + 40 && r.equipped[1] === null, '빈 칸이 있어도 도시 계산이 멈추지 않음');
   r = step(structuredClone(s), { t: 'quick', tier: 1 }, ctx); r = advance(r, Array(200).fill({ x: 1, y: 0 }), ctx); ok(r.mode === 'rift' && r.run && r.equipped[1] === null, '빈 칸을 둔 채 90초 폭주에 들어가 싸움');
+}
+{   // 봉인한 몹 수(CBT-10): 폭주에서도 실제 마릿수로 세고, 세지 않던 예전 저장은 연구 점수에서 이어 센다
+  let s = step(structuredClone(begin(6)), { t: 'quick', tier: 1 }, ctx); s = advance(s, Array(600).fill({ x: 0, y: 0 }), ctx);
+  ok(s.run.seals > 0 && sealTotal(s) === s.run.seals, `폭주에서 봉인한 수(${s.run.seals})가 기록과 같음(${sealTotal(s)})`);
+  ok(sealTotal({ research: { a: 3.5, b: 2 } }) === 5, '예전 저장은 연구 점수로 이어 셈');
 }
 if (fail) process.exit(1);
