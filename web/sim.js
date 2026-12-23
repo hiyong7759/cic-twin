@@ -57,7 +57,7 @@ scene.fog.near = 5000; scene.fog.far = 14000;
 await addOuterTerrain({ scene, Y, minH });
 // 바닥 조각이 아직 안 온 자리: 하늘이 비쳐 구멍처럼 보이지 않게 같은 풀색 판을 맨 아래 깔아 둔다(SCN-11). 계절 색도 같이 간다
 const under = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial()), GRASS = new THREE.Color(0x7f9a5c);
-under.position.y = -3; under.material.color.copy(GRASS).multiply(ground); scene.add(under);
+under.renderOrder = 1; /* 땅을 다 그린 뒤에 — 이미 땅이 있는 곳은 칠하지 않는다 */ under.position.y = -3; under.material.color.copy(GRASS).multiply(ground); scene.add(under);
 
 // 건물: 옆으로만 1.25배(SCN-06, 보고 정함). 게임이 지은 건물은 카드 모형이라 game/ui/world.js 가 따로 세운다(SCN-07)
 const bld = createBuildings({ scene, Y, widen: 1.25 });

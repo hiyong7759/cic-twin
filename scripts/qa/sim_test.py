@@ -45,9 +45,11 @@ def ready(pg):
 # 도움말을 끈 프로필을 먼저 넣어 둔다(이미 있으면 그대로)
 NOHELP = """(() => { const q = indexedDB.open('cic-sim', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv');
   q.onsuccess = () => { const s = q.result.transaction('kv', 'readwrite').objectStore('kv'), g = s.get('profile'); g.onsuccess = () => { if (!g.result) s.put({ help: false }, 'profile'); }; }; })()"""
+# 떴던 알림을 모아 둔다 — 3초 뒤 사라지므로 느린 기계에서는 읽으러 갔을 때 이미 없다
+TOASTS = """window.__toasts = []; new MutationObserver((L) => { for (const m of L) for (const n of m.addedNodes) if (n.classList?.contains('toast')) window.__toasts.push(n.textContent); }).observe(document, { childList: true, subtree: true })"""
 def page(p, w=1280, h=760, hash="", help=False, **k):
     b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-    pg = b.new_page(viewport={"width": w, "height": h}, **k); pg.set_default_timeout(60000); help or pg.add_init_script(NOHELP)
+    pg = b.new_page(viewport={"width": w, "height": h}, **k); pg.set_default_timeout(60000); help or pg.add_init_script(NOHELP); pg.add_init_script(TOASTS)
     shot = pg.screenshot; pg.screenshot = lambda **a: shot(timeout=180000, **a)     # 헤드리스 CPU 그리기는 느리다(CLAUDE.md 「검증」 180초)
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL + hash); ready(pg); return b, pg
@@ -130,7 +132,7 @@ def first(p):
         elif m == 1: pg.keyboard.press("Space")
         else: js(pg, '.menu [data-m="3"]')
         pg.wait_for_timeout(150); idle(pg); pg.wait_for_timeout(250)
-        if m == 0: need("지남" in pg.inner_text(".toast"), "SCN-05 멈추면 한 줄 요약"); need(S(pg, "state.month") == 1, "SCN-05 진행 = 한 달")
+        if m == 0: need("지남" in pg.evaluate("window.__toasts.join(' | ')"), "SCN-05 멈추면 한 줄 요약"); need(S(pg, "state.month") == 1, "SCN-05 진행 = 한 달")
         if m == 1: need(S(pg, "state.month") == 2, "SCN-05 Space 로도 한 달 진행")
         if S(pg, "state.month") in (6, 8): pg.screenshot(path=f"{OUT}/8_month6.png")
     st = S(pg, "state")
