@@ -270,6 +270,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box
 .tip .bd .sep { height: 1px; padding: 0; margin: 7px 0; background: linear-gradient(90deg, transparent, #8a78dc, transparent); }
 .tip .v { color: #a5aeff; } .tip .d { color: #b9b2e0; font-size: 13px; } .tip .w { color: #ff7a98; font-weight: 700; } .tip .up { color: #6bff9a; font-weight: 700; }
 .picker { position: fixed; z-index: 15; background: #0d0824; border: 1px solid #9a88e8; box-shadow: 0 0 0 4px rgba(9,5,26,.95), 0 8px 30px #000; padding: 10px; display: grid; grid-template-columns: repeat(4, 56px); gap: 7px; }
+.picker .pkh { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #d6d0f4; padding-bottom: 2px; } .picker .slot.now { outline: 2px solid var(--gold); outline-offset: 1px; } .picker .slot .key { position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); }
 .picker .none { grid-column: 1 / -1; font-size: 13px; }
 
 .centerbox[data-kind="npc"] { top: auto; bottom: 64px; transform: translateX(-50%); }   /* 대화: 말하는 사람의 얼굴이 보이게 아래에 */
@@ -482,6 +483,7 @@ body.haveL #caps, body.onmenu #caps { visibility: hidden; }
 .shades span { display: grid; justify-items: center; gap: 12px; width: 96px; font-size: 13px; color: #a79fd6; } .shades i { width: 34px; height: 34px; transform: rotate(45deg); }
 .tip .words { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding: 8px 16px 10px; border-top: 1px solid #2c2058; background: rgba(25,16,62,.55); font-size: 12px; text-align: left; } .tip .words dt { color: var(--cya); font-weight: 700; } .tip .words dd { margin: 0; color: #a59dd0; }
 /* 도움말 찾기 */
+.hstick { position: sticky; top: 48px; z-index: 2; margin: 0 -20px 10px; padding: 8px 20px 1px; background: linear-gradient(#0e0926 88%, transparent); }   /* 도움말을 내려도 갈래와 찾기는 남는다 */
 .hbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; } .hbar button { padding: 5px 12px; font-size: 13px; } .hbar button.on { color: #fff; border-color: var(--cya); background: rgba(25,240,255,.18); }
 .hq { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 9px 12px; font: 600 14px/1.3 inherit; font-family: inherit; color: #fff; background: #0a0620; border: 1px solid #6a56b8; border-radius: 2px; } .hq::placeholder { color: #8f86c0; } .hq:focus { outline: 2px solid var(--cya); outline-offset: 1px; }
 .fam .step { font-size: 13px; color: #cfc8f2; } .fam .step b { display: inline; margin: 0; font-size: 15px; color: #6bff9a; }

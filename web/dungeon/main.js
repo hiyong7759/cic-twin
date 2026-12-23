@@ -129,9 +129,10 @@ const COACH_G = '처음 안내', help = { tab: '전체', q: '' };
 function helpPanel() { return [head('도움말', () => { openL = null; renderPanels(); }), ...helpBody(help.tab, true)]; }
 // 갈래를 고르거나 낱말을 쳐서 찾는다. 쉰 줄 가까운 표를 처음부터 훑지 않게(CBT-10)
 function helpBody(tab, chips) {
-  const list = el('div', { class: 'helplist' }), q = el('input', { type: 'search', class: 'hq', placeholder: '찾기 — 구르기, 합성, 지도…', 'aria-label': '도움말에서 찾기' }), draw = () => list.replaceChildren(...helpCards(chips ? help.tab : tab, help.q)); q.value = help.q; q.addEventListener('input', () => { help.q = q.value; draw(); });
-  const bar = chips && el('div', { class: 'hbar' }, ...['전체', ...GROUPS, COACH_G].map((g) => el('button', { class: g === help.tab ? 'on' : '', on: (e) => { help.tab = g; e.currentTarget.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === g)); draw(); } }, g))); draw();
-  return [el('p', { class: 'dim' }, `키보드·마우스와 컨트롤러를 둘 다 쓸 수 있고, 마지막에 만진 쪽에 맞춰 화면의 단추 그림이 바뀐다. 지금은 ${dev.pad ? BRAND_NAME[dev.brand] + ' 컨트롤러' : '키보드·마우스'}.`), bar, q, list].filter(Boolean);
+  const list = el('div', { class: 'helplist' }), q = el('input', { type: 'search', class: 'hq', placeholder: '찾기 — 구르기, 합성, 지도…', 'aria-label': '도움말에서 찾기' }), draw = () => list.replaceChildren(...helpCards(chips ? help.tab : tab, help.q)); q.value = help.q; q.addEventListener('input', () => { help.q = q.value; draw(); top(); });
+  const top = () => { if (chips) $('#panelL').scrollTop = 0; };   // 고르면 맨 위부터
+  const bar = chips && el('div', { class: 'hbar' }, ...['전체', ...GROUPS, COACH_G].map((g) => el('button', { class: g === help.tab ? 'on' : '', on: (e) => { help.tab = g; e.currentTarget.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === g)); draw(); top(); } }, g))); draw();
+  return [el('p', { class: 'dim' }, `키보드·마우스와 컨트롤러를 둘 다 쓸 수 있고, 마지막에 만진 쪽에 맞춰 화면의 단추 그림이 바뀐다. 지금은 ${dev.pad ? BRAND_NAME[dev.brand] + ' 컨트롤러' : '키보드·마우스'}.`), ...(chips ? [el('div', { class: 'hstick' }, bar, q)] : [q]), list];
 }
 function helpCards(tab, q) {
   const kbs = (a, raw) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(raw ? k : boundLabel(k))]) : '—');   // 바꾼 키가 있으면 바뀐 키로 보임
@@ -1174,15 +1175,11 @@ function skillTip(id) {
 }
 function openPicker(i, anchor) {
   if (!state) return;
-  const pk = $('#picker'); const owned = Object.keys(state.skills);
-  const cur = slotSkill(i);
-  const pickOne = (id) => {
-    let list = state.equipped.filter((x) => x !== id);
-    if (id) { const at = Math.min(i - 1, list.length); if (cur && cur !== id) list = list.map((x) => (x === cur ? id : x)); if (!list.includes(id)) list.splice(at, 0, id); }
-    else list = list.filter((x) => x !== cur);
-    act({ t: 'equip', slots: list }); hidePicker();
-  };
-  pk.replaceChildren(...[...owned.map((id) => { const s = el('div', { class: 'slot', style: skillTint(id), on: () => pickOne(id) }, skillIc(id)); s.addEventListener('mouseenter', () => showTip(skillTip(id), s)); s.addEventListener('mouseleave', hideTip); return s; }),
+  if (busyNote()) { SFX.no(); return toast(busyNote()); }
+  const pk = $('#picker'), cur = slotSkill(i), owned = [...state.equipped, ...Object.keys(state.skills).filter((id) => !state.equipped.includes(id))];   // 넣어 둔 것부터 칸 차례대로
+  // 다른 칸에 있는 스킬을 고르면 자리를 맞바꾼다(스킬 창에서 키로 넣을 때와 같게). 전에는 원래 있던 스킬이 빠졌다
+  const pickOne = (id) => { hidePicker(); hideTip(); if (id) return skillPut(i, id); act({ t: 'equip', slots: state.equipped.filter((x) => x !== cur) }); SFX.ui(); renderPanels(); };
+  pk.replaceChildren(...[el('div', { class: 'pkh' }, keyEl(SLOT_KEYS[i]), ' 칸에 넣을 스킬'), ...owned.map((id) => { const at = state.equipped.indexOf(id), s = el('div', { class: 'slot' + (id === cur ? ' now' : ''), style: skillTint(id), on: () => pickOne(id) }, skillIc(id), at >= 0 ? keyEl(SLOT_KEYS[at + 1], 'key') : null); s.addEventListener('mouseenter', () => showTip(skillTip(id), s)); s.addEventListener('mouseleave', hideTip); return s; }),
     owned.length ? (cur ? el('button', { class: 'none', on: () => pickOne(null) }, '비우기') : null) : el('div', { class: 'none', style: 'grid-column:1/-1;width:220px;color:var(--dim)' }, '아직 생긴 스킬이 없다. 싸우고 걷고 피하다 보면 생긴다.')].filter(Boolean));
   const r = anchor.getBoundingClientRect();
   pk.hidden = false; pk.style.left = Math.max(8, r.left / UI - 80) + 'px'; pk.style.top = (r.top - pk.getBoundingClientRect().height - 8) / UI + 'px';
@@ -1675,6 +1672,7 @@ function showTip(t, anchor) {
   let x = r.left + r.width / 2 - w / 2, y = r.top - h - 8;
   if (y < 8) y = r.bottom + 8;
   // 옆 창(가방·기술) 안의 칸이면 설명은 창 바깥 화면 쪽에 칸 높이로 띄운다 — 다른 장비 칸을 덮지 않게(PoE2 와 같은 자리)
+  const pk = anchor.closest('.picker'); if (pk) { const pr = pk.getBoundingClientRect(); x = pr.left - w - 10; if (x < 8) x = pr.right + 10; y = r.top + r.height / 2 - h / 2; }   // 고르는 창 옆으로: 다른 스킬을 가리지 않게
   const pn = anchor.closest('.panel'); if (anchor.id === 'gtipAt') { x = r.left + 14; if (x + w > innerWidth - 8) x = r.left - w - 170; y = r.top - h / 2; }
   if (pn) { const pr = pn.getBoundingClientRect(); x = pn.classList.contains('right') ? pr.left - w - 10 : pr.right + 10; y = r.top + r.height / 2 - h / 2; }
   x = Math.max(8, Math.min(innerWidth - w - 8, x)); y = Math.max(8, Math.min(innerHeight - h - 8, y)); tip.style.left = x / UI + 'px'; tip.style.top = y / UI + 'px';
