@@ -1308,7 +1308,7 @@ export const sealTotal = (s) => s.seals ?? Math.floor(Object.values(s.research |
 export function sealMob(s, ctx, m) {
   const C = ctx.C;
   m.sealed = true; m.weak = true;
-  note(s, 'seal', { x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
+  note(s, 'seal', { id: m.id, x: m.x, y: m.y, kind: m.kind, elite: m.elite, boss: m.boss });
   const rush = isRush(s), one = rush && !m.elite ? C['rsh.count'] : 1;   // 폭주에서는 한 판에 수백을 봉인하므로 한 마리를 적게 센다(RSH-06)
   grow(s, ctx, '봉인', one);
   if (jobGrade(s, '아카이버') >= 1) s.jobData = Math.min(C['skl.job_data']['최대'], (s.jobData || 0) + 1);   // 데이터 스킬: 봉인할 때마다 조각이 쌓임(SKL-14)

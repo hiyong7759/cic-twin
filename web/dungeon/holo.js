@@ -51,7 +51,8 @@ const SHARD = `vec2 q = fract(g); float id = h2(floor(vec2(vG * 977.0, vG * 131.
       else if (g.x > 2009.0) { base = mix(vec3(0.05, 0.004, 0.012), red, 0.10 + 0.75 * g.y * g.y); }
       else { vec2 f = vec2(g.x - 2000.0, g.y); float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), w = fwidth(e) * 1.2 + 0.001; float ln = 1.0 - smoothstep(0.018, 0.030 + w, e);
         float hot = step(0.90, id) * (0.35 + 0.65 * step(0.4, fract(uTime * (0.6 + id) + id * 9.0)));                                  // 몇 조각은 깜빡인다
-        base = mix(vec3(0.022, 0.004, 0.012), vec3(0.085, 0.008, 0.020), up * (0.45 + 0.55 * id)) + red * (0.26 * hot + 0.75 * ln * (0.45 + 0.55 * id) + 0.10 * fr); }`;
+        float key = max(0.0, dot(normalize(normal), normalize(vec3(-0.45, 0.80, 0.40))));   // 왼쪽 위에서 오는 빛: 판마다 밝기가 달라야 선 그림이 아니라 덩어리로 보인다
+        base = mix(vec3(0.030, 0.010, 0.022), vec3(0.52, 0.17, 0.20), key * key * (0.6 + 0.4 * id)) + red * (0.30 * hot + 0.34 * ln * (0.45 + 0.55 * id)) + vec3(0.10, 0.34, 0.50) * pow(fr, 2.0) * 0.8; }`;
 
 function patch(m, kind, u) {
   m.transparent = true; m.depthWrite = true; m.emissive?.setHex(0);

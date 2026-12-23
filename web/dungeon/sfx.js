@@ -75,9 +75,10 @@ export const SFX = {
   skill: (shape, attr) => { if (!free('skill', 0.06)) return; play(book?.fx['cast' + shape] ? 'cast' + shape : 'cast둘레', { deep: true, send: 0.3 }); el(attr, { g: 1.1, send: 0.3 }); },
   ult: (_, attr) => { if (free('ult', 0.3)) { play('ult', { deep: true, send: 0.45 }); el(attr, { g: 1.6, late: 0.26, send: 0.4 }); duck(0.35, 0.7); } },   // 직업 스킬 궁극(SKL-14 Ⅳ)
   // 맞힘: 같은 순간에 여럿이면 넷까지 촤르륵 이어진다. 잘 듣는 속성·빈틈은 묵직하게, 덜 듣는 속성은 둔하게(CBT-12)
-  hit: (f = {}) => {
-    if (!on || !ac) return; const t = ac.currentTime; if (t - burstAt > 0.05) { burst = 0; burstAt = t; } const n = burst++; if (n > 3) return; const k = f.open ? 'open' : f.eff > 0 ? 'hitUp' : f.eff < 0 ? 'hitDown' : 'hit';
-    play(k, { ...at(f), g: n ? 0.55 : 1, late: n * 0.017, vary: 0.08, send: k === 'hit' ? 0.1 : 0.2 }); if (!n && free('elHit', f.eff < 0 ? 0.45 : 0.24)) el(f.attr, { ...at(f), g: f.eff < 0 ? 0.2 : f.eff > 0 ? 0.6 : 0.4, late: 0.008, vary: 0.12 });
+  // big = 스킬로 맞힘: 쓸 때마다 한 번 묵직하게 꽂히고 음악이 비켜 준다. 나머지 몹은 작은 소리로 뒤따른다
+  hit: (f = {}, big = false) => {
+    if (!on || !ac) return; const t = ac.currentTime; if (big && free('smash', 0.25)) { play('smash', { ...at(f), deep: true, send: 0.3, g: 0.9 + Math.random() * 0.2 }); duck(0.6, 0.16); } if (t - burstAt > 0.05) { burst = 0; burstAt = t; } const n = burst++; if (n > 3) return; const k = f.open ? 'open' : f.eff > 0 ? 'hitUp' : f.eff < 0 ? 'hitDown' : 'hit';
+    play(k, { ...at(f), g: (n ? 0.5 : big ? 0.7 : 1) * (0.82 + Math.random() * 0.3), late: n * 0.017, vary: 0.08, send: k === 'hit' ? 0.1 : 0.2 }); if (!n && free('elHit', f.eff < 0 ? 0.7 : 0.42)) el(f.attr, { ...at(f), g: f.eff < 0 ? 0.2 : f.eff > 0 ? 0.6 : 0.4, late: 0.008, vary: 0.12 });
   },
   chain: (f) => { if (free('chain', 0.05)) play('chain', { x: f.x1, y: f.y1, g: 0.8, vary: 0.12 }); },   // 옮겨 붙음
   boom: (f) => { if (free('boom', 0.09)) play('boom', { ...at(f), g: f ? Math.min(1, 0.45 + (f.r || 2) * 0.14) : 1, send: 0.35 }); },   // 예고한 바닥이 터짐
@@ -85,11 +86,12 @@ export const SFX = {
   roll: () => { if (free('roll', 0.2)) play('roll', { send: 0.08 }); }, dodge: () => { if (free('dodge', 0.25)) play('dodge', { send: 0.3 }); },
   flask: (k = 0) => { if (free('flask', 0.3)) play('flask', { i: k, deep: true }); },
   weak: (f) => { if (free('weak', 0.1)) play('weak', { ...at(f), send: 0.25 }); },
-  // 봉인: 1.3초 안에 이어서 하면 음이 한 계단씩 올라간다 — 한꺼번에 쓸어버리면 저절로 가락이 된다(음악과 같은 조)
-  seal: (f = {}) => { if (!on || !ac) return; if (f.elite || f.boss) { play('sealBig', { ...at(f), deep: true, send: 0.5 }); duck(0.5, 0.5); return; } const t = ac.currentTime; if (t - chainAt > 1.3) chain = 0; chainAt = t; const n = Math.min(14, chain++); if (free('seal', 0.05)) play('seal', { ...at(f), i: n > 9 ? n - 5 : n, rate: n > 9 ? 2 : 1, vary: 0, send: 0.35 }); },
+  // 봉인: 마지막 일격 뒤 0.14초(몸이 튕겨 나가 조각나는 때)에 부서진다. 셋째부터는 가락이 옅게 얹힌다 — 1.3초 안에 이어서 하면 음이 한 계단씩 올라간다 — 한꺼번에 쓸어버리면 저절로 가락이 된다(음악과 같은 조)
+  seal: (f = {}) => { if (!on || !ac) return; if (f.elite || f.boss) { play('sealBig', { ...at(f), deep: true, send: 0.5 }); duck(0.5, 0.5); return; } const t = ac.currentTime; if (t - chainAt > 1.3) chain = 0; chainAt = t; const n = Math.min(14, chain++); if (free('break', 0.045)) play('break', { ...at(f), late: 0.14, g: 0.85 + Math.random() * 0.25, vary: 0.1, send: 0.3, deep: n < 3 }); if (n > 1 && free('seal', 0.05)) play('seal', { ...at(f), late: 0.16, i: n > 9 ? n - 5 : n, rate: n > 9 ? 2 : 1, vary: 0, send: 0.35 }); },
   warn: (f) => { if (free('warn', 0.14)) play('warn', { ...at(f), send: 0.1 }); }, dash: (f) => { if (free('dash', 0.1)) play('dash', at(f)); }, mshot: (f) => { if (free('mshot', 0.08)) play('mshot', at(f)); },   // 몹: 예고 → 내지름·쏨
   aim: (f) => { if (free('aim', 0.12)) play('aim', { ...at(f), send: 0.12 }); }, rev: (f) => { if (free('rev', 0.2)) play('rev', { ...at(f), send: 0.15, deep: true }); }, ram: (f) => { if (free('ram', 0.12)) play('ram', { ...at(f), send: 0.2 }); }, slamUp: (f) => { if (free('slamUp', 0.4)) play('slamUp', { ...at(f), send: 0.35, deep: true }); }, dive: (f) => { if (free('dive', 0.22)) play('dive', { ...at(f), send: 0.1 }); }, skit: (f) => { if (free('skit', 0.7)) play('skit', { ...at(f), send: 0.08 }); },   // 몹 유형마다(RSH-07): 겨눔 · 엔진 · 들이받음 · 내려치기 · 덮침 · 떼가 달려듦
   pack: (f) => { if (free('pack', 0.4)) play('pack', { ...at(f), g: 1.6, send: 0.4 }); }, elite: () => { if (free('elite', 1)) { play('elite', { deep: true, send: 0.5 }); duck(0.5, 0.6); } },
+  surge: () => { if (free('surge', 2)) { play('surge', { deep: true, send: 0.5, vary: 0 }); duck(0.4, 1.4); } },   // 사방 몰이 예고: 2초 동안 차올라 몹이 들어오는 순간에 꽂힌다(RSH-09)
   boss: () => { if (free('boss', 1)) { play('boss', { deep: true, send: 0.5 }); duck(0.35, 1.2); } }, heart: () => play('heart', { deep: true, send: 0, vary: 0.01 }),
   step: (inside) => play(inside ? 'stepIn' : 'stepWet', { vary: 0.1, g: 0.8 + Math.random() * 0.4, send: inside ? 0.25 : 0.12 }),
   bell: () => { if (free('bell', 1)) { play('bell', { deep: true, send: 0.6 }); duck(0.2, 1.5); } }, dead: () => { if (free('dead', 1)) play('dead', { deep: true, send: 0.5 }); },   // 버틴 종소리 · 쓰러짐

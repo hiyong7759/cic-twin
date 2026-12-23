@@ -40,7 +40,7 @@ with sync_playwright() as p:
     check("잘 듣는 속성·덜 듣는 속성·보통·빈틈이 다른 소리", "hitUp" in a and "hitDown" in c and "hit" in d and "open" in e and "el전기" in a, [a, c, d, e])
     many = heard(f"for (let i = 0; i < 12; i++) __s.SFX.hit({{ x: {R}.x + 2, y: {R}.y, eff: 0 }})"); check("한꺼번에 열둘을 맞혀도 넷까지만 이어짐", many.count("hit") == 4, many); quiet()
     far = heard(f"__s.SFX.boom({{ x: {R}.x + 300, y: {R}.y, r: 3 }})"); check("아주 먼 소리는 나지 않음", "boom" not in far, far); quiet()
-    ch = heard(f"(async () => {{ for (let i = 0; i < 5; i++) {{ __s.SFX.seal({{ x: {R}.x, y: {R}.y }}); await new Promise((r) => setTimeout(r, 90)); }} }})()", 100); at = [q[0] for q in js("window.__log") if q[1]]; check("봉인을 이으면 음이 한 계단씩 올라감", ch.count("seal") == 5 and at == sorted(at), [ch, at]); quiet()
+    ch = heard(f"(async () => {{ for (let i = 0; i < 5; i++) {{ __s.SFX.seal({{ x: {R}.x, y: {R}.y }}); await new Promise((r) => setTimeout(r, 90)); }} }})()", 100); at = [q[0] for k, q in zip(ch, js("window.__log")) if k == "seal"]; check("봉인마다 부서지는 소리가 나고, 셋째부터 음이 한 계단씩 올라감", ch.count("break") == 5 and len(at) == 3 and at == sorted(at), [ch, at]); quiet()
     up = [heard(f"__s.SFX.shot('{f}', null)")[:1] for f in ("날", "충격", "사출", "장치") if not quiet()]; check("팔 부품 계열마다 기본 공격 소리가 다름", [q and q[0] for q in up] == ["shot날", "shot충격", "shot사출", "shot장치"], up)
     # 몹 유형마다 덤비기 전 소리가 다르다: 지금 상태로 한 번, 바뀐 상태로 한 번 들려준다
     def mob(typ, a, b2, elite="false", x=9, x2=9): return heard(f"for (const [m, x] of [['{a}', {x}], ['{b2}', {x2}]]) __s.hear({{ runner: {{ x: 0, y: 0, roll: 0 }}, cb: {{ mobs: [{{ id: 'q', type: '{typ}', mode: m, elite: {elite}, x: {R}.x * 0 + x, y: 0 }}] }} }}, {{ inside: true }})")

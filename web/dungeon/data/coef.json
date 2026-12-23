@@ -284,7 +284,7 @@
  "rsh.hurry": 3.0,
  "rsh.mana_seal": 3.0,
  "rsh.mat": 1.0,
- "rsh.mob_dmg": 1.0,
+ "rsh.mob_dmg": 1.06,
  "rsh.mob_hp": 2.05,
  "rsh.need": [
   1.2,
@@ -319,6 +319,19 @@
   "지침 초": 0.8,
   "피해 배": 2.5
  },
+ "rsh.surge_at": [
+  23,
+  53,
+  81
+ ],
+ "rsh.surge_calm": 4.0,
+ "rsh.surge_hp": 0.6,
+ "rsh.surge_n": [
+  2,
+  3,
+  4
+ ],
+ "rsh.surge_warn": 2.0,
  "rsh.swarm": {
   "둘러싸는 m": 3.2,
   "뛰는 배": 1.7,

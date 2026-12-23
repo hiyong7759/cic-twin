@@ -36,7 +36,7 @@ with sync_playwright() as p:
     pg.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
     pg.evaluate("document.querySelector('#menu .mrow').click()")   # 첫 화면의 「새로 시작」
     pg.wait_for_selector('.fam', timeout=180000); pg.evaluate("document.querySelector('.fam').click()")   # 화면이 느리면 마우스 누르기가 「움직임이 멎을 때」를 30초 넘게 기다리다 실패한다
-    pg.wait_for_function('__dungeon.view.occ', timeout=60000)
+    pg.wait_for_function('__dungeon.state && __dungeon.view.occ', timeout=60000)
 
     def run(sec):   # 게임 속 시간이 sec 초 흐를 때까지. 게임은 한 장에 0.1초까지만 나아가므로, 느린 곳에서 실제 초로 기다리면 아직 덜 움직인 것을 검사하게 된다
         pg.evaluate("s=>new Promise(r=>{let t=0,q=performance.now();const f=()=>{const n=performance.now();t+=Math.min(.1,(n-q)/1000);q=n;t<s?requestAnimationFrame(f):r()};requestAnimationFrame(f)})", sec)

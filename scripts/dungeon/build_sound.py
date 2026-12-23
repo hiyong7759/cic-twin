@@ -64,6 +64,9 @@ def wide(x, ms=11, k=.8):   # 양쪽으로 펼치기: 한쪽을 조금 늦추고
     i = int(ms * R / 1000); a = np.concatenate([x, np.zeros(i)]); b = np.concatenate([np.zeros(i), x]); m = (a + b) * .5; return np.stack([m * (1 - k) + a * k, m * (1 - k) + b * k], 1)
 def thump(f0=150, f1=42, d=.2, g=1.6): return env(drive(tone(sweep(f0, f1, d, .45), d), g), .001, k=5)   # 몸통: 낮게 떨어지는 한 방
 def snap(f=3500, d=.025): return env(hp(noise(d), f), .0004, k=6)   # 첫머리: 딱
+def crack(d=.09, f=1700, g=2.2):   # 갈라지는 소리: 「딱」 하고 앞이 서고 공기가 찢긴 꼬리가 남는다. 타격마다 넣는다
+    # 왜: 재 보니 타격음의 500Hz 위쪽이 1~2% 뿐이라 이불 속에서 치는 것 같았다(녹음된 쇠·폭발 소리는 이 자리가 훨씬 많다)
+    lo = bp(noise(d), sweep(f * .95, f * .5, d), .8); hi = lp(hp(noise(d), f * 1.6), 9000); return 1.5 * env(drive(lo / np.abs(lo).max(), g), .0004, k=4) + .55 * env(hi, .0004, k=6)   # 앞은 높은 결, 살은 500~2500Hz(이 자리가 비면 속이 빈 소리가 난다)
 B3 = 246.94; PENTA = [0, 3, 5, 7, 10]; note = lambda n: B3 * 2 ** (((n // 5) * 12 + PENTA[n % 5]) / 12)   # 나단조 다섯 음 — 음악과 같은 조라 봉인이 이어지면 가락이 된다
 v = lambda k=.06: rng.uniform(1 - k, 1 + k)
 
@@ -81,14 +84,20 @@ def fire(d=.36):   # 열: 확 붙는 불길 + 타닥
     for _ in range(9): i = rng.integers(0, len(x) - 300); y[i:i + 180] += env(hp(noise(180 / R + 1e-6)[:180], 2500), .0003) * rng.uniform(.3, .9)
     return env(x, .012, k=4) + y * .5
 def virus(d=.26):   # 바이러스: 깨지는 자료 — 음이 계단으로 튀고 거칠게 깎인다
-    n = int(d * R); st = int(.018 * R); f = np.repeat(rng.choice([220, 311, 466, 622, 933, 1245], n // st + 1), st)[:n]; x = np.sign(np.sin(2 * np.pi * np.cumsum(f) / R)) * .6 + .3 * noise(d)
-    x = np.repeat(x[::7], 7)[:n]; return env(lp(pad(x, n), 5200), .001, k=3.5)
+    n = int(d * R); st = int(.018 * R); f = np.repeat(rng.choice([220, 311, 466, 622, 933, 1245], n // st + 1), st)[:n]; x = np.tanh(2 * np.sin(2 * np.pi * np.cumsum(f / 2) / R)) * .4 + .55 * noise(d)
+    x = np.repeat(x[::7], 7)[:n]; return env(lp(pad(x, n), sweep(3800, 900, d)), .001, k=3.5)
 ELEM = {"전기": zap, "물": water, "열": fire, "바이러스": virus}
 
 # ── 효과음 표: 이름 → (벌 수, 세기 dB, 만드는 법) ──
 def swish(i, r=1.0): return src("sw", f"swish-{[1, 3, 4, 7, 9, 6, 8, 5][i % 8]}.wav", r * v(.05))
 def crunch(i, r=1.0, d=.4): return env(src("sci", f"explosionCrunch_00{i % 4}.ogg", r * v(.04), d=d), .001, k=3)
 def metal(i, r=1.0): return src("sci", f"impactMetal_00{i % 5}.ogg", r * v(.05), d=.3)
+def debris(d=.42, n=16, r=1.0):   # 부서진 조각: 쇠와 유리 부스러기가 양쪽으로 흩어지며 잦아든다. 짧은 진짜 녹음을 잘게 잘라 뿌린다
+    L = []
+    for j in range(n):
+        t = d * (j / n) ** 1.5 + rng.uniform(0, .012); q = rng.uniform(1.1, 2.6) * r; k = int(rng.integers(0, 5))
+        x = env(src("ui", f"glass_00{k + 1}.ogg", q, d=rng.uniform(.03, .1)) if j % 3 else src("sci", f"impactMetal_00{k}.ogg", q * 1.2, d=rng.uniform(.03, .09)), .0006, k=4); p = rng.uniform(.15, .85); L.append((np.stack([x * p, x * (1 - p)], 1) * 1.5, (1 - .75 * j / n) * rng.uniform(.5, 1), t))
+    return mix(*L)
 def shimmer(d, lo=6, hi=16, n=14): return mix(*[(wide(modal(note(int(rng.integers(lo, hi))) * 2, rng.uniform(.3, .7)), rng.uniform(4, 16)), rng.uniform(.1, .3), rng.uniform(0, d) ** 1.0) for _ in range(n)])
 def chord(ns, d, cut0=5500, cut1=500, a=.006): return mix(*[(wide(env(lp(tone(note(n), d, "saw", 8), sweep(cut0, cut1, d)), a, k=3.2), 6 + 3 * i), len(ns) ** -.5) for i, n in enumerate(ns)])
 def low(d=.9, f0=120, f1=26): return env(drive(tone(sweep(f0, f1, d, .4), d), 1.8), .002, k=4)
@@ -96,29 +105,33 @@ def low(d=.9, f0=120, f1=26): return env(drive(tone(sweep(f0, f1, d, .4), d), 1.
 FX = {
     # 기본 공격: 팔 부품 계열마다 다르다
     "shot날": (4, -21, lambda i: mix((swish(i, 1.25), .9), (env(bp(noise(.2), sweep(7000 * v(), 1800, .2), 1.8), .012, k=3.5), .6), (env(tone(sweep(2900 * v(), 2300, .16), .16), .001), .07), (thump(180, 80, .07), .35))),
-    "shot충격": (4, -20, lambda i: mix((thump(190 * v(), 60, .1), .8), (metal(i, 1.5), .4), (snap(2500), .3))),
-    "shot사출": (4, -21, lambda i: mix((env(src("sci", f"laserSmall_00{[0, 2, 3, 0][i]}.ogg", 1.05 * v(), d=.16), .001, k=3), .7), (thump(210, 90, .06), .5), (snap(5000, .012), .35))),
+    "shot충격": (4, -20, lambda i: mix((thump(190 * v(), 60, .1), .7), (metal(i, 1.5), .6), (crack(.08, 1800), .6))),
+    "shot사출": (4, -21, lambda i: mix((env(src("sci", f"laserSmall_00{[0, 2, 3, 0][i]}.ogg", 1.05 * v(), d=.16), .001, k=3), .7), (thump(210, 90, .06), .4), (crack(.06, 2600), .6), (snap(5000, .012), .5))),
     "shot장치": (4, -21, lambda i: mix((env(tone(sweep(740 * v(), 360, .11), .11, "tri"), .002), .6), (env(tone(1480, .05), .001), .2), (env(src("ui", "glitch_002.ogg"), .001), .4), (thump(170, 80, .07), .4))),
     # 스킬: 모양마다 다른 큰 움직임. 속성 결은 놀 때 따로 얹는다
-    "cast둘레": (3, -14, lambda i: mix((wide(env(bp(noise(.42), np.concatenate([sweep(420, 3600, .16), sweep(3600, 500, .26)]), 1.3), .05, k=2.6), 14), 1), (swish(i, .62), .9), (swish(i + 3, .8), .6, .07), (swish(i + 1, 1), .4, .15), (thump(170, 48, .26), .8), (env(tone(sweep(1500, 620, .3), .3, "tri"), .02), .07))),
-    "cast관통": (3, -14, lambda i: mix((env(src("sci", f"laserLarge_00{i}.ogg", .82 * v()), .001, k=2.6), .9), (wide(env(bp(noise(.4), sweep(4200, 300, .4), .9), .004, k=3), 9), .7), (thump(180, 40, .32), .8), (snap(3000), .4))),
+    "cast둘레": (3, -14, lambda i: mix((wide(env(bp(noise(.42), np.concatenate([sweep(420, 3600, .16), sweep(3600, 500, .26)]), 1.3), .05, k=2.6), 14), 1), (swish(i, .62), .9), (swish(i + 3, .8), .6, .07), (swish(i + 1, 1), .8, .15), (wide(env(hp(noise(.34), sweep(1800, 5200, .34)), .09, k=2.6), 13), .5), (thump(170, 48, .26), .55), (env(tone(sweep(1500, 620, .3), .3, "tri"), .02), .07))),
+    "cast관통": (3, -14, lambda i: mix((env(src("sci", f"laserLarge_00{i}.ogg", .82 * v()), .001, k=2.6), .9), (wide(env(bp(noise(.4), sweep(6800, 500, .4), .8), .004, k=2.4), 9), 1.3), (thump(180, 40, .32), .6), (crack(.2, 1600), .8))),
     "cast장판": (2, -16, lambda i: mix((src("sci", f"forceField_00{[0, 2][i]}.ogg", .9), .8), (wide(env(lp(tone(note(0) / 2, .7, "saw", 12), sweep(300, 2600, .7)), .15, k=2.2), 10), .5), (modal(note(5), .7), .25, .06), (modal(note(8), .7), .22, .15), (thump(130, 45, .24), .7))),
-    "cast밀침": (3, -13, lambda i: mix((low(.6, 160, 28), 1), (crunch(i, .85, .6), .7), (wide(env(lp(noise(.4), sweep(5200, 160, .4)), .004, k=3.4), 12), .7), (snap(2000), .4), (src("sci", "forceField_004.ogg", 1.3), .3))),
-    "cast한 명": (3, -16, lambda i: mix((swish(i, 1.0), .7), (metal(i, 1.2), .5), (thump(190, 55, .16), .8), (snap(3500), .4))),
+    "cast밀침": (3, -13, lambda i: mix((low(.6, 160, 28), 1), (crunch(i, .85, .6), .8), (crack(.26, 1000, 3), 1), (wide(env(lp(noise(.5), sweep(9000, 400, .5)), .004, k=3), 12), 1), (debris(.4, 9, .8), .4, .03), (src("sci", "forceField_004.ogg", 1.3), .3))),
+    "cast한 명": (3, -16, lambda i: mix((swish(i, 1.0), .8), (metal(i, 1.2), .6), (thump(190, 55, .16), .7), (crack(.14, 1800), .8))),
     "ult": (2, -8.5, lambda i: mix((wide(swell(bp(noise(.28), sweep(300, 6500, .28), 1.6), 1.6), 12), .7), (low(1.3, 150, 24), 1.1, .26), (crunch(3, .7, 1.4), .8, .26), (src("sci", "lowFrequency_explosion_001.ogg", .9), .7, .22), (chord([0, 2, 5, 9], 1.2), .5, .26), (wide(env(lp(noise(1), sweep(8000, 180, 1)), .003, k=3.6), 13), .6, .26), (shimmer(.7), .25, .4))),
     # 맞았을 때: 보통 / 잘 듣는 속성 / 덜 듣는 속성 / 빈틈
-    "hit": (6, -18, lambda i: mix((thump(200 * v(.1), 58, .11), .9), (metal(i, 1.25), .45), (env(bp(noise(.06), 2400 * v(.15), .8), .001, k=5), .6), (snap(4200, .012), .4))),
-    "hitUp": (4, -13, lambda i: mix((thump(230 * v(.08), 46, .2, 2.2), 1), (crunch(i % 3, 1.5, .26), .65), (metal(i, .95), .5), (snap(2800, .02), .6), (modal(note(10 + i % 3), .35), .28, .012))),
+    "hit": (6, -18, lambda i: mix((thump(230 * v(.1), 62, .12, 2.4), .75), (metal(i, 1.35), .7), (crack(.1, 1500 * v(.15)), .8), (snap(4200, .012), .6), (debris(.14, 4, 1.2), .3, .012))),
+    # 스킬이 몰린 몹에 꽂히는 순간(한 번 쓸 때 한 번). 큰 소리는 드물게, 작은 소리는 더 작게 — 그래야 큰 것이 크게 들린다(본뜬 것: 패스 오브 엑자일 2 소리 담당의 글)
+    "smash": (4, -10.5, lambda i: mix((low(.55, 190 * v(.06), 32), 1.1), (thump(300 * v(.06), 60, .14, 3), .7), (crunch(i, 1.05, .5), .8), (crack(.24, 1100, 3), 1.25), (wide(env(lp(noise(.5), sweep(9000, 500, .5)), .001, k=3.4), 12), .9), (debris(.4, 12, .9), .55, .03))),
+    "hitUp": (4, -13, lambda i: mix((thump(230 * v(.08), 46, .2, 2.2), .85), (crunch(i % 3, 1.5, .26), .65), (metal(i, .95), .6), (crack(.17, 1300), 1), (snap(2800, .02), .7), (debris(.24, 7), .4, .015), (modal(note(10 + i % 3), .35), .28, .012))),
     "hitDown": (4, -21, lambda i: mix((lp(metal(i, .8), 700), .9), (env(lp(noise(.08), 500), .002), .5), (env(tone(sweep(240 * v(), 190, .08), .08, "tri"), .002), .35))),
-    "open": (3, -12, lambda i: mix((thump(260, 40, .28, 2.6), 1), (crunch(i, 1.15, .4), .8), (snap(2000, .03), .7), (env(src("ui", "glass_004.ogg", 1.1 * v()), .001, k=3), .35, .01))),
+    "open": (3, -12, lambda i: mix((thump(260, 40, .28, 2.6), .9), (crunch(i, 1.15, .4), .8), (crack(.22, 1100, 3), 1.2), (debris(.32, 10), .5, .02), (env(src("ui", "glass_004.ogg", 1.1 * v()), .001, k=3), .35, .01))),
     **{f"el{k}": (8, -20, (lambda g: lambda i: g())(g)) for k, g in ELEM.items()},
     "chain": (4, -19, lambda i: mix((zap(.16), 1), (env(tone(sweep(2400 * v(.2), 700, .09), .09, "saw"), .001), .14))),
     "weak": (3, -17, lambda i: mix((env(lp(tone(sweep(620 * v(), 130, .3), .3, "saw", 16), sweep(3600, 260, .3)), .002, k=3), .6), (env(src("ui", "glass_004.ogg", .8 * v()), .001, k=3), .5), (thump(130, 50, .16), .6))),
     # 봉인: 나단조 다섯 음. 이어서 할수록 한 계단씩 올라간다
-    "seal": (10, -17, lambda i: mix((wide(modal(note(3 + i), .6), 5), .8), (env(bp(noise(.12), sweep(1100, 6000, .12), 2), .01, k=3), .3), (thump(150, 52, .13), .7), (snap(5000, .01), .2))),
+    # 몸이 부서지는 소리(break)가 앞이고 가락(seal)은 뒤에 옅게 묻는다. 전에는 봉인마다 유리 종이 울려 장난감 같았다
+    "break": (6, -13.5, lambda i: mix((thump(210 * v(.12), 40, .24, 2.8), .85), (crunch(i % 3, 1.25 * v(.08), .34), .8), (metal(i, .8), .5), (crack(.16, 1500), .9), (wide(env(lp(noise(.34), sweep(8000, 700, .34)), .001, k=3.6), 11), .6), (debris(.46, 18), 1.2, .012))),
+    "seal": (10, -26, lambda i: mix((wide(modal(note(3 + i), .6), 5), .8), (env(bp(noise(.12), sweep(1100, 6000, .12), 2), .01, k=3), .2))),
     "sealBig": (1, -10, lambda i: mix((low(.9), 1), (crunch(1, .8, 1.3), .6), (wide(modal(note(5), 1.4), 9), .5, .03), (wide(modal(note(8), 1.4), 13), .45, .1), (wide(modal(note(10), 1.6), 7), .45, .17), (shimmer(.6), .4, .2))),
     # 러너
-    "hurt": (4, -13, lambda i: mix((thump(150 * v(), 36, .28, 2.4), 1), (crunch(i % 3, 1.1, .25), .5), (env(lp(noise(.16), sweep(2600, 250, .16)), .002, k=4), .7), (env(src("ui", "error_007.ogg", .8), .001), .35))),
+    "hurt": (4, -13, lambda i: mix((thump(150 * v(), 36, .28, 2.4), .9), (crunch(i % 3, 1.1, .25), .6), (crack(.12, 900), .7), (env(lp(noise(.16), sweep(2600, 250, .16)), .002, k=4), .7), (env(src("ui", "error_007.ogg", .8), .001), .35))),
     "heart": (1, -17, lambda i: mix((thump(72, 40, .16, 1.4), 1), (thump(64, 36, .2, 1.4), .75, .21))),
     "dead": (1, -9, lambda i: mix((low(1.8, 130, 22), 1), (wide(env(lp(tone(sweep(note(0), note(0) / 6, 1.8), 1.8, "saw", 22), sweep(2600, 90, 1.8)), .004, k=2.4), 14), .7), (crunch(3, .6, 1.6), .6), (wide(env(virus(.5), .01), 9), .25, .1))),
     "roll": (3, -20, lambda i: mix((swish(i + 1, .55), 1), (env(bp(noise(.3), np.concatenate([sweep(400, 1700, .1), sweep(1700, 300, .2)]), 1.1), .04, k=3), .6), (thump(95, 48, .1), .5, .2), (env(lp(noise(.12), 900), .02), .35, .19))),
@@ -138,9 +151,10 @@ FX = {
     "skit": (4, -30, lambda i: mix(*[(env(bp(noise(.018), rng.uniform(1800, 4600), 3), .001, k=4), rng.uniform(.4, 1), .034 * j + rng.uniform(0, .012)) for j in range(7)], (env(tone(sweep(900 * v(.15), 1500, .2), .2, "tri"), .03), .06))),   # 무리: 자잘하게 타닥거린다
     "dash": (3, -17, lambda i: mix((env(bp(noise(.3), sweep(2400, 260, .3), 1), .01, k=3), .9), (swish(i, .5), .8), (thump(140, 50, .2), .6))),
     "mshot": (3, -20, lambda i: mix((env(src("sci", f"laserRetro_00{[0, 1, 4][i]}.ogg", .7 * v(), d=.2), .001, k=3), .6), (thump(170, 70, .1), .6))),
-    "boom": (3, -13, lambda i: mix((crunch(i, .9, 1.1), 1), (low(.9, 130, 30), .9), (wide(env(lp(noise(.8), sweep(4500, 180, .8)), .003, k=3.6), 12), .5))),
+    "boom": (3, -13, lambda i: mix((crunch(i, .9, 1.1), 1), (low(.9, 130, 30), .8), (crack(.3, 900, 3), .9), (wide(env(lp(noise(.8), sweep(8000, 300, .8)), .003, k=3.2), 12), .9), (debris(.6, 14, .7), .5, .05))),
     "pack": (3, -18, lambda i: mix((src("sci", f"doorOpen_00{i}.ogg", .55), .3), (thump(90, 38, .4), .8), (metal([1, 2, 0][i], .6), .8, .02), (env(lp(tone(58, .5, "saw", 14), sweep(700, 120, .5)), .03, k=3), .5))),
     "elite": (1, -12, lambda i: mix((low(1.2, 95, 30), 1), (wide(env(lp(tone(note(0) / 4, 1.3, "saw", 20), sweep(200, 1900, 1.3), 1.6), .3, k=2), 12), .8), (metal(1, .5), .6), (wide(env(lp(tone(note(1) / 2, 1.1, "saw", 9), 1600), .2, k=2.6), 9), .3, .1))),
+    "surge": (1, -12, lambda i: mix(*[(wide(env(lp(tone(note(0) / 2 * (1 if j % 2 else 1.06), .5, "saw", 16), sweep(500, 2400, .5)), .06, k=2), 10), .55, j * .62) for j in range(3)], (wide(swell(bp(noise(1.95), sweep(160, 4200, 1.95), 1.2), 2.6), 14), .8), (wide(swell(lp(tone(sweep(41, 123, 1.95), 1.95, "saw", 18), sweep(160, 1800, 1.95)), 1.8), 11), .7), (low(1, 120, 26), 1.1, 1.97), (crunch(1, .75, .9), .7, 1.97), (crack(.25, 900, 3), .8, 1.97))),   # 사방 몰이: 경보 세 번이 차올라 2초 뒤 꽂힌다(rsh.surge_warn 과 길이가 같다)
     "boss": (1, -10, lambda i: mix((wide(swell(bp(noise(.7), sweep(180, 3200, .7), 1.2), 2), 14), .5), (low(1.6, 100, 24), 1.1, .68), (crunch(3, .6, 1.6), .6, .68), *[(wide(env(lp(tone(f, 2, "saw", 10), sweep(2200, 120, 2)), .02, k=2.4), 8 + j * 4), .4, .68) for j, f in enumerate((61.7, 92.5, 123.5))], (metal(1, .45), .6, .68))),
     # 줍기·장비
     "dropLow": (3, -25, lambda i: mix((src("ui", f"drop_00{i + 1}.ogg", v()), .8), (thump(160, 90, .05), .4))),

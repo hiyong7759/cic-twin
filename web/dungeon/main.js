@@ -749,7 +749,7 @@ function handleFx(fx) {
     switch (f.k) {
       case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; if (f.id === '기본 공격') SFX.shot(state.gear.arm?.family, armAttr(state)); else (f.ult ? SFX.ult : SFX.skill)(f.shape, armAttr(state)); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(f.k); break;
-      case 'hit': { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(f); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, f.eff < 0 ? '#c9c3e4' : DMG_COLOR[f.attr] || '#ffffff', true, f.eff > 0 || f.open ? 'wk' : f.eff < 0 ? 'rs' : ''); if (f.eff < 0) dull(f.attr); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
+      case 'hit': { const big = view.byHand(); late(f, () => { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(f, big); if (f.v > 0) hurtNum(f); if (f.eff < 0) dull(f.attr); }); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${goodFor(f.trait)}`); break;
       case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다', true, 'skill', skillArtName(f.id)); break;
       case 'level': SFX.level(); toast(`${f.id} 숙련 ${f.level}단계`); break;
@@ -760,7 +760,7 @@ function handleFx(fx) {
       case 'chain': SFX.chain(f); break;
       case 'boom': case 'burst': SFX.boom(f); break;
       case 'weak': SFX.weak(f); num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
-      case 'seal': SFX.seal(f); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); if (!isRush(state) || f.elite) num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
+      case 'seal': late(f, () => SFX.seal(f)); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); if (!isRush(state) || f.elite) num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
       case 'aggro': toast('몹 무리가 알아챘다'); break;
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
@@ -779,6 +779,8 @@ function handleFx(fx) {
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)} · ${attrSay(state.run)}`, true); break;
       case 'rushPick': pickBox(); break;
+      case 'surgeWarn': banner('사방에서 몰려온다', '스킬을 아껴 두었다가 모였을 때 쓸어버린다', true); view.rushRoom?.alarm(); SFX.surge(); break;
+      case 'surge': SFX.pack({}); break;
       case 'pack': SFX.pack(f); caption('몹 무리가 들어오는 소리', f); break;
       case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); log(`${f.id} — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
@@ -802,11 +804,20 @@ const DMG_COLOR = { 전기: '#8fe6ff', 물: '#7fa8ff', 열: '#ff9a5a', 바이러
 // 덜 듣는 속성으로 때리고 있으면 한 판에 한 번 말해 준다: 숫자가 작은 까닭과 할 일(CBT-12)
 let dullAt = null;
 function dull(attr) { const k = state.run?.startT; if (k === undefined || dullAt === k) return; dullAt = k; toast(`${attr} 칩은 이 몹에 덜 듣는다 — 도시에서 다른 칩으로 바꿔 본다`); }
+// 때린 그림이 닿는 순간에 맞춰 부른다(view.lateOf). 전에는 탄이 날아가는 동안 숫자와 소리가 먼저 났다
+const late = (f, go) => { const w = view.lateOf(f); w < 0.02 ? go() : setTimeout(go, w * 1000); };
+// 때린 피해 숫자. 같은 몹을 이어서 때리면 새로 띄우지 않고 하나를 더해 가며 키운다(본뜬 것: 하데스의 쌓이는 숫자) — 작은 숫자가 흩어져 있으면 얼마나 깎았는지 읽히지 않는다
+const sums = new Map();
+function hurtNum(f) {
+  const now = performance.now(), o = sums.get(f.id), cls = f.eff > 0 || f.open ? 'wk' : f.eff < 0 ? 'rs' : '', color = f.eff < 0 ? '#c9c3e4' : DMG_COLOR[f.attr] || '#ffffff';
+  if (o?.e.isConnected && now - o.t < 420 && opt.nums) { o.v += f.v; o.n++; o.t = now; o.e.textContent = fmt(o.v); o.e.className = 'sm sum ' + (cls || o.cls); o.e.style.setProperty('--k', Math.min(1.7, 1 + o.n * 0.1)); if (color !== '#ffffff') o.e.style.color = color; replay(o.e, 'hop'); clearTimeout(o.off); o.off = setTimeout(() => o.e.remove(), 800); return; }
+  const e = num(f.x + (Math.random() - 0.5) * 0.5, f.y, f.v, color, true, 'sum ' + cls); if (sums.size > 60) for (const [k, q] of sums) if (!q.e.isConnected) sums.delete(k); if (e) { sums.set(f.id, { e, v: f.v, n: 0, t: now, cls, off: e.off }); replay(e, 'hop'); }
+}
 function num(x, y, text, color, small, cls = '') {
   const box = $('#nums'); if (box.childElementCount > 30 || (small && !opt.nums)) return;
   const [sx, sy, ok] = view.toScreen(x, y, 2); if (!ok) return;
   const e = el('span', {}, String(text).replace(/\d{4,}/, (d) => fmt(+d))); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; e.className = (small ? 'sm ' : '') + cls;
-  box.append(e); setTimeout(() => e.remove(), 800);
+  box.append(e); e.off = setTimeout(() => e.remove(), 800); return e;
 }
 // 건물 하나를 다 조사했다(FLD-03): 얻은 것과 다음 지식까지 얼마나 남았는지를 한 번에 크게 보인다
 // 왜: 상자 셋을 찾은 보상이 두 초짜리 작은 글 한 줄이라, 무엇을 얻었고 어디에 쓰는지 알 수 없었다
@@ -861,7 +872,7 @@ function coachTick() {
     fight, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0,
     chip: !fight && state.chips.length > 0 && !['arm', 'skin', 'nerve'].some((k) => state.gear[k]?.chips?.length) };
   const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
-  const [t, x, xp] = COACH[id]; coach.id = id; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.from = now; coach.did = COACH_DO[id]?.() || null; coach.until = now + (coach.did ? 60000 : 9000); coach.next = coach.until + 5000; box.classList.remove('did');
+  const [t, x, xp] = COACH[id]; coach.id = id; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.from = now; coach.did = COACH_DO[id]?.() || null; coach.until = now + (coach.did ? 60000 : 9000); coach.next = coach.until + 5000; box.classList.remove('did'); box.classList.toggle('high', isRush(s));
   box.replaceChildren(el('b', {}, t), el('p', {}, ...rich((dev.pad && xp) || x))); box.hidden = false; SFX.ui();
 }
 // 작은 지도와 목표 글이 놓인 자리. 이름표와 화면 끝 화살표가 이 자리를 비킨다. 자리는 드물게 바뀌므로 반 초에 한 번만 잰다

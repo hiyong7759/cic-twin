@@ -96,7 +96,15 @@ export function rushTick(s, ctx, moved) {
   // 몹: 같은 몹끼리 한 떼로, 앞 떼와 다른 문에서. 들어오는 빠르기는 시간에 따라 고르게 는다. 다 치웠으면 다음 떼가 서둘러 온다
   const q = T / C['rsh.pick_s'], rate = C['rsh.rate'][k] + (C['rsh.rate'][k + 1] - C['rsh.rate'][k]) * (q - k), type = pickW(D.RUSH_MIX[k], rng(s.seed, 'mob', run.rift, run.deaths, 'type', run.packs)), n = C['rsh.pack'][type];
   run.due = Math.min(run.due + rate * ctx.dt * (s.cb.mobs.length ? 1 : C['rsh.hurry']), Math.max(n, 1) + 1);
-  if (run.due >= n && s.cb.mobs.length + n <= C['rsh.cap'][k]) {
+  // 사방 몰이(RSH-09): 잠깐 숨을 고른 뒤 네 문에서 약한 무리가 한꺼번에 밀려온다. 이 앞뒤로는 다른 떼가 들어오지 않는다
+  const wave = C['rsh.surge_at'].findIndex((q) => T >= q - C['rsh.surge_calm'] && T < q + 1), calm = wave >= 0;
+  if (calm && run.time === sec(ctx, C['rsh.surge_at'][wave] - C['rsh.surge_warn'])) note(s, 'surgeWarn');
+  if (calm && run.time === sec(ctx, C['rsh.surge_at'][wave])) {
+    const each = Math.min(C['rsh.surge_n'][wave], Math.floor((C['rsh.cap'][k] - s.cb.mobs.length) / 4));
+    for (let g = 0; g < 4 && each > 0; g++) { run.gate = g; run.packs++; for (let i = 0; i < each; i++) { const m = spawn(s, ctx, '무리', i); m.hp = m.max = m.max * C['rsh.surge_hp']; } }
+    note(s, 'surge', { n: each * 4 });
+  }
+  if (!calm && run.due >= n && s.cb.mobs.length + n <= C['rsh.cap'][k]) {
     run.due -= n; run.packs++; run.gate = (run.gate + 1 + Math.floor(rng(s.seed, 'mob', run.rift, run.deaths, 'gate', run.packs) * 3) + 4) % 4;
     for (let i = 0; i < n; i++) spawn(s, ctx, type, i);
     const g = RUSH_ROOM.gates[run.gate]; note(s, 'pack', { x: g[0] * 0.93, y: g[1] * 0.92, type, n });

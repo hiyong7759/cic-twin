@@ -10,6 +10,7 @@ export const COLOR = { '기본 공격': 0x3fe6ff, 휩쓸기: 0x08b8ff, 파동: 0
 const BY_EXTRA = { 단비: 0x1f7bff, 감염: 0x38ff2a, 따라붙음: 0xff4ad8, 이음: 0x9a4bff, '먼 곳': 0x8fd4ff, 표시: 0x12e0ff, 막: 0x1fffb0, 씨앗: 0x8cff1f, 곪음: 0x12ff80 };
 const ATTR = { 전기: 0x2fc8ff, 물: 0x2a6cff, 열: 0xff7a1f, 바이러스: 0x44ff30 };
 const WAVE = 0, SLASH = 1, SIGIL = 3, GLOW = 4, STRIPE = 5, RAIN = 6;                // 바닥 그림
+export const SHOT_V = 80;   // 기본 공격 탄이 나는 빠르기(m/초). 맞는 그림·숫자·소리가 모두 이만큼 늦게 온다
 const FLY = 0, HOME = 1, LINE = 2, FLARE = 3;                                       // 불티: 튀기, 러너에게 모이기, 곧게 날기, 번쩍
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 
@@ -18,17 +19,20 @@ void main() { float k = (uTime - iT.x) / iT.y; vK = k; vC = iC; vKind = iS.w; vP
   vec2 q = position.xz * iS.xy * mix(iS.z, 1.0, 1.0 - pow(1.0 - k, 3.0)); float c = cos(iP.w), s = sin(iP.w); gl_Position = projectionMatrix * viewMatrix * vec4(iP.x + q.x * c + q.y * s, iP.y, iP.z - q.x * s + q.y * c, 1.0); }`;
 const DECAL_F = `uniform float uDim; uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vKind, vL;
 float h(float n) { return fract(sin(n * 91.7) * 43758.5); } float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() { float r = length(vP), a = atan(vP.y, vP.x), k = vK, o = 0.0, hot = 0.0; int kind = int(vKind + 0.5); if (kind != 5 && r > 1.0) discard; float out1 = 1.0 - k;
-  if (kind == 0) { float w = mix(0.22, 0.05, k), e = max(0.0, 1.0 - abs(r - (1.0 - w)) / w), n = h(floor(a * 14.0) + vC.a * 60.0); o = (e * e * (0.55 + 0.9 * n) + pow(r, 5.0) * 0.3 * out1) * pow(out1, 1.3); hot = pow(e, 6.0) * out1; }
+  if (kind == 0) { float w = mix(0.34, 0.07, k), e = max(0.0, 1.0 - abs(r - (1.0 - w)) / w), n = h(floor(a * 14.0) + vC.a * 60.0); o = (e * e * (0.55 + 0.9 * n) + pow(r, 5.0) * 0.3 * out1) * pow(out1, 1.3); hot = pow(e, 5.0) * out1 * 1.2; }
   else if (kind == 1) { float head = (1.0 - pow(1.0 - k, 2.2)) * 6.9 + vC.a * 6.28;
-    for (int i = 0; i < 2; i++) { float back = mod(head + float(i) * 3.1416 - a, 6.28318) / 6.28318, t = pow(max(0.0, 1.0 - back * 1.9), 2.4), body = smoothstep(0.30, 0.86, r) * smoothstep(1.0, 0.93, r), n = h(floor(r * 38.0)); o += body * t * (0.45 + 0.75 * n); hot += smoothstep(0.80, 0.90, r) * smoothstep(0.97, 0.91, r) * pow(max(0.0, 1.0 - back * 3.2), 3.0); }
+    for (int i = 0; i < 2; i++) { float back = mod(head + float(i) * 3.1416 - a, 6.28318) / 6.28318, t = pow(max(0.0, 1.0 - back * 1.6), 1.8), body = smoothstep(0.22, 0.80, r) * smoothstep(1.0, 0.93, r), n = h(floor(r * 38.0)); o += body * t * (0.45 + 0.75 * n); hot += smoothstep(0.62, 0.90, r) * smoothstep(0.98, 0.91, r) * pow(max(0.0, 1.0 - back * 2.6), 2.4); }
     float f = 1.0 - smoothstep(0.55, 1.0, k); o *= f; hot *= f * 1.4; o += pow(max(0.0, 1.0 - r), 2.0) * 0.25 * out1; }
-  else if (kind == 3) { float t = uTime, w = fwidth(r) * 1.2 + 0.006, c1 = smoothstep(w + 0.012, 0.0, abs(r - 0.95)), c2 = smoothstep(w + 0.006, 0.0, abs(r - 0.72)), tick = step(0.5, fract((a + t * 0.6) * 24.0 / 6.28318)) * smoothstep(0.02 + w, 0.0, abs(r - 0.84) - 0.05), aa = mod(a - t * 0.45, 2.0944) - 1.0472, tri = smoothstep(w + 0.008, 0.0, abs(r * cos(aa) - 0.36)) * step(r, 0.73);
-    float pulse = 0.5 + 0.5 * sin(t * 6.0 - r * 9.0); o = c1 + 0.7 * c2 + 0.55 * tick + 0.7 * tri + 0.10 + 0.13 * pulse * r; hot = c1 * 0.35; float f = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.75, 1.0, k)); o *= f * 0.75; hot *= f; }
+  else if (kind == 3) { float t = uTime, sw = a + r * 3.2 - t * 1.5, n = vn(vec2(cos(sw), sin(sw)) * 2.6 + r * 2.0 + t * 0.35), n2 = vn(vP * 6.5 - t * 0.8), arm = pow(0.5 + 0.5 * sin(sw * 3.0), 3.0);   // 장판: 소용돌이치는 전류. 전에는 세모와 눈금이 그려진 납작한 표지판 같았다
+    float rim = smoothstep(0.80, 0.965, r) * smoothstep(1.0, 0.975, r); o = rim * (0.45 + 0.9 * n) + arm * smoothstep(0.15, 0.75, r) * n * 0.75 + 0.22 * n2 * n2 + 0.06; hot = smoothstep(0.945, 0.965, r) * smoothstep(0.99, 0.97, r) * (0.25 + 0.75 * n) + pow(arm * n, 4.0) * 0.6; float f = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.75, 1.0, k)); float open = mix(0.3, 1.0, smoothstep(0.2, 0.9, r)); o *= f * 0.62 * open; hot *= f * 0.55 * open; }   // 가운데는 비운다: 러너가 제 장판 안에 서면 빛에 묻혔다
+
   else if (kind == 4) { o = pow(max(0.0, 1.0 - r), 1.8) * out1 * out1; }
-  else if (kind == 5) { float u = 0.5 - vP.y * 0.5, x = abs(vP.x), head = k * 1.5, d = head - u, t = step(0.0, d) * exp(-d * 4.5), ch = smoothstep(0.72, 1.0, fract(u * vL * 1.4 + x * 0.55)) * (1.0 - x), ed = smoothstep(0.16, 0.0, abs(x - 0.84)); o = t * (0.20 * (1.0 - x) + 0.9 * ch + 0.65 * ed); hot = step(0.0, d) * exp(-d * 26.0) * (1.0 - x * x); float f = 1.0 - smoothstep(0.7, 1.0, k); o *= f; hot *= f * 0.7; }
+  else if (kind == 5) { float u = 0.5 - vP.y * 0.5, x = abs(vP.x), head = k * 1.5, d = head - u, t = step(0.0, d) * exp(-d * 3.4), n = vn(vec2(vP.x * 5.0, u * vL * 0.9 - uTime * 9.0)), fl = vn(vec2(vP.x * 11.0, u * vL * 0.35 - uTime * 5.0));   // 뚫고 나간 자국: 가운데가 하얗게 타고 가장자리는 찢긴 불길
+    float body = smoothstep(1.0, 0.35, x + 0.5 * n); o = t * (body * (0.55 + 0.9 * fl)); hot = t * smoothstep(0.34, 0.0, x + 0.18 * n) * 0.9 + step(0.0, d) * exp(-d * 24.0) * (1.0 - x * x); float f = 1.0 - smoothstep(0.55, 1.0, k); o *= f; hot *= f * f; }
   else { vec2 g = vP * 4.5, id = floor(g), f = fract(g) - 0.5; float n = h2(id + floor(vC.a * 90.0)), q = fract(k * 2.2 + n) , e = smoothstep(0.09, 0.0, abs(length(f) - q * 0.46)); o = (e * (1.0 - q) + 0.05) * smoothstep(1.0, 0.86, r) * (1.0 - smoothstep(0.7, 1.0, k)); hot = e * (1.0 - q) * 0.25; o += smoothstep(0.03, 0.0, abs(r - 0.97)) * out1; }
-  vec3 c = vC.rgb * o * 0.95 + (vC.rgb * 0.85 + 0.15) * hot * 1.25;   // 하얗게 타지 않고 스킬 색이 남게
+  vec3 c = vC.rgb * o * 1.15 + mix(vC.rgb, vec3(1.0), 0.72) * hot * 1.7;   // 바탕은 진한 스킬 색, 심만 하얗게 탄다(본뜬 것: 하데스 2 — 색 덩어리 안의 흰 심이 세기를 말한다). 바닥을 어둡게 해서 이제 하얗게 묻히지 않는다
   gl_FragColor = vec4(uDim * (c), 1.0); }`;
 const WALL_V = `attribute vec4 iP, iS, iC; attribute vec4 iT; uniform float uTime; varying vec2 vU; varying vec4 vC; varying float vK, vArc;
 void main() { float k = (uTime - iT.x) / iT.y; vK = k; vC = iC; vU = uv; vArc = iS.w; if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -36,7 +40,7 @@ void main() { float k = (uTime - iT.x) / iT.y; vK = k; vC = iC; vU = uv; vArc = 
   gl_Position = projectionMatrix * viewMatrix * vec4(iP.x + q.x + iT.z * k, iP.y + y, iP.z + q.y + iT.w * k, 1.0); }`;
 const WALL_F = `uniform float uDim; uniform float uTime; varying vec2 vU; varying vec4 vC; varying float vK, vArc; float h(float n) { return fract(sin(n * 91.7) * 43758.5); }
 void main() { float d = abs(vU.x - 0.5) * 6.28318; if (d > vArc) discard; float side = vArc > 3.0 ? 1.0 : pow(max(0.0, 1.0 - d / vArc), 0.8), v = clamp(vU.y, 0.0, 0.999), n = h(floor(vU.x * 150.0) + vC.a * 40.0), st = smoothstep(v, v + 0.05, 0.25 + 0.75 * n), out1 = vArc > 3.0 ? pow(1.0 - vK, 1.5) : 1.0 - smoothstep(0.65, 1.0, vK);
-  float o = (pow(1.0 - v, 1.6) * (0.35 + 0.65 * st) + 0.8 * smoothstep(0.10, 0.0, v)) * side * out1; gl_FragColor = vec4(uDim * (vC.rgb * (o * 0.75 + smoothstep(0.07, 0.0, v) * side * out1 * 1.1)), 1.0); }`;
+  float o = (pow(1.0 - v, 1.6) * (0.35 + 0.65 * st) + 0.8 * smoothstep(0.10, 0.0, v)) * side * out1; gl_FragColor = vec4(uDim * (vC.rgb * o * 0.95 + mix(vC.rgb, vec3(1.0), 0.7) * smoothstep(0.16, 0.0, v) * side * out1 * 1.5), 1.0); }`;
 const DUST_V = `attribute vec3 iP, iV, iC; attribute vec4 iX; attribute vec2 iY; uniform float uTime; uniform vec3 uRun; varying vec2 vP; varying vec3 vC; varying float vK, vKind;
 vec3 at(float t, float k) { if (iY.x > 0.5 && iY.x < 1.5) { float e = k * k * (3.0 - 2.0 * k); return mix(iP + iV * t * (1.0 - k), uRun, e * e); } if (iY.x > 1.5) return iP + iV * t; vec3 q = iP + iV * (1.0 - exp(-3.2 * t)) / 3.2; q.y = max(0.06, q.y - 0.5 * iY.y * t * t); return q; }
 void main() { float t = uTime - iX.x, k = t / iX.y; vK = k; vC = iC; vKind = iY.x; vP = position.xy * 2.0; if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -103,19 +107,26 @@ export class Vfx {
     } else { this.mark(WAVE, x, y, 5, 5, 0.6, c, { from: 0.1 }); this.fence(x, y, 1, 7, 0.6, c, { from: 0.8 }); this.spray(x, y, 0.5, 30, 6, c, { up: 8, life: 0.8 }); }
   }
   shot(f, c) {   // 기본 공격: 손끝이 번쩍하고 빛 탄이 꼬리를 끌며 날아간다
-    const dx = f.tx - f.x, dy = f.ty - f.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, d = Math.max(0.05, L / 44), p = [f.x + ux * 0.6, f.y + uy * 0.6, 1.15], v = [ux * L / d, uy * L / d, 0];
-    this.bit(LINE, p, v, d, 0.13, c, { k: 1.5, long: 1.15 }); this.bit(LINE, p, v, d, 0.055, 0xffffff, { k: 1.4, long: 0.8 }); this.bit(FLARE, p, [0, 0, 0], 0.13, 0.55, c, { k: 0.9 });
+    const dx = f.tx - f.x, dy = f.ty - f.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, d = Math.max(0.03, L / SHOT_V), p = [f.x + ux * 0.6, f.y + uy * 0.6, 1.15], v = [ux * L / d, uy * L / d, 0];
+    this.bit(LINE, p, v, d, 0.19, c, { k: 1.6, long: 1.0 }); this.bit(LINE, p, v, d, 0.08, 0xffffff, { k: 1.8, long: 0.75 }); this.bit(FLARE, p, [0, 0, 0], 0.1, 0.8, c, { k: 1.1 }); this.mark(GLOW, f.x + ux * 0.8, f.y + uy * 0.8, 1.8, 1.8, 0.16, c, { k: 0.5 });
     this.spray(p[0], p[1], 1.15, 4, 7, c, { dir: Math.atan2(uy, ux), wide: 0.5, up: 1, life: 0.2, size: 0.03 }); this.lastShot = this.t; this.late = d;
   }
-  hit(f, run) {
-    const c = ATTR[f.attr] ?? 0x8fe6ff, w = this.lastShot === this.t ? this.late : 0.04, a = run ? Math.atan2(f.y - run.y, f.x - run.x) : 0; if ((this.hits = this.hitAt === this.t ? this.hits + 1 : 1) > 12) return; this.hitAt = this.t;
-    const many = this.hits > 3;   // 한꺼번에 많이 맞으면 번쩍임을 줄인다(겹치면 하얗게 타서 몹이 안 보인다)
-    if (!many || f.react) this.bit(FLARE, [f.x, f.y, 0.95], [0, 0, 0], 0.18, f.react ? 1.7 : 1.05, f.react ? 0xffffff : c, { wait: w }); this.spray(f.x, f.y, 0.9, f.react ? 12 : many ? 3 : 6, 9, c, { dir: a, wide: 0.8, up: 3.5, life: 0.35, size: 0.045, wait: w }); if (f.react) this.mark(WAVE, f.x, f.y, 1.8, 1.8, 0.35, c, { from: 0.2, wait: w });
+  // 맞는 순간: 흰 심 → 색 불티가 때린 쪽으로 뿌려진다(본뜬 것: 하데스 — 맞은 그림이 때린 방향을 따른다). w = 탄·칼날이 닿기까지
+  hit(f, dir, w = 0.02) {
+    const c = ATTR[f.attr] ?? 0x8fe6ff, a = Math.atan2(dir[1], dir[0]); if ((this.hits = this.hitAt === this.t ? this.hits + 1 : 1) > 14) return; this.hitAt = this.t;
+    const many = this.hits > 4, big = f.react || f.open || f.eff > 0, x = f.x - dir[0] * 0.25, y = f.y - dir[1] * 0.25;   // 한꺼번에 많이 맞으면 번쩍임을 줄인다(겹치면 하얗게 타서 몹이 안 보인다)
+    if (!many || big) { this.bit(FLARE, [x, y, 1], [0, 0, 0], 0.09, big ? 1.5 : 1.0, 0xffffff, { wait: w, k: 0.9 }); this.bit(FLARE, [x, y, 1], [0, 0, 0], 0.2, big ? 2.1 : 1.35, c, { wait: w }); }
+    this.spray(x, y, 1, big ? 18 : many ? 5 : 11, big ? 15 : 12, c, { dir: a, wide: 0.55, up: 3, life: 0.32, size: 0.06, wait: w }); if (!many) this.spray(x, y, 1, 4, 16, 0xffffff, { dir: a, wide: 0.3, up: 1.5, life: 0.18, size: 0.04, wait: w });
+    if (big) this.mark(WAVE, f.x, f.y, 2, 2, 0.32, c, { from: 0.2, wait: w });
   }
-  seal(f) {   // 봉인: 분홍 고리로 조여 들며 조각이 솟고, 푸른 빛이 러너에게 모인다(마나가 차는 것을 보여 준다)
+  // 봉인: 날아가던 몸이 조각나 터지고(때린 쪽으로), 푸른 빛이 러너에게 모인다(마나가 차는 것을 보여 준다)
+  seal(f, dir = [0, 0], w = 0) {
     const s = f.boss ? 3 : f.elite ? 2.2 : 1; if ((this.seals = this.sealAt === this.t ? this.seals + 1 : 1) > 16) return; this.sealAt = this.t;
-    const q = 1 / Math.sqrt(this.seals); this.bit(FLARE, [f.x, f.y, 0.9 * s], [0, 0, 0], 0.26, 1.5 * s, 0xff3cc4, { k: q }); this.mark(WAVE, f.x, f.y, 1.7 * s, 1.7 * s, 0.4, 0xff1fb4, { from: 0.2, k: q }); this.spray(f.x, f.y, 0.7, 9 * s, 4.5 * s, 0xff1fb4, { up: 7, life: 0.6, size: 0.075 }); if (s > 1) { this.fence(f.x, f.y, 1.6 * s, 4 * s, 0.7, 0xff1fb4, { from: 0.3 }); this.mark(WAVE, f.x, f.y, 3 * s, 3 * s, 0.7, 0xffffff, { from: 0.1, k: 0.7 }); }
-    for (let i = 0; i < 3 * s; i++) this.bit(HOME, [f.x, f.y, 0.8], [rnd(-6, 6), rnd(-6, 6), rnd(2, 6)], rnd(0.45, 0.75), 0.07, 0x5fd0ff, { wait: rnd(0.1), long: 1.2 });
+    const q = 1 / Math.sqrt(this.seals), P = 0xff1fb4, W = { wait: w }, a = Math.atan2(dir[1], dir[0]), on = dir[0] || dir[1];
+    this.bit(FLARE, [f.x, f.y, 0.9 * s], [0, 0, 0], 0.12, 1.6 * s, 0xffffff, { k: q, ...W }); this.bit(FLARE, [f.x, f.y, 0.9 * s], [0, 0, 0], 0.3, 2.1 * s, 0xff3cc4, { k: q, ...W }); this.mark(WAVE, f.x, f.y, 2.1 * s, 2.1 * s, 0.36, P, { from: 0.15, k: q, ...W }); this.mark(GLOW, f.x, f.y, 2.6 * s, 2.6 * s, 0.45, P, { k: 0.7 * q, ...W });
+    this.spray(f.x, f.y, 0.8, 10 * s, 11, 0xff5a4a, { dir: on ? a : 0, wide: on ? 0.7 : Math.PI, up: 6, life: 0.55, size: 0.11, ...W }); this.spray(f.x, f.y, 0.7, 9 * s, 5 * s, P, { up: 8, life: 0.65, size: 0.08, ...W });
+    if (s > 1) { this.fence(f.x, f.y, 1.6 * s, 4 * s, 0.7, P, { from: 0.3, ...W }); this.mark(WAVE, f.x, f.y, 3 * s, 3 * s, 0.7, 0xffffff, { from: 0.1, k: 0.7, ...W }); }
+    for (let i = 0; i < 3 * s; i++) this.bit(HOME, [f.x, f.y, 0.8], [rnd(-6, 6), rnd(-6, 6), rnd(2, 6)], rnd(0.45, 0.75), 0.07, 0x5fd0ff, { wait: w + rnd(0.1), long: 1.2 });
   }
   burst(f) { const w = this.lastShot === this.t ? this.late : 0; this.mark(WAVE, f.x, f.y, f.r * 1.1, f.r * 1.1, 0.34, COLOR['기본 공격'], { from: 0.15, wait: w, k: 1.1 }); this.fence(f.x, f.y, f.r * 0.8, 1, 0.28, COLOR['기본 공격'], { from: 0.2, wait: w, k: 0.8 }); this.spray(f.x, f.y, 0.5, 10, f.r * 4, COLOR['기본 공격'], { up: 3, life: 0.35, wait: w }); }
   pack(f) { this.mark(GLOW, f.x, f.y, 4, 4, 0.7, 0xff7a2a, { k: 0.9 }); this.spray(f.x, f.y, 0.4, 14, 5, 0xff7a2a, { up: 5, life: 0.6 }); }   // 문에서 한 떼가 들어온다
