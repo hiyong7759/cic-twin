@@ -51,8 +51,8 @@ def page(p, w=1280, h=760, hash="", help=False, **k):
     shot = pg.screenshot; pg.screenshot = lambda **a: shot(timeout=180000, **a)     # 헤드리스 CPU 그리기는 느리다(CLAUDE.md 「검증」 180초)
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL + hash); ready(pg); return b, pg
-def resume(p, name):                  # 저장판을 넣고 이어하기로 들어간다
-    b, pg = page(p)
+def resume(p, name, *size, **k):      # 저장판을 넣고 이어하기로 들어간다
+    b, pg = page(p, *size, **k)
     pg.evaluate("""v => new Promise(r => { const q = indexedDB.open('cic-sim', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv');
       q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put(JSON.parse(v), 'run'); t.oncomplete = () => { q.result.close(); r(); }; }; })""", Path(f"{OUT}/saves/{name}.json").read_text())
     pg.reload(); ready(pg); pg.wait_for_selector('[data-k="resume"]'); js(pg, '[data-k="resume"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(300)
@@ -263,6 +263,10 @@ def mobile(p):
     js(pm, '[data-k="auto"]'); need(not over(".win"), "SCN-09 덱 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_selector(".hud"); pm.wait_for_timeout(1800); pm.screenshot(path=f"{OUT}/11_mobile.png")
     bad = over(".hud, .hand, .act, .lens, .feed"); need(not bad, f"SCN-09 휴대폰에서 화면 밖으로 나가는 것 없음 {bad}"); need(vis(pm, ".hand .card") and vis(pm, '[data-k="adv"]'), "SCN-09 손패와 진행 단추가 보인다")
     need(pm.evaluate("(() => { const h = document.querySelector('.hand'); return h.scrollWidth > h.clientWidth; })()"), "SCN-09 손패는 옆으로 밀어 본다"); need(place_one(pm, "rowhouse"), "SCN-09 휴대폰에서도 놓는다"); need(not over(".stagebox, .act"), "SCN-09 이번 계획 상자가 화면 안"); b.close()
+    for w, hh in ((390, 780), (360, 640)):                                           # 정규 과제는 렌즈가 열셋 — 손패 뒤로 숨으면 「유치」를 못 누른다
+        b, pm = resume(p, "recruit_open", w, hh, has_touch=True, is_mobile=True); pm.wait_for_timeout(600)
+        hid = pm.evaluate("[...document.querySelectorAll('.lensb, .morefeed')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)")
+        need(not hid, f"SCN-09 {w}×{hh} 에서 렌즈를 다 누를 수 있다 {hid}"); pm.screenshot(path=f"{OUT}/20_phone{hh}.png"); b.close()
 
 with sync_playwright() as p: globals()[PART](p)
 need(not errs, f"화면 오류 없음 {errs}")

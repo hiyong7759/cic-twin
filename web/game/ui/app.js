@@ -156,7 +156,7 @@ export async function createApp(map, data) {
       const nw = k === "money" ? F("borrow") && fresh("fn:borrow") : k === "agg" ? fresh("fn:agg") : k === "recruit" ? fresh("fn:recruit") : fresh("fn:lens");
       return `<button class="lensb ${lens === k ? "on" : ""} ${low ? "low" : ""} ${nw ? "fresh" : ""}" data-l="${k}" title="${n}" style="--c:${COL[k] ?? { money: "#f5b51f", pop: "#6478d6", agg: "#ef476f", recruit: "#22b573" }[k]}">${s ? ring(f, COL[k], { size: 50, w: 5 }) : ""}${ic({ pop: "people", money: "coin", agg: "magnet", recruit: "hand" }[k] ?? k)}<span>${n}</span>${k === "recruit" && open ? `<em class="num">${open}</em>` : ""}</button>`;
     }).join("");
-    L.classList.toggle("two", lensList().length > 7);
+    L.classList.toggle("two", lensList().length > 7); L.style.setProperty("--n", lensList().length); // 휴대폰은 한 줄이라 개수에 맞춰 단추 높이를 줄인다
     L.querySelectorAll("button").forEach((b) => (b.onclick = () => setLens(lens === b.dataset.l ? null : b.dataset.l)));
     const lp = Q("lp"); lp.classList.toggle("hidden", !lens); if (lens) lensPanel(lp);
   }
@@ -211,7 +211,7 @@ export async function createApp(map, data) {
       if (w.k === "stall") add(1, "build", "#ef476f", "공사가 멈출 수 있다", `다음 달 공사비 ${fmt(w.need)}`, () => setLens("money"));
       if (w.k === "expire") add(3, "time", "#ff9f1c", `감면 만료 ${w.left}개월 전`, "", () => setLens("recruit"));
       if (w.k === "over") add(2, "box", "#ff9f1c", `${SEC[w.s]} 공급과잉`, w.v > 20 ? "들어올 사람이 없다" : `${w.v.toFixed(1)}배로 짓는 중`, () => F("lens") && setLens(w.s));
-      if (w.k === "cashDown") add(3, "coin", "#ff9f1c", "금고가 석 달째 준다", `${sgn(w.net)}/월`, () => setLens("money"));
+      if (w.k === "cashDown") add(3, "coin", "#ff9f1c", "금고가 석 달째 준다", `남은 돈 ${fmt(st.cash)}`, () => setLens("money"));
       if (w.k === "livability") add(3, "heart", "#ff9f1c", "살기 좋은 정도가 내려간다");
     }
     for (const n of st.events.notices ?? []) add(2, "horn", "#3d8bfd", `국비 +${fmt(E.noticeAmount(st, coef, n))}`, `${SEC[n.cond.s]} ${n.cond.t === "fill" ? pct(n.cond.v) + " 이상" : n.cond.v + "위 안"} · ${n.deadline - st.month}개월`, () => focusSector(n.cond.s), "ev:notice");
