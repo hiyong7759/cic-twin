@@ -529,6 +529,10 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 2560, "height": 1080}); frames(); o1, o2, mm = js(box + "('#lifeOrb')"), js(box + "('#manaOrb')"), js(box + "('.mapbox')"); js("window.__dungeon.view.bigMap = true"); frames(); mb = js("(() => { const b = window.__dungeon.view.mapBox, u = window.__dungeon.view.ui; return b && [b.ox * u, (b.ox + b.W) * u]; })()"); js("window.__dungeon.view.bigMap = false")
     dk = js("[document.querySelector('.dock.left').getBoundingClientRect().right, document.querySelector('.menus').getBoundingClientRect().left]"); page.set_viewport_size({"width": 1240, "height": 700}); frames(); far = js(box + "('#lifeOrb')")[0]
     js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('edge', 0); })()"); page.set_viewport_size({"width": 1440, "height": 810}); frames(); check("표시를 안쪽으로 끝까지 모아도 겹치지 않고, 좁은 창에서는 그대로", o1[0] > 300 and abs(o1[0] - (2560 - o2[1])) < 3 and bool(mb) and mm[0] >= mb[1] and dk[0] < dk[1] and far < 20, [near, o1, o2, mm, mb, dk, far])
+    # 못 움직이는 까닭이 러너 위에 뜨고, 상태 그림에 이름이 있다
+    js("window.__dungeon.act({t:'quick',tier:1})"); until("window.__dungeon.state.run?.phase === 'fight'", 8); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.runner.st.off = 40; s.runner.st.inf = 80; s.runner.st.heat = 50; return s; })"); page.wait_for_timeout(300)
+    s1 = js("[window.__dungeon.view.stopped, document.querySelector('#buffs').textContent]"); js("window.__dungeon.patch(s => { Object.assign(s.runner.st, { off: 0, shock: 0, stun: 0 }); return s; })"); page.wait_for_timeout(200); s2 = js("window.__dungeon.view.stopped"); js("window.__dungeon.act({t:'leave'})"); frames()
+    check("움직이지 못하는 까닭이 러너 위에 뜨고, 상태 그림에 이름이 붙음", s1[0] == "꺼짐" and s2 != "꺼짐" and all(k in s1[1] for k in ("꺼짐", "감염", "과열", "%")), [s1, s2])
     check("켜고 끄기에 빈 값을 넘기지 않음", not js("window.__bad"), js("window.__bad"))
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()

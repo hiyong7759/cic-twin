@@ -18,7 +18,7 @@ import { loadSave, writeSave, putSave, loadOld, dropOld, keepCopy, loadCopy, cla
 const $ = (q) => document.querySelector(q);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v !== undefined && v !== false && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
 // 왼쪽 위 상태 아이콘에 마우스를 올리면 뜨는 풀이(PoE2 의 버프·디버프 설명)
-const BUFF_NOTE = { 젖음: '물에 젖었다. 전기에 맞으면 번지고, 열에 맞으면 김이 난다.', 감전: '전기에 맞아 잠깐 움직이지 못한다.', 과열: '열이 쌓인다. 가득 차면 잠시 꺼진다.', 꺼짐: '과열로 꺼졌다. 움직이지도 공격하지도 못한다.', 감염: '바이러스에 감염돼 계속 체력이 준다.', 막: '실드 계열 직업 스킬의 막 — 받는 피해가 줄어든다.', 덮어쓰기: '오버라이터의 덮어쓰기 — 모든 스킬의 재사용 시간이 없다.', 데이터: '아카이버의 데이터 조각 — 몹을 봉인할수록 쌓이고, 데이터 스킬을 쓰면 한꺼번에 터진다.' };
+const BUFF_NOTE = { 젖음: '물에 젖었다. 시간이 지나면 마른다.', 감전: '전기에 맞아 잠깐 움직이지 못한다.', 과열: '열이 쌓인다. 100%가 되면 잠시 꺼진다.', 꺼짐: '과열로 꺼졌다. 움직이지도 공격하지도 못한다.', 감염: '바이러스에 감염돼 계속 체력이 준다.', 막: '실드 계열 직업 스킬의 막 — 받는 피해가 줄어든다.', 덮어쓰기: '오버라이터의 덮어쓰기 — 모든 스킬의 재사용 시간이 없다.', 데이터: '아카이버의 데이터 조각 — 몹을 봉인할수록 쌓이고, 데이터 스킬을 쓰면 한꺼번에 터진다.' };
 const FAM_NOTE = { 날: '빠르게 자주 벤다', 충격: '느리지만 세게 친다', 사출: '멀리서 쏜다', 장치: '깔아 둔 것이 오래 간다' };   // GER-03 표 풀이
 // 계열이 바꾸는 값을 표에서 그대로 읽어 적는다(숨은 수치 없음). 재사용 시간은 줄어드는 쪽이 좋다
 const famStats = (f) => Object.entries(ctx.C['ger.family_mod'][f] || {}).map(([k, v]) => [{ 재사용: '재사용 시간', 지속: '지속 시간' }[k] || k, `${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%`, (v > 1) !== (k === '재사용')]);
@@ -831,7 +831,7 @@ function coachTick() {
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
     move: !fight, look: !fight && looking(), low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
-    fight, drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0 };
+    fight, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0 };
   const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
   const [t, x, xp] = COACH[id]; coach.id = id; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.from = now; coach.did = COACH_DO[id]?.() || null; coach.until = now + (coach.did ? 60000 : 9000); coach.next = coach.until + 5000; box.classList.remove('did');
   box.replaceChildren(el('b', {}, t), el('p', {}, ...rich((dev.pad && xp) || x))); box.hidden = false; SFX.ui();
@@ -878,14 +878,14 @@ function renderHud(force) {
   // 상태 아이콘
   const st = []; const T = (n) => fmt(n * ctx.dt);
   if (R.st.wet > 0) st.push(['젖음', T(R.st.wet), '#3c7bff']); if (R.st.shock > 0) st.push(['감전', T(R.st.shock), '#5fd8ff']);
-  if (R.st.heat > 0) st.push(['과열', Math.round(R.st.heat), '#ff6a2a']); if (R.st.off > 0) st.push(['꺼짐', T(R.st.off), '#888']); if (R.st.inf > 0) st.push(['감염', T(R.st.inf), '#6bff6b']);
+  if (R.st.heat > 0) st.push(['과열', Math.round(R.st.heat / C['cbt.heat_max'] * 100) + '%', '#ff6a2a']); if (R.st.off > 0) st.push(['꺼짐', T(R.st.off), '#888']); if (R.st.inf > 0) st.push(['감염', T(R.st.inf), '#6bff6b']);
   if (R.guard > 0) st.push(['막', T(R.guard), '#66d9ff']); if (R.ow > 0) st.push(['덮어쓰기', T(R.ow), '#ffe66b']);   // 직업 스킬이 주는 이로운 상태(SKL-14)
   if ((state.jobData || 0) > 0) st.push(['데이터', state.jobData, '#7dffb2']);
   // 같은 아이콘 줄이면 숫자만 바꾼다 — 매 장면 새로 만들면 마우스를 올려도 설명이 안 붙는다
   const bf = $('#buffs'), bkey = st.map((x) => x[0]).join('|');
   if (bf.dataset.k !== bkey) {
     bf.dataset.k = bkey;
-    bf.replaceChildren(...st.map(([n, v, c]) => { const d = el('div', { style: `border-color:${c};color:${c}` }, art(n) ? pic(art(n), '') : n, el('small', {}, String(v))); d.addEventListener('mouseenter', () => showTip({ head: [n, '지금 걸린 상태'], rows: [['d', BUFF_NOTE[n] || '']] }, d)); d.addEventListener('mouseleave', hideTip); return d; }));
+    bf.replaceChildren(...st.map(([n, v, c]) => { const d = el('div', { style: `border-color:${c};color:${c}` }, art(n) ? pic(art(n), '') : null, el('em', {}, n), el('small', {}, String(v))); d.addEventListener('mouseenter', () => showTip({ head: [n, '지금 걸린 상태'], rows: [['d', BUFF_NOTE[n] || '']] }, d)); d.addEventListener('mouseleave', hideTip); return d; }));
   } else st.forEach(([, v], i) => { const s = bf.children[i]?.querySelector('small'); if (s && s.textContent !== String(v)) s.textContent = String(v); });
   // 스킬 칸
   const key = state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',') + '|' + (state.rank || 0) + '|' + state.gear.arm?.family;

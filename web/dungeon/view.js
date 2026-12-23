@@ -527,6 +527,10 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
         g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 8);
         g.fillStyle = '#d81e46'; g.fillRect(sx - w / 2, sy, w * Math.max(0, Math.min(1, R.hp / mh)), 3.5);
         g.fillStyle = '#3c7bff'; g.fillRect(sx - w / 2, sy + 3.5, w * Math.max(0, Math.min(1, (R.mp ?? mm) / mm)), 2.5); }
+      // 꺼짐·감전으로 못 움직이는 동안: 까닭과 남은 시간을 러너 바로 위에(왜: 구석의 작은 그림만으로는 조작이 고장 난 줄 안다)
+      const st = R?.st || {}, stop = R?.hp > 0 && [['꺼짐', st.off, 'cbt.off_s', '#ffb08a'], ['감전', st.shock, 'cbt.shock_s', '#8fe6ff'], ['멈춤', st.stun, 'cbt.stun_s', '#d6d6ff']].filter((q) => q[1] > 0).sort((a, b) => b[1] - a[1])[0]; this.stopped = stop ? stop[0] : '';
+      if (ok && stop) { const [n, t, k, c] = stop, sec = t * ctx.dt, w = 64, y = sy - 14, txt = `${n} ${sec.toFixed(1)}`; g.save(); g.font = '800 15px Pretendard, sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.9)'; g.strokeText(txt, sx, y - 5); g.fillStyle = c; g.fillText(txt, sx, y - 5);
+        g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, y, w + 2, 6); g.fillStyle = c; g.fillRect(sx - w / 2, y + 1, w * Math.min(1, sec / ctx.C[k]), 4); g.restore(); }
     }
     if (hover && !hover.boss) {                              // 겨눈 몹 발밑 고리
       const [sx, sy, ok] = this.at(hover.x, hover.y, 0); if (ok) { g.strokeStyle = 'rgba(255,90,120,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, 18 * hover.r + 8, 9 * hover.r + 4, 0, 0, Math.PI * 2); g.stroke(); }
