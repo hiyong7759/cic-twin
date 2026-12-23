@@ -437,6 +437,16 @@ with sync_playwright() as p:
     at = js("(() => { const b = document.querySelector('#panelR .eq[data-slot=skin] .item').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()"); page.mouse.move(*at); page.wait_for_timeout(200); page.keyboard.down("Shift"); page.mouse.click(*at); page.keyboard.up("Shift"); page.wait_for_timeout(250)
     up1 = js("(() => { const t = [...document.querySelectorAll('#toasts div')].find(e => e.textContent.includes('강화 +')), b = t?.getBoundingClientRect(), P = document.querySelector('#panelR').getBoundingClientRect(); return [t?.textContent || '', !!document.querySelector('#panelR .eq .item.lit'), !!b && b.right <= P.left, +getComputedStyle(document.querySelector('#toasts')).zIndex > (+getComputedStyle(document.querySelector('#tip')).zIndex || 0)]; })()")
     check("끼우고 강화하면 달라진 값과 빛이 보이고 알림이 가리지 않음", "최대 체력 20 → 30" in worn1 and "최대 체력 30 → 33" in up1[0] and all(up1[1:]), [worn1, up1])
+    # 부품을 누르면 끼운 것과 벗은 것이 같은 칸에서 맞바뀌고 나머지는 움직이지 않는다(줄을 세워 두어도, 강화해도). 잇달아 두 번 눌러도 도로 벗지 않는다
+    js("window.__was5 = JSON.stringify([window.__dungeon.state.gear, window.__dungeon.state.credit, window.__dungeon.state.materials]); window.__dungeon.patch(s => { s.credit = 9999; s.materials = { 바이러스: 999 }; for (let i = 0; i < 6; i++) s.gear.bag.push({ id: 'sw' + i, slot: ['skin', 'nerve'][i % 2], grade: 1, up: i, chips: [] }); return s; })")
+    if js("document.querySelector('#panelR').hidden"): key("i")
+    for _ in range(3):
+        if "등급" in js("document.querySelector('.bagbar button').textContent"): break
+        js("document.querySelector('.bagbar button').click()")
+    order = "[...document.querySelectorAll('#panelR .grid .item')].map(e => e.dataset.id)"; cell = lambda i: js("i => { const e = [...document.querySelectorAll('#panelR .grid .item')].find(e => e.dataset.id === i); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }", i)
+    o0 = js(order); on0 = js("window.__dungeon.state.gear.skin?.id"); page.mouse.click(*cell("sw2"), click_count=2, delay=20); page.wait_for_timeout(200); o1 = js(order); c3 = cell("sw3"); page.mouse.move(*c3); page.keyboard.down("Shift"); page.mouse.click(*c3); page.mouse.click(*c3); page.keyboard.up("Shift"); page.wait_for_timeout(150); o2 = js(order)
+    up3 = js("window.__dungeon.state.gear.bag.find(p => p.id === 'sw3').up"); check("끼우거나 강화해도 나머지 물건이 움직이지 않고, 두 번 눌러도 한 번만 끼움", js("window.__dungeon.state.gear.skin.id") == "sw2" and o1 == [on0 if x == "sw2" else x for x in o0] and o2 == o1 and up3 == 5, [o0, o1, o2, up3])
+    js("(() => { const [g, c, m] = JSON.parse(window.__was5); window.__dungeon.patch(s => { s.gear = g; s.credit = c; s.materials = m; return s; }); })()")
     # 합성할 것이 여러 갈래여도 단추가 한 줄이라 물건 칸이 줄지 않고, 이름은 어디서나 같다
     js("window.__dungeon.patch(s => { for (let i = 0; i < 9; i++) s.gear.bag.push({ id: 'mg' + i, slot: ['arm', 'skin', 'nerve'][i % 3], family: i % 3 ? undefined : '날', grade: 0, up: 0, chips: [] }); return s; })"); key("i"); key("i")
     mg = js("[document.querySelector('.merge').offsetHeight, [...document.querySelectorAll('.merge button')].map(b => b.textContent)]"); page.hover(".merge button:last-of-type"); mt = js("document.querySelector('#tip').textContent")

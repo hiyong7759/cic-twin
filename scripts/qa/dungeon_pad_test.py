@@ -107,6 +107,12 @@ with sync_playwright() as p:
         press(5 if n else 13, done=f"!{L}.hidden && {L}.textContent.includes({want!r})")
         seen.append(panel_has(want))
     press(1, done=f"{L}.hidden")
+    # 스킬을 끼우면 줄이 위로 옮겨 가는데, 커서도 그 스킬을 따라간다(다음 누름이 옆 스킬에 가지 않게)
+    page.evaluate("(async () => { const m = await import('/dungeon/engine/game.js'), D = window.__dungeon; window.__sk = JSON.stringify([D.state.skills, D.state.equipped]); D.patch(s => { for (const id of Object.keys(m.emergeProgress(s, D.ctx)).slice(0, 4)) s.skills[id] = { level: 2, xp: 0, xpBy: {}, embodied: false, branch: null }; s.equipped = []; return s; }); })()"); frames(3)
+    HOV = "document.elementFromPoint(...(() => { const b = document.querySelector('#padcur').style; return [parseFloat(b.left), parseFloat(b.top)]; })())?.closest('.skrow')?.dataset.skill"
+    press(13, done=f"!{L}.hidden"); frames(4); press(13); press(13); on1 = page.evaluate(HOV); press(0, done="window.__dungeon.state.equipped.length === 1"); frames(4); on2 = page.evaluate(HOV)
+    check("스킬을 끼우면 커서가 그 스킬을 따라감", bool(on1) and on1 == on2 and page.evaluate("window.__dungeon.state.equipped[0]") == on1, ) or print("   (본 것)", on1, on2)
+    press(1, done=f"{L}.hidden"); page.evaluate("(() => { const [k, e] = JSON.parse(window.__sk); window.__dungeon.patch(s => { s.skills = k; s.equipped = e; return s; }); })()"); frames(3)
     check("방향키 ↓ 로 스킬 창, RB 로 행동 기록 → 직업 지도 → 지식, B 로 닫기", all(seen) and page.evaluate(f"{L}.hidden"))
     if not all(seen): print("   (본 것)", seen)
     # 직업 지도: 방향키로 직업 사이를 옮기면 요약이 뜨고, A 로 누르면 설명이 창 안으로 올라온다

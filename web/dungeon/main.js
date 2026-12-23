@@ -159,7 +159,7 @@ function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadSeen(); loa
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
   if (!state) return;
-  const was = a.t === 'fit' && { ...state.gear }; state = step(state, a, ctx); if (was) fitSay(a.item, was); if (a.t === 'plug') plugSay(a);
+  const was = a.t === 'fit' && { ...state.gear }; state = step(state, a, ctx); if (was) { const o = Object.values(was).find((p) => p?.slot && state.gear[p.slot]?.id === a.item); if (o && bagSeq) bagSeq = bagSeq.map((id) => (id === a.item ? o.id : id)); } else if (a.t === 'merge' || a.t === 'setUse') bagSeq = null; if (was) fitSay(a.item, was); if (a.t === 'plug') plugSay(a);
   handleFx(state.fx);
   renderHud(true);
   const q = writeSave(state); if (SAVE_AT.includes(a.t)) q.then(savedMark);
@@ -1195,7 +1195,7 @@ function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR; document.body.classList.toggle('haveL', !!openL); document.body.classList.toggle('haveR', !!openR);   // 안내 카드·주운 물건 알림이 창을 비켜 선다
   if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, help: helpPanel }[openL]().filter((e) => e));
-  if (openR) R.replaceChildren(...invPanel());
+  if (openR) R.replaceChildren(...invPanel()); else bagSeq = null;
   for (const [e, k] of [[L, openL], [R, openR]]) if (e.dataset.k !== (k || '')) { e.dataset.k = k || ''; e.scrollTop = 0; }   // 새로 연 창은 늘 맨 위부터(앞에 열었던 창에서 굴린 자리가 남지 않게)
   for (const b of document.querySelectorAll('.menus button')) b.classList.toggle('on', b.dataset.panel === openL || (b.dataset.panel === 'inv' && !!openR));
   panelKey = liveKey();
@@ -1215,7 +1215,7 @@ function skillPanel() {
   const bn = busyNote(); if (bn) out.push(el('p', { class: 'warn' }, bn));
   // 가진 스킬은 큰 줄(장착한 것부터), 아직 없는 것은 두 칸짜리 작은 줄 — 잠긴 줄이 화면을 다 차지하지 않게
   const icon = (id) => el('div', { class: 'slot', style: skillTint(id) }, skillIc(id));
-  const own = (id, title, sub, v, tag, sm) => tipOn(el('div', { class: 'skrow' + (id === '기본 공격' ? '' : ' can') + (sm ? ' sm' : ''), style: skillTint(id), 'data-skill': id, on: () => id !== '기본 공격' && skillToggle(id) }, icon(id), el('div', {}, el('div', { class: 't' }, title), el('p', {}, sub), v == null ? null : bar(v)), tag && el('span', { class: 'tag' }, tag)), () => skillTip(id));
+  const own = (id, title, sub, v, tag, sm) => tipOn(el('div', { class: 'skrow' + (id === '기본 공격' ? '' : ' can') + (sm ? ' sm' : ''), style: skillTint(id), 'data-skill': id, on: (e) => id !== '기본 공격' && !(e.detail > 1) && skillToggle(id) }, icon(id), el('div', {}, el('div', { class: 't' }, title), el('p', {}, sub), v == null ? null : bar(v)), tag && el('span', { class: 'tag' }, tag)), () => skillTip(id));
   const jobOf = Object.fromEntries(ctx.C.tables.jobs.map((j) => [j['스킬'], j['임시 직업']]));
   out.push(own('기본 공격', '기본 공격', `팔 부품 · ${state.gear.arm.family} · 늘 있음`, null, keyEl('LMB')));
   // 넣은 것은 큰 줄, 나머지는 두 칸짜리 작은 줄(왜: 스킬이 열아홉까지 늘면 큰 줄로는 세 화면이 넘어 바꿔 끼우기 번거로웠다). 숙련이 높은 것부터
@@ -1234,6 +1234,7 @@ function skillToggle(id) {
   const on = state.equipped.includes(id); if (!on && worn(state).length >= skillSlots(state, ctx)) { SFX.no(); return toast('스킬 칸이 모두 찼다 — 넣을 칸의 키를 누르거나, 아래 칸을 눌러 바꾼다'); }
   const L = state.equipped.map((x) => (x === id ? null : x)), hole = state.equipped.indexOf(null); if (!on) { if (hole >= 0) L[hole] = id; else L.push(id); }   // 뺀 칸은 비워 두고, 넣을 때는 앞의 빈 칸부터
   act({ t: 'equip', slots: L }); SFX.ui(); renderPanels();
+  const row = padCursorOn() && [...document.querySelectorAll('#panelL .skrow')].find((e) => e.dataset.skill === id); if (row) { row.scrollIntoView({ block: 'nearest' }); [pcur.x, pcur.y] = mid(row); }   // 줄이 옮겨 가면 커서도 따라간다: 그대로 두면 다음 누름이 옆 스킬에 간다
 }
 function skillPut(i, id) {   // i = 칸 번호(1부터). 이미 다른 칸에 있으면 자리를 맞바꾼다
   const to = i - 1, list = [...state.equipped], from = list.indexOf(id); if (from === to) return; if (to >= skillSlots(state, ctx)) { SFX.no(); return toast('아직 잠긴 칸이다 — 러너 격이 오르면 열린다'); }
@@ -1307,10 +1308,10 @@ function invPanel() {
   const plugged = new Set(['arm', 'skin', 'nerve'].flatMap((k) => state.gear[k]?.chips || []));
   // 줄 세우기: 들어온 차례 · 등급 높은 것부터 · 종류끼리. 고른 것은 이 브라우저가 기억한다
   const KIND = { arm: 0, skin: 1, nerve: 2 }, by = { grade: (a, b) => (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0), kind: (a, b) => (KIND[a.slot] ?? ATTRS.indexOf(a.attr)) - (KIND[b.slot] ?? ATTRS.indexOf(b.attr)) || (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0) }[opt.bagSort];
-  const only = (L, k) => (bagShow === 'all' ? L : bagShow === 'chip' ? (k ? L : []) : k ? [] : L.filter((p) => p.slot === bagShow)), bagL = only(by ? [...state.gear.bag].sort(by) : state.gear.bag, false), chipL = only(by ? [...state.chips].sort(by) : state.chips, true);
+  const only = (L, k) => (bagShow === 'all' ? L : bagShow === 'chip' ? (k ? L : []) : k ? [] : L.filter((p) => p.slot === bagShow)), bagL = only(by ? keepSeq([...state.gear.bag].sort(by)) : state.gear.bag, false), chipL = only(by ? [...state.chips].sort(by) : state.chips, true);
   const SHOW = [['all', '모두'], ['arm', '팔'], ['skin', '피부·골격'], ['nerve', '신경'], ['chip', '칩']], wi = SHOW.findIndex((q) => q[0] === bagShow);
   const SORT = [['new', '들어온 차례'], ['grade', '등급 높은 것부터'], ['kind', '종류끼리']], si = SORT.findIndex((q) => q[0] === opt.bagSort), better = betterSet();
-  out.push(el('div', { class: 'bagbar' }, el('button', { on: () => { setOpt('bagSort', SORT[(si + 1) % SORT.length][0]); SFX.ui(); renderPanels(); } }, '줄 세우기: ' + (SORT[si] || SORT[0])[1]),
+  out.push(el('div', { class: 'bagbar' }, el('button', { on: () => { bagSeq = null; setOpt('bagSort', SORT[(si + 1) % SORT.length][0]); SFX.ui(); renderPanels(); } }, '줄 세우기: ' + (SORT[si] || SORT[0])[1]),
     el('button', { class: 'only' + (wi ? ' on' : ''), on: () => { bagShow = SHOW[(wi + 1) % SHOW.length][0]; SFX.ui(); renderPanels(); } }, '보기: ' + SHOW[wi][1]),
     el('button', { class: 'wear' + (better.length ? ' hot' : ''), disabled: !better.length || !!bn, on: () => { for (const p of better) act({ t: 'fit', item: p.id }); renderPanels(); } }, better.length ? `더 좋은 부품 끼우기 (${better.length})` : '가장 좋은 것을 끼고 있다')));
   for (const p of bagL) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); }
@@ -1378,7 +1379,7 @@ function plugSay(a) { const p = state.gear[a.part], c = state.chips.find((q) => 
 function itemKey(it, what) { act({ t: what, item: it.id }); if (what === 'lock') { SFX.ui(); } renderPanels(); }
 function itemEl(it, kind, fitted, box) {
   const g = it.grade || 0;
-  const e = el('div', { class: `item g${g}${kind === 'chip' ? ' chip' : ''}`, style: `left:${box.left}px;top:${box.top}px;width:${box.w}px;height:${box.h}px` });
+  const e = el('div', { class: `item g${g}${kind === 'chip' ? ' chip' : ''}`, 'data-id': it.id, style: `left:${box.left}px;top:${box.top}px;width:${box.w}px;height:${box.h}px` });
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
   if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`));
   if (armedUpgrade && !canUp(it)) e.classList.add('nope');
@@ -1409,10 +1410,15 @@ function moveDrag(e) {
   for (const b of document.querySelectorAll('.eq')) b.classList.toggle('drop', !!drag.moved && inside(b, e) && (drag.kind === 'chip' ? !!state.gear[b.dataset.slot] : b.dataset.slot === drag.it.slot));
 }
 const inside = (node, e) => { const r = node.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+// 줄을 세워 둔 가방도 열어 둔 동안은 순서를 붙들어 둔다. 왜: 끼우거나 강화할 때마다 순서를 다시 매기면 가리키던 물건이 바뀐다. 닫았다 열거나 줄 세우기를 누르면 새로 매긴다
+let bagSeq = null;
+function keepSeq(L) { if (bagSeq) { const at = new Map(bagSeq.map((id, i) => [id, i])); L.sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9)); } bagSeq = L.map((p) => p.id); return L; }
+let fitAt = -999;
 function endDrag(e) {
   const d = drag; drag = null; d.el.remove();
   const target = [...document.querySelectorAll('.eq')].find((b) => inside(b, e));
-  if (!d.moved) { if (d.kind === 'part') act({ t: 'fit', item: d.it.id }); renderPanels(); return; }   // 누르기만 해도 끼움
+  // 누르기만 해도 끼움. 벗은 것이 같은 칸에 놓이므로, 두 번 누르는 버릇이 있으면 도로 벗지 않게 잇단 누름은 한 번으로 친다
+  if (!d.moved) { const now = performance.now(); if (d.kind === 'part' && now - fitAt > 350) { act({ t: 'fit', item: d.it.id }); fitAt = now; } renderPanels(); return; }
   if (target && d.kind === 'part' && target.dataset.slot === d.it.slot) act({ t: 'fit', item: d.it.id });
   else if (target && d.kind === 'chip') act({ t: 'plug', chip: d.it.id, part: target.dataset.slot });
   renderPanels();

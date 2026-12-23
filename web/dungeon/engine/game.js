@@ -436,8 +436,8 @@ export function step(state, action, ctx) {
       if (!ok(menuOk, '건물 안에서는 바꿀 수 없음')) break;
       const i = s.gear.bag.findIndex((p) => p.id === a.item); if (!ok(i >= 0, '없는 부품')) break;
       const p = s.gear.bag[i], old = s.gear[p.slot];
-      s.gear.bag.splice(i, 1); s.gear[p.slot] = p;
-      if (old) { s.gear.bag.push(old); p.chips = old.chips; old.chips = []; }   // 꽂힌 칩은 새 부품으로 옮긴다
+      s.gear.bag.splice(i, 1, ...(old ? [old] : [])); s.gear[p.slot] = p;   // 벗은 것은 끼운 것이 있던 자리로: 나머지가 당겨지면 가리키던 물건이 바뀌어 엉뚱한 것을 강화하게 된다(GER-14)
+      if (old) { p.chips = old.chips; old.chips = []; }   // 꽂힌 칩은 새 부품으로 옮긴다
       s.runner.hp = Math.min(s.runner.hp, maxHp(s, ctx));
       break;
     }
@@ -496,7 +496,7 @@ export function step(state, action, ctx) {
       const old = D.PARTS.map((k) => s.gear[k]).filter(Boolean); for (const p of old) p.chips = [];
       for (const k of D.PARTS) {
         const w = q.parts[k], i = w ? s.gear.bag.findIndex((p) => p.id === w.id) : -1;
-        if (i >= 0) { const [p] = s.gear.bag.splice(i, 1); if (s.gear[k]) s.gear.bag.push(s.gear[k]); s.gear[k] = p; }
+        if (i >= 0) { const [p] = s.gear.bag.splice(i, 1, ...(s.gear[k] ? [s.gear[k]] : [])); s.gear[k] = p; }
         else if (!w && s.gear[k] && k !== 'arm') { s.gear.bag.push(s.gear[k]); s.gear[k] = null; }   // 담을 때 비어 있던 자리는 비운다(팔은 늘 있어야 한다)
         if (s.gear[k]) s.gear[k].chips = w ? w.chips.filter((c) => s.chips.some((x) => x.id === c)).slice(0, C['ger.chip_slots']) : [];
       }
