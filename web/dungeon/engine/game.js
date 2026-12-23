@@ -1437,7 +1437,7 @@ export const xpNeed = (ctx, lv) => ctx.C['skl.xp_base'] * ctx.C['skl.xp_growth']
 function addXp(s, ctx, id, xp) {
   const sk = s.skills[id], C = ctx.C; if (!sk || sk.level >= C['skl.max_level']) return;
   sk.xp += xp;
-  const attr = armAttr(s) || '없음'; sk.xpBy[attr] = (sk.xpBy[attr] || 0) + xp;      // 속성별로도 적는다(SKL-03)
+  const attr = armAttr(s) || '없음'; sk.xpBy ||= {}; sk.xpBy[attr] = (sk.xpBy[attr] || 0) + xp;      // 속성별로도 적는다(SKL-03). 이 칸이 빈 저장이면 채운다 — 하나 비었다고 하던 판을 깨진 것으로 보지 않게
   while (sk.level < C['skl.max_level'] && sk.xp >= xpNeed(ctx, sk.level)) { sk.xp -= xpNeed(ctx, sk.level); sk.level += 1; note(s, 'level', { id, level: sk.level }); }
 }
 

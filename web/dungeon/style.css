@@ -328,7 +328,7 @@ body:is(.haveL, .haveR) #toasts:not(.side) { top: auto; bottom: 200px; z-index: 
 .marr { width: 32px; height: 32px; padding: 0 0 3px; font-size: 22px; line-height: 1; border-color: transparent; background: none; box-shadow: none; color: #a79fd6; } .mrow.at .marr { color: var(--cya); }
 .mctl input { appearance: none; -webkit-appearance: none; width: 200px; height: 26px; margin: 0; background: linear-gradient(90deg, var(--cya) var(--v, 0%), #3a2f6e var(--v, 0%)) center / 100% 5px no-repeat; cursor: var(--cur-hit, pointer); }
 .mctl input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 22px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgba(25,240,255,.7); } .mctl input::-moz-range-thumb { width: 12px; height: 22px; border: 0; border-radius: 2px; background: #fff; }
-.mnote { flex: none; min-height: 3.1em; margin: 16px 0 0; padding: 12px 16px 0; font-size: 15px; line-height: 1.55; color: #b9b1e4; border-top: 1px solid #3a2c74; } .played { margin: 18px 16px 0; font-size: 14px; color: #8f86c0; } .asktext { margin: 0 16px 20px; font-size: 18px; color: #e6e0ff; }
+.mnote { flex: none; white-space: pre-line; min-height: 3.1em; margin: 16px 0 0; padding: 12px 16px 0; font-size: 15px; line-height: 1.55; color: #b9b1e4; border-top: 1px solid #3a2c74; } .played { margin: 18px 16px 0; font-size: 14px; color: #8f86c0; } .asktext { margin: 0 16px 20px; font-size: 18px; color: #e6e0ff; }
 .keysheet .card { background: rgba(15,9,38,.7); } #menu.p-ask .mnote { visibility: hidden; }
 #menu:not([hidden]) ~ #legend, body.lg #legend { z-index: 45; } body.ontitle #hud, body.ontitle #over, body.ontitle #notice { visibility: hidden; }
 /* 메뉴를 읽는 동안은 뒤의 표시를 감춘다. 설정에서는 글자 크기·작은 지도처럼 바로 견줄 것이 있어 그대로 둔다 */

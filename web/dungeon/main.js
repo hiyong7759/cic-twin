@@ -155,7 +155,7 @@ function firstHint() {   // 처음 안내를 꺼 둔 사람에게만: 켜져 있
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
-function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); still = fighting() && !state.run.dead && state.run.phase === 'fight' ? { n: 0, t: performance.now() } : null; renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -169,7 +169,12 @@ function act(a) {
 // ───────── 고정 틱(CBT-07): 화면 프레임과 따로 tick_ms 마다. 가방·스킬 같은 창을 열어도 멈추지 않는다 ─────────
 // 메뉴(Esc)를 보는 동안만 멈춘다 — PoE2 를 혼자 할 때 메뉴를 열면 멈추는 것처럼. 설정을 바꾸는 사이에 맞지 않게
 // (도움말 H 는 창처럼 흐른다: 표를 띄워 둔 채 해 보며 익히는 사람이 있다)
-const pausedNow = () => menu.on;
+const pausedNow = () => menu.on || !!still;
+// 싸우다 끊은 판을 이어 하면, 화면이 다 켜질 때까지 멈춰 있다가 아무 단추나 누르면 흐른다(DGE-10) — 화면이 아직 검은데 맞거나, 손을 올리기 전에 싸움이 시작되지 않게
+let still = null;
+const stillReady = () => still && still.n >= 20 && performance.now() - still.t > 700;
+function wake() { if (!stillReady() || menu.on) return; still = null; renderHud(true); }
+function stillStep() { if (!still) return; still.n++; if (menu.on || !fighting()) still = null; else if (keys.size || (dev.pad && (pad.mx || pad.my || pad.btn.some(Boolean)))) wake(); }
 // 폭주 박자(sfx.js MUSIC): 싸우는 동안만 깔리고, 30초마다 두꺼워지고, 카드를 고르는 동안 작아진다. 끝 10초는 초읽기
 let tickAt = 0;
 function beat() {
@@ -215,7 +220,7 @@ function draw(now) {
   if (state && opt.cap !== 30) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   lookStep();
-  pollPad(); legend();
+  pollPad(); legend(); stillStep();
   const paused = !!state && pausedNow(); beat(); $('#toasts').classList.toggle('side', !!state && isRush(state));   // 폭주에서는 알림을 왼쪽 옆으로 — 싸움과 카드를 가리지 않게
   if (paused) { pendDodge = false; pendFlask = null; tap.k = null; }   // 멈춘 동안 누른 구르기·물약은 버린다(닫자마자 저절로 나가지 않게)
   if (state && state.mode !== 'start' && !paused) {
@@ -237,7 +242,7 @@ function draw(now) {
   }
   curtain(); if (opt.fps) fpsStep(now);
   if (!state && stage.show) { view.chase.on = true; if (!document.body.classList.contains('calm')) view.chase.yaw += dt * 0.045; view.render(stage.show, null, ctx, 1, dt); return; }
-  view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), paused ? 0 : dt, hoverMob());   // 멈춘 동안은 효과·흔들림도 그 자리에
+  view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), paused && !still ? 0 : dt, hoverMob());   // 멈춘 동안은 효과·흔들림도 그 자리에. 이어 할 때(still)는 시점이 제자리를 잡게 둔다
 }
 // 사진 찍기(CBT-10): 화면의 글과 표시를 모두 감추고 돌아다니며, 원하면 그림 파일로 내려받는다. 게임은 멈추지 않는다
 let photoOn = false;
@@ -586,7 +591,7 @@ function bindInput() {
   bindLook(cv);
   const BTN = { 0: 'LMB', 2: 'RMB' };
   addEventListener('pointermove', (e) => { if (e.isTrusted && (dev.pad ? (pad.jit = (pad.jit || 0) * 0.8 + Math.abs(e.movementX) + Math.abs(e.movementY)) > 12 : true)) { setDev(false); pad.jit = 0; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv || lookLocked(); if (view.bigMap && e.isTrusted) view.hoverRift = view.riftOnMap(e.clientX, e.clientY)?.id || null; if (drag) moveDrag(e); });
-  addEventListener('pointerdown', (e) => { if (e.isTrusted) setDev(false); if (show.on && !early()) show.skip(e); }, true);
+  addEventListener('pointerdown', (e) => { if (e.target === cv) wake(); if (e.isTrusted) setDev(false); if (show.on && !early()) show.skip(e); }, true);
   cv.addEventListener('pointerdown', press);
   function press(e) {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
@@ -629,6 +634,7 @@ function bindInput() {
     if (e.target.type === 'search') { if (e.code === 'Escape' || (e.code === 'Enter' && !e.isComposing)) { e.preventDefault(); if (e.code === 'Escape' && e.target.value) { e.target.value = ''; e.target.dispatchEvent(new Event('input')); } else e.target.blur(); } return; }   // 찾는 글자를 쓰는 동안은 게임 키로 듣지 않는다
     if (e.repeat && !menu.on) { if (['Tab', 'Space', bind.names, bind.map].includes(norm(e.code))) e.preventDefault(); if (['up', 'down', 'left', 'right'].includes(bindOf(e.code))) keys.add(e.code); return; }   // 누르고 있는 키는 이동만 이어 받고, 메뉴에서는 값이 계속 바뀐다
     if (e.repeat && !/^Arrow|^Key[WASD]$/.test(e.code)) return e.preventDefault();
+    if (!/^(Escape|Alt|Control|Meta|F\d)/.test(e.code)) wake();
     setDev(false);
     if (e.code === 'Enter' && e.altKey) { e.preventDefault(); return fullscreen(); }
     if (menu.on) {   // 메뉴: 화살표·WASD 로 줄과 값, Enter·Space 확인, Esc 뒤로, Q·E 갈래
@@ -976,7 +982,7 @@ function renderHud(force) {
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = '{pick}', tap = dev.pad ? '' : '누르거나 ';
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
-  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : boxWait() ? `보상 상자에 가까이 가서 ${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
+  const pr = $('#prompt'); const ptx = still ? '하던 판에서 이어진다 · 아무 단추나 누르면 시작' : door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : boxWait() ? `보상 상자에 가까이 가서 ${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
   const who = !ptx && !near && !out && state.mode === 'field' && !lootNear() && npcNear();   // 앞에 선 동네 사람: 문과 같이 키를 알려 준다
   pr.hidden = !(near || out || ptx || who) || (dev.pad && panelOpen()) ||   // 창이 열려 있으면 같은 단추(A)가 창에서 쓰인다
     !$('#center').hidden;
@@ -1636,6 +1642,8 @@ function finishRebind(c) {
 }
 const PAD_NAME = { LMB: '기본 공격', RMB: '스킬 칸 1', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', dodge: '구르기' };
 // ───────── 메뉴 쪽(menu.js 가 그린다): 첫 화면 · 멈춤 · 설정 · 조작표 · 물음 ─────────
+// 끊은 자리: 첫 화면에서 이어하기를 누르기 전에 무엇이 기다리는지 안다
+const runLine = (q) => { if (q.mode !== 'rift' || !q.run) return ''; const r = q.run; return `하던 판: ${r.type || '균열'} ${r.tier}등급 · ${r.dead ? '쓰러진 자리' : !isRush(q) ? '싸우는 중' : r.phase === 'loot' ? (r.opened ? '상자를 연 뒤' : '보상 상자 앞') : `${Math.ceil(rushLeft(q, ctx))}초 남음`}\n`; };
 const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = sealTotal(q), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
 const HOLD = [[false, '누르는 동안'], [true, '누를 때마다']];
 const ONOFF = [[false, '끔'], [true, '켬']];
@@ -1740,7 +1748,7 @@ function recordList(q) {
 const PAGES = {
   title: { stay: true, make: () => ({
     head: el('div', { class: 'logo' }, el('small', {}, '충북혁신도시 디지털 이세계'), el('div', { class: 'title' }, 'NEON-V 균열')),
-    rows: [stage.saved && { name: '이어하기', cls: 'big', note: playedLine(stage.saved), run: () => playSlot(slotNow()) }, verRow(),
+    rows: [stage.saved && { name: '이어하기', cls: 'big', note: runLine(stage.saved) + playedLine(stage.saved), run: () => playSlot(slotNow()) }, verRow(),
       { name: '새로 시작', cls: 'big', note: freeSlot() < 0 ? '저장 칸이 모두 찼다. 어느 칸에 새로 할지 고른다.' : '시작 팔 부품을 고르고 들어간다. 하던 것은 그대로 남는다.', run: () => (freeSlot() < 0 ? menu.push('slots') : newIn(freeSlot())) },
       { name: '저장 칸', cls: 'big', note: '진행을 셋까지 따로 둔다. 파일로 내보내거나 불러올 수도 있다.', run: () => menu.push('slots') },
       { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') }, { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
@@ -1754,7 +1762,7 @@ const PAGES = {
       canQuick() && { name: '바로 입장', cls: 'big', note: '걸어가지 않고 등급을 골라 90초 폭주로 들어간다(테스트 기간). 도시에서는 {quick}', run: () => { menu.close(); quickBox(); } },
       isRush(state) && { name: '도시로 나가기', cls: 'big', note: '주운 것과 숙련은 가지고 나간다. 보상 상자는 받지 못한다.', run: () => { const go = () => { menu.close(); leaveRun(); }; if (state.run.phase === 'fight' || state.run.phase === 'pick') menu.push('ask', { title: '그만두고 나갈까요?', text: '보상 상자를 받지 못한다. 주운 것과 숙련은 그대로다.', yes: '도시로 나가기', run: go }); else go(); } },
       { name: '첫 화면으로', cls: 'big quiet', note: '저장하고 첫 화면으로 간다.', run: toTitle }, { name: '현실 지도로 가기', cls: 'big quiet', note: '저장하고 지금 혁신도시를 보는 지도로 간다. 돌아오면 이어진다.', run: goMap }] }) },
-  slots: { make: () => ({ title: '저장 칸', rows: Array.from({ length: SLOTS }, (_, i) => { const q = stage.saves[i]; return { name: `칸 ${i + 1}${q && i === slotNow() ? ' · 하던 것' : ''}`, cls: 'big', value: q ? playedShort(q) : stage.bad[i] ? '읽을 수 없음' : stage.old[i] ? '비어 있음 · 되살릴 수 있음' : '비어 있음', note: q ? playedLine(q) : stage.bad[i] ? '저장이 깨졌다. 저장 파일이 있으면 불러오고, 없으면 지우고 새로 한다.' : '새로 시작하거나 저장 파일을 불러온다.', run: () => menu.push('slot', i) }; }) }) },
+  slots: { make: () => ({ title: '저장 칸', rows: Array.from({ length: SLOTS }, (_, i) => { const q = stage.saves[i]; return { name: `칸 ${i + 1}${q && i === slotNow() ? ' · 하던 것' : ''}`, cls: 'big', value: q ? playedShort(q) : stage.bad[i] ? '읽을 수 없음' : stage.old[i] ? '비어 있음 · 되살릴 수 있음' : '비어 있음', note: q ? runLine(q) + playedLine(q) : stage.bad[i] ? '저장이 깨졌다. 저장 파일이 있으면 불러오고, 없으면 지우고 새로 한다.' : '새로 시작하거나 저장 파일을 불러온다.', run: () => menu.push('slot', i) }; }) }) },
   slot: { make: (i) => { const q = stage.saves[i]; return { title: `저장 칸 ${i + 1}`, lead: el('p', { class: 'asktext' }, q ? playedLine(q) : stage.bad[i] ? '저장이 깨져 읽을 수 없다.' : '비어 있다.'), rows: [
     q && { name: '이어하기', cls: 'big', note: '이 칸에서 이어서 한다.', run: () => playSlot(i) },
     !q && !stage.bad[i] && { name: '새로 시작', cls: 'big', note: '시작 팔 부품을 고르고 들어간다.', run: () => newIn(i) },
