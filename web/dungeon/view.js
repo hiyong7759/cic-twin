@@ -532,6 +532,10 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     // 바닥 보상 이름표: 그 자리에 남는다. 자동으로 먹지 않고 눌러야 받는다 — 무엇인지 보고 고르게 이름·등급을 늘 보여 주고,
     // 지금 낀 것보다 나은 장비는 ▲, 못한 것은 ▼ 와 함께 흐리게(사용자 2026-12-19 "등급·이름·내가 필요한 걸 줍기 전에 인지하게")
     const dt = this.dt || 0, pickR = ctx.C['fld.pick_r']; this.labelRects = [];
+    // 싸우는 동안 러너나 몹을 덮는 이름표는 비쳐 보이게 한다(왜: 둘러싸였을 때 이름표가 러너와 예고를 가려 피할 때를 놓쳤다). 눌러 줍는 것은 그대로 되고, 가리키면 또렷해진다
+    const body = (x, y, r, z) => { const [ax, ay, a] = this.at(x, y, 0), [, by] = this.at(x, y, z), w = this.at(x + r, y, 0)[0] - ax; return a && [ax - Math.abs(w) - 6, by, ax + Math.abs(w) + 6, ay]; };
+    const live = s.mode === 'field' ? [] : (s.cb?.mobs || []).filter((m) => !m.sealed && m.hp > 0 && this.inRoom(m.x, m.y)), cover = live.length ? [body(rx, ry, 0.5, 1.8), ...live.map((m) => body(m.x, m.y, m.r || 0.5, 1.4))].filter(Boolean) : [];
+    const thin = (this.thin ||= new Map()); for (const id of thin.keys()) if (!(s.ground || []).some((d) => d.id === id)) thin.delete(id);
     for (const d of (s.ground || []).filter((d) => (d.where || 'field') === s.mode)) {
       const dist = Math.hypot(d.x - rx, d.y - ry); if (dist > (this.chase.on ? 20 : 45) || !this.inRoom(d.x, d.y)) continue;
       let [sx, sy, ok] = this.at(d.x, d.y, 0.2); if (!ok) continue;
@@ -546,7 +550,8 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       g.font = `700 ${big ? 16 : 14}px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
       const w = g.measureText(text).width + 18, h = big ? 25 : 22, foot = sy, fx = sx; sx = this.dodge(sx, sy - h - 6, sy - 6, w);
       { let y = sy; for (let i = 0; i < 9; i++) { const o = this.labelRects.find((q) => q.x0 < sx + w / 2 && q.x1 > sx - w / 2 && q.t0 < y - 6 && q.t1 > y - h - 6); if (!o) break; y = o.t0 + 4; } sy = y; }   // 이름표끼리 겹치면 위로 쌓는다
-      g.globalAlpha = hov ? 1 : (reach ? 0.95 : 0.7) * (want === 0 ? 0.5 : 1);
+      const hide = cover.some((b) => b[0] < sx + w / 2 && b[2] > sx - w / 2 && b[1] < sy - 6 && b[3] > sy - h - 6), was = thin.get(d.id) ?? 1, tn = was + ((hide && !hov ? 0.25 : 1) - was) * Math.min(1, dt * 9); thin.set(d.id, tn);
+      g.globalAlpha = hov ? 1 : (reach ? 0.95 : 0.7) * (want === 0 ? 0.5 : 1) * tn;
       g.fillStyle = hov ? 'rgba(40,36,70,.95)' : 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - h - 6, w, h);
       g.strokeStyle = want === 2 ? '#6bff9a' : c; g.lineWidth = (big ? 2 : 1) + (hov ? 2 : pulse * (reach ? 1 : 0.4)); g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
       g.fillStyle = c; g.fillText(text, sx, sy - (big ? 12 : 11));

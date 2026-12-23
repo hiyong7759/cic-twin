@@ -362,6 +362,9 @@ with sync_playwright() as p:
     # ── 실수로 닫기·그래픽 끊김 ──
     ASK = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
     safe = js(ASK); js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); fight = js(ASK)
+    # 싸우는 동안 러너를 덮는 이름표는 비치고, 비켜난 것은 그대로다
+    until("window.__dungeon.state.cb.mobs.some(m => !m.sealed)", 20); js("""window.__dungeon.patch(s => { const R = s.runner, a = s.gear.arm; R.hp = 120; window.__gr = s.ground; s.ground = [[-0.3, 0.1], [-9, 6]].map(([x, y], i) => ({ id: 'th' + i, kind: 'item', item: { ...structuredClone(a), id: 'thi' + i, grade: 2, up: 0, chips: [] }, x: R.x + x, y: R.y + y, where: s.mode })); return s; })""")
+    thin = until("window.__dungeon.view.thin?.get('th0') < 0.5 && window.__dungeon.view.thin.get('th1') > 0.9", 8); check("싸우는 동안 러너를 덮는 물건 이름표가 비쳐 보임", thin, js("[...window.__dungeon.view.thin || []]")); js("window.__dungeon.patch(s => { s.ground = window.__gr; return s; })")
     check("싸우는 중에만 탭을 닫을 때 묻는다", not safe and fight, (safe, fight))
     # 카드를 고르는 동안에는 큰 글자를 미룬다
     js("window.__dungeon.patch(s => { s.run.time = Math.round(30 / 0.05) - 1; s.cb.mobs = []; s.acts.move = (s.acts.move || 0) + 1e5; return s; })"); got = until("document.querySelector('#center').dataset.kind === 'grow' && !document.querySelector('#center').hidden", 20); time.sleep(0.6)
