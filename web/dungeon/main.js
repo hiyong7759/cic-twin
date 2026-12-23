@@ -639,14 +639,14 @@ function handleFx(fx) {
       case 'rankUp': SFX.rare(); rumble(0.4, 0.6, 260); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? '스킬 칸이 하나 늘었다' : '가진 직업이 쌓여 칭호가 올랐다', true); break;
       case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
       case 'pickup': (f.kind === 'item' && f.item.grade >= 2 ? SFX.rare : f.kind === 'item' ? SFX.loot : SFX.coin)(); rumble(0, 0.35, 70); gained(f); break;
-      case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
+      case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(); if (f.grade >= 1) caption(f.grade >= 2 ? '귀한 장비 떨어지는 소리' : '좋은 장비 떨어지는 소리', f); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
       case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · 문 네 곳에서 들어온다`, true); break;
       case 'rushPick': pickBox(); break;
-      case 'pack': SFX.pack(); break;
+      case 'pack': SFX.pack(); caption('몹 무리가 들어오는 소리', f); break;
       case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
@@ -681,6 +681,15 @@ function toast(text, cls = '') {
   while (b.childElementCount > 3) b.firstChild.remove(); const e = el('div', { class: cls }, ...rich(text)); e.txt = text; e.n = 1; e.at = performance.now(); b.append(e); setTimeout(() => e.remove(), 2600);
 }
 // 맞은 쪽: 화면 가운데 둘레에 붉은 활이 때린 쪽을 가리킨다. 보는 방향을 돌려도 맞게 화면에 비친 자리로 잰다
+// 소리 자막(설정 → 소리): 소리로만 알 수 있는 것을 글과 방향으로 보인다. 소리를 꺼 두었거나 못 들어도 놓치지 않게
+// 배너·알림이 이미 뜨는 소리는 넣지 않는다(같은 말을 두 번 하지 않게). 같은 소리가 이어지면 방향만 고친다
+function caption(text, f) {
+  if (!opt.caps || !state?.runner) return;
+  const R = state.runner, d = Math.hypot(f.x - R.x, f.y - R.y), box = $('#caps'), a = view.toScreen(R.x, R.y, 0.5), k = Math.min(1, 1.5 / (d || 1)), b = view.toScreen(R.x + (f.x - R.x) * k, R.y + (f.y - R.y) * k, 0.5);
+  let e = [...box.children].find((q) => q.dataset.t === text); if (!e) { while (box.childElementCount > 2) box.firstChild.remove(); e = el('div', {}); e.dataset.t = text; box.append(e); }
+  e.replaceChildren(d < 2 ? el('b', {}, '●') : el('b', { style: `transform:rotate(${Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 57.2958)}deg)` }, '➤'), text);
+  clearTimeout(e.off); e.off = setTimeout(() => e.remove(), 2600);
+}
 function hitFrom(f) {
   const R = state.runner, a = view.toScreen(R.x, R.y, 0.5), d = Math.hypot(f.x - R.x, f.y - R.y) || 1, b = view.toScreen(R.x + (f.x - R.x) / d * 1.5, R.y + (f.y - R.y) / d * 1.5, 0.5); if (d < 0.3) return;
   const e = el('i', { style: `--a:${Math.atan2(b[1] - a[1], b[0] - a[0]) * 57.2958}deg;left:${a[0]}px;top:${a[1]}px` }), box = $('#hits'); while (box.childElementCount > 3) box.firstChild.remove(); box.append(e); setTimeout(() => e.remove(), 700);
@@ -1390,7 +1399,7 @@ const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get,
 const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1417,7 +1426,7 @@ function optRows(tab) {
     pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 M)', sfxOn, (v) => setSfx(v)),
     pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
     pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)),
-    optPick('away', '다른 창에서는 끄기', '다른 프로그램이나 탭을 보는 동안 소리를 끈다.'), optPick('mono', '양쪽에 같은 소리', '한쪽 귀로 들어도 놓치지 않게 왼쪽·오른쪽 소리를 합친다.'), back];
+    optPick('caps', '소리 자막', '몹 무리가 들어오는 소리처럼 글 없이 소리만 나는 것을 글과 화살표로 보인다. 화살표는 소리가 난 쪽이다.'), optPick('away', '다른 창에서는 끄기', '다른 프로그램이나 탭을 보는 동안 소리를 끈다.'), optPick('mono', '양쪽에 같은 소리', '한쪽 귀로 들어도 놓치지 않게 왼쪽·오른쪽 소리를 합친다.'), back];
   const wait = (on, e) => (on ? '새 단추를 누르세요' : e);
   const binds = dev.pad ? Object.keys(PAD_NAME).map((a, i) => ({ head: i ? '' : '단추 바꾸기', name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
     : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));

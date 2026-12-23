@@ -211,12 +211,14 @@ with sync_playwright() as p:
     tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); page.set_viewport_size({"width": 1440, "height": 810}); frames()
 
     # ── 카드 상자: 큰 글자에서 넘치지도, 필요보다 작아지지도 않게 ──
-    page.set_viewport_size({"width": 1280, "height": 720}); js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 130); o.setOpt('ui', 150); })()"); frames()
+    page.set_viewport_size({"width": 1280, "height": 720}); js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 130); o.setOpt('ui', 150); o.setOpt('caps', true); })()"); frames()
+    js("(() => { window.__caps = []; new MutationObserver(() => { const e = document.querySelector('#caps'); if (e.textContent) window.__caps.push([e.textContent, e.querySelector('b').style.transform]); }).observe(document.querySelector('#caps'), { childList: true, subtree: true }); })()")
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); n = 0
     while js("document.querySelector('#center').dataset.kind") != "grow" and n < 240: js("window.__dungeon.state.mode === 'rift' && window.__dungeon.patch(s => { s.runner.hp = 1e4; return s; })"); page.wait_for_timeout(500); n += 1
     page.wait_for_timeout(1500); cb = js("(() => { const R = [...document.querySelectorAll('#center .fam, #center h2, #center p')].map(e => e.getBoundingClientRect()); return [Math.min(...R.map(r => r.top)), Math.max(...R.map(r => r.bottom)), innerHeight]; })()")
     check("큰 글자에서 카드가 화면 안에 다 들어오고 화면을 넉넉히 씀", cb[0] >= 0 and cb[1] <= cb[2] and cb[1] - cb[0] > cb[2] * 0.75, cb)
-    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 100); o.setOpt('ui', 0); })()"); page.set_viewport_size({"width": 1440, "height": 810}); key("1"); page.wait_for_timeout(800); js("window.__dungeon.act({ t: 'leave' })"); frames()
+    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 100); o.setOpt('ui', 0); o.setOpt('caps', false); })()"); page.set_viewport_size({"width": 1440, "height": 810}); key("1"); cs = js("window.__caps"); check("소리 자막: 무리가 들어오면 글과 방향이 뜸", any("몹 무리가 들어오는 소리" in c[0] and "rotate" in c[1] for c in cs), cs[:3])
+    page.wait_for_timeout(800); js("window.__dungeon.act({ t: 'leave' })"); frames()
 
     # ── 이번 판 요약 ──
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.gave", 60)
