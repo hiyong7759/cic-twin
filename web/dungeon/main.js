@@ -431,7 +431,7 @@ function nextTo(list, x, y, dx, dy) { let best = null, bs = 1e9; for (const e of
 function padSnap(dx, dy) {
   const at = document.elementFromPoint(pcur.x, pcur.y);
   if (dx && at?.type === 'range') { at.value = +at.value + dx * at.step; at.dispatchEvent(new Event('input')); at.dispatchEvent(new Event('change')); return; }
-  const q = 'button, input, .item, .eq, .cur, .skrow, .slot, .can', roots = !$('#picker').hidden ? '#picker' : null, L = [...document.querySelectorAll(roots ? '#picker .slot, #picker button' : ['#panelL', '#panelR'].map((p) => q.split(', ').map((k) => p + ' ' + k).join(', ')).join(', ') + ', #skillBar .slot')].filter((e) => e.offsetParent && !e.parentElement.closest('.skrow, .skmini > div') && !(e.classList.contains('eq') && e.querySelector('.item')));
+  const q = 'button, input, .item, .eq, .cur, .skrow, .slot, .can, g.n', roots = !$('#picker').hidden ? '#picker' : null, L = [...document.querySelectorAll(roots ? '#picker .slot, #picker button' : ['#panelL', '#panelR'].map((p) => q.split(', ').map((k) => p + ' ' + k).join(', ')).join(', ') + ', #skillBar .slot')].filter((e) => (e.offsetParent || e.ownerSVGElement) && !e.parentElement.closest('.skrow, .skmini > div') && !(e.classList.contains('eq') && e.querySelector('.item')));
   const e = nextTo(L, pcur.x, pcur.y, dx, dy); if (!e) { const p = openL ? $('#panelL') : $('#panelR'); p.scrollTop += dy * 160; return; }
   e.scrollIntoView({ block: 'nearest' }); const p = e.closest('.panel'), top = p ? p.getBoundingClientRect().top + 56 : 0; if (p && mid(e)[1] < top) p.scrollTop -= top - mid(e)[1] + 20; [pcur.x, pcur.y] = mid(e); SFX.ui();
 }
@@ -543,7 +543,7 @@ function padClick(down) {
   if (down) { pcur.down = { t, x: pcur.x, y: pcur.y }; t.dispatchEvent(new PointerEvent('pointerdown', o)); return; }
   const d = pcur.down; pcur.down = null; if (!d) return;
   window.dispatchEvent(new PointerEvent('pointerup', { ...o, bubbles: false }));
-  if (Math.hypot(pcur.x - d.x, pcur.y - d.y) < 6 && d.t.isConnected) d.t.click();   // 끌지 않았으면 클릭(칸·단추)
+  if (Math.hypot(pcur.x - d.x, pcur.y - d.y) < 6 && d.t.isConnected) d.t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));   // 끌지 않았으면 클릭(칸·단추)
 }
 
 // ───────── 키보드·마우스 ─────────
@@ -1412,12 +1412,19 @@ function jobGainText(id, g) {
   if (j['종류'] === '상위') return [`합성 스킬 「${j['스킬']}」(${sk['모양']}${fx})`, `두 부모 직업의 지속 능력 +${pcs(C['skl.job_combo_mult'])}%`, `궁극기: ${C['skl.job_ult_every']}번에 한 번 범위 ×${U['범위']}·피해 ×${U['피해']}`][g - 1];
   return [`「${j['스킬']}」 — ${C['skl.job_over_s']}초 동안 모든 스킬 재사용 시간 0`, `모든 지속 능력 +${pcs(C['skl.job_over_mult'])}%`, '별이 두 배로 쌓임'][g - 1];
 }
+// 직업을 가리켰을 때의 요약: 지금 등급, 다음 등급에 생기는 것과 모자란 조건
+function jobTip(id) {
+  const j = ctx.jobs[id], g = jobGrade(state, id), mx = jobMax(j), tl = jobTitles(j);
+  return { head: [id, g ? `${JGRADE[g]}등급 「${tl[g - 1]}」` : `${j['종류'] === '최상' ? '최상위' : j['종류']} 직업 · 아직 안 열림`], cls: 'r-1', rows: g >= mx ? [['d', '끝 등급까지 올랐다']] : [['v', `다음: ${JGRADE[g + 1]} ${tl[g]}`], ['d', jobGainText(id, g + 1)], 'sep',
+    ...jobConds(state, ctx, id, g + 1).map((c) => [c.have >= c.need ? 'v' : 'd', `${c.have >= c.need ? '✓ ' : ''}${c.label} ${Math.min(c.have, c.need)}/${c.need}`])] };
+}
+function jobGo(sel) { const L = $('#panelL'), e = sel && L.querySelector(sel), top = e ? e.getBoundingClientRect().top - L.getBoundingClientRect().top + L.scrollTop - 58 * UI : 0; L.scrollTo({ top, behavior: opt.calm ? 'auto' : 'smooth' }); }
 function jobPanel() {
   const C = ctx.C, R = C.tables.ranks, rk = state.rank || 0, pts = jobScore(state), nx = R[rk + 1];
   const out = [head('직업 지도', () => { openL = null; renderPanels(); })];
-  out.push(el('p', {}, '직업은 고르지 않는다. 행동 단계(C)와 직업 스킬 숙련이 조건을 채우면 저절로 열리고, 더 하면 등급이 오른다. 직업을 여럿 가질수록 러너 격(칭호)이 오른다.'));
+  out.push(el('p', {}, '직업은 고르지 않는다. 행동 단계와 직업 스킬 숙련이 조건을 채우면 저절로 열린다.'));
   out.push(el('div', { class: 'card' + (rk >= 4 ? ' on' : '') }, el('div', { class: 't' }, `러너 격 ${rk} — ${R[rk]['칭호']}`),
-    el('p', {}, `직업 점수 ${pts}(연 직업마다 오른 등급의 합)${nx ? ` · 다음 「${nx['칭호']}」까지 ${nx['직업 점수'] - pts}점` : ' · 가장 높은 격'}`),
+    el('p', {}, `직업 점수 ${pts}(가진 직업의 등급 합)${nx ? ` · 다음 「${nx['칭호']}」까지 ${nx['직업 점수'] - pts}점` : ' · 가장 높은 격'}`),
     nx ? bar((pts - R[rk]['직업 점수']) / (nx['직업 점수'] - R[rk]['직업 점수'])) : null,
     el('p', {}, `지금 붙은 것: 모든 지속 능력 +${pcs(R[rk]['지속 능력 늘림'])}% · 스킬 칸 ${skillSlots(state, ctx)}개${nx && (nx['지속 능력 늘림'] > R[rk]['지속 능력 늘림'] || nx['스킬 칸 더'] > R[rk]['스킬 칸 더']) ? ` · 다음 격: ${[nx['지속 능력 늘림'] > R[rk]['지속 능력 늘림'] ? '+' + pcs(nx['지속 능력 늘림']) + '%' : '', nx['스킬 칸 더'] > R[rk]['스킬 칸 더'] ? '스킬 칸 +1' : ''].filter(Boolean).join(' · ')}` : ''}`)));
   // 지도: 안쪽 기본 직업 7개, 바깥 상위 직업 7개(이웃 둘 사이), 가운데 최상위
@@ -1438,14 +1445,17 @@ function jobPanel() {
     return s + '</g>';
   };
   for (const j of basics) svg += node(j, 38); for (const j of ups) svg += node(j, 36); svg += node(top, 42);
-  const fig = el('div', { class: 'radar' }); fig.innerHTML = `<svg viewBox="0 0 ${W} ${W}" width="100%" role="img" aria-label="직업 지도: 가운데 최상위, 안쪽 기본 직업, 바깥 상위 직업">${svg}</svg>`;   // 글은 표의 고정 이름과 숫자
-  fig.addEventListener('click', (e) => { const n = e.target.closest('g.n'); if (n) { jobSel = n.dataset.id; renderPanels(); } });
-  fig.addEventListener('keydown', (e) => { const n = e.target.closest('g.n'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); jobSel = n.dataset.id; renderPanels(); } });
-  out.push(fig, el('p', {}, '직업을 누르면 아래에 조건과 진행이 보인다. 점 = 오른 등급. 점선 = 상위 직업의 부모 직업.'));
+  const fig = el('div', { class: 'radar' }); fig.innerHTML = `<svg viewBox="0 34 ${W} ${W - 48}" width="100%" role="img" aria-label="직업 지도: 가운데 최상위, 안쪽 기본 직업, 바깥 상위 직업">${svg}</svg>`;   // 글은 표의 고정 이름과 숫자
+  // 가리키면 다음 등급 조건이 옆에 뜨고, 누르면 아래 설명으로 옮겨 간다 — 설명이 화면 밖이라 눌러도 반응이 없는 것처럼 보였다
+  for (const n of fig.querySelectorAll('g.n')) tipOn(n, () => jobTip(n.dataset.id));
+  const open = (n) => { jobSel = n.dataset.id; hideTip(); SFX.ui(); renderPanels(); jobGo('#jobCard'); };
+  fig.addEventListener('click', (e) => { const n = e.target.closest('g.n'); if (n) open(n); });
+  fig.addEventListener('keydown', (e) => { const n = e.target.closest('g.n'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(n); } });
+  out.push(fig, el('p', {}, '가리키면 다음 등급 조건이, 누르면 등급마다 생기는 것이 보인다. 점 = 오른 등급. 점선 = 상위 직업의 부모 직업.'));
   // 고른 직업의 등급별 조건·진행
   const j = ctx.jobs[jobSel], g = jobGrade(state, jobSel), titles = jobTitles(j), mx = jobMax(j);
   const sub = j['종류'] === '기본' ? `기본 직업 · 주 행동 ${j['주 행동']}` : j['종류'] === '상위' ? `상위 직업 · ${j['부모']}` : '최상위 직업 · 가운데';
-  const box = el('div', { class: 'card' + (g ? ' on' : '') }, el('div', { class: 't' }, `${jobSel} — ${g ? `${JGRADE[g]}등급 「${titles[g - 1]}」` : '아직 안 열림'}`), el('p', {}, sub + (jobStars(state, ctx, jobSel) ? ` · 별 ${jobStars(state, ctx, jobSel)}개(직업 스킬 피해 +${pcs(jobStars(state, ctx, jobSel) * C['skl.job_star_bonus'])}%)` : '')));
+  const box = el('div', { id: 'jobCard', class: 'card' + (g ? ' on' : '') }, el('button', { class: 'totop', on: () => jobGo(null) }, '지도로 ↑'), el('div', { class: 't' }, `${jobSel} — ${g ? `${JGRADE[g]}등급 「${titles[g - 1]}」` : '아직 안 열림'}`), el('p', {}, sub + (jobStars(state, ctx, jobSel) ? ` · 별 ${jobStars(state, ctx, jobSel)}개(직업 스킬 피해 +${pcs(jobStars(state, ctx, jobSel) * C['skl.job_star_bonus'])}%)` : '')));
   if (g < mx) box.append(el('div', { class: 'row' }, el('button', { class: 'pinbtn' + (pinTag('job', jobSel) ? ' primary' : ''), on: () => setPin('job', jobSel) }, pinTag('job', jobSel) ? '화면 고정 풀기' : '다음 등급 조건을 화면에 고정')));
   for (let k = 1; k <= mx; k++) {
     const conds = jobConds(state, ctx, jobSel, k), done = k <= g, next = k === g + 1;
@@ -1462,8 +1472,7 @@ function jobPanel() {
   out.push(box);
   // 러너 격 표: 처음부터 다 보인다
   out.push(el('h3', {}, '러너 격 — 가진 직업의 등급 합이 오르면 칭호가 오른다'));
-  for (let k = 0; k < R.length; k++) out.push(el('div', { class: 'card grow' + (k === rk ? ' on' : '') }, el('div', { class: 't' }, `${k} · ${R[k]['칭호']}`, el('span', { class: 'gr' }, `직업 점수 ${R[k]['직업 점수']}`)),
-    el('p', {}, k === 0 ? '직업 없음' : `모든 지속 능력 +${pcs(R[k]['지속 능력 늘림'])}% · 스킬 칸 ${C['skl.slots'] + R[k]['스킬 칸 더']}개`)));
+  out.push(el('div', { class: 'ranks' }, ...R.map((q, k) => el('div', { class: k === rk ? 'on' : k < rk ? 'past' : '' }, el('b', {}, `${k} · ${q['칭호']}`), el('span', {}, k === 0 ? '직업 없음' : `모든 지속 능력 +${pcs(q['지속 능력 늘림'])}% · 스킬 칸 ${C['skl.slots'] + q['스킬 칸 더']}개`), el('em', {}, `${q['직업 점수']}점`)))));
   return out;
 }
 function knowPanel() {

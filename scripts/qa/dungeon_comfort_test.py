@@ -366,6 +366,10 @@ with sync_playwright() as p:
     page.wait_for_selector("#menu .mrow", timeout=180000); until(TITLE); js(PICK % "이어하기")
     check("그래픽이 끊기면 저장하고 알리며, 다시 열면 이어짐", lost and until("window.__dungeon.state?.credit === 888", 20), (lost, js("window.__dungeon.state?.credit")))
 
+    # 직업 지도: 누르면 설명이 창 안으로 올라오고, 「지도로」로 돌아간다
+    key("j"); time.sleep(0.3); js("document.querySelector('#panelL g.n[data-id=\"아카이버\"]').dispatchEvent(new MouseEvent('mouseenter'))"); jt = js("document.querySelector('#tip').textContent"); js("document.querySelector('#panelL g.n[data-id=\"아카이버\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))"); time.sleep(0.9)
+    jc = js("[document.querySelector('#jobCard .t').textContent, document.querySelector('#jobCard').getBoundingClientRect().top - document.querySelector('#panelL').getBoundingClientRect().top]"); js("document.querySelector('#jobCard .totop').click()"); time.sleep(0.9); up = js("document.querySelector('#panelL').scrollTop")
+    check("직업을 가리키면 조건, 누르면 설명으로 옮겨 감", "다음:" in jt and "조사 단계" in jt and jc[0].startswith("아카이버") and 0 < jc[1] < 120 and up == 0, [jt[:60], jc, up]); key("j")
     # 싸움 화면: 1초가 안 되는 기본 공격은 숫자 없이 그늘만, 효과 그림은 초당 장면 수 글자와 겹치지 않는다
     js("window.__dungeon.view && import('/dungeon/options.js').then(m => m.setOpt('fps', true))"); js("window.__dungeon.patch(s => { s.runner.cds['기본 공격'] = 6; s.jobData = 5; if (s.equipped[0]) s.runner.cds[s.equipped[0]] = 60; return s; })"); page.wait_for_timeout(60)
     cd = js("[document.querySelectorAll('#skillBar .cd')[0].textContent, window.__dungeon.state.equipped.length ? document.querySelectorAll('#skillBar .cd')[1].textContent : '1', document.querySelector('#buffs').getBoundingClientRect().top - document.querySelector('#fps').getBoundingClientRect().bottom]"); check("기본 공격 칸은 숫자가 깜빡이지 않고, 효과 그림이 장면 수 글자 아래에 놓임", cd[0] == "" and cd[1] != "" and cd[2] >= 0, cd)

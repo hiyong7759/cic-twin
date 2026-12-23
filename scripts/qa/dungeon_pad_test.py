@@ -107,6 +107,13 @@ with sync_playwright() as p:
     press(1, done=f"{L}.hidden")
     check("방향키 ↓ 로 스킬 창, RB 로 행동 기록 → 직업 지도 → 지식, B 로 닫기", all(seen) and page.evaluate(f"{L}.hidden"))
     if not all(seen): print("   (본 것)", seen)
+    # 직업 지도: 방향키로 직업 사이를 옮기면 요약이 뜨고, A 로 누르면 설명이 창 안으로 올라온다
+    page.evaluate("document.querySelector('[data-panel=job]').click()"); time.sleep(0.4)
+    for _ in range(6):
+        press(13); time.sleep(0.15)
+        if page.evaluate("!document.querySelector('#tip').hidden && document.querySelector('#tip').textContent.includes('다음:')"): break
+    tip = page.evaluate("document.querySelector('#tip').textContent"); press(0); time.sleep(0.9); vis = page.evaluate("(() => { const c = document.querySelector('#jobCard').getBoundingClientRect(), p = document.querySelector('#panelL').getBoundingClientRect(); return [c.top - p.top, p.height]; })()")
+    check("직업 지도를 방향키로 옮기고 A 로 설명을 봄", "다음:" in tip and 0 < vis[0] < vis[1] * 0.4); print("   (본 것)", tip[:50], vis); press(1, done=f"{L}.hidden")
     # 목표 고정: 스킬 창에서 아직 없는 스킬에 커서를 대고 A
     press(13, done=f"!{L}.hidden && !!{L}.querySelector('.skmini .can')"); frames(3)
     goto(page.evaluate("(()=>{const e=document.querySelector('#panelL .skmini .can'); e.scrollIntoView({block:'center'}); const b=e.getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2];})()"))
