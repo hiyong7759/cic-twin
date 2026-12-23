@@ -4,6 +4,7 @@
 // 바뀌는 정보: path(꺾이는 점들), len(걸어갈 거리 m), key(어디로 가는 길인지)
 import { distMap, makeLand } from './engine/core.js';
 
+export const wayKey = (p) => `${p.id}@${p.x},${p.y}`;   // 어느 문까지의 길인지. 번호만으로는 모자라다: 저장 칸을 바꾸면 같은 번호의 문이 다른 자리에 있다
 const EVERY = 500;                      // 다시 묻는 간격(ms)
 export class Way {
   constructor(city) {

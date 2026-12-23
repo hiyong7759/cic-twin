@@ -20,7 +20,7 @@ import { Occluder, seeThrough, overCrowd } from './occlude.js';
 import { Chase, Follow } from './chase.js';
 import { Room, LOOKS, peekMat } from './room.js';
 import { Vfx } from './vfx.js';
-import { Way } from './way.js';
+import { Way, wayKey } from './way.js';
 
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
 const ANIM_OF_SKILL = { '기본 공격': 'shot', 파동: 'wave', 잔상: 'trap', 반격막: 'guard', 휩쓸기: 'sweep', 덮어쓰기: 'wave' };
@@ -442,7 +442,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     ri.count = rr.count = nr; ri.instanceMatrix.needsUpdate = rr.instanceMatrix.needsUpdate = true;
     // 발밑 화살표: 도시에서는 가장 가까운 입구 쪽(탐지, FLD-05), 균열에서는 보스까지 길을 따라(RFT-05)
     const mk = !inRift && this.mark, near = !inRift ? mk || nearGate(s, rx, ry) : null; let ad = null;   // 지도에 찍은 곳이 있으면 그곳이 먼저(FLD-11)
-    if (near) this.way.go(mk ? `표시 ${mk.x},${mk.y}` : near.id, near.x, near.y, rx, ry); else this.way.stop();
+    if (near) this.way.go(mk ? `표시 ${mk.x},${mk.y}` : wayKey(near), near.x, near.y, rx, ry); else this.way.stop();
     this.arrow.material.color.setHex(mk ? 0xffffff : 0xff2bd6);
     if (near && len2(near.x - rx, near.y - ry) > (mk ? 9 : 100)) { const [ax, ay] = this.way.ahead(rx, ry) || [near.x, near.y], l = Math.hypot(ax - rx, ay - ry) || 1; ad = [(ax - rx) / l, (ay - ry) / l]; }
     else if (inRift && !rush && s.run.phase === 'go' && len2(this.plan.boss[0] - rx, this.plan.boss[1] - ry) > 100) ad = this.plan.back.dir(rx, ry);

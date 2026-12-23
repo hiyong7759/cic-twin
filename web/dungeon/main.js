@@ -8,6 +8,7 @@ import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } 
 import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
+import { wayKey } from './way.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
 import { prime, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
@@ -812,7 +813,7 @@ function hitFrom(f) {
   const e = el('i', { style: `--a:${Math.atan2(b[1] - a[1], b[0] - a[0]) * 57.2958}deg;left:${a[0]}px;top:${a[1]}px` }), box = $('#hits'); while (box.childElementCount > 3) box.firstChild.remove(); box.append(e); setTimeout(() => e.remove(), 700);
 }
 // 화면 밖 엘리트·보스: 가장자리에 그쪽을 가리키는 화살표(셋까지)
-const wayM = (to, R) => Math.round(view.way?.path && view.way.key === (view.mark ? `표시 ${to.x},${to.y}` : to.id) ? view.way.len : Math.hypot(to.x - R.x, to.y - R.y));   // 걸어갈 거리(길을 아직 모르면 곧은 거리)
+const wayM = (to, R) => Math.round(view.way?.path && view.way.key === (view.mark ? `표시 ${to.x},${to.y}` : wayKey(to)) ? view.way.len : Math.hypot(to.x - R.x, to.y - R.y));   // 걸어갈 거리(길을 아직 모르면 곧은 거리)
 // 처음 안내: 처음 겪는 그때 한 번만, 하던 일을 막지 않고 왼쪽에 뜬다. 한 번에 하나씩, 글은 manual.js 의 COACH
 const coach = { seen: new Set((() => { try { return JSON.parse(localStorage.getItem('dungeon.coach') || '[]'); } catch { return []; } })()), until: 0, next: 0, t: 0, from: 0, did: null };
 // 해 보면 끝나는 안내: 정한 시간에 사라지지 않고, 실제로 할 때까지 남는다(왜: 이동 방법이 2.6초 만에 사라져, 놓치면 무엇을 눌러야 할지 몰랐다)

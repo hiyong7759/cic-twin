@@ -78,7 +78,7 @@ export class Doors {
   }
   update(places, rx, ry, show, city) {
     this.city = city;
-    const key = places.map((p) => p.id).join();
+    const key = places.map((p) => `${p.id}@${p.x},${p.y}`).join();   // 번호만 견주면 안 된다: 첫 화면 뒤의 도시와 새 판·다른 저장 칸이 같은 번호(d1…)를 쓰되 자리가 달라, 새로 시작하면 문 열다섯 중 열이 안 보였다
     if (key !== this.key && (show || !this.key)) {   // 바뀐 문만, 도시에 있을 때만 다시 짓는다: 전부 다시 지으면 보상 상자를 여는 순간 0.6초 멈췄다(2026-12-23)
       this.key = key; const want = new Map(places.map((p) => [p.id, p]));
       for (const g of [...this.G.children]) { const p = want.get(g.userData.p.id); if (p && p.x === g.userData.p.x && p.y === g.userData.p.y) { g.userData.p = p; want.delete(p.id); continue; } g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); } }); this.G.remove(g); }
