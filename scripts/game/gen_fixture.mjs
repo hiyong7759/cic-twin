@@ -9,7 +9,8 @@ import { fnv1a } from "../../web/game/engine/rng.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const seedArg = process.argv.indexOf("--seed");
 const SEED = seedArg > 0 ? Number(process.argv[seedArg + 1]) : 1;
-const OUT = join(ROOT, "web/game/data/fixture");
+const outArg = process.argv.indexOf("--out");   // 시험이 다른 곳에 만들어 견줄 때 쓴다
+const OUT = outArg > 0 ? process.argv[outArg + 1] : join(ROOT, "web/game/data/fixture");
 const C = JSON.parse(readFileSync(join(ROOT, "web/game/data/coef.json"), "utf8")).coef;
 const cv = (k) => C[k].value;
 

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { open, ready, coef, data, PLAN3 } from "./helpers.mjs";
 import { rng, stateHash, validate, makeCoef, withLevers, setPlan, setDeck } from "../../web/game/engine/index.js";
@@ -123,10 +125,12 @@ test("DCK-08 처음 해금은 흔함 35 + 희귀 9 = 44종", () => {
 test("BLK-09 합성 자료: 블록 400개, 야간 인구 약 26,000, 같은 시드면 같은 파일", () => {
   assert.equal(data.blocks.length, 400);
   assert.ok(Math.abs(data.start.pop0.night - 26000) < 100);
-  const before = readFileSync(new URL("../../web/game/data/fixture/blocks.json", import.meta.url));
-  execFileSync("node", ["scripts/game/gen_fixture.mjs", "--seed", "1"], { cwd: new URL("../..", import.meta.url).pathname });
-  const after = readFileSync(new URL("../../web/game/data/fixture/blocks.json", import.meta.url));
-  assert.ok(before.equals(after));
+  // 제자리에 다시 쓰면, 나란히 도는 다른 시험이 반쯤 쓰인 파일을 읽고 죽는다 — 딴 곳에 만들어 견준다
+  const out = mkdtempSync(join(tmpdir(), "fixture-"));
+  try {
+    execFileSync("node", ["scripts/game/gen_fixture.mjs", "--seed", "1", "--out", out], { cwd: new URL("../..", import.meta.url).pathname });
+    for (const f of ["blocks.json", "start.json"]) assert.ok(readFileSync(join(out, f)).equals(readFileSync(new URL(`../../web/game/data/fixture/${f}`, import.meta.url))), f);
+  } finally { rmSync(out, { recursive: true, force: true }); }
 });
 
 test("BLK-07 시작 충족률은 0.6~1.1 로 정규화된다", () => {
