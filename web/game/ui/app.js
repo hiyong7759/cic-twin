@@ -420,11 +420,20 @@ export async function createApp(map, data) {
   const actName2 = (a) => (a.cardId ? card(a.cardId).name : "철거");
 
   // ================= 진행(SCN-05) =================
-  /** 완공되는 건물이 화면 밖이면 그쪽으로 먼저 간다 — 안 보이는 데서 터지면 보람이 없다. 보이면 카메라를 건드리지 않는다 */
-  async function lookAt(b) {
-    const s = world.place(b), p = map.screenOf(s.cx, s.cn, 10), m = innerWidth <= 700 ? 40 : 120; if (p && p[0] > m && p[0] < innerWidth - m && p[1] > 110 && p[1] < innerHeight - 190) return;
-    map.flyTo(s.cx, s.cn, Math.min(1900, map.camera.position.distanceTo(map.controls.target)), calm() ? 0 : 420 / SPEEDS[speed]); await wait(440 / SPEEDS[speed]);
+  /** 완공되는 건물이 화면 밖이거나 손톱만 하면 먼저 다가간다 — 안 보이는 데서 터지면 보람이 없다(SCN-08). 잘 보이면 카메라를 건드리지 않는다.
+   *  view = 보던 자리. 한 번 적어 두고 진행이 끝나면 돌아간다. 손으로 지도를 잡으면 그만둔다 */
+  let view = null; map.canvas.addEventListener("pointerdown", () => { view = null; });
+  async function lookAt(list) {
+    const L = list.map((b) => world.place(b)), n = L.length, x = L.reduce((a, s) => a + s.cx, 0) / n, y = L.reduce((a, s) => a + s.cn, 0) / n, small = innerWidth <= 700, flat = innerHeight <= 500, m = small || flat ? 40 : 120;
+    const seen = L.every((s) => { const p = map.screenOf(s.cx, s.cn, 10); return p && p[0] > m && p[0] < innerWidth - (flat ? 200 : m) && p[1] > (flat ? 60 : 110) && p[1] < innerHeight - (flat ? 145 : 190); });
+    const dist = map.camera.position.distanceTo(map.controls.target), perM = innerHeight / (2 * dist * Math.tan((map.camera.fov * Math.PI) / 360));          // 화면에서 1m 가 몇 px 인가
+    const half = Math.min(...L.map((s) => s.half)), wide = Math.max(...L.map((s) => Math.hypot(s.cx - x, s.cn - y) + s.half)), k = calm() ? 1 : Math.min(38 / (half * perM), (Math.min(innerWidth, innerHeight) * 0.24) / (wide * perM));   // 건물 반폭 38px 쯤이면 모양이 읽힌다(보고 정함)
+    if (seen && k < 1.25) return;
+    view ??= [map.controls.target.x, -map.controls.target.z, dist]; const ms = calm() ? 0 : 420 / SPEEDS[speed];
+    map.flyTo(x, y, Math.max(560, Math.min(1900, dist) / Math.max(1, k)), ms); await wait(ms + 20);
   }
+  /** 다 보여 줬으면 보던 자리로 */
+  async function lookBack() { if (!view || calm()) return void (view = null); await wait(520 / SPEEDS[speed]); if (view) map.flyTo(...view, 700 / SPEEDS[speed]); view = null; }
   async function advance(how) {
     if (busy || telling || S().phase !== "run") return;
     if (staged.length) { toast("이번 계획을 확정하거나 뺀다", "warn"); Q("stage").classList.add("nudge"); setTimeout(() => Q("stage")?.classList.remove("nudge"), 500); audio.play("warn"); return; }
@@ -433,13 +442,13 @@ export async function createApp(map, data) {
     const m0 = S().month, months = advanceMonths(run, how), v = SPEEDS[speed]; saveRun(run); restage();
     const all = months.flatMap((r) => r.stops); lastStops = all; let done = 0;
     for (const r of months) { // 지나가는 달: 달마다 공사가 올라가고 완공이 터진다
-      const next = Object.keys(r.state.buildings).find((id) => !world.has(id)); if (next) await lookAt(r.state.buildings[next]);
-      const risen = world.sync(r.state, true); done += risen.length; audio.play("month"); map.passMonth(START.m + r.state.month, calm() ? 0 : (months.length > 1 ? 420 : 520) / v); renderRes(r.state);
+      const next = Object.keys(r.state.buildings).filter((id) => !world.has(id)); if (next.length) await lookAt(next.map((id) => r.state.buildings[id]));
+      const risen = world.sync(r.state, true); done += risen.length; world.buildMarks(r.state); audio.play("month"); map.passMonth(START.m + r.state.month, calm() ? 0 : (months.length > 1 ? 420 : 520) / v); renderRes(r.state);
       let i = 0;
-      for (const [bid, s] of risen) { const b = r.state.buildings[bid]; setTimeout(() => { const p = map.screenOf(s.cx, s.cn, s.h + 6); audio.play("build"); if (!p) return; fx.dust(p[0], p[1] + 20, 26); fx.sparkle(p[0], p[1], "#ffcf4a", 30); fx.floaty(`완공 +${fmt(b.score)}`, p[0], p[1] - 10, "#ffcf4a", 24); if (s.card.tier === "L" || s.card.tier === "LM") { fx.show(4, 1.1); fx.shake(true); } }, (120 + i++ * 330) / v); }
+      for (const [bid, s] of risen) { const b = r.state.buildings[bid]; setTimeout(() => { const p = map.screenOf(s.cx, s.cn, s.h + 6); audio.play("build"); if (!p) return; const q = map.screenOf(s.cx, s.cn, 0) ?? p, w = Math.max(14, Math.min(90, (s.half * innerHeight) / (2 * map.camera.position.distanceTo(map.controls.target) * Math.tan((map.camera.fov * Math.PI) / 360)))); fx.dust(q[0], q[1] + w * 0.45, 26, w); fx.sparkle(p[0], p[1], "#ffcf4a", 34, w); fx.floaty(`완공 +${fmt(b.score)}`, p[0], p[1] - 10, "#ffcf4a", 24); if (s.card.tier === "L" || s.card.tier === "LM") { fx.show(4, 1.1); fx.shake(true); } }, (120 + i++ * 330) / v); }
       await wait(((months.length > 1 ? 300 : 160) + Math.min(3, risen.length) * 240) / v);
     }
-    busy = false; hud.classList.remove("busy"); const n = S().month - m0, note = all.filter((x) => x.kind === "noticeClose"), cancel = all.filter((x) => x.kind === "cancel").length, stall = all.filter((x) => x.kind === "stall").length;
+    await lookBack(); busy = false; hud.classList.remove("busy"); const n = S().month - m0, note = all.filter((x) => x.kind === "noticeClose"), cancel = all.filter((x) => x.kind === "cancel").length, stall = all.filter((x) => x.kind === "stall").length;
     toast([`${n}개월 지남`, done && `완공 ${done}`, stall && `공사 중단 ${stall}`, cancel && `해지 ${cancel}`, ...note.map((x) => (x.met ? `국비 +${fmt(x.amount)}` : "국비 놓침"))].filter(Boolean).join(" · "), stall || cancel ? "warn" : "time");
     if (note.some((x) => x.met)) { fx.coins(innerWidth / 2, innerHeight * 0.35, 80); audio.play("coin"); }
     render(); await after(all);
@@ -580,7 +589,7 @@ export async function createApp(map, data) {
   addEventListener("resize", () => hud && renderHand());
   document.addEventListener("pointerdown", () => audio.start(), { once: true });
   let toastT = 0;
-  function toast(text, icon = "check") { ui.querySelector(".toast")?.remove(); const t = h(`<div class="toast" role="status">${ic(icon)}<span></span></div>`); t.lastElementChild.textContent = text; ui.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
+  function toast(text, icon = "check") { document.querySelector(".toast")?.remove(); const t = h(`<div class="toast" role="status">${ic(icon)}<span></span></div>`); t.lastElementChild.textContent = text; document.body.append(t); /* 연출 판(#fx)보다 위에 — 동전이 글자를 가리지 않게 */ clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
 
   // 검수 약속(scripts/qa/sim_test.py)
   window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get planned() { return world.planned; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };

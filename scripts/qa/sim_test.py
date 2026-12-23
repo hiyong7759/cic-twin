@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -310,6 +310,25 @@ def flat(p):
     pg.wait_for_function("document.querySelector('.pbpanel').getAnimations().every((a) => a.playState === 'finished')", timeout=30000); now = box()   # 창이 튀어 오르는 동안 재면 아래로 처져 있다
     need(now[2] > 280 and now[0] >= 0 and now[1] <= H, f"MGM-05 눕혀도 핀볼 판이 크다 (뜨는 중 {first} → 다 뜬 뒤 {now})"); pg.screenshot(path=f"{OUT}/24_flatball.png"); js(pg, ".pbskip")
     pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(300); a, f = pg.locator(".bigscore").bounding_box(), pg.locator(".yearwin .foot").bounding_box(); need(a["y"] + a["height"] <= f["y"] and not out(".win"), "SCN-07 눕혀도 연말 총점이 가려지지 않는다"); b.close()
+
+def done(p):
+    print("SCN-08 완공을 보여 준다"); b, pg = page(p, hash="#task=t1&seed=5"); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(600)
+    # 카메라에 「어디로 가라」고 시킨 것을 적어 둔다(느린 기계에서도 순서는 같다). __grab = 날아가는 사이 지도를 손으로 잡는다
+    pg.evaluate("""(() => { const m = __sim.map, f = m.flyTo, c = m.canvas; window.__fly = []; c.setPointerCapture = c.releasePointerCapture = () => {};
+      m.flyTo = (...a) => { window.__fly.push(a); f(...a); if (window.__grab) { window.__grab = 0; setTimeout(() => { for (const t of ["pointerdown", "pointerup"]) c.dispatchEvent(new PointerEvent(t, { pointerId: 1, pointerType: "mouse", clientX: 5, clientY: 300, bubbles: true })); }, 60); } }; })()""")
+    dist = "__sim.map.camera.position.distanceTo(__sim.map.controls.target)"
+    def build(grab):
+        for c in ("house", "rowhouse", "rental"):                                     # 가장 작은 집부터 — 크게 보이는 건물에는 다가가지 않는다
+            if place_one(pg, c): break
+        js(pg, '[data-k="commit"]'); pg.wait_for_timeout(1500); d0, n0 = pg.evaluate(dist), S(pg, "mine"); pg.evaluate("g => { window.__fly = []; window.__grab = g; }", grab); 
+        for _ in range(14):                                                          # 중간에 사건이 나면 거기서 멈춘다 → 완공이 날 때까지 다시 누른다
+            js(pg, '.menu [data-m="complete"]'); pg.wait_for_timeout(200); idle(pg); pg.wait_for_timeout(1500)
+            if S(pg, "mine") > n0 or S(pg, "state.phase") != "run": break
+            pg.evaluate("window.__fly = []")
+        return d0, pg.evaluate("window.__fly"), S(pg, "mine") - n0
+    d0, fly, n = build(0); need(n > 0 and len(fly) >= 2 and fly[0][2] < d0 * 0.85, f"SCN-08 작게 보이던 완공 건물에 카메라가 다가간다 ({d0:.0f} → {fly[0][2] if fly else 0:.0f}m)")
+    need(bool(fly) and abs(fly[-1][2] - d0) < 5 and abs(pg.evaluate(dist) - d0) < 30, "SCN-08 다 보여 주면 보던 거리로 돌아온다"); need(pg.locator(".marks .wk").count() == S(pg, "state.projects.filter((x) => !x.done && !x.cancelled).length"), "SCN-07 다 지은 곳의 공사 표시는 사라진다")
+    d0, fly, n = build(1); need(n > 0 and len(fly) == 1, f"SCN-08 그 사이 지도를 잡으면 돌아가지 않는다 ({len(fly)}번 날아감)"); b.close()
 
 with sync_playwright() as p: globals()[PART](p)
 need(not errs, f"화면 오류 없음 {errs}")
