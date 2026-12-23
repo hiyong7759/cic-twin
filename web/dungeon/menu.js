@@ -49,7 +49,9 @@ const off = (r) => r?.def !== undefined && r.get() !== r.def, word = (r, v) => (
 function say(r) { box.querySelector('.mnote').replaceChildren(...rich((r?.note || '') + (off(r) ? ` (처음 값: ${word(r, r.def)} · {undo} 되돌리기)` : ''))); }
 function draw(r, i) {
   const e = r.el = mk(r.run ? 'button' : 'div', 'mrow' + (r.cls ? ' ' + r.cls : ''), mk('span', 'mname', r.name)); r.i = i;
-  e.addEventListener('pointerenter', () => { if (document.body.classList.contains('pad')) return; const s = top(); if (s.at !== i) { s.at = i; focus(true); sound('move'); } });
+  // 마우스가 정말 움직였을 때만 고른다 — 가만있는 마우스 밑에 메뉴가 뜨면 엉뚱한 줄이 골라져 Enter 로 이어 할 수 없었다
+  const here = () => { if (document.body.classList.contains('pad')) return; const s = top(); if (s.at !== i) { s.at = i; focus(true); sound('move'); } };
+  e.addEventListener('pointermove', (ev) => { if (ev.movementX || ev.movementY) here(); }); e.addEventListener('pointerdown', here);
   if (r.run) { if (r.value !== undefined) e.append(mk('span', 'mval', r.value)); e.onclick = () => { top().at = i; sound('ok'); r.run(); }; return e; }
   if (r.opts) {
     const b = (t, d) => { const q = mk('button', 'marr', t); q.tabIndex = -1; q.setAttribute('aria-label', r.name + (d < 0 ? ' 이전' : ' 다음')); q.onclick = () => step(r, d, true); return q; };

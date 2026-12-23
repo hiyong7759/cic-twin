@@ -173,7 +173,7 @@ with sync_playwright() as p:
     check("가방에서 한 종류만 골라 보고, 닫으면 모두로 돌아감", 0 < len(arms) < n0 and set(arms) == {"arm"} and js("document.querySelectorAll('#panelR .grid .item').length") == n0, (n0, arms)); key("i"); js("window.__dungeon.patch(st => { st.gear.bag = window.__few; return st; })")
 
     # ── 바꾼 줄 표시와 한 줄만 되돌리기 ──
-    tab("화면"); r0 = js(f"({ROW % '빛 번짐'}).classList.contains('off')"); js(f"(() => {{ const r = ({ROW % '빛 번짐'}), q = r.querySelector('input'); r.dispatchEvent(new PointerEvent('pointerenter')); q.value = 40; q.dispatchEvent(new Event('input')); }})()")
+    tab("화면"); r0 = js(f"({ROW % '빛 번짐'}).classList.contains('off')"); js(f"(() => {{ const r = ({ROW % '빛 번짐'}), q = r.querySelector('input'); r.dispatchEvent(new PointerEvent('pointerdown')); q.value = 40; q.dispatchEvent(new Event('input')); }})()")
     r1 = js(f"[({ROW % '빛 번짐'}).classList.contains('off'), document.querySelector('.mnote').textContent]"); key("r"); r2 = js(f"[({ROW % '빛 번짐'}).classList.contains('off'), document.querySelector('.mnote').textContent, JSON.parse(localStorage.getItem('dungeon.opt')).glow]"); leave()
     check("설정에서 바꾼 줄에 점이 붙고, 그 줄만 처음 값으로 되돌림", r0 is False and r1[0] and "처음 값: 100%" in r1[1] and not r2[0] and "처음 값" not in r2[1] and r2[2] == 100, (r0, r1, r2))
 
@@ -224,8 +224,9 @@ with sync_playwright() as p:
 
     # ── 사진 찍기·장 수 제한 ──
     key("p"); hid = js("[getComputedStyle(document.querySelector('#hud')).visibility, getComputedStyle(document.querySelector('#over')).visibility]")
+    js("(() => { const v = window.__dungeon.view; window.__bud = v.budget; v.budget = 5e5; v.resize(); })()")   # 느린 컴퓨터처럼 선명도를 낮춰 두고 찍는다
     with page.expect_download() as d: page.keyboard.press("Enter")
-    png = open(d.value.path(), "rb").read(); size = js("[document.querySelector('#view').width, document.querySelector('#view').height]")
+    png = open(d.value.path(), "rb").read(); size = js("(() => { const v = window.__dungeon.view, k = Math.min(devicePixelRatio, 2), low = v.canvas.width < innerWidth; v.budget = window.__bud; v.resize(); return low ? [innerWidth * k, innerHeight * k] : 'low 로 안 돌아옴'; })()")
     check("사진 찍기: 글을 감추고 그림 파일로 내려받음", hid == ['hidden', 'hidden'] and png[:4] == b"\x89PNG" and [int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")] == size and len(png) > 20000, (hid, len(png), size))
     if os.environ.get("SHOT13"): open(os.environ["SHOT13"], "wb").write(png)
     key("Escape"); check("Esc 로 사진 찍기를 끝냄(메뉴는 열리지 않음)", js("!document.body.classList.contains('photo') && getComputedStyle(document.querySelector('#hud')).visibility === 'visible' && document.querySelector('#menu').hidden"))
@@ -312,6 +313,11 @@ with sync_playwright() as p:
     key("Escape"); quiet = "새 판" not in js("document.querySelector('#menu').textContent"); key("Escape")
     js("window.__dungeon.ver.gap = 0; document.querySelector('meta[name=ver]').content = 'old'"); js(SEE); time.sleep(0.5); once = js("window.__dungeon.ver.fresh"); told = until("[...document.querySelectorAll('#toasts div')].some(e => e.textContent.includes('새 판'))", 20); key("Escape")
     check("새 판이 올라오면 한 번 알리고 메뉴에 다시 열기가 생김", quiet and not once and told and "새 판으로 다시 열기" in js("document.querySelector('#menu').textContent"), (quiet, once, told)); key("Escape")
+
+    # ── 가만있는 마우스 ──
+    key("Escape"); at = js("(() => { const r = [...document.querySelectorAll('#menu .mrow')][3].getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })()"); key("Escape"); page.mouse.move(*at); frames(); key("Escape"); time.sleep(0.4)
+    AT0 = "[...document.querySelectorAll('#menu .mrow')].findIndex(e => e.classList.contains('at'))"; still = js(AT0); page.mouse.move(at[0] + 9, at[1] + 2); frames(); moved = js(AT0); key("Escape")
+    check("가만있는 마우스 밑에 메뉴가 떠도 첫 줄이 골라져 있고, 움직이면 가리킨 줄", still == 0 and moved == 3, (still, moved))
 
     # ── 물건이 많은 가방 ──
     js("(() => { window.__bag = structuredClone(window.__dungeon.state.gear.bag); window.__dungeon.patch(s => { const a = s.gear.arm || s.gear.bag[0]; for (let i = 0; i < 40; i++) s.gear.bag.push({ ...structuredClone(a), id: 'many' + i, slot: ['arm', 'skin', 'nerve'][i % 3], chips: [], lock: false }); s.credit = 128480; return s; }); })()"); frames(); key("i"); time.sleep(0.3)

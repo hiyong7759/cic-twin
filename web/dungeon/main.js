@@ -234,7 +234,10 @@ function draw(now) {
 let photoOn = false;
 function photo(on) { if (on === photoOn || (on && (!state || menu.on || boxOpen()))) return; photoOn = on; if (on) closePanels(); view.photo = on; document.body.classList.toggle('photo', on); view.bigMap = false; if (on) toast(dev.pad ? '{ok} 사진 저장 · {back} 끝내기' : 'Enter 사진 저장 · {photo} 끝내기'); }
 function shoot() {
-  view.render(state, prevPos, ctx, 1, 0); $('#view').toBlob((q) => { if (!q) return toast('사진을 만들지 못했다', 'warn'); const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace(/[T:]/g, '-'), a = el('a', { href: URL.createObjectURL(q), download: `네온균열_${d}.png` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('사진을 내려받았다'); });
+  // 느린 컴퓨터에서 선명도를 낮춰 놓았어도 사진 한 장만은 온전한 크기로 그린다
+  const low = view.budget; view.budget = 8.4e6; view.resize(); view.render(state, prevPos, ctx, 1, 0);
+  $('#view').toBlob((q) => { if (!q) return toast('사진을 만들지 못했다', 'warn'); const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace(/[T:]/g, '-'), a = el('a', { href: URL.createObjectURL(q), download: `네온균열_${d}.png` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('사진을 내려받았다'); });
+  view.budget = low; view.resize();
 }
 // 장소가 바뀌는 순간은 검게 덮었다가 연다 — 화면이 툭 바뀌지 않게
 let placeKey = '';
@@ -932,7 +935,7 @@ function pickBox() {
       el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how),
       el('span', { class: 'pips' }, [0, 1, 2].map((k) => el('i', { class: k < lv ? 'has' : k === lv ? 'new' : '' }))), dev.pad ? '' : keyEl('card' + i)); })),
     el('p', { class: 'dim' }, ...rich(`시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`)));
-  document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointerenter', () => { if (i !== cardI) cardMove(i - cardI); }); });
+  document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointermove', (ev) => { if ((ev.movementX || ev.movementY) && i !== cardI) cardMove(i - cardI); }); });
 }
 function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); SFX.ui(); }
 // 고르면 그 카드가 빛나며 앞으로 나오고 나머지는 떨어진다. 연출이 끝나면 싸움이 이어진다(시간은 멈춰 있다)
