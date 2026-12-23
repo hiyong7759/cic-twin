@@ -1182,8 +1182,10 @@ function extraFx(s, ctx, id, m, dmg, attr) {
   else if (e === '표시') { m.mark = sec(ctx, C['skl.job_mark']['시간']); if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }   // 표시: 성질을 알아내고 잠시 약점이 드러남
   else if (e === '드러냄') { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }
 }
+// 이번 판 요약(CBT-11): 무엇으로 얼마나 깎았고 무엇에 맞았는지. 화면에 보일 뿐 규칙에는 쓰지 않는다. 남은 체력보다 큰 피해는 남은 만큼만 센다
+function tally(s, side, id, v) { if (!s.run || !(v > 0)) return; const t = (s.run[side] ||= {}); t[id] = (t[id] || 0) + v; }
 function hitFx(s, ctx, id, m, dmg, attr) {
-  extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr);
+  s.cb.by = id; extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); s.cb.by = null;
   if (isRush(s) && !m.elite && !m.weak && !m.sealed) { const dx = m.x - s.runner.x, dy = m.y - s.runner.y, d = len(dx, dy) || 1, q = ctx.C['rsh.push']; moveBody(s, ctx, m, dx / d * q, dy / d * q, m.r); }   // 맞으면 조금 밀린다(RSH-07)
 }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
@@ -1236,7 +1238,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
       if (m.trait === '연결됨') { react = D.REACT_NAME[m.trait]; reveal(); }
     }
   }
-  m.hp -= dmg; grow(s, ctx, '때리기', dmg);
+  tally(s, 'gave', s.cb.by || '씨앗', Math.min(dmg, m.hp)); m.hp -= dmg; grow(s, ctx, '때리기', dmg);
   note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react, id: m.id });
   if (m.hp <= 0) weaken(s, ctx, m);
 }
@@ -1325,7 +1327,7 @@ export function hurtRunner(s, ctx, dmg, attr, src, from) {   // from: 때린 것
     else { R.st.heat += C['cbt.heat_per_hit'] * (isRush(s) ? C['rsh.heat'] : 1) * (guard === '열' ? C['ger.chip_guard'] : 1); if (R.st.heat >= C['cbt.heat_max']) { R.st.heat = 0; R.st.off = sec(ctx, C['cbt.off_s']); } }
   }
   if (attr === '바이러스' && guard !== '바이러스') { R.st.inf = sec(ctx, C['cbt.infect_s']); R.st.infDps = Math.max(R.st.infDps, dmg * C['cbt.infect_frac']); }
-  R.hp -= dmg; grow(s, ctx, '버티기', dmg); s.lastHit = { src: src || '알 수 없음', attr: attr || null, v: Math.round(dmg) };
+  tally(s, 'took', src || '알 수 없음', dmg); R.hp -= dmg; grow(s, ctx, '버티기', dmg); s.lastHit = { src: src || '알 수 없음', attr: attr || null, v: Math.round(dmg) };
   // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
   const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
   R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
@@ -1340,8 +1342,8 @@ function statusTick(s, ctx, b, isRunner) {
   if (st.inf > 0) {
     st.inf--;
     const d = st.infDps * ctx.dt;
-    if (isRunner) b.hp -= d;
-    else if (!b.weak) { b.hp -= d; if (b.hp <= 0) weaken(s, ctx, b); }
+    if (isRunner) { tally(s, 'took', '감염', d); b.hp -= d; }
+    else if (!b.weak) { tally(s, 'gave', '감염', Math.min(d, b.hp)); b.hp -= d; if (b.hp <= 0) weaken(s, ctx, b); }
     if (st.inf === 0) st.infDps = 0;
   }
 }
@@ -1386,7 +1388,7 @@ function areasTick(s, ctx, mobs) {
   for (const a of s.cb.areas) {
     if (a.follow) { a.x = s.runner.x; a.y = s.runner.y; }   // 따라붙음(하드와이어 계열): 깔린 회로가 러너를 따라다님
     if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { const rot = a.id && m.st.inf > 0 && ctx.skills[a.id]['부가'] === '곪음' ? 1 + ctx.C['skl.job_fester'] : 1;   // 곪음(덤프 러너): 이미 감염된 몹은 더 아프다
-      if (a.id) extraFx(s, ctx, a.id, m, a.dps); m.hp -= a.dps * rot * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
+      if (a.id) extraFx(s, ctx, a.id, m, a.dps); tally(s, 'gave', a.id || '장판', Math.min(a.dps * rot * ctx.dt, m.hp)); m.hp -= a.dps * rot * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
   }
   s.cb.areas = keep;

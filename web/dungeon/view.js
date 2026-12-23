@@ -434,7 +434,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.arrow.material.color.setHex(mk ? 0xffffff : 0xff2bd6);
     if (near && len2(near.x - rx, near.y - ry) > (mk ? 9 : 100)) { const [ax, ay] = this.way.ahead(rx, ry) || [near.x, near.y], l = Math.hypot(ax - rx, ay - ry) || 1; ad = [(ax - rx) / l, (ay - ry) / l]; }
     else if (inRift && !rush && s.run.phase === 'go' && len2(this.plan.boss[0] - rx, this.plan.boss[1] - ry) > 100) ad = this.plan.back.dir(rx, ry);
-    this.arrow.visible = !!ad; const small = chase ? 0.45 : 1; this.arrow.scale.setScalar(small); this.foot.scale.setScalar(small === 1 ? 1 : 0.75);   // 가까이서 보는 시점에서는 발밑 표시를 작게
+    this.arrow.visible = !!ad && !this.photo; this.foot.visible = !this.photo; const small = chase ? 0.45 : 1; this.arrow.scale.setScalar(small); this.foot.scale.setScalar(small === 1 ? 1 : 0.75);   // 가까이서 보는 시점에서는 발밑 표시를 작게
     if (ad) { const k = this.arrowD = this.arrowD ? [this.arrowD[0] + (ad[0] - this.arrowD[0]) * Math.min(1, dt * 6), this.arrowD[1] + (ad[1] - this.arrowD[1]) * Math.min(1, dt * 6)] : ad, l = Math.hypot(k[0], k[1]) || 1; this.arrow.position.copy(V(rx + k[0] / l * (small === 1 ? 2.2 : 1), ry + k[1] / l * (small === 1 ? 2.2 : 1), flat(rx + k[0] / l * 2.8, ry + k[1] / l * 2.8, 0.8))); this.arrow.rotation.y = Math.atan2(-k[0], k[1]); }   // 화살 앞 = -Z
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);

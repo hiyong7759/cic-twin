@@ -25,8 +25,8 @@ const SLOT_KEYS = ['LMB', 'RMB', 'Q', 'E', 'R', 'T'];         // 스킬 칸: 0 =
 const KEY_NAME = { LMB: '왼', RMB: '오', Q: 'Q', E: 'E', R: 'R', T: 'T' };
 // 키 바꾸기: 싸움·이동·창 여는 키까지 모두 바꿀 수 있다. Esc·Enter·화살표만 고정(메뉴에서 길을 잃지 않게). 이 브라우저에만 저장
 const BIND_DEF = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', walk: 'ShiftLeft', run: 'KeyX', dodge: 'Space', pick: 'KeyF', Q: 'KeyQ', E: 'KeyE', R: 'KeyR', T: 'KeyT', flask0: 'Digit1', flask1: 'Digit2', names: 'AltLeft',
-  map: 'Tab', view: 'KeyV', quick: 'KeyG', inv: 'KeyI', skills: 'KeyK', know: 'KeyL', grow: 'KeyC', job: 'KeyJ', help: 'KeyH', mute: 'KeyM' };
-const BIND_NAME = { up: '앞으로', left: '왼쪽으로', down: '뒤로', right: '오른쪽으로', walk: '걷기', run: '계속 달리기', dodge: '구르기', pick: '줍기·말 걸기', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', flask0: '체력 물약', flask1: '마나 물약', names: '몹 이름 모두 보기', map: '큰 지도', view: '보는 시점 바꾸기', quick: '바로 입장', inv: '가방', skills: '스킬', know: '지식·도감', grow: '행동 기록', job: '직업 지도', help: '도움말', mute: '소리 끄고 켜기' };
+  map: 'Tab', photo: 'KeyP', view: 'KeyV', quick: 'KeyG', inv: 'KeyI', skills: 'KeyK', know: 'KeyL', grow: 'KeyC', job: 'KeyJ', help: 'KeyH', mute: 'KeyM' };
+const BIND_NAME = { up: '앞으로', left: '왼쪽으로', down: '뒤로', right: '오른쪽으로', walk: '걷기', run: '계속 달리기', dodge: '구르기', pick: '줍기·말 걸기', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', flask0: '체력 물약', flask1: '마나 물약', names: '몹 이름 모두 보기', map: '큰 지도', photo: '사진 찍기', view: '보는 시점 바꾸기', quick: '바로 입장', inv: '가방', skills: '스킬', know: '지식·도감', grow: '행동 기록', job: '직업 지도', help: '도움말', mute: '소리 끄고 켜기' };
 const BIND_HEAD = { up: '움직이기', Q: '싸우기', map: '길·창' };
 const FIXED_KEYS = /^(Escape|Enter|NumpadEnter|Arrow|F\d|Meta|ContextMenu|CapsLock)/;
 const norm = (c) => c.replace(/^(Shift|Alt|Control)Right$/, '$1Left');   // 왼쪽·오른쪽 Shift 는 같은 키로 친다
@@ -163,9 +163,10 @@ const saveNow = () => { if (state && state.mode !== 'start') writeSave(state); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { MUSIC.stop(); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
 // 한 장을 그리다 잘못돼도 다음 장은 그린다 — 소품 하나 때문에 게임이 통째로 멎은 적이 있다(2026-12-23). 잘못은 숨기지 않고 한 번씩 알린다
 const wrong = new Set();
-function frame(now) { requestAnimationFrame(frame); try { draw(now); } catch (e) { const k = String(e?.message || e); if (!wrong.has(k)) { wrong.add(k); reportError(e); } } }
+let drawn = 0;   // 장면 수 제한(설정): 노트북이 뜨겁거나 팬 소리가 클 때 1초에 그리는 장 수를 줄인다
+function frame(now) { requestAnimationFrame(frame); if (opt.cap && now - drawn < 1000 / opt.cap - 2) return; drawn = now; try { draw(now); } catch (e) { const k = String(e?.message || e); if (!wrong.has(k)) { wrong.add(k); reportError(e); } } }
 function draw(now) {
-  if (state) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
+  if (state && opt.cap !== 30) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   lookStep();
   pollPad(); legend();
@@ -191,6 +192,12 @@ function draw(now) {
   curtain(); if (opt.fps) fpsStep(now);
   if (!state && stage.show) { view.chase.on = true; if (!document.body.classList.contains('calm')) view.chase.yaw += dt * 0.045; view.render(stage.show, null, ctx, 1, dt); return; }
   view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), paused ? 0 : dt, hoverMob());   // 멈춘 동안은 효과·흔들림도 그 자리에
+}
+// 사진 찍기(CBT-10): 화면의 글과 표시를 모두 감추고 돌아다니며, 원하면 그림 파일로 내려받는다. 게임은 멈추지 않는다
+let photoOn = false;
+function photo(on) { if (on === photoOn || (on && (!state || menu.on || boxOpen()))) return; photoOn = on; if (on) closePanels(); view.photo = on; document.body.classList.toggle('photo', on); view.bigMap = false; if (on) toast(dev.pad ? '{ok} 사진 저장 · {back} 끝내기' : 'Enter 사진 저장 · {photo} 끝내기'); }
+function shoot() {
+  view.render(state, prevPos, ctx, 1, 0); $('#view').toBlob((q) => { if (!q) return toast('사진을 만들지 못했다', 'warn'); const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace(/[T:]/g, '-'), a = el('a', { href: URL.createObjectURL(q), download: `네온균열_${d}.png` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('사진을 내려받았다'); });
 }
 // 장소가 바뀌는 순간은 검게 덮었다가 연다 — 화면이 툭 바뀌지 않게
 let placeKey = '';
@@ -342,6 +349,7 @@ function pollPad() {
     if (panelOpen()) { padPanel(i); continue; }
     if (boxOpen()) { padBox(i); continue; }
     if (!state || state.mode === 'start') continue;
+    if (photoOn) { if (i === 0) shoot(); else if (i === 1 || i === 9) photo(false); continue; }
     if (i === padOf('quick') && state.mode === 'field') { quickBox(); continue; }   // 도시에서는 스킬을 못 쓰므로 그 단추로 바로 입장(테스트 기간)
     if (view.bigMap && state.mode === 'field' && (i === 2 || i === 10)) {   // 지도에서 X = 고른 문까지 길 표시, 왼쪽 스틱 누르기 = 당겨 보기
       if (i === 10) { const R = state.runner; view.mapC = [R.x, R.y]; view.mapZoom(view.mapZ > 3 ? 1 : view.mapZ * 2, -1, -1); }
@@ -517,6 +525,7 @@ function bindInput() {
     }
     keys.add(norm(e.code)); if (['up', 'down', 'left', 'right'].includes(bindOf(e.code)) || e.code.startsWith('Arrow')) autoRun = false;   // 톡 눌러도 멈춘다
     if (!state || typing()) return;
+    if (photoOn && (e.code === 'Escape' || e.code === 'Enter')) { e.preventDefault(); return e.code === 'Enter' ? shoot() : photo(false); }
     const c = e.code;
     if (rebinding) { e.preventDefault(); keys.delete(norm(c)); finishRebind(c); return; }
     if (state.run?.phase === 'pick' && !openL) {   // 카드 고르기(RSH-03): 1·2·3, 또는 ←→ 와 Enter
@@ -533,6 +542,7 @@ function bindInput() {
     else if (b === 'flask1') pendFlask = 1;
     else if (b === 'pick') pickKey();
     else if (b === 'quick') quickBox();
+    else if (b === 'photo') photo(!photoOn);
     else if (b === 'view') setChase(!view.chase.want);
     else if (['inv', 'skills', 'know', 'grow', 'job', 'help'].includes(b)) { e.preventDefault(); togglePanel(b); }
     else if (b === 'walk') walkOn = !walkOn;
@@ -899,7 +909,7 @@ function deathBox(by) {
   const r = state.run;
   if (isRush(state)) {
     const hint = rushHint(by);
-    center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), hint ? el('p', { class: 'a-전기' }, hint) : null,
+    center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), recap(r), hint ? el('p', { class: 'a-전기' }, hint) : null,
       el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), canQuick() ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { on: leaveRun }, '도시로 나가기')));
     return;
   }
@@ -908,6 +918,13 @@ function deathBox(by) {
       r.atBoss ? el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'retryBoss' }); } }, '보스 앞에서 다시') : null,
       el('button', { class: r.atBoss ? '' : 'primary', on: () => { closeCenter(); act({ t: 'restart' }); } }, '입구에서 다시'),
       el('button', { on: () => { closeCenter(); act({ t: 'leave' }); } }, '나가기')));
+}
+// 이번 판 요약(CBT-11): 무엇이 잘 들었고 무엇에 많이 맞았는지 — 다음에 무엇을 키우고 피할지 스스로 알게
+function recap(r) {
+  const top = (o, n) => { const L = Object.entries(o || {}).sort((a, b) => b[1] - a[1]), sum = L.reduce((q, [, v]) => q + v, 0); return { L: L.slice(0, n), sum }; }, g = top(r.gave, 4), t = top(r.took, 2);
+  if (!g.sum) return null;
+  return el('div', { class: 'recap' }, el('div', {}, el('small', {}, '깎은 피해'), ...g.L.map(([id, v]) => el('span', { style: ctx.skills[id] ? skillTint(id) : '' }, ctx.skills[id] ? skillIc(id) : null, id, el('b', {}, `${Math.round(v / g.sum * 100)}%`)))),
+    el('div', {}, el('small', {}, '맞은 피해'), t.sum ? [el('span', {}, el('b', {}, fmt(Math.round(t.sum)))), ...t.L.map(([id, v]) => el('span', {}, id, el('b', {}, `${Math.round(v / t.sum * 100)}%`)))] : el('span', {}, '하나도 맞지 않았다')));
 }
 // 보상(RSH-05): 상자가 떨며 빛을 모으고 → 터지고 → 봉인한 수·크롬·재료·장비가 하나씩 크게 나온다.
 // 존재 이유: 전에는 창 하나가 툭 뜨고 끝이라 90초를 버틴 보람이 없었다(사용자 2026-12-23 "보상을 받을 때 너무 임팩트가 작은 것 같아"). 아무 단추나 누르면 한 번에 다 나온다
@@ -937,7 +954,8 @@ function clearBox(rw) {
   const news = [!rush && rw.opened ? `${rw.opened}등급 균열이 열렸다` : null].filter(Boolean).map((t) => wait(el('div', { class: 'unlock' }, t)));
   const again = rush && canQuick(), row = wait(el('div', { class: 'row' }, again ? el('button', { class: 'primary', on: () => goQuick(state.run.tier) }, '바로 한 판 더') : null, again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again ? '' : 'primary', on: leaveRun }, rush ? '도시로 나가기' : '나가기'), rush && (state.ground || []).some((d) => d.where === 'rift') ? el('button', { on: () => closeCenter() }, '떨어진 것 마저 줍기') : null));
   const tail = wait(el('p', { class: 'dim' }, '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.'));
-  center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, row);
+  const sum = recap(state.run); if (sum) wait(sum);
+  center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, rush ? sum : null, row);
   view.focusBox = true;
   const pop = (e) => { e.classList.remove('wait'); e.classList.add('in'); }; let t = 260;
   L.push([t, (f) => { pop(score); countUp(n, rush ? rw.seals : Math.round(rw.minutes * 10) / 10, 620, f); }]); t += 700;
@@ -945,7 +963,7 @@ function clearBox(rw) {
   toks.forEach((e, i) => { L.push([t, (f) => { pop(e); e.go(f); if (!f) { SFX.token(i); rumble(0, 0.4, 70); } }]); t += 330; });
   t += 150; L.push([t, (f) => { pop(prize); if (it) { if (!f) { SFX.prize(it.grade || 0); rumble(0.5 + 0.25 * (it.grade || 0), 0.8, 300); } } }]); t += it ? 800 : 250;
   for (const e of news) { L.push([t, (f) => { pop(e); if (!f) SFX.stamp(); }]); t += 380; }
-  L.push([t, () => { pop(tail); pop(row); focusOn(focusList().find((e) => e.matches('.primary'))); }]);
+  L.push([t, () => { pop(tail); if (sum) pop(sum); pop(row); focusOn(focusList().find((e) => e.matches('.primary'))); }]);
   SFX.slam(); show.start(L);
 }
 // 주운 것: 오른쪽에 한 줄씩 밀려 들어온다. 같은 것을 이어서 주우면 수만 커진다
@@ -960,10 +978,10 @@ function gained(f) {
 let openL = null, openR = null;
 function togglePanel(name) {
   if (!state) return;
-  if (name === 'esc') { SFX.panel(!menu.on); if (menu.on) return menu.close(); closePanels(); savedMark(); writeSave(state); return menu.show('pause'); }
+  if (name === 'esc') { photo(false); SFX.panel(!menu.on); if (menu.on) return menu.close(); closePanels(); savedMark(); writeSave(state); return menu.show('pause'); }
   if (name === 'inv') { sawBag(); openR = openR ? null : 'inv'; }
   else openL = openL === name ? null : name;
-  SFX.panel(!!(openL || openR)); renderPanels();
+  photo(false); SFX.panel(!!(openL || openR)); renderPanels();
 }
 const sawBag = () => { if (openR && state) for (const x of allItems()) seenItem.add(x.id); };   // 가방을 닫으면 새 물건 표시를 거둔다
 function closePanels() { sawBag(); if (openL || openR) SFX.panel(false); openL = openR = null; rebindPad = null; armedUpgrade = false; renderPanels(); hideTip(); }
@@ -1330,7 +1348,7 @@ const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get,
 const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1347,6 +1365,7 @@ function optRows(tab) {
   if (tab === '화면') return [
     pickRow('전체 화면', '화면을 가득 채운다. 브라우저 규칙 때문에 켤 때는 마우스나 키보드가 필요하다. (Alt + Enter)', () => !!document.fullscreenElement, () => fullscreen()),
     optPick('quality', '그림 품질', '자동은 화면이 밀리면 스스로 낮춘다. 버벅이면 가볍게로 바꾼다.', [['auto', '자동'], ['low', '가볍게'], ['mid', '보통'], ['high', '선명하게']]),
+    optPick('cap', '1초에 그리는 장 수', '기기가 뜨겁거나 팬 소리가 크면 줄인다. 싸움의 빠르기는 똑같다.', [[0, '화면 그대로'], [60, '60장'], [30, '30장']]),
     optNum('bright', '밝기', '어두운 골목이 겨우 보일 만큼이 알맞다. 바꾸면 뒤 화면이 바로 바뀐다.', 60, 160),
     optNum('glow', '빛 번짐', '네온과 스킬의 번지는 빛.', 0, 150, 10),
     optPick('foe', '적·위험 표시 색', '적의 윤곽, 날아오는 탄, 위험한 바닥의 색. 빨강이 바닥과 잘 안 갈리면 바꾼다.', [['red', '빨강'], ['yellow', '노랑'], ['white', '하양'], ['sky', '하늘']]),
@@ -1414,6 +1433,7 @@ const PAGES = {
     rows: [{ name: '이어하기', cls: 'big', note: '멈춘 자리에서 이어진다.', run: () => menu.close() }, { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') },
       { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
       { name: '기록', cls: 'big', note: '등급마다 가장 많이 봉인한 수와 지금까지 한 일.', run: () => menu.push('record') },
+      { name: '사진 찍기', cls: 'big', note: '화면의 글과 표시를 감춘다. 그림 파일로 내려받을 수 있다.', run: () => { menu.close(); photo(true); } },
       { name: '지난 알림', cls: 'big', note: '놓친 알림을 다시 본다. 새것이 위에 있다.', run: () => menu.push('log') },
       canQuick() && { name: '바로 입장', cls: 'big', note: '걸어가지 않고 등급을 골라 90초 폭주로 들어간다(테스트 기간). 도시에서는 {quick}', run: () => { menu.close(); quickBox(); } },
       isRush(state) && { name: '도시로 나가기', cls: 'big', note: '주운 것과 숙련은 가지고 나간다. 보상 상자는 받지 못한다.', run: () => { const go = () => { menu.close(); leaveRun(); }; if (state.run.phase === 'fight' || state.run.phase === 'pick') menu.push('ask', { title: '그만두고 나갈까요?', text: '보상 상자를 받지 못한다. 주운 것과 숙련은 그대로다.', yes: '도시로 나가기', run: go }); else go(); } },

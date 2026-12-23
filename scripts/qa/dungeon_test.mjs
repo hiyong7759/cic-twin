@@ -95,6 +95,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   const r0 = wide(s); q = step(q, { t: 'grow', i }, ctx); ok(q.run.phase === 'fight' && Math.abs(wide(q) / r0 - C['rsh.grow_wide']) < 0.01, `휩쓸기를 고르면 도는 범위가 ${C['rsh.grow_wide']}배`);
   q = to(q, 61); ok(q.run.phase === 'pick', '60초에 한 번 더 고름'); q = to(step(q, { t: 'grow', i: 0 }, ctx), 95);
   ok(q.run.phase === 'loot' && rushLeft(q, ctx) === 0 && !q.cb.mobs.length && q.fx.some((f) => f.k === 'rushEnd'), `90초에 남은 몹이 모두 봉인됨(${q.run.seals}마리)`);
+  { const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0); ok(sum(q.run.gave) > 0 && Object.keys(q.run.gave).every((k) => k && k !== 'null') && Object.values(q.run.gave).every((v) => v > 0 && Number.isFinite(v)), `이번 판 요약: 깎은 피해를 스킬마다 셈(${Object.entries(q.run.gave || {}).map(([k, v]) => k + ' ' + Math.round(v)).join(', ')})`); }
   ok(step({ ...structuredClone(q), runner: { ...q.runner, x: 15, y: 0 } }, { t: 'box' }, ctx).run.opened === false, '멀리서는 상자를 열 수 없음');
   const z = structuredClone(q); [z.runner.x, z.runner.y] = RUSH_ROOM.box; const o = step(z, { t: 'box' }, ctx), np = o.places.find((p) => p.tier === 1);
   ok(o.run.opened && o.credit > z.credit && o.places.length === s.places.length && !o.places.some((p) => p.id === p1.id) && np && step(o, { t: 'box' }, ctx).credit === o.credit, '상자를 열면 보상을 한 번 받고, 같은 등급의 문이 새로 켜짐');

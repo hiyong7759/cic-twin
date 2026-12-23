@@ -149,6 +149,24 @@ with sync_playwright() as p:
     if os.environ.get("SHOT12"): page.screenshot(path=os.environ["SHOT12"])
     key("k")
 
+    # ── 사진 찍기·장 수 제한 ──
+    key("p"); hid = js("[getComputedStyle(document.querySelector('#hud')).visibility, getComputedStyle(document.querySelector('#over')).visibility]")
+    with page.expect_download() as d: page.keyboard.press("Enter")
+    png = open(d.value.path(), "rb").read(); size = js("[document.querySelector('#view').width, document.querySelector('#view').height]")
+    check("사진 찍기: 글을 감추고 그림 파일로 내려받음", hid == ['hidden', 'hidden'] and png[:4] == b"\x89PNG" and [int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")] == size and len(png) > 20000, (hid, len(png), size))
+    if os.environ.get("SHOT13"): open(os.environ["SHOT13"], "wb").write(png)
+    key("Escape"); check("Esc 로 사진 찍기를 끝냄(메뉴는 열리지 않음)", js("!document.body.classList.contains('photo') && getComputedStyle(document.querySelector('#hud')).visibility === 'visible' && document.querySelector('#menu').hidden"))
+    tab("화면"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); leave()
+    n = js("new Promise(r => { const v = window.__dungeon.view, f = v.render; let n = 0; v.render = function (...a) { n++; return f.apply(this, a); }; setTimeout(() => { v.render = f; r(n); }, 2000); })"); check("1초에 30장으로 줄임", n <= 64 and (soft or n >= 50), n)
+    tab("화면"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); leave()
+
+    # ── 이번 판 요약 ──
+    js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.gave", 60)
+    js("window.__dungeon.patch(st => { st.run.gave = { '기본 공격': 300, 감염: 100 }; st.run.took = { 추격: 40 }; st.lastHit = { src: '추격', attr: null, v: 9 }; st.runner.hp = 0.01; st.runner.roll = 0; for (const m of st.cb.mobs) { m.x = st.runner.x + 0.5; m.y = st.runner.y; } return st; })")
+    until("document.querySelector('#center').dataset.kind === 'dead'", 60); t = js("document.querySelector('.recap')?.textContent || ''"); check("쓰러지면 무엇으로 깎고 무엇에 맞았는지 보임", "기본 공격" in t and "감염" in t and "추격" in t and "%" in t, t)
+    if os.environ.get("SHOT14"): time.sleep(0.5); page.screenshot(path=os.environ["SHOT14"])
+    js("[...document.querySelectorAll('#center button')].find(e => e.textContent.includes('도시로')).click()"); until("window.__dungeon.state.mode === 'field'"); frames()
+
     # ── 저장 칸과 저장 파일 ──
     PICK = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent.startsWith('%s')).click()"
     TITLE = "document.querySelector('#menu').classList.contains('p-title')"
