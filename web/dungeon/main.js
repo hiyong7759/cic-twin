@@ -13,7 +13,7 @@ import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, s
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
-import { loadSave, writeSave, clearSave } from './store.js';
+import { loadSave, writeSave, clearSave, useSlot, slotNow, SLOTS, toFile, checkFile } from './store.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v !== undefined && v !== false && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
@@ -54,7 +54,7 @@ let ctx, view, state, prevPos = new Map(), acc = 0, last = performance.now(), sa
 const keys = new Set(), held = [];                          // held: 누르고 있는 스킬 칸 키(마지막에 누른 것이 우선)
 const mouse = { x: innerWidth / 2, y: innerHeight / 2, gx: 0, gy: 0, overUi: false };
 let groundTip = null;   // 지금 설명을 띄운 바닥 장비 id
-const stage = { saved: null, show: null };   // 첫 화면 뒤에 보일 도시와, 이어할 저장
+const stage = { saves: [], pick: null, show: null, get saved() { return this.saves[slotNow()] || null; } };   // 첫 화면 뒤에 보일 도시와, 이어할 저장
 let pendDodge = false, pendFlask = null, armedUpgrade = false, drag = null;
 
 boot().catch((e) => { const m = $('#msg'); m.classList.add('bad'); m.querySelector('.lt').replaceChildren('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요. 진행은 지워지지 않습니다.', el('small', {}, String(e?.message || e)), el('button', { on: () => location.reload() }, '다시 시도')); m.querySelector('button').focus(); console.error(e); });
@@ -70,9 +70,10 @@ async function boot() {
   window.__dungeon = { get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
   loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); loading.set(100);
-  onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { document.body.classList.toggle('ontitle', menu.has('title')); hideTip(); if (!menu.on) rebinding = rebindPad = null; });
-  const saved = await loadSave();
-  if ([1, 2, 3].includes(saved?.state?.v) && saved.state.mode !== 'start') stage.saved = upgradeSave(saved.state, ctx);   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
+  onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { document.body.classList.toggle('ontitle', menu.has('title')); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
+  const back = await Promise.all(Array.from({ length: SLOTS }, (_, i) => loadSave(i)));
+  stage.saves = back.map((q) => ([1, 2, 3].includes(q?.state?.v) && q.state.mode !== 'start' ? upgradeSave(q.state, ctx) : null));
+  if (!stage.saved) { const i = back.map((q, k) => [stage.saves[k] ? q.at || 1 : 0, k]).sort((a, b) => b[0] - a[0])[0]; if (i[0]) useSlot(i[1]); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
   showTitle();
   bindInput(); dressHud();
   clearInterval(loading.timer); $('#msg').hidden = true;   // 저장까지 읽은 뒤에 끈다 — 먼저 끄면 느린 컴퓨터에서 빈 화면이 잠깐 보인다
@@ -94,14 +95,14 @@ function showTitle() {
   stage.show = stage.saved?.mode === 'field' ? stage.saved : step(newGame('title', ctx), { t: 'pickArm', family: '날' }, ctx);   // 싸움터에서 저장했으면 배경은 처음 자리의 도시로(저장하지 않는다)
   state = null; $('#hud').hidden = true; closeCenter(); closePanels(); view.chase.yaw = Math.atan2(stage.show.runner.fy, stage.show.runner.fx) + 2.4; view.chase.pitch = 0.12; menu.show('title');
 }
-async function toTitle() { await writeSave(state); stage.saved = structuredClone(state); stage.saved.fx = []; showTitle(); }
+async function toTitle() { await writeSave(state); stage.saves[slotNow()] = { ...structuredClone(state), fx: [] }; showTitle(); }
 function startScreen() {
   state = null; menu.close();
   $('#hud').hidden = true; closePanels();
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
     el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'),
-    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
+    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { if (stage.pick !== null) useSlot(stage.pick); const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
     keyHelp(), el('button', { style: 'margin-top:12px', on: showTitle }, '뒤로'));
 }
 const kb = (k) => el('kbd', {}, k);
@@ -411,8 +412,8 @@ function padInteract() {
 }
 // 큰 지도에서 찾은 입구로 바로 이동(FLD-05): 마우스는 표시를 누르고, 패드는 방향키 ←→ 로 골라 A
 // 가고 싶은 곳 찍기(FLD-11): 빈 곳 클릭이나 오른쪽 클릭, 패드는 고른 문에 X. 이 브라우저에만 남는다
-function setMark(m) { view.mark = m; try { if (m) localStorage.setItem('dungeon.mark', JSON.stringify(m)); else localStorage.removeItem('dungeon.mark'); } catch { /* 이번에만 */ } SFX.ui(); }
-function loadMark() { try { const m = JSON.parse(localStorage.getItem('dungeon.mark') || 'null'); view.mark = m && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) <= ctx.city.half && Math.abs(m.y) <= ctx.city.half ? { x: m.x, y: m.y } : null; } catch { view.mark = null; } }
+function setMark(m) { view.mark = m; try { if (m) localStorage.setItem('dungeon.mark' + slotNow(), JSON.stringify(m)); else localStorage.removeItem('dungeon.mark' + slotNow()); } catch { /* 이번에만 */ } SFX.ui(); }
+function loadMark() { try { const m = JSON.parse(localStorage.getItem('dungeon.mark' + slotNow()) || 'null'); view.mark = m && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) <= ctx.city.half && Math.abs(m.y) <= ctx.city.half ? { x: m.x, y: m.y } : null; } catch { view.mark = null; } }
 function markAt(px, py) {
   const at = view.mapAt(px, py); if (!at) return false;
   const old = view.mark, k = view.mapBox.span / view.mapBox.W, gate = view.riftOnMap(px, py), g = gate && gatesOf(state).find((r) => r.id === gate.id);
@@ -870,7 +871,7 @@ function quickBox() {
   if (!canQuick()) return toast(ctx.C['rsh.test_open'] ? '한 판이 끝난 뒤에 고를 수 있다' : '불 켜진 문으로 걸어가서 들어간다');
   closePanels(); const now = state.run?.tier || state.quick || 1, tiers = [...new Set(state.places.map((p) => p.tier))].sort();
   center('quick', el('h2', {}, `바로 입장 — ${PLACE_NAME.rush}`), el('p', {}, `${dev.pad ? '' : '등급을 누르거나 숫자 키. '}${ctx.C['rsh.time_s']}초 한 판이고, 나오면 있던 자리다.`),
-    el('div', { class: 'row' }, ...tiers.map((t) => el('button', { class: t === now ? 'primary' : '', 'data-tier': t, on: () => goQuick(t) }, `${t}등급 · ${fitOf(state, ctx, t)}`))),
+    el('div', { class: 'row' }, ...tiers.map((t) => el('button', { class: t === now ? 'primary' : '', 'data-tier': t, on: () => goQuick(t) }, `${t}등급 · ${fitOf(state, ctx, t)}`, state.bests?.[t] ? el('small', {}, ` 최고 ${state.bests[t]}`) : null))),
     el('div', { class: 'row' }, el('button', { on: quickShut }, '닫기')));
 }
 function quickShut() { closeCenter(); if (state.run?.dead) deathBox(); }
@@ -1281,7 +1282,7 @@ function finishRebind(c) {
 }
 const PAD_NAME = { LMB: '기본 공격', RMB: '스킬 칸 1', Q: '스킬 칸 2', E: '스킬 칸 3', R: '스킬 칸 4', T: '스킬 칸 5', dodge: '구르기' };
 // ───────── 메뉴 쪽(menu.js 가 그린다): 첫 화면 · 멈춤 · 설정 · 조작표 · 물음 ─────────
-const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = Object.values(q.research || {}).reduce((a, b) => a + b, 0), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
+const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = Math.floor(Object.values(q.research || {}).reduce((a, b) => a + b, 0)), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
 const HOLD = [[false, '누르는 동안'], [true, '누를 때마다']];
 const ONOFF = [[false, '끔'], [true, '켬']];
 const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set, opts });
@@ -1322,20 +1323,61 @@ function optRows(tab) {
     optPick('swap', '좌우 스틱 바꾸기', '컨트롤러의 이동 스틱과 조준 스틱을 서로 바꾼다.'),
     optNum('rumble', '진동 세기', '맞을 때·봉인할 때·보상을 받을 때 떤다. 0% 면 떨지 않는다.', 0, 100, 10), ...binds, back];
 }
+// 저장 칸(DGE-10)
+const freeSlot = () => Array.from({ length: SLOTS }, (_, i) => i).find((i) => !stage.saves[i]) ?? -1;
+const playedMin = (q) => { const m = Math.floor((q.t || 0) * ctx.dt / 60); return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`; };
+const playedShort = (q) => `${playedMin(q)} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`;
+function playSlot(i) { useSlot(i); state = stage.saves[i]; menu.close(); enterPlay(); }
+function newIn(i) { stage.pick = i; startScreen(); }
+function saveOut(i) {
+  const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), a = el('a', { href: URL.createObjectURL(toFile(stage.saves[i])), download: `네온균열_칸${i + 1}_${d}.json` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('저장 파일을 내려받았다');
+}
+function saveIn(i) {
+  const f = el('input', { type: 'file', accept: '.json,application/json' });
+  f.onchange = async () => { try { const s = readBack(await checkFile(f.files[0])), put = async () => { await writeSave(s, i); stage.saves[i] = s; menu.show('title'); menu.push('slots'); toast(`칸 ${i + 1} 에 불러왔다`); };
+    if (stage.saves[i]) menu.push('ask', { title: `칸 ${i + 1} 에 덮어쓸까요?`, text: `지금 있는 진행(${playedShort(stage.saves[i])})이 지워지고 파일의 진행(${playedShort(s)})으로 바뀐다.`, yes: '덮어쓰기', run: put }); else await put(); } catch (e) { SFX.no(); toast(`불러오지 못했다 — ${e.message}`); } };
+  f.click();
+}
+// 불러온 진행이 이 게임에서 정말 돌아가는지: 새 판과 같은 모양인지 보고 몇 틱을 돌려 본다. 하나라도 어긋나면 받지 않는다
+function readBack(raw) {
+  try {
+    if (![1, 2, 3].includes(raw.v) || raw.mode === 'start') throw 0;
+    const s = { ...upgradeSave(raw, ctx), fx: [] }, base = step(newGame('확인', ctx), { t: 'pickArm', family: '날' }, ctx), kind = (v) => (Array.isArray(v) ? 'array' : typeof v);
+    for (const k of Object.keys(base)) if (base[k] !== null && kind(base[k]) !== kind(s[k])) throw 0;
+    for (const k of Object.keys(base.runner)) if (base.runner[k] !== null && kind(base.runner[k]) === 'number' && typeof s.runner[k] !== 'number') throw 0;
+    advance(s, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }], ctx); playedLine(s); return s;
+  } catch { throw new Error('이 게임에서 쓸 수 없는 저장이다'); }
+}
+function recordList(q) {
+  const T = [...new Set(q.places.map((p) => p.tier))].sort(), n = Math.floor(Object.values(q.research || {}).reduce((a, b) => a + b, 0)), row = (a, b) => el('div', {}, el('span', {}, a), el('b', {}, b));
+  return el('div', { class: 'records' }, el('h3', {}, `${PLACE_NAME.rush} — 등급마다 가장 많이 봉인한 수`), ...T.map((t) => row(`${t}등급`, q.bests?.[t] ? `${q.bests[t]}마리` : '아직 없음')),
+    el('h3', {}, '지금까지'), row('논 시간', playedMin(q)), row('봉인한 몹', `${n}`), row('쓰러진 수', `${q.deaths || 0}`), row('연 직업', `${Object.values(q.jobs || {}).filter((g) => g > 0).length} / ${Object.keys(ctx.jobs || {}).length}`), row('알아낸 몹 성질', `${q.traitSeen.length}`), row('칭호', ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'));
+}
 const PAGES = {
   title: { stay: true, make: () => ({
     head: el('div', { class: 'logo' }, el('small', {}, '충북혁신도시 디지털 이세계'), el('div', { class: 'title' }, 'NEON-V 균열')),
-    rows: [stage.saved && { name: '이어하기', cls: 'big', note: playedLine(stage.saved), run: () => { state = stage.saved; stage.saved = null; menu.close(); enterPlay(); } },
-      { name: '새로 시작', cls: 'big', note: stage.saved ? '저장된 진행을 지우고 처음부터 한다.' : '시작 팔 부품을 고르고 들어간다.', run: () => (stage.saved ? menu.push('ask', { title: '처음부터 할까요?', text: '저장된 진행이 지워지고 되돌릴 수 없다.', yes: '지우고 처음부터', run: async () => { await clearSave(); stage.saved = null; startScreen(); } }) : startScreen()) },
+    rows: [stage.saved && { name: '이어하기', cls: 'big', note: playedLine(stage.saved), run: () => playSlot(slotNow()) },
+      { name: '새로 시작', cls: 'big', note: freeSlot() < 0 ? '저장 칸이 모두 찼다. 어느 칸에 새로 할지 고른다.' : '시작 팔 부품을 고르고 들어간다. 하던 것은 그대로 남는다.', run: () => (freeSlot() < 0 ? menu.push('slots') : newIn(freeSlot())) },
+      { name: '저장 칸', cls: 'big', note: '진행을 셋까지 따로 둔다. 파일로 내보내거나 불러올 수도 있다.', run: () => menu.push('slots') },
       { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') }, { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
       { name: '현실 지도로 돌아가기', cls: 'big quiet', note: '지금 혁신도시를 보는 지도로 간다.', run: goMap }] }) },
   pause: { make: () => ({ title: '일시 정지', after: el('p', { class: 'played' }, playedLine(state)),
     rows: [{ name: '이어하기', cls: 'big', note: '멈춘 자리에서 이어진다.', run: () => menu.close() }, { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') },
       { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
+      { name: '기록', cls: 'big', note: '등급마다 가장 많이 봉인한 수와 지금까지 한 일.', run: () => menu.push('record') },
       { name: '지난 알림', cls: 'big', note: '놓친 알림을 다시 본다. 새것이 위에 있다.', run: () => menu.push('log') },
       canQuick() && { name: '바로 입장', cls: 'big', note: '걸어가지 않고 등급을 골라 90초 폭주로 들어간다(테스트 기간). 도시에서는 {quick}', run: () => { menu.close(); quickBox(); } },
       isRush(state) && { name: '도시로 나가기', cls: 'big', note: '주운 것과 숙련은 가지고 나간다. 보상 상자는 받지 못한다.', run: () => { const go = () => { menu.close(); leaveRun(); }; if (state.run.phase === 'fight' || state.run.phase === 'pick') menu.push('ask', { title: '그만두고 나갈까요?', text: '보상 상자를 받지 못한다. 주운 것과 숙련은 그대로다.', yes: '도시로 나가기', run: go }); else go(); } },
       { name: '첫 화면으로', cls: 'big quiet', note: '저장하고 첫 화면으로 간다.', run: toTitle }, { name: '현실 지도로 가기', cls: 'big quiet', note: '저장하고 지금 혁신도시를 보는 지도로 간다. 돌아오면 이어진다.', run: goMap }] }) },
+  slots: { make: () => ({ title: '저장 칸', rows: Array.from({ length: SLOTS }, (_, i) => { const q = stage.saves[i]; return { name: `칸 ${i + 1}${q && i === slotNow() ? ' · 하던 것' : ''}`, cls: 'big', value: q ? playedShort(q) : '비어 있음', note: q ? playedLine(q) : '새로 시작하거나 저장 파일을 불러온다.', run: () => menu.push('slot', i) }; }) }) },
+  slot: { make: (i) => { const q = stage.saves[i]; return { title: `저장 칸 ${i + 1}`, lead: el('p', { class: 'asktext' }, q ? playedLine(q) : '비어 있다.'), rows: [
+    q && { name: '이어하기', cls: 'big', note: '이 칸에서 이어서 한다.', run: () => playSlot(i) },
+    !q && { name: '새로 시작', cls: 'big', note: '시작 팔 부품을 고르고 들어간다.', run: () => newIn(i) },
+    q && { name: '파일로 내보내기', cls: 'big', note: '이 컴퓨터에 저장 파일을 내려받는다. 브라우저 자료를 지우거나 컴퓨터를 바꿔도 다시 불러올 수 있다.', run: () => saveOut(i) },
+    { name: '파일에서 불러오기', cls: 'big', note: '내보낸 저장 파일을 이 칸에 넣는다. 파일을 고르는 창은 마우스나 키보드로만 열린다.', run: () => saveIn(i) },
+    q && { name: '지우기', cls: 'big warn', note: '이 칸을 비운다.', run: () => menu.push('ask', { title: `칸 ${i + 1} 을 지울까요?`, text: '이 칸의 진행이 지워지고 되돌릴 수 없다. 남겨 두려면 먼저 파일로 내보낸다.', yes: '지우기', run: async () => { await clearSave(i); stage.saves[i] = null; menu.back(); menu.back(); toast(`칸 ${i + 1} 을 비웠다`); } }) }] }; } },
+  record: { make: () => ({ title: '기록', rows: [], lead: recordList(state) }) },
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },
   log: { make: () => ({ title: '지난 알림', rows: [], lead: el('div', { class: 'loglist' }, LOG.length ? [...LOG].reverse().map((q) => el('div', { class: q.cls }, el('small', {}, `${Math.max(0, Math.round((state.t - q.t) * ctx.dt / 60))}분 전`), el('span', {}, ...rich(q.text), q.n > 1 ? ` ×${q.n}` : ''))) : el('p', { class: 'dim' }, '아직 지나간 알림이 없다.')) }) },
   keys: { make: () => ({ title: '조작표', rows: [], lead: el('div', { class: 'keysheet' }, ...helpPanel().slice(1)) }) },

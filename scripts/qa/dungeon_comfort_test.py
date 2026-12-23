@@ -2,7 +2,7 @@
 존재 이유: 이런 것은 규칙이 아니라 화면 쪽 기능이라 규칙 검사(dungeon_test.mjs)로는 고장을 모른다(사용자 2026-12-23 "일반 게임 수준으로 편의기능 계속 개선해").
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/dungeon_comfort_test.py   (실패하면 0 아닌 값으로 끝남)
 """
-import os, sys, time
+import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
 URL = "http://localhost:8000/dungeon/"
@@ -71,12 +71,12 @@ with sync_playwright() as p:
     page.mouse.move(700, 300); page.mouse.click(700, 300, button="right")
     check("조금 일찍 톡 누른 스킬도 나감", until("window.__dungeon.state.runner.cds[window.__sk] > 3", 3))
     page.mouse.click(700, 300, button="right"); check("아직 못 쓰는 스킬을 누르면 칸이 움찔함", until("window.__no === 1", 3))
-    js(HOLD % "const m = st.cb.mobs[0]; m.x = 0.8; m.y = 0; m.cd = 0; R.iframe = 0; const e = st.cb.mobs.find(q => q !== m); if (e) { e.elite = true; e.x = 15; e.y = 0; }")
+    until("window.__dungeon.state.cb.mobs.some(m => !m.sealed && !m.weak)", 20); js(HOLD % "const m = st.cb.mobs.find(q => !q.sealed && !q.weak) || st.cb.mobs[0]; m.x = 0.8; m.y = 0; m.cd = 0; R.iframe = 0; const e = st.cb.mobs.find(q => q !== m); if (e) { e.elite = true; e.x = 15; e.y = 0; }")
     check("맞으면 때린 쪽을 가리킴", until("document.querySelector('#hits i')", 15))
-    js(HOLD % "const e = structuredClone(st.cb.mobs[0]); e.id = 'qe'; e.elite = true; e.hp = e.max = 1e6; e.sealed = e.weak = false; e.x = 0; e.y = -13; st.cb.mobs.push(e)")
+    until("window.__dungeon.state.cb.mobs.some(m => !m.sealed && !m.weak)", 20); js(HOLD % "const e = structuredClone(st.cb.mobs.find(q => !q.sealed && !q.weak) || st.cb.mobs[0]); e.id = 'qe'; e.elite = true; e.hp = e.max = 1e6; e.sealed = e.weak = false; e.x = 0; e.y = -13; st.cb.mobs.push(e)")
     check("화면 밖 엘리트를 가장자리 화살표가 가리킴", until("document.querySelector('#edges i')", 5), js("[...document.querySelectorAll('#edges i')].length"))
     js(HOLD % "R.hp = 5; R.heal = []; R.flasks = [3, 3]"); check("체력이 낮고 물약이 있으면 물약 칸이 부름", until("document.querySelector('#flask0').classList.contains('need')", 3))
-    if os.environ.get("SHOT2"): js(HOLD % "R.hp = 30; const m = st.cb.mobs[0]; m.x = 0.8; m.y = 0.5; m.cd = 0"); until("document.querySelector('#hits i')", 10); page.screenshot(path=os.environ["SHOT2"])
+    if os.environ.get("SHOT2"): js(HOLD % "R.hp = 30; const m = st.cb.mobs.find(q => !q.sealed && !q.weak) || st.cb.mobs[0]; m.x = 0.8; m.y = 0.5; m.cd = 0"); until("document.querySelector('#hits i')", 10); page.screenshot(path=os.environ["SHOT2"])
 
     # ── 조작·접근성 설정 ──
     ROW = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent === '%s')"
@@ -118,6 +118,35 @@ with sync_playwright() as p:
     js(f"window.__dungeon.patch(st => {{ st.runner.x = {far[0]}; st.runner.y = {far[1]}; return st; }})")
     check("도착하면 표시가 지워짐", until(f"!{V}.mark", 10))
     check("처음 안내가 한 번 떴음", "city" in js("localStorage.getItem('dungeon.coach') || ''"), js("localStorage.getItem('dungeon.coach')"))
+
+    # ── 저장 칸과 저장 파일 ──
+    PICK = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent.startsWith('%s')).click()"
+    TITLE = "document.querySelector('#menu').classList.contains('p-title')"
+    js("window.__dungeon.patch(st => { st.credit = 4321; st.bests = { 2: 77 }; return st; })")
+    key("Escape"); js(PICK % "기록"); frames(); check("기록에 등급별 최고가 보임", "2등급77마리" in js("document.querySelector('.records').textContent"), js("document.querySelector('.records').textContent"))
+    if os.environ.get("SHOT7"): page.screenshot(path=os.environ["SHOT7"])
+    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "새로 시작"); until("document.querySelector('.fam')"); js("document.querySelector('.fam').click()"); until("window.__dungeon.state?.mode === 'field'")
+    check("새로 시작하면 빈 칸을 씀", js("localStorage.getItem('dungeon.slot')") == "1" and js("window.__dungeon.state.credit") != 4321)
+    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "저장 칸"); frames(); slots = js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)")
+    check("하던 것은 첫 칸에 그대로 남음", len(slots) == 3 and "비어" not in slots[0] and "하던 것" in slots[1] and "비어" in slots[2], slots)
+    if os.environ.get("SHOT8"): page.screenshot(path=os.environ["SHOT8"])
+    js(PICK % "칸 1")
+    with page.expect_download() as d: js(PICK % "파일로")
+    path = d.value.path(); data = json.loads(open(path, encoding="utf-8").read()); check("저장 파일로 내보냄", data["kind"] == "cic-dungeon-save" and data["state"]["credit"] == 4321)
+    def load(body):   # 셋째 칸에 불러온다
+        while not js(TITLE): key("Escape")
+        js(PICK % "저장 칸"); js(PICK % "칸 3")
+        with page.expect_file_chooser() as c: page.evaluate_handle(PICK % "파일에서")
+        c.value.set_files({"name": "s.json", "mimeType": "application/json", "buffer": body.encode()}); time.sleep(1.2); frames()
+        return js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent).join('|')")
+    evil = json.loads(json.dumps(data)); evil["state"]["gear"]["arm"]["family"] = "<img src=x onerror=window.__evil=1>"
+    broken = json.loads(json.dumps(data)); broken["state"]["runner"]["x"] = "여기"
+    for name, body in (("코드가 섞인 파일", json.dumps(evil)), ("망가진 파일", json.dumps(broken)), ("다른 파일", "{}")):
+        load(body); check(f"{name}은 받지 않음", js("window.__evil === undefined") and js("new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const g = q.result.transaction('save').objectStore('save').get('slot2'); g.onsuccess = () => { q.result.close(); r(!g.result); }; }; })"))
+    got = load(json.dumps(data)); check("내보낸 파일을 다른 칸에 불러옴", "비어" not in got and got.count("칸") == 3, got)
+    js(PICK % "칸 3"); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'"); check("불러온 진행으로 이어짐", js("window.__dungeon.state.credit") == 4321)
+    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "저장 칸"); js(PICK % "칸 2"); js(PICK % "지우기"); js(PICK % "지우기"); time.sleep(0.5); frames()
+    check("칸을 지우면 그 칸만 빔", (lambda t: "비어" not in t[0] and "비어" in t[1] and "비어" not in t[2])(js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)")))
 
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
