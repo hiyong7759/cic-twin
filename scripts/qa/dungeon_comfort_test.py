@@ -160,6 +160,26 @@ with sync_playwright() as p:
     key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "저장 칸"); js(PICK % "칸 2"); js(PICK % "지우기"); js(PICK % "지우기"); time.sleep(0.5); frames()
     check("칸을 지우면 그 칸만 빔", (lambda t: "비어" not in t[0] and "비어" in t[1] and "비어" not in t[2])(js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)")))
 
+    # ── 진행 지키기: 두 창, 깨진 저장, 창 가리기 ──
+    PUT = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const t = q.result.transaction('save', 'readwrite'); t.objectStore('save').put(%s, '%s'); t.oncomplete = () => { q.result.close(); r(true); }; }; })"
+    HAVE = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const g = q.result.transaction('save').objectStore('save').get('%s'); g.onsuccess = () => { q.result.close(); r(g.result?.state?.credit ?? null); }; }; })"
+    SEE = "document.dispatchEvent(new Event('visibilitychange'))"
+    js(PUT % ("{ v: 1, at: 1, state: { v: 3, mode: 'field', runner: 5 } }", "slot1")); js(PUT % ("{ v: 1, at: 1, state: { v: 3, mode: 'field' } }", "slot2")); js(SEE)
+    names = "[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)"
+    check("깨진 저장은 「읽을 수 없음」, 이어하기 때 둔 한 벌이 있으면 그것으로 살림", until(f"{names}[1]?.includes('읽을 수 없음') && !{names}[2].includes('없음')", 15), js(names))
+    js(PICK % "칸 3"); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'"); check("살린 진행으로 이어짐", js("window.__dungeon.state.credit") == 4321)
+    js("window.__dungeon.patch(st => { st.credit = 555; return st; })"); js("Object.defineProperty(document, 'hidden', { get: () => true, configurable: true })"); js(SEE); js("delete document.hidden")
+    ok = False
+    for _ in range(40):
+        ok = js(HAVE % "slot2") == 555
+        if ok: break
+        time.sleep(0.1)
+    check("창을 가리면 바로 저장", ok)
+    js("window.__dungeon.patch(st => { st.credit = 777; return st; })"); js("new BroadcastChannel('cic-dungeon').postMessage({ me: '다른 창', play: 2 })")
+    check("다른 창에서 이어 하면 여기는 저장하고 멈춤", until("document.querySelector('#menu').textContent.includes('다른 창에서 이어 하고 있다')", 15) and js("window.__dungeon.state") is None and js(HAVE % "slot2") == 777)
+    if os.environ.get("SHOT10"): page.screenshot(path=os.environ["SHOT10"])
+    js(PICK % "여기서"); check("여기서 다시 이어 할 수 있음", until("window.__dungeon.state?.credit === 777", 15))
+
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
 sys.exit(1 if fails else 0)

@@ -25,8 +25,20 @@ async function tx(mode, fn) {
   });
 }
 export const loadSave = (i = slot) => tx('readonly', (s) => s.get('slot' + i)).catch(() => null);
-export const writeSave = (state, i = slot) => tx('readwrite', (s) => s.put({ v: 1, at: Date.now(), state: { ...state, fx: [] } }, 'slot' + i)).catch(() => null);
-export const clearSave = (i = slot) => tx('readwrite', (s) => s.delete('slot' + i)).catch(() => null);
+const pack = (state) => ({ v: 1, at: Date.now(), state: { ...state, fx: [] } });
+let onFail = () => {}; export const saveFailed = (fn) => { onFail = fn; };   // 저장이 안 되면 조용히 넘기지 않고 알린다(저장 공간이 찼거나 막힌 때)
+export const writeSave = (state, i = slot) => tx('readwrite', (s) => s.put(pack(state), 'slot' + i)).then(() => true, () => { onFail(); return null; });
+export const clearSave = (i = slot) => tx('readwrite', (s) => { s.delete('slot' + i + 'b'); return s.delete('slot' + i); }).catch(() => null);
+// 이어하기를 누를 때마다 그때의 진행을 한 벌 더 둔다. 저장이 깨져 읽을 수 없으면 그것으로 잇는다
+export const keepCopy = (state, i = slot) => tx('readwrite', (s) => s.put(pack(state), 'slot' + i + 'b')).catch(() => null);
+export const loadCopy = (i = slot) => tx('readonly', (s) => s.get('slot' + i + 'b')).catch(() => null);
+
+// ───────── 창을 둘 열었을 때 ─────────
+// 같은 칸을 두 창에서 하면 서로 덮어써 한쪽 진행이 사라진다. 나중에 이어 한 창이 이어받고, 앞의 창은 마지막으로 저장한 뒤 멈춘다.
+let waitOk = null; const ME = Math.random().toString(36).slice(2), bus = 'BroadcastChannel' in globalThis ? new BroadcastChannel('cic-dungeon') : null;
+const tell = (m) => bus?.postMessage({ me: ME, ...m });
+export function claim(i) { if (!bus) return Promise.resolve(); return new Promise((r) => { waitOk = r; tell({ play: i }); setTimeout(r, 250); }); }   // 앞의 창이 「저장했다」고 답하거나 0.25초가 지나면 읽는다
+export function onTaken(playing, fn) { if (bus) bus.onmessage = async ({ data: m }) => { if (!m || m.me === ME) return; if (m.done === ME) waitOk?.(); else if (m.play === slot && playing()) { await writeSave(playing()); fn(); tell({ done: m.me }); } }; }
 
 // ───────── 저장 파일 ─────────
 const MARK = 'cic-dungeon-save', MAX = 20e6;
