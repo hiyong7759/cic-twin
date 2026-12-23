@@ -77,7 +77,7 @@ web/            뷰어 (index.html·style.css, main.js 연결·루프, terrain·
 scripts/scene/  build_scene.py 의 단계별 모듈 (지형·건물·업장·대장·인허가·실거래·시설·버스·공사 필지·보안등)
 web/vendor/     three.js r170 (CDN 없이 동작)
 scripts/        데이터 파이프라인 (common.py 영역 설정, geo.py 좌표계)
-scripts/qa/     헤드리스 검수 (run_all.sh 일괄 실행, views.py 시점별 스크린샷)
+scripts/qa/     헤드리스 검수 (run_all.sh 일괄 실행(뒤에 base·pad·comfort·view·map 을 붙이면 그 묶음만), views.py 시점별 스크린샷)
 data/raw|cache  수집 원본·중간 결과 (git 제외)
 ```
 

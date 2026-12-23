@@ -4,6 +4,7 @@
 """
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
+from dungeon_soft import ARGS, LITE, SOFT
 
 URL = "http://localhost:8000/dungeon/"
 fails = []
@@ -17,10 +18,11 @@ BAG = """window.__dungeon.patch(st => { const a = st.gear.arm, P = (id, slot, gr
   st.chips.push({ id: 'cc', attr: '열', grade: 1, up: 0 }); return st; })"""
 
 with sync_playwright() as p:
-    soft = sys.platform != "darwin" or os.environ.get("QA_SOFT")
-    b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] if soft else ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"])
+    soft = SOFT
+    b = p.chromium.launch(args=ARGS)
     page = b.new_page(viewport={"width": 1440, "height": 810}); page.set_default_timeout(180000)
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
+    if soft: page.add_init_script(LITE)
     page.add_init_script("if (!sessionStorage.qa) { sessionStorage.qa = 1; localStorage.clear(); } localStorage.setItem('dungeon.view', 'top');")
     # 켜고 끄기에 빈 값을 넘기면 매 장면 켜졌다 꺼진다(처음 안내 카드가 그렇게 깜빡였다) — 검사 내내 그런 호출을 모은다
     page.add_init_script("window.__bad = []; { const T = DOMTokenList.prototype.toggle; DOMTokenList.prototype.toggle = function (c, ...a) { if (a.length && typeof a[0] !== 'boolean' && window.__bad.length < 5) window.__bad.push(c + ' ' + a[0]); return T.call(this, c, ...a); }; }")
@@ -318,7 +320,7 @@ with sync_playwright() as p:
     key("Escape"); js(PICK % "기록"); frames(); check("기록에 등급별 최고가 보임", "2등급77마리" in js("document.querySelector('.records').textContent"), js("document.querySelector('.records').textContent"))
     if os.environ.get("SHOT7"): page.screenshot(path=os.environ["SHOT7"])
     key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "새로 시작"); until("document.querySelector('.fam')"); fst = js("[...document.querySelectorAll('.fam')].map(e => e.textContent)"); vs = page.viewport_size; page.set_viewport_size({"width": 1366, "height": 640}); time.sleep(0.4); cut = js("(() => { const c = document.querySelector('#center'), r = [...c.children].map(e => e.getBoundingClientRect()); return [Math.min(...r.map(q => q.top)), innerHeight - Math.max(...r.map(q => q.bottom))]; })()"); check("낮은 화면에서도 시작 화면이 잘리지 않음", min(cut) >= 0, cut); page.set_viewport_size(vs); time.sleep(0.3)
-    page.keyboard.press("3"); until("window.__dungeon.state?.mode === 'field'"); time.sleep(0.8)
+    page.keyboard.press("3"); until("window.__dungeon.state?.mode === 'field'"); until("!!window.__dungeon.view.keep?.[1]", 10); time.sleep(0.8)
     dg = js("(() => { const v = window.__dungeon.view, q = v.keep?.[1]; if (!q) return null; const u = v.ui, y = (q[1] + q[3]) / 2 / u, x = q[0] / u; return [v.dodge(x, y - 10, y + 10, 100) - x, v.dodge(x + 300, y - 10, y + 10, 100) - x - 300, v.dodge(x - 200, y - 10, y + 10, 100) - x + 200]; })()"); check("이름표가 목표 글을 비켜 서고, 멀리 옮겨야 하면 그대로 둠", dg is not None and dg[0] == -58 and dg[1] == 0 and dg[2] == 0, dg)
     check("시작 팔에 바뀌는 값이 보이고 숫자 키로 고름", "재사용 시간 −20%" in fst[0] and "사거리 +50%" in fst[2] and js("window.__dungeon.state.gear.arm.family") == "사출", fst)
     # 새 판의 문은 모두 그 자리에 서 있고, 길도 그 문까지 난다(첫 화면 뒤의 도시·앞 저장 칸과 문 번호가 같아도)
@@ -387,7 +389,8 @@ with sync_playwright() as p:
     kept = until("document.querySelector('#toasts').textContent.includes('덮어쓰지 않았다')", 15); check("다른 창이 채운 칸은 「새로 시작」이 덮어쓰지 않음", kept and js(HAVE % "slot1") == 4040 and js("window.__dungeon.state") is None and js("document.querySelector('#center').hidden"), js(HAVE % "slot1"))
     js(PICK % "칸 3"); js(PICK % "이어하기"); until("window.__dungeon.state?.credit === 777", 15)
     js("(() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { const q = window.__put.apply(this, a), t = this.transaction; q.addEventListener('success', () => t.abort()); return q; }; })()")
-    key("Escape"); told = until("document.querySelector('#toasts').textContent.includes('저장하지 못했다')", 10); js(PICK % "첫 화면으로"); out = until("document.querySelector('#menu .logo')", 10); js("(() => { IDBObjectStore.prototype.put = window.__put; })()")
+    js("(() => { window.__told = false; new MutationObserver(() => { if (document.querySelector('#toasts').textContent.includes('저장하지 못했다')) window.__told = true; }).observe(document.querySelector('#toasts'), { childList: true, subtree: true }); })()")   # 알림은 2.6초만 떠 있다
+    key("Escape"); told = until("window.__told", 10); js(PICK % "첫 화면으로"); out = until("document.querySelector('#menu .logo')", 10); js("(() => { IDBObjectStore.prototype.put = window.__put; })()")
     check("저장이 확정 때 실패해도 알리고 첫 화면으로 나감", told and out, (told, out)); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'", 15)
 
     # ── 새 판 알림 ──
@@ -598,9 +601,9 @@ with sync_playwright() as p:
     check("기둥 뒤에 선 몹이 보임", hid[0] == hid[1] == 4, hid)
     js("window.__dungeon.act({t:'leave'})"); frames(); check("벽이나 구석에 서도 화면이 방으로 차고, 러너가 표시에 가리지 않음", not any(h for h, _ in edge) and max(v for _, v in edge) < 0.3, edge)
     # 못 움직이는 까닭이 러너 위에 뜨고, 상태 그림에 이름이 있다
-    js("window.__dungeon.act({t:'quick',tier:1})"); until("window.__dungeon.state.run?.phase === 'fight'", 8); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.runner.st.off = 40; s.runner.st.inf = 80; s.runner.st.heat = 50; return s; })"); page.wait_for_timeout(300)
+    js("window.__dungeon.act({t:'quick',tier:1})"); until("window.__dungeon.state.run?.phase === 'fight'", 8); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.runner.st.off = 40; s.runner.st.inf = 80; s.runner.st.heat = 50; return s; })"); until("window.__dungeon.view.stopped === '꺼짐' && document.querySelector('#buffs').textContent.includes('꺼짐')", 2); page.wait_for_timeout(300)
     gapt = js("[false, true].map(f => { const c = document.body.classList, w = c.contains('fpson'); c.toggle('fpson', f); const t = document.querySelector('#toasts').getBoundingClientRect().top - Math.max(...[...document.querySelectorAll('#buffs small')].map(e => e.getBoundingClientRect().bottom)); c.toggle('fpson', w); return t; })"); check("폭주의 알림이 상태 그림 아래에 뜸", min(gapt) >= 0, gapt)
-    s1 = js("[window.__dungeon.view.stopped, document.querySelector('#buffs').textContent]"); js("window.__dungeon.patch(s => { Object.assign(s.runner.st, { off: 0, shock: 0, stun: 0 }); return s; })"); page.wait_for_timeout(200); s2 = js("window.__dungeon.view.stopped"); js("window.__dungeon.act({t:'leave'})"); frames()
+    s1 = js("[window.__dungeon.view.stopped, document.querySelector('#buffs').textContent]"); js("window.__dungeon.patch(s => { Object.assign(s.runner.st, { off: 0, shock: 0, stun: 0 }); return s; })"); until("window.__dungeon.view.stopped !== '꺼짐'", 5); s2 = js("window.__dungeon.view.stopped"); js("window.__dungeon.act({t:'leave'})"); frames()
     check("움직이지 못하는 까닭이 러너 위에 뜨고, 상태 그림에 이름이 붙음", s1[0] == "꺼짐" and s2 != "꺼짐" and all(k in s1[1] for k in ("꺼짐", "감염", "과열", "%")), [s1, s2])
     check("켜고 끄기에 빈 값을 넘기지 않음", not js("window.__bad"), js("window.__bad"))
     check("콘솔 오류 없음", not errs, errs[:3])

@@ -174,9 +174,9 @@ function act(a) {
 const pausedNow = () => menu.on || !!still;
 // 싸우다 끊은 판을 이어 하면, 화면이 다 켜질 때까지 멈춰 있다가 아무 단추나 누르면 흐른다(DGE-10) — 화면이 아직 검은데 맞거나, 손을 올리기 전에 싸움이 시작되지 않게
 let still = null;
-const stillReady = () => still && still.n >= 20 && performance.now() - still.t > 700;
-function wake() { if (!stillReady() || menu.on) return; still = null; renderHud(true); }
-function stillStep() { if (!still) return; still.n++; if (menu.on || !fighting()) still = null; else if (keys.size || (dev.pad && (pad.mx || pad.my || pad.btn.some(Boolean)))) wake(); }
+const stillFor = () => performance.now() - still.t, stillReady = () => still.n >= 20 || (still.n >= 3 && stillFor() > 1500);   // 시점이 자리 잡을 스무 장. 화면이 느린 컴퓨터는 1.5초면 넘어간다
+function wake() { if (!still || menu.on || stillFor() < 700) return; if (!stillReady()) { still.want = true; return; } still = null; renderHud(true); }   // 0.7초 안의 것은 「이어하기」를 누른 손이다. 그 뒤에 누른 것은 아직 자리가 안 잡혔어도 기억했다가 시작한다 — 버리면 눌러도 반응이 없는 것으로 보인다
+function stillStep() { if (!still) return; still.n++; if (menu.on || !fighting()) still = null; else if (still.want || keys.size || (dev.pad && (pad.mx || pad.my || pad.btn.some(Boolean)))) wake(); }
 // 폭주 박자(sfx.js MUSIC): 싸우는 동안만 깔리고, 30초마다 두꺼워지고, 카드를 고르는 동안 작아진다. 끝 10초는 초읽기
 let tickAt = 0;
 function beat() {

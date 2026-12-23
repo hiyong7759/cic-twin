@@ -4,6 +4,7 @@
 """
 import os, sys, time
 from playwright.sync_api import sync_playwright
+from dungeon_soft import ARGS, LITE, SOFT
 
 URL = "http://localhost:8000/dungeon/"
 fails = []
@@ -13,9 +14,10 @@ def check(name, ok):
     if not ok: fails.append(name)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] if sys.platform == "darwin" and not os.environ.get("QA_SOFT") else ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    b = p.chromium.launch(args=ARGS)
     page = b.new_page(viewport={"width": 1600, "height": 900})
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
+    if SOFT: page.add_init_script(LITE)
     page.add_init_script("""
       window.__pad = { connected: true, axes: [0,0,0,0], buttons: Array.from({length:17}, () => ({pressed:false, value:0})) };
       window.__rumbles = []; window.__pad.vibrationActuator = { playEffect: (t, o) => { window.__rumbles.push(o); return Promise.resolve(); } };
@@ -26,7 +28,7 @@ with sync_playwright() as p:
     page.goto(URL, timeout=180000)
     page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
     def until(expr, limit=40, step=0.25):
-        t = time.time()
+        t = time.time(); limit *= 4 if SOFT else 1   # 그래픽카드가 없는 컴퓨터는 더 기다린다
         while time.time() - t < limit:
             if page.evaluate(expr): return True
             time.sleep(step)
@@ -167,7 +169,7 @@ with sync_playwright() as p:
     # 30초 카드: 방향키로 고르고 A(RSH-03). 29.9초까지 건너뛰고 본다
     page.evaluate("window.__dungeon.patch(st => { st.run.time = Math.round(30 / window.__dungeon.ctx.dt) - 3; return st; })")
     until("document.querySelector('#center').dataset.kind === 'grow'", 20)
-    press(15, done="document.querySelectorAll('#center .fam')[2].classList.contains('on')")
+    until("document.querySelectorAll('#center .fam').length >= 3", 20); press(15, done="document.querySelectorAll('#center .fam')[2]?.classList.contains('on')")
     check("카드를 옮기면 흰 테두리도 같이 옮겨 한 장만 고른 것으로 보임", page.evaluate("[...document.querySelectorAll('#center .fam')].map(e => +e.classList.contains('pf')).join('')") == '001')
     time.sleep(0.8)   # 카드가 들어오는 동안은 게임이 단추를 받지 않는다(싸우다 잘못 누르지 않게)
     want = page.evaluate("window.__dungeon.state.run.cards[2]"); press(0, done="window.__dungeon.state.run.phase === 'fight'")
