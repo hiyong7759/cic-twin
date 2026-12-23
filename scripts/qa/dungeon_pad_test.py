@@ -149,7 +149,8 @@ with sync_playwright() as p:
     until("window.__dungeon.state.run.phase === 'loot'", 20); press(0, done="window.__dungeon.state.run.opened")
     until("document.querySelector('#center').dataset.kind === 'clear'", 20); time.sleep(0.6); press(0)
     check("상자를 A 로 열면 보상이 뜨고, 한 번 더 누르면 단추까지 다 나옴", until("document.querySelectorAll('#center .wait').length === 0 && !!document.querySelector('#center button.pf')", 5))
-    press(1, done="document.querySelector('#center').hidden"); page.evaluate("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight' && window.__dungeon.state.cb.mobs.length > 0", 30)
+    press(1, done="document.querySelector('#center').hidden"); page.evaluate("window.__dungeon.patch(st => { st.ground = []; return st; })"); frames(4)
+    said = page.evaluate("document.querySelector('#prompt').textContent"); press(3, done="document.querySelector('#center').dataset.kind === 'quick'"); check("끝난 판에서 Y 로 등급을 골라 이어서 함", "한 판 더" in said and page.evaluate("document.querySelector('#center').dataset.kind") == "quick"); press(0, done="window.__dungeon.state.run?.phase === 'fight'"); until("window.__dungeon.state.run?.phase === 'fight' && window.__dungeon.state.cb.mobs.length > 0", 30)
     page.evaluate("""window.__dungeon.patch(st => {
       st.runner.hp = 60; st.cb.mobs.forEach(m => { m.x = st.runner.x + 0.5; m.y = st.runner.y; m.cd = 0; }); return st; })""")
     check("맞으면 패드가 진동함", until("window.__rumbles.length > 0", 20))

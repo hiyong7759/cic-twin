@@ -839,7 +839,7 @@ function renderHud(force) {
     const i = +e.dataset.i, id = slotSkill(i); if (!id) continue;
     const cd = R.cds[id] || 0, full = skillCd(state, ctx, id) / ctx.dt;
     const cdEl = e.querySelector('.cd'); cdEl.style.setProperty('--p', Math.max(0, Math.min(1, cd / full)) * 100 + '%');
-    const left = cd * ctx.dt, txt = left >= 0.1 ? (left >= 10 ? String(Math.ceil(left)) : left.toFixed(1)) : '';   // 남은 재사용 시간(초)
+    const left = cd * ctx.dt, txt = full * ctx.dt >= 1 && left >= 0.1 ? (left >= 10 ? String(Math.ceil(left)) : left.toFixed(1)) : '';   // 남은 재사용 시간(초). 1초가 안 되는 기본 공격은 숫자가 깜빡이기만 해서 그늘로만 보인다
     if (cdEl.textContent !== txt) cdEl.textContent = txt;
     if (e._cd > 0 && cd <= 0 && full > 0.5 / ctx.dt) { e.classList.remove('ready'); void e.offsetWidth; e.classList.add('ready'); }   // 다시 쓸 수 있게 되는 순간 반짝
     e._cd = cd;
@@ -1644,7 +1644,7 @@ function applyOpt(k, v) {
   if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
   else if (k === 'hWay') view.wayShow = v; else if (k === 'hMap' || k === 'hGoal' || k === 'hMenu') document.body.classList.toggle('no-' + k, !v); else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
-  else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;
+  else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') { $('#fps').hidden = !v; document.body.classList.toggle('fpson', v); }
 }
 
 // ───────── 마우스를 올리면 뜨는 설명 ─────────

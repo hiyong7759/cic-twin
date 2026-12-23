@@ -366,6 +366,10 @@ with sync_playwright() as p:
     page.wait_for_selector("#menu .mrow", timeout=180000); until(TITLE); js(PICK % "이어하기")
     check("그래픽이 끊기면 저장하고 알리며, 다시 열면 이어짐", lost and until("window.__dungeon.state?.credit === 888", 20), (lost, js("window.__dungeon.state?.credit")))
 
+    # 싸움 화면: 1초가 안 되는 기본 공격은 숫자 없이 그늘만, 효과 그림은 초당 장면 수 글자와 겹치지 않는다
+    js("window.__dungeon.view && import('/dungeon/options.js').then(m => m.setOpt('fps', true))"); js("window.__dungeon.patch(s => { s.runner.cds['기본 공격'] = 6; s.jobData = 5; if (s.equipped[0]) s.runner.cds[s.equipped[0]] = 60; return s; })"); page.wait_for_timeout(60)
+    cd = js("[document.querySelectorAll('#skillBar .cd')[0].textContent, window.__dungeon.state.equipped.length ? document.querySelectorAll('#skillBar .cd')[1].textContent : '1', document.querySelector('#buffs').getBoundingClientRect().top - document.querySelector('#fps').getBoundingClientRect().bottom]"); check("기본 공격 칸은 숫자가 깜빡이지 않고, 효과 그림이 장면 수 글자 아래에 놓임", cd[0] == "" and cd[1] != "" and cd[2] >= 0, cd)
+    js("import('/dungeon/options.js').then(m => m.setOpt('fps', false))"); js("window.__dungeon.patch(s => { s.jobData = 0; return s; })")
     # 건물 조사: 연 상자 수가 보이고, 지식 창이 모으는 방법을 알려 준다
     if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")
     js("(() => { for (const x of document.querySelectorAll('#panelL .x, #panelR .x')) x.click(); const D = window.__dungeon, b = D.ctx.city.buildings.find(b => b.doors.length && D.ctx.city.at(b.doors[0][0] - b.doors[0][2] * 2, b.doors[0][1] - b.doors[0][3] * 2) === b.id + 2 && !D.state.surveyed[b.id]), d = b.doors[0]; window.__b = b; D.patch(s => { s.runner.x = d[0] - d[2] * 2; s.runner.y = d[1] - d[3] * 2; return s; }); })()"); page.wait_for_timeout(600)
