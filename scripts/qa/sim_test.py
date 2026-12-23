@@ -69,7 +69,10 @@ def place_one(pg, card, check=False):
     pos = pg.evaluate(FIND, card)
     if not pos: pg.keyboard.press("Escape"); return False
     if check:
-        pg.mouse.move(pos[0], pos[1]); pg.wait_for_timeout(250)
+        for _ in range(5):                                                 # 다음 장을 그릴 때 뜬다. 검사 기계는 한 장에 2~3초 걸리고 그새 카메라가 마저 멈추며 자리가 어긋난다 → 자리를 다시 찾아 올려 본다
+            pos = pg.evaluate(FIND, card) or pos; pg.mouse.move(pos[0], pos[1])
+            try: pg.wait_for_function("__sim.ghost != null", timeout=6000); break
+            except Exception: pass
         need(S(pg, "ghost") is not None, "SCN-04 지도 위에 올리면 건물 모형이 미리 떠 보인다")
     pg.mouse.click(pos[0], pos[1]); pg.wait_for_timeout(350)
     add = pg.locator('.vp [data-k="add"]')
