@@ -24,6 +24,7 @@ export const menu = {
     if (dy) { const n = rows.length; if (!n) return void (box.querySelector('.mbody').scrollTop += dy * 160); s.at = (s.at + dy + n) % n; focus(); sound('move'); } else if (dx) step(rows[s.at], dx);
   },
   ok() { const r = rows[top()?.at]; if (!r) return; if (r.run) { sound('ok'); r.run(); } else if (r.opts) step(r, 1, true); },
+  undo() { const r = rows[top()?.at]; if (off(r)) { r.set(r.def); if (r.el.isConnected) show(r); sound('back'); } },   // 고른 줄만 처음 값으로
   tab(d) { const s = top(), n = pages[s?.id]?.tabs?.length; if (!n) return; s.tab = (s.tab + d + n) % n; s.at = 0; sound('move'); this.paint(); },
   scroll(px) { const b = box?.querySelector('.mbody'); if (b) b.scrollTop += px; },
   get legend() { const s = top(), p = s && pages[s.id]; if (!p) return ''; return `{ok} 고르기${p.stay ? '' : ' · {back} 뒤로'}${p.tabs ? ' · {tabL}{tabR} 갈래' : ''}${rows.some((r) => !r.run) ? ' · {lr} 값 바꾸기' : ''}`; },
@@ -40,9 +41,12 @@ export const menu = {
 
 function focus(quiet) {
   const s = top(); if (!s) return;
-  rows.forEach((r, i) => r.el.classList.toggle('at', i === s.at)); const r = rows[s.at]; box.querySelector('.mnote').replaceChildren(...rich(r?.note || ''));
+  rows.forEach((r, i) => r.el.classList.toggle('at', i === s.at)); const r = rows[s.at]; say(r);
   if (r && !quiet) r.el.scrollIntoView({ block: 'nearest' });
 }
+// 처음 값(def)이 있는 줄은 값을 바꾸면 점이 붙고, 아래 설명에 처음 값과 되돌리는 키가 나온다 — 무엇을 건드렸는지 찾아 헤매지 않게
+const off = (r) => r?.def !== undefined && r.get() !== r.def, word = (r, v) => (r.opts ? (r.opts.find((o) => o[0] === v) || r.opts[0])[1] : v + '%');
+function say(r) { box.querySelector('.mnote').replaceChildren(...rich((r?.note || '') + (off(r) ? ` (처음 값: ${word(r, r.def)} · {undo} 되돌리기)` : ''))); }
 function draw(r, i) {
   const e = r.el = mk(r.run ? 'button' : 'div', 'mrow' + (r.cls ? ' ' + r.cls : ''), mk('span', 'mname', r.name)); r.i = i;
   e.addEventListener('pointerenter', () => { if (document.body.classList.contains('pad')) return; const s = top(); if (s.at !== i) { s.at = i; focus(true); sound('move'); } });
@@ -57,7 +61,7 @@ function draw(r, i) {
   show(r); return e;
 }
 function show(r) {
-  const v = r.get(); if (r.opts) { r.out.textContent = (r.opts.find((o) => o[0] === v) || r.opts[0])[1]; return; }
+  const v = r.get(); r.el.classList.toggle('off', off(r)); if (rows[top()?.at] === r && box.querySelector('.mnote')) say(r); if (r.opts) { r.out.textContent = word(r, v); return; }
   r.range.value = v; r.range.style.setProperty('--v', ((v - r.min) / (r.max - r.min)) * 100 + '%'); r.out.textContent = v + '%';
 }
 function step(r, d, wrap) {

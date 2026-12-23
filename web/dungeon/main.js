@@ -37,7 +37,7 @@ const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === norm(c));
 const boundLabel = (k) => { const w = /^[^( ]+/.exec(k)?.[0], a = Object.keys(BIND_DEF).find((q) => codeLabel(BIND_DEF[q]) === w); return a && (w === k || k[w.length] === '(') ? codeLabel(bind[a]) + k.slice(w.length) : k; };
 function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
 syncKeyNames();
-const KB_FIXED = { esc: 'Esc', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', boost: 'Shift+클릭', ok: 'Enter', back: 'Esc', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
+const KB_FIXED = { esc: 'Esc', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', boost: 'Shift+클릭', ok: 'Enter', back: 'Esc', undo: 'R', lr: '← →', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
 setKeyboardNames((a) => KEY_NAME[a] ?? (bind[a] ? codeLabel(bind[a]) : KB_FIXED[a]));   // 화면의 단추 표시(keys.js)에 지금 키보드 이름을 준다
 let rebindPad = null;   // 바꾸는 중인 패드 동작
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
@@ -388,7 +388,7 @@ function padPanel(i) {
   else if (i === 4 || i === 5) { const at = TABS.indexOf(openL || 'inv'); if (at < 0) return; const t = TABS[(at + (i === 4 ? -1 : 1) + TABS.length) % TABS.length]; openL = t === 'inv' ? null : t; openR = t === 'inv' ? 'inv' : null; pcur.fresh = false; hideTip(); renderPanels(); SFX.ui(); }
   else if (i >= 12 && i <= 15) padSnap(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0);
 }
-function padMenu(i) { if (i === 0) menu.ok(); else if (i === 1 || (i === 9 && menu.page !== 'title')) i === 9 ? (menu.has('title') ? menu.back() : menu.close()) : menu.back(); else if (i === 4 || i === 5) menu.tab(i === 4 ? -1 : 1); else if (i >= 12 && i <= 15) menu.nav(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0); }
+function padMenu(i) { if (i === 0) menu.ok(); else if (i === 2) menu.undo(); else if (i === 1 || (i === 9 && menu.page !== 'title')) i === 9 ? (menu.has('title') ? menu.back() : menu.close()) : menu.back(); else if (i === 4 || i === 5) menu.tab(i === 4 ? -1 : 1); else if (i >= 12 && i <= 15) menu.nav(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0); }
 const mid = (e) => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
 // 그 방향에서 가장 곧고 가까운 칸
 function nextTo(list, x, y, dx, dy) { let best = null, bs = 1e9; for (const e of list) { const [a, b] = mid(e), f = (a - x) * dx + (b - y) * dy, q = Math.abs((a - x) * dy) + Math.abs((b - y) * dx); if (f < 6) continue; const v = f + q * 2.2; if (v < bs) { bs = v; best = e; } } return best; }
@@ -526,7 +526,7 @@ function bindInput() {
     if (menu.on) {   // 메뉴: 화살표·WASD 로 줄과 값, Enter·Space 확인, Esc 뒤로, Q·E 갈래
       e.preventDefault(); if (rebinding) return finishRebind(e.code);
       const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
-      if (d) menu.nav(...d); else if (e.code === 'Enter' || e.code === 'Space') menu.ok(); else if (e.code === 'Escape' || e.code === 'Backspace') menu.back(); else if (e.code === 'KeyQ' || e.code === 'KeyE') menu.tab(e.code === 'KeyQ' ? -1 : 1); return;
+      if (d) menu.nav(...d); else if (e.code === 'Enter' || e.code === 'Space') menu.ok(); else if (e.code === 'Escape' || e.code === 'Backspace') menu.back(); else if (e.code === 'KeyQ' || e.code === 'KeyE') menu.tab(e.code === 'KeyQ' ? -1 : 1); else if (e.code === 'KeyR') menu.undo(); return;
     }
     if (boxOpen() && $('#center').dataset.kind !== 'grow' && !rebinding) {   // 상자: 화살표로 옮기고 Enter 로 누르고 Esc 로 닫는다(패드와 같은 길)
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code], k = $('#center').dataset.kind;
@@ -1396,7 +1396,7 @@ const HOLD = [[false, '누르는 동안'], [true, '누를 때마다']];
 const ONOFF = [[false, '끔'], [true, '켬']];
 const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set, opts });
 const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get, set, min, max, step });
-const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
+const optPick = (k, name, note, opts) => ({ ...pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), def: DEF[k] }), optNum = (k, name, note, ...r) => ({ ...numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r), def: DEF[k] });
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
 const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
