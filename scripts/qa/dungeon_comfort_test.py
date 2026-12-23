@@ -353,6 +353,10 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(s => { s.run.phase = 'loot'; s.run.opened = false; s.cb.mobs = []; for (const [i, x] of [1, 16].entries()) s.ground.push({ id: 'left' + i, kind: 'credit', v: 5, x: s.runner.x + x, y: s.runner.y, where: 'rift' }); return s; })"); frames(); time.sleep(0.4)
     end = js("[document.querySelector('.objective .left')?.textContent, document.querySelectorAll('#edges .drop').length, document.querySelector('.target .tname').textContent, getComputedStyle(document.querySelector('.target .tbar')).display]")
     check("버틴 뒤 줍지 않은 것의 수와 화면 밖 방향이 보이고 0초 막대는 사라짐", end == ["줍지 않은 것 2개", 1, "버티기 성공", "none"], end)
+    # 남은 것이 있으면 F 한 번에 나가지 않는다. 다 주우면 이어서 한 판 더 할 수 있다고 알려 준다
+    js("window.__dungeon.patch(s => { s.run.opened = true; s.ground.find(d => d.id === 'left0').x = s.runner.x + 14; return s; })"); time.sleep(0.5); say = js("document.querySelector('#prompt').textContent"); key("f"); time.sleep(0.3); stay = js("window.__dungeon.state.mode")
+    js("window.__dungeon.patch(s => { window.__g = s.ground; s.ground = []; return s; })"); time.sleep(0.4); done = js("document.querySelector('#prompt').textContent"); check("줍지 않은 것이 있으면 한 번에 나가지 않음", "줍지 않은 것 2개" in say and "두 번" in say and stay == "rift" and "한 판 더" in done, [say, stay, done])
+    js("window.__dungeon.patch(s => { s.ground = window.__g; return s; })"); time.sleep(3); key("f"); time.sleep(0.3); js("document.body.dataset.x = window.__dungeon.state.mode"); key("f"); time.sleep(0.5); check("이어서 두 번 누르면 두고 나감", js("[document.body.dataset.x, window.__dungeon.state.mode]") == ["rift", "field"])
     js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); js("window.__dungeon.patch(st => { st.credit = 888; return st; })"); frames()
     js("window.__dungeon.view.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
     lost = until("document.querySelector('#msg').classList.contains('bad') && !document.querySelector('#msg').hidden && document.querySelector('#msg').textContent.includes('저장')", 15); time.sleep(1)

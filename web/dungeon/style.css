@@ -353,6 +353,8 @@ body.calm #vig, body.calm #vig.low, body.calm .rays, body.calm .centerbox.grow .
 
 /* 행동 기록 창(SKL-15): 팔각형 그래프, 행동마다 단계·보상, 고른 러너 켜짐. 직업 지도 등급 줄 */
 .growtop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; } .growtop .radar { flex: 1 1 280px; } .growtop .card { flex: 1 1 170px; }
+body.boxed #over { opacity: 0; transition: opacity .15s; }   /* 가운데 창 뒤로 물건 이름표가 비쳐 글자와 겹치지 않게 */
+.centerbox p.left { color: var(--gold); font-weight: 700; }
 .panel .src { font-size: 12px; opacity: .85; }
 .radar { margin: 4px 0 6px; } .radar.small { width: min(340px, 100%); margin-inline: auto; }
 .card.grow .t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; white-space: nowrap; }   /* 보상 글이 길면 이름 아래 줄로 */
