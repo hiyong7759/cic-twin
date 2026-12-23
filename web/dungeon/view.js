@@ -571,9 +571,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       let [sx, sy, ok] = this.at(n.x, n.y, 2.2); if (!ok) continue;
       g.font = '700 13px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
       const txt = n.name, w = g.measureText(txt).width + 14; sx = this.dodge(sx, sy - 34, sy + 1, w);
-      g.fillStyle = 'rgba(6,3,16,.8)'; g.fillRect(sx - w / 2, sy - 19, w, 20);
+      g.fillStyle = 'rgba(6,3,16,.8)'; g.fillRect(sx - w / 2, sy - 35, w, 36);
       g.fillStyle = '#ffffff'; g.fillText(txt, sx, sy - 3);
-      g.font = '600 11px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.fillStyle = '#9a94c8'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.role, sx, sy - 21); g.fillText(n.role, sx, sy - 21);
+      g.font = '600 11px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.fillStyle = '#ffb066'; g.fillText(n.role, sx, sy - 21);
     }
     // 불 켜진 문 이름표(등급·나에게 맞는지), 보상 상자 이름표
     const tag = (x, y, h, txt, c) => { const [sx, sy, ok] = this.at(x, y, h); if (!ok) return; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; const w = g.measureText(txt).width + 18; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 23, w, 23); g.strokeStyle = c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2 + .5, sy - 22.5, w - 1, 22); g.fillStyle = c; g.fillText(txt, sx, sy - 4); };

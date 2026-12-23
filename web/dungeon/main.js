@@ -930,8 +930,9 @@ function renderHud(force) {
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = '{pick}', tap = dev.pad ? '' : '누르거나 ';
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
   const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
-  pr.hidden = !(near || out || ptx) || !$('#center').hidden;
-  const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
+  const who = !ptx && !near && !out && state.mode === 'field' && !lootNear() && npcNear();   // 앞에 선 동네 사람: 문과 같이 키를 알려 준다
+  pr.hidden = !(near || out || ptx || who) || !$('#center').hidden;
+  const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : who ? `${who.name} · ${tap}${pk} 로 말 걸기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
   $('#view').style.cursor = mapDrag?.on ? 'grabbing' : riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
   keepOut(performance.now()); edgeMarks(); coachTick(); heldBanner();
@@ -1025,15 +1026,25 @@ function riftBox(r) {
 // 말하는 사람의 얼굴을 가리지 않게 화면 아래쪽에 뜬다(style.css)
 const SIDE8 = ['동', '북동', '북', '북서', '서', '남서', '남', '남동'];
 const whereTo = (g) => { const R = state.runner, dx = g.x - R.x, dy = g.y - R.y; return `${SIDE8[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]}쪽으로 ${Math.round(Math.hypot(dx, dy))} m`; };
+// 말을 걸면 지금 내 형편을 함께 말해 준다: 공방은 강화할 수 있는 것, 쉼터는 닳은 것 — 창을 열어 봐야 아는 헛걸음이 없게
+function npcSay(n) {
+  if (n.role === '쉼터') { const R = state.runner, F = ctx.C['cbt.flask_max'], hp = maxHp(state, ctx), [a, b] = (R.flasks || [0, 0]).map(Math.floor); return R.hp >= hp && a >= F && b >= F ? '지금은 체력도 물약도 다 차 있네.' : `지금 체력 ${Math.floor(R.hp)} / ${hp}, 물약은 ${a}모금과 ${b}모금 남았네.`; }
+  if (n.role !== '공방') return '';
+  const on = ['arm', 'skin', 'nerve'].filter((k) => state.gear[k]), can = on.filter((k) => canUp(state.gear[k])).map((k) => PART_NAME[k]), bag = allItems().filter(canUp).length;
+  if (can.length || bag) return `지금 강화할 수 있는 것: ${[...(can.length ? [`끼운 ${can.join('·')}`] : []), ...(bag ? [`가방의 ${bag}개`] : [])].join(', ')}.`;
+  const c = on.map((k) => state.gear[k]).filter((it) => it.up < ctx.C['ger.max_upgrade']).map((it) => upgradeCost(state, ctx, it)).sort((p, q) => p.credit - q.credit)[0]; if (!c) return '';
+  return `지금은 모자라. 가장 싼 강화가 크롬 ${c.credit}, 재료 ${c.mat}개야. (가진 것 크롬 ${Math.floor(state.credit)}, 재료 ${Object.values(state.materials).reduce((m, v) => m + Math.floor(v), 0)}개)`;
+}
 function npcBox(n) {
   const R = state.runner, near = nearGate(state, R.x, R.y), away = (g) => Math.hypot(g.x - R.x, g.y - R.y);
   const fit = near?.kind ? gatesOf(state).filter((g) => g.found && fitOf(state, ctx, g.tier) === '알맞음').sort((a, b) => away(a) - away(b))[0] : null, two = fit && fit.id !== near.id;
   const go = (g, t, cls) => el('button', { class: cls, on: () => { closeCenter(); setMark({ x: g.x, y: g.y }); toast(`${gateName(g)}까지 길을 표시했다 — 흰 화살표를 따라간다`); } }, t);
-  const btns = n.role === '공방' ? [el('button', { class: 'primary', on: () => { closeCenter(); if (!openR) togglePanel('inv'); } }, '부품 손보기 (가방)')]
+  const some = n.role === '공방' && !dev.pad && [...['arm', 'skin', 'nerve'].map((k) => state.gear[k]).filter(Boolean), ...allItems()].some(canUp), bag = (up) => { closeCenter(); if (openR !== 'inv') togglePanel('inv'); if (up && !armedUpgrade) armUp(); };
+  const btns = n.role === '공방' ? [some ? el('button', { class: 'primary', on: () => bag(true) }, '강화할 것 고르기') : null, el('button', { class: some ? '' : 'primary', on: () => bag() }, '부품 손보기 (가방)')]
     : n.role === '쉼터' ? [el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'talk', npc: n.id }); } }, '쉬기 — 체력·물약 채움')]
     : near ? [go(near, two ? '가까운 문 길 표시' : '길 표시', two ? '' : 'primary'), two ? go(fit, '알맞은 문 길 표시', 'primary') : null] : [];
   const news = n.role === '소식' && near ? [el('p', {}, `제일 가까운 불 켜진 문은 「${gateName(near)}」, ${whereTo(near)}야.`), two ? el('p', {}, `지금 네 힘에는 「${gateName(fit)}」이 알맞아. ${whereTo(fit)}.`) : null] : [];
-  center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), ...news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
+  center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), npcSay(n) ? el('p', { class: 'now' }, npcSay(n)) : null, ...news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
 }
 // 바로 입장(CTY-09, 테스트 기간): 걸어가지 않고 등급만 골라 들어간다. 끝난 판·쓰러진 판에서도 열려 도시로 나가지 않고 이어서 한다
 const canQuick = () => !!ctx.C['rsh.test_open'] && !!state && !opening && (state.mode === 'field' || (isRush(state) && (state.run.dead || state.run.opened)));

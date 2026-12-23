@@ -235,7 +235,7 @@ button.tier:disabled { opacity: .6; border-color: #4a3a8a; background: #0f0926; 
 .gain { display: flex; justify-content: center; gap: 10px; margin: 14px 0; } .gain .cur { width: 92px; height: 68px; cursor: var(--cur-arrow, default); } .gain svg { width: 36px; height: 36px; }
 .centerbox.npc { border-color: #7dffb0; background: radial-gradient(ellipse at 50% 0, #0f4a38, #0d0824 65%); }
 .centerbox.npc h2::after { background: linear-gradient(90deg, transparent, #7dffb0, transparent); }
-.centerbox.npc .role { color: #9ff0c4; font-size: 13px; margin-top: -2px; }
+.centerbox.npc .role { color: #9ff0c4; font-size: 13px; margin-top: -2px; } .centerbox.npc .now { color: #ffe6a8; }
 
 /* 처음 화면: 화면을 다 쓰고, 팔 부품 넷을 큰 카드로 고른다 */
 .centerbox.start { inset: 0; transform: none; max-width: none; max-height: none; border: 0; box-shadow: none; padding: calc(4 * var(--vh)) calc(4 * var(--vw)); display: grid; align-content: center; justify-items: center; background: radial-gradient(ellipse 70% 60% at 50% 105%, rgba(255,43,214,.34), transparent), radial-gradient(ellipse 60% 50% at 50% -5%, rgba(25,120,255,.3), transparent), rgba(7,4,26,.93); }
@@ -335,7 +335,7 @@ body.calm #vig, body.calm #vig.low, body.calm .rays, body.calm .centerbox.grow .
 #banner { position: fixed; left: 0; right: 0; top: calc(17 * var(--vh)); text-align: center; pointer-events: none; opacity: 0; transform: scale(1.08); transition: opacity .5s, transform .6s; z-index: 30; }
 #banner.on { opacity: 1; transform: scale(1); }
 #banner .bt { display: inline-block; font-size: 38px; font-weight: 800; letter-spacing: .06em; color: #ffb36b; text-shadow: 0 0 18px rgba(255,120,40,.7), 0 2px 0 #000; padding: 4px 70px; border-block: 1px solid; border-image: linear-gradient(90deg, transparent, rgba(255,160,80,.8), transparent) 1; background: linear-gradient(90deg, transparent, rgba(10,4,20,.8), transparent); }
-#banner .bs { margin-top: 6px; color: #e6dcff; font-size: 15px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+#banner .bs { width: fit-content; margin-inline: auto; padding: 3px 60px 4px; background: linear-gradient(90deg, transparent, rgba(6,3,16,.82) 18% 82%, transparent); margin-top: 6px; color: #e6dcff; font-size: 15px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
 #banner.small .bt { font-size: 24px; color: #ffe66b; text-shadow: 0 0 12px rgba(255,220,80,.5), 0 2px 0 #000; }
 #banner.dead .bt { color: #ff4a5e; text-shadow: 0 0 18px rgba(255,30,60,.7), 0 2px 0 #000; border-image: linear-gradient(90deg, transparent, rgba(255,60,80,.8), transparent) 1; }
 
