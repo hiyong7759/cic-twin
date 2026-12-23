@@ -8,8 +8,9 @@ import { gableRoof } from "./roof.js";
 import { KIND, FLOOR_COL, FRONT_H, DETAIL, frontTex, frontLit, SIGN } from "./building-tex.js";
 import { FXK } from "./fxkinds.js";
 
-/** 건물 레이어 묶음을 만든다. 장면(scene)에 건물 그룹을 올리고, 건물 목록·색칠 도구를 돌려준다 */
-export function createBuildings({ scene, Y }) {
+/** 건물 레이어 묶음을 만든다. 장면(scene)에 건물 그룹을 올리고, 건물 목록·색칠 도구를 돌려준다.
+ *  widen: 건물마다 제 중심 기준으로 옆으로만 늘리는 배율(/sim 게임 필름 SCN-06, 지도 뷰어는 1) */
+export function createBuildings({ scene, Y, widen = 1 }) {
   const layer = (role) => ({ P: [], N: [], U: [], n: 0, ranges: [], role });
   const push = (L, g, grp) => {
     L.P.push(g.attributes.position.array.subarray(grp.start * 3, (grp.start + grp.count) * 3));
@@ -51,12 +52,18 @@ export function createBuildings({ scene, Y }) {
   const frontMat = litMat(frontTex, frontLit), detailMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 
+  // 옆으로만 늘린 사본(외곽선·난간·옥상 설비 위치를 건물 중심 기준으로)
+  function widened(b) {
+    const [cx, cn] = b.c, f = ([x, n, ...r]) => [cx + (x - cx) * widen, cn + (n - cn) * widen, ...r];
+    return { ...b, polys: b.polys.map((rs) => rs.map((r) => r.map(f))), par: b.par && b.par.map(f), eq: b.eq && b.eq.map(f) };
+  }
   // 조각 하나의 건물을 만들어 bgroup 에 더한다. 반환: { group, idxs(B 번호들), lod(가까울 때만 그리는 메쉬들) }
   function addBuildings(list) {
     const wallL = Object.fromEntries(Object.keys(KIND).map((k) => [k, layer("wall")]));
     const roofL = layer("roof"), frontL = layer("front"), detailL = layer("detail");
     const idxs = [];
-    for (const b of list) {
+    for (const b0 of list) {
+      const b = widen === 1 ? b0 : widened(b0);
       const i = B.length, seq = b.seq;                // seq: 전체 순번 (색 난수 씨앗 — 조각으로 나눠도 색이 같다)
       const k = KIND[b.kind] ? b.kind : "house";
       const ground = Y(b.base), bottom = Y(b.low) - 1.5;   // 지붕은 외곽선 안 최고 지반 + 높이, 벽은 최저 지반 아래까지
@@ -124,8 +131,9 @@ export function createBuildings({ scene, Y }) {
     return { group, idxs, lod };
   }
 
-  /** 색칠 방식: 층수 색 보기, 업종 필터, 시설 종류 필터(셋 중 필터가 우선). 바꾼 뒤 repaintAll() */
-  const paint = { colorMode: false, filterGroup: null, filterFx: null };
+  /** 색칠 방식: 층수 색 보기, 업종 필터, 시설 종류 필터(셋 중 필터가 우선). 바꾼 뒤 repaintAll()
+   *  fn: 바깥 색 함수 (o, role) => THREE.Color | null — /sim 이 블록·렌즈 색을 넣는다(SCN-06). null 이면 아래 규칙대로 */
+  const paint = { colorMode: false, filterGroup: null, filterFx: null, fn: null };
   const DIM = new THREE.Color(0xa7adb4);
   function paintBuilding(i) {
     const o = B[i];
@@ -133,14 +141,26 @@ export function createBuildings({ scene, Y }) {
     for (const [L, ri] of o.parts) {
       const r = L.ranges[ri];
       const base = L.role === "roof" ? o.roof : L.role === "front" ? o.sign : L.role === "detail" ? DETAIL : o.wall;
-      const c = paint.filterGroup ? (o.groups.has(paint.filterGroup) ? new THREE.Color(GROUP_COLOR[paint.filterGroup]) : DIM)
+      const c = paint.fn?.(o, L.role) ?? (paint.filterGroup ? (o.groups.has(paint.filterGroup) ? new THREE.Color(GROUP_COLOR[paint.filterGroup]) : DIM)
         : paint.filterFx ? (o.fxk.has(paint.filterFx) ? new THREE.Color(FXK[paint.filterFx][1]) : DIM)
-        : paint.colorMode ? FLOOR_COL(o.b.h) : base;
+        : paint.colorMode ? FLOOR_COL(o.b.h) : base);
       const rgb = [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
       for (let v = r.start; v < r.start + r.count; v++) L.colors.set(rgb, v * 3);
       L.geo.attributes.color.needsUpdate = true;
     }
   }
   const repaintAll = () => B.forEach((o, i) => o && paintBuilding(i));
-  return { B, idToB, pickables, bgroup, nightMats, addBuildings, paintBuilding, repaintAll, paint };
+  // 건물을 숨긴다 — 그 건물 꼭짓점 높이를 바닥으로 접는다(/sim 철거·철수 SCN-07). 조각이 다시 불려 오면 부르는 쪽이 다시 건다
+  function hideBuilding(i) {
+    const o = B[i];
+    if (!o || o.hidden) return;
+    o.hidden = true;
+    const y0 = Y(o.b.low) - 1.5;
+    for (const [L, ri] of o.parts) {
+      const r = L.ranges[ri], pos = L.geo.attributes.position;
+      for (let v = r.start; v < r.start + r.count; v++) pos.setY(v, y0);
+      pos.needsUpdate = true;
+    }
+  }
+  return { B, idToB, pickables, bgroup, nightMats, addBuildings, paintBuilding, repaintAll, paint, hideBuilding };
 }

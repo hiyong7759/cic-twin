@@ -13,7 +13,8 @@ const FIRST_G = 4500, FIRST_D = 2600;   // 첫 화면은 이 안의 조각만 �
 const VIEW_Y0 = -50, VIEW_Y1 = 600;
 
 /** 조각 목록(index.tiles)을 읽어 관리자를 만든다. getSelected: 지금 선택한 건물 번호(없으면 null) */
-export function createTiles({ index, camera, forest, terrain, bld, getSelected, patch }) {
+// onData: 조각 하나의 건물을 불러온 뒤 부르는 알림(/sim 이 숨긴 건물·색을 다시 건다, SCN-07). 없어도 된다
+export function createTiles({ index, camera, forest, terrain, bld, getSelected, patch, onData }) {
   const { terrainGroup, waterGroup, siteGroup, bridgeGroup, loadGroundTex, groundMaterial, terrainGeometry, addWater, addSites, addBridges } = terrain;
   const { B, idToB, pickables, bgroup, addBuildings } = bld;
 
@@ -58,6 +59,7 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected, 
         forest.addTile(T.key, new Float32Array(tb));
         if (tl) forest.addTile(T.key + "L", new Float32Array(tl));
         T.data = 2;
+        onData?.(T);
       })
       .catch((e) => { console.error("건물 조각", T.key, e); T.data = 0; T.dataP = null; T.dFail = performance.now(); })
       .finally(() => { pending--; });

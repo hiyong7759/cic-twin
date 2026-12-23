@@ -98,22 +98,23 @@
 <!-- gen:modules (build_sim_docs.py 가 modules/*.md 와 links.md 에서 만든다) -->
 | 층 | 코드 | 모듈 | 존재 이유 | 받는 값 | 주는 값 |
 |---|---|---|---|---|---|
-| 입력 | [BLK](modules/blk.md) | 블록·시작 상태 | 실제 지도를 게임이 다루는 단위(블록)와 출발 숫자로 바꾼다. 한 번 굽고 판 안에서는 안 바뀐다. | 0 | 8 |
+| 입력 | [BLK](modules/blk.md) | 블록·시작 상태 | 실제 지도를 게임이 다루는 단위(블록)와 출발 숫자로 바꾼다. 한 번 굽고 판 안에서는 안 바뀐다. | 0 | 10 |
 | 입력 | [DCK](modules/dck.md) | 덱·카드 | 판에서 쓸 수 있는 행동을 20종류로 묶고, 카드 하나의 값(비용·기간·기여·기본값)을 정한다. | 9 | 5 |
-| 입력 | [EVT](modules/evt.md) | 사건 | 48개월을 통째로 미리 풀 수 없게 바깥에서 흔든다. 판 시작에 전부 정해 두어 재생이 된다. | 5 | 10 |
+| 입력 | [EVT](modules/evt.md) | 사건 | 48개월을 통째로 미리 풀 수 없게 바깥에서 흔든다. 판 시작에 전부 정해 두어 재생이 된다. | 5 | 11 |
 | 입력 | [PLN](modules/pln.md) | 계획 | 이번 임기에 무엇을 중시할지 정하고, 그 선택이 비용·점수·평가를 실제로 바꾸게 한다. | 6 | 8 |
-| 실행 | [PRJ](modules/prj.md) | 사업 | 카드를 실제 공사로 바꾸고, 완공되면 도시 상태에 더한다. 철거·철수로 빼는 것도 여기다. | 10 | 16 |
+| 실행 | [PRJ](modules/prj.md) | 사업 | 카드를 실제 공사로 바꾸고, 완공되면 도시 상태에 더한다. 철거·철수로 빼는 것도 여기다. | 10 | 17 |
 | 실행 | [REC](modules/rec.md) | 유치 | 바깥 기업·기관을 협상으로 데려온다. 짓는 것과 달리 조건을 맞춰야 오고, 계약이 끝나면 떠날 수 있다. | 7 | 7 |
-| 실행 | [RUN](modules/run.md) | 판 운영 | 판을 열고, 시간을 흘리고, 끝낸다. 모듈을 정해진 순서로 부르는 유일한 곳이다. | 10 | 11 |
+| 실행 | [RUN](modules/run.md) | 판 운영 | 판을 열고, 시간을 흘리고, 끝낸다. 모듈을 정해진 순서로 부르는 유일한 곳이다. | 11 | 14 |
 | 도시 상태 | [FIN](modules/fin.md) | 재정 | 무엇을 몇 개 동시에 벌일 수 있는지를 돈으로 제약한다. 과잉투자가 실제로 아프게 한다. | 12 | 9 |
 | 도시 상태 | [POP](modules/pop.md) | 인구·공실 | 지은 것의 결과로 사람과 가게가 차고 빠진다. 인구는 배분하는 칸이 아니라 결과 지표다. | 8 | 10 |
 | 도시 상태 | [SEC](modules/sec.md) | 부문·충족률 | 도시의 상태를 아홉 숫자로 만든다. 판정·점수·인구가 모두 이 눈금을 쓴다. | 7 | 10 |
 | 성장 | [AGG](modules/agg.md) | 집적 | 지은 것이 쌓이면 도시에 성격이 생기고 수입이 복리로 는다. 성장 곡선의 엔진이다. | 3 | 10 |
 | 성장 | [MAI](modules/mai.md) | 주력산업 | 한 부문을 과잉을 넘어 밀어붙이면 성장 엔진이 바뀐다. 승리 경로의 끝이다. | 2 | 7 |
 | 평가 | [FAL](modules/fal.md) | 실패 | 몰빵·과잉투자를 막는 바닥을 둔다. 지면 그 자리에서 끝난다. | 5 | 3 |
-| 평가 | [SCR](modules/scr.md) | 점수·결산 | 한 일을 점수로 바꾸고, 해마다·판 끝에 배수를 확정한다. | 17 | 5 |
+| 평가 | [MGM](modules/mgm.md) | 미니게임 | 판 중간중간 짧은 놀이로 점수를 키울 기회를 준다. 미니게임의 판이 내 건물 배치·조합으로 정해져서, 짓는 단계부터 미니게임을 생각하게 만든다. | 7 | 3 |
+| 평가 | [SCR](modules/scr.md) | 점수·결산 | 한 일을 점수로 바꾸고, 해마다·판 끝에 배수를 확정한다. | 18 | 5 |
 | 보여주기 | [RPT](modules/rpt.md) | 보고서 | 모든 모듈의 현재 값을 한 자료로 모아 화면에 넘긴다. 계산은 하지 않는다. | 13 | 2 |
-| 보여주기 | [SCN](modules/scn.md) | 화면 | 보고서와 맵을 그리고 플레이어 행동을 받는다. 게임 계산을 하지 않는다. | 9 | 2 |
+| 보여주기 | [SCN](modules/scn.md) | 화면 | 보고서와 맵을 그리고 플레이어 행동을 받는다. 게임 계산을 하지 않는다. | 11 | 3 |
 <!-- /gen -->
 
 ## 관계도
@@ -143,28 +144,30 @@ flowchart LR
   end
   subgraph L4["평가"]
     FAL["FAL 실패"]
+    MGM["MGM 미니게임"]
     SCR["SCR 점수·결산"]
   end
   subgraph L5["보여주기"]
     RPT["RPT 보고서"]
     SCN["SCN 화면"]
   end
-  BLK --> PRJ & POP & SEC & AGG & SCR & SCN
+  BLK --> PRJ & POP & SEC & AGG & MGM & SCR & SCN
   DCK --> EVT & PRJ & REC & RPT & SCN
-  EVT --> DCK & PLN & PRJ & REC & RUN & FIN & POP & SCR & RPT
+  EVT --> DCK & PLN & PRJ & REC & RUN & FIN & POP & MGM & SCR & RPT
   PLN --> DCK & PRJ & FIN & FAL & SCR & RPT
-  PRJ --> DCK & EVT & PLN & RUN & FIN & POP & SEC & AGG & SCR & RPT & SCN
+  PRJ --> DCK & EVT & PLN & RUN & FIN & POP & SEC & AGG & MGM & SCR & RPT & SCN
   REC --> PLN & PRJ & RUN & FIN & RPT & SCN
-  RUN --> DCK & EVT & PLN & PRJ & REC & FIN & FAL & SCR
+  RUN --> DCK & EVT & PLN & PRJ & REC & FIN & FAL & MGM & SCR & SCN
   FIN --> PLN & PRJ & RUN & MAI & FAL & SCR & RPT & SCN
   POP --> REC & FIN & SEC & FAL & SCR & RPT
   SEC --> EVT & REC & FIN & POP & MAI & FAL & SCR & RPT
   AGG --> DCK & REC & RUN & FIN & POP & SEC & SCR & RPT
   MAI --> DCK & RUN & POP & SEC & AGG & SCR & RPT
   FAL --> RUN & SCR & RPT
+  MGM --> RUN & SCR & SCN
   SCR --> DCK & RUN & FIN & RPT & SCN
   RPT --> SCN
-  SCN --> RUN
+  SCN --> RUN & MGM
 ```
 <!-- /gen -->
 

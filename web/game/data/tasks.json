@@ -1,0 +1,99 @@
+{
+ "v": 1,
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "첫 임기 — 혁신도시 기반 다지기",
+   "length": 12,
+   "sectorsOn": [
+    "housing",
+    "shop",
+    "traffic"
+   ],
+   "features": {
+    "main": false,
+    "agg": false,
+    "recruit": false,
+    "replan": false,
+    "landmark": false,
+    "fgrade": false
+   },
+   "deck": "fixed",
+   "goals": {
+    "bronze": [
+     {
+      "t": "fill",
+      "s": "housing",
+      "op": ">=",
+      "v": "coef:goal.t1.bronzeFill",
+      "at": "end"
+     }
+    ],
+    "silver": [
+     {
+      "t": "pop",
+      "op": ">=",
+      "v": "coef:goal.t1.silverPop",
+      "at": "end"
+     }
+    ],
+    "gold": [
+     {
+      "t": "score",
+      "op": ">=",
+      "v": "balance"
+     }
+    ]
+   },
+   "fail": [
+    {
+     "t": "belowFloor",
+     "count": "coef:goal.t1.failCount",
+     "months": "coef:goal.t1.failMonths"
+    }
+   ],
+   "unlock": {
+    "gold": [
+     "eduZone"
+    ]
+   }
+  },
+  {
+   "id": "std",
+   "title": "정규 과제 — 48개월",
+   "length": 48,
+   "sectorsOn": [
+    "housing",
+    "edu",
+    "care",
+    "green",
+    "traffic",
+    "shop",
+    "industry",
+    "tech",
+    "culture"
+   ],
+   "features": {
+    "main": true,
+    "agg": true,
+    "recruit": true,
+    "replan": true,
+    "landmark": true,
+    "fgrade": true
+   },
+   "deck": "pick20",
+   "goals": {
+    "bronze": [
+     {
+      "t": "grade",
+      "v": "C"
+     }
+    ],
+    "silver": [],
+    "gold": []
+   },
+   "fail": [],
+   "unlock": {}
+  }
+ ]
+}

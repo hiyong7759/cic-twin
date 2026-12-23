@@ -13,6 +13,7 @@ WEB = ROOT / "web"
 OUT = ROOT / "dist/site"
 TOP = re.compile(r"^[\w.-]+\.(html|js|css)$|^fx-config\.json$|^og\.jpg$")   # web/ 바로 아래에서 담는 것
 DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"},
+        "game": {".js", ".json", ".css"},                         # game/ = /sim 게임(SCN-01)
         "dungeon": {".html", ".js", ".css", ".json", ".glb"}}   # dungeon/ = 던전 게임 모드(/dungeon). assets/*.glb 는 scripts/dungeon_art/preview 의 그림을 가리키는 바로가기(복사하면 실제 파일이 담긴다)
 # 위: 하위 폴더와 담는 확장자. field/ = 현장 입력 들어가는 곳(Access 로 막힘)
 
@@ -37,7 +38,7 @@ if a.url:
                         + (f'\n<meta property="og:image" content="{base}/og.jpg">' if (OUT / "og.jpg").exists() else ""))
     (OUT / "index.html").write_text(html)
 # 화면 html 안의 <script>(importmap·로딩 오류 표시)는 내용 해시로만 허용 — 바뀌면 이 스크립트를 다시 돌려야 한다
-# 지도(index.html)와 던전 게임(dungeon/index.html)의 importmap 을 모두 담는다(보안 헤더는 사이트 전체에 하나)
+# 지도(index.html)·/sim 게임(sim.html)·던전 게임(dungeon/index.html)의 importmap 을 모두 담는다(보안 헤더는 사이트 전체에 하나)
 pages = [html] + [q.read_text() for q in sorted(OUT.rglob("*.html")) if q != OUT / "index.html"]
 hashes = sorted({base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for pg in pages for s in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", pg, re.S)})
 csp = "; ".join([
