@@ -28,8 +28,15 @@ export const loadSave = (i = slot) => tx('readonly', (s) => s.get('slot' + i)).c
 const pack = (state) => ({ v: 1, at: Date.now(), state: { ...state, fx: [] } });
 let onFail = () => {}; export const saveFailed = (fn) => { onFail = fn; };   // 저장이 안 되면 조용히 넘기지 않고 알린다(저장 공간이 찼거나 막힌 때)
 export const writeSave = (state, i = slot) => tx('readwrite', (s) => s.put(pack(state), 'slot' + i)).then(() => true, () => { onFail(); return null; });
+// 창이 닫히는 순간의 진행은 따로 한 벌, 그 자리에서 끝나는 방법(localStorage)으로 적는다. 왜: 보통 저장은 조금 걸려서, 느린 컴퓨터에서 새로 고치면 끝나기 전에 새 화면이 앞의 것을 읽었다
+const LAST = 'dungeon.last';
+export function lastSave(state, i = slot) { try { localStorage.setItem(LAST + i, JSON.stringify(pack(state))); } catch { /* 보통 저장만으로 */ } }
+const dropLast = (i) => { try { localStorage.removeItem(LAST + i); } catch { /* 없음 */ } };
+export async function catchUp() {   // 다음에 열 때 보통 저장보다 나중 것이면 옮겨 담고 지운다. 저장이 없는 칸(지운 칸)은 되살리지 않는다
+  for (let i = 0; i < SLOTS; i++) { let q = null; try { q = JSON.parse(localStorage.getItem(LAST + i)); } catch { /* 깨졌으면 버린다 */ } if (!q) continue; const was = await loadSave(i); if (q.v === 1 && q.state && was && q.at > was.at) await tx('readwrite', (s) => s.put(q, 'slot' + i)).catch(() => null); dropLast(i); }
+}
 // 지우거나 덮어쓰기 전의 진행을 칸마다 하나씩 남겨 둔다(DGE-10). 왜: 셋 중 엉뚱한 칸을 지우면 몇 시간이 한 번에 사라졌다
-export const putSave = (state, old, i) => tx('readwrite', (s) => { if (old) s.put(pack(old), 'slot' + i + 'x'); if (!state) { s.delete('slot' + i + 'b'); return s.delete('slot' + i); } s.put(pack(state), 'slot' + i + 'b'); return s.put(pack(state), 'slot' + i); }).then(() => true, () => { onFail(); return null; });
+export const putSave = (state, old, i) => (dropLast(i), tx('readwrite', (s) => { if (old) s.put(pack(old), 'slot' + i + 'x'); if (!state) { s.delete('slot' + i + 'b'); return s.delete('slot' + i); } s.put(pack(state), 'slot' + i + 'b'); return s.put(pack(state), 'slot' + i); })).then(() => true, () => { onFail(); return null; });
 export const loadOld = (i) => tx('readonly', (s) => s.get('slot' + i + 'x')).catch(() => null);
 export const dropOld = (i) => tx('readwrite', (s) => s.delete('slot' + i + 'x')).catch(() => null);
 // 이어하기를 누를 때마다 그때의 진행을 한 벌 더 둔다. 저장이 깨져 읽을 수 없으면 그것으로 잇는다

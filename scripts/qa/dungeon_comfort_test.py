@@ -438,6 +438,14 @@ with sync_playwright() as p:
     check("싸우다 끊은 판은 첫 화면에 적히고, 이어 하면 단추를 누를 때까지 멈춰 있음", "하던 판: 90초 폭주 1등급" in line and t0 == t1 and "아무 단추나" in say and go and js("document.querySelector('#prompt').hidden || !document.querySelector('#prompt').textContent.includes('아무 단추나')"), [t0, t1, say, go, line[-160:]])
     js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'")
 
+    # 보통 저장이 끝나기 전에 창이 닫혀도(느린 컴퓨터) 마지막 순간까지 남고, 지운 칸은 되살아나지 않는다
+    js("IDBObjectStore.prototype.put = () => { throw new Error('느림'); }; window.__dungeon.patch(s => { s.credit = 777; return s; }); const was = localStorage.getItem('dungeon.slot') || '0', none = [0, 1, 2].find(i => String(i) !== was); window.name = String(none)")
+    js("new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const t = q.result.transaction('save', 'readwrite'), o = t.objectStore('save'), g = o.get('slot' + window.name); g.onsuccess = () => { window.__gone = g.result; o.delete('slot' + window.name); o.delete('slot' + window.name + 'b'); localStorage.setItem('dungeon.last' + window.name, JSON.stringify({ v: 1, at: Date.now() + 1e6, state: g.result?.state || {} })); }; t.oncomplete = r; }; })")
+    page.reload(timeout=180000); page.wait_for_selector("#menu .mrow", timeout=180000); until(TITLE); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'"); got = js("window.__dungeon.state.credit")
+    left = js("new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const g = q.result.transaction('save').objectStore('save').get('slot' + window.name); g.onsuccess = () => r([!!g.result, localStorage.getItem('dungeon.last' + window.name)]); }; })")
+    check("저장이 끝나기 전에 닫혀도 마지막 순간까지 남고, 지운 칸은 되살아나지 않음", got == 777 and left == [False, None], [got, left])
+    js("window.__dungeon.patch(s => { s.credit = 888; return s; })")
+
     # 스킬 칸 고르기: 다른 칸의 스킬을 고르면 서로 자리를 바꾸고, 설명이 고르는 창을 가리지 않는다. 도움말은 내려도 갈래가 남는다
     js("window.__dungeon.patch(s => { window.__eq = [s.equipped, { ...s.skills }]; for (const id of ['디지털 비', '데이터', '회로']) s.skills[id] ||= { level: 0, xp: 0 }; s.equipped = ['디지털 비', '데이터', '회로']; return s; })"); time.sleep(0.3)
     js("document.querySelectorAll('#skillBar .slot')[1].click()"); pk = "[...document.querySelectorAll('#picker .slot')]"; n = js(f"[{pk}.filter(e => e.querySelector('.key')).length, document.querySelectorAll('#picker .now').length]"); js(f"{pk}[2].dispatchEvent(new MouseEvent('mouseenter'))"); gap = js("(() => { const a = document.querySelector('#tip').getBoundingClientRect(), b = document.querySelector('#picker').getBoundingClientRect(); return a.right <= b.left || a.left >= b.right; })()")

@@ -14,7 +14,7 @@ import { prime, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, mu
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
-import { loadSave, writeSave, putSave, loadOld, dropOld, keepCopy, loadCopy, claim, onTaken, saveFailed, useSlot, slotNow, SLOTS, toFile, checkFile } from './store.js';
+import { catchUp, lastSave, loadSave, writeSave, putSave, loadOld, dropOld, keepCopy, loadCopy, claim, onTaken, saveFailed, useSlot, slotNow, SLOTS, toFile, checkFile } from './store.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v !== undefined && v !== false && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
@@ -88,6 +88,7 @@ async function boot() {
 
 // 저장 칸을 모두 읽는다. 읽을 수 없으면 이어하기를 누를 때 둔 한 벌로 잇고, 그것도 안 되면 「읽을 수 없음」으로 남겨 새로 시작이 덮어쓰지 않게 한다(DGE-10)
 async function readSaves() {
+  await catchUp();
   const ids = Array.from({ length: SLOTS }, (_, i) => i), back = await Promise.all(ids.map((i) => loadSave(i))), copy = await Promise.all(ids.map((i) => loadCopy(i))), old = await Promise.all(ids.map((i) => loadOld(i)));
   const ok = (q) => { try { if (![1, 2, 3].includes(q?.state?.v) || q.state.mode === 'start') return null; const s = upgradeSave(q.state, ctx); advance({ ...structuredClone(s), fx: [] }, [{ x: 0, y: 0 }], ctx); playedLine(s); return s; } catch { return null; } };
   stage.bad = []; stage.saves = back.map((q, i) => { const s = ok(q); if (s || !q || q.state?.mode === 'start') return s; stage.bad[i] = ok(copy[i]) ? 'copy' : 'lost'; return ok(copy[i]); }); stage.old = old.map(ok);
@@ -183,7 +184,7 @@ function beat() {
   const n = Math.ceil(rushLeft(state, ctx)); if (n <= 10 && n > 0 && n !== tickAt) { tickAt = n; SFX.tick(n); }
 }
 // 창을 가리거나 닫을 때 바로 저장하고, 첫 화면으로 돌아와 보면 다른 창에서 한 만큼 새로 읽는다
-const saveNow = () => { if (state && state.mode !== 'start') writeSave(state); }; addEventListener('pagehide', saveNow);
+const saveNow = () => { if (state && state.mode !== 'start') writeSave(state); }; addEventListener('pagehide', () => { saveNow(); if (state && state.mode !== 'start') lastSave(state); });
 document.addEventListener('visibilitychange', () => { checkVer(); if (document.hidden) { MUSIC.stop(); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
 // 싸우다 실수로 탭을 닫거나 새로 고치면(Ctrl+W·R 은 이동·스킬 키 바로 옆이다) 브라우저가 한 번 묻는다. 안전한 곳에서는 묻지 않는다
 let leaving = false, gfxLost = false;
