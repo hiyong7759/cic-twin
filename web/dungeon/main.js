@@ -13,7 +13,7 @@ import { prime, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, mu
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
-import { loadSave, writeSave, clearSave, keepCopy, loadCopy, claim, onTaken, saveFailed, useSlot, slotNow, SLOTS, toFile, checkFile } from './store.js';
+import { loadSave, writeSave, putSave, loadOld, dropOld, keepCopy, loadCopy, claim, onTaken, saveFailed, useSlot, slotNow, SLOTS, toFile, checkFile } from './store.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v !== undefined && v !== false && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
@@ -87,9 +87,9 @@ async function boot() {
 
 // 저장 칸을 모두 읽는다. 읽을 수 없으면 이어하기를 누를 때 둔 한 벌로 잇고, 그것도 안 되면 「읽을 수 없음」으로 남겨 새로 시작이 덮어쓰지 않게 한다(DGE-10)
 async function readSaves() {
-  const ids = Array.from({ length: SLOTS }, (_, i) => i), back = await Promise.all(ids.map((i) => loadSave(i))), copy = await Promise.all(ids.map((i) => loadCopy(i)));
+  const ids = Array.from({ length: SLOTS }, (_, i) => i), back = await Promise.all(ids.map((i) => loadSave(i))), copy = await Promise.all(ids.map((i) => loadCopy(i))), old = await Promise.all(ids.map((i) => loadOld(i)));
   const ok = (q) => { try { if (![1, 2, 3].includes(q?.state?.v) || q.state.mode === 'start') return null; const s = upgradeSave(q.state, ctx); advance({ ...structuredClone(s), fx: [] }, [{ x: 0, y: 0 }], ctx); playedLine(s); return s; } catch { return null; } };
-  stage.bad = []; stage.saves = back.map((q, i) => { const s = ok(q); if (s || !q || q.state?.mode === 'start') return s; stage.bad[i] = ok(copy[i]) ? 'copy' : 'lost'; return ok(copy[i]); });
+  stage.bad = []; stage.saves = back.map((q, i) => { const s = ok(q); if (s || !q || q.state?.mode === 'start') return s; stage.bad[i] = ok(copy[i]) ? 'copy' : 'lost'; return ok(copy[i]); }); stage.old = old.map(ok);
   return back;
 }
 
@@ -1705,10 +1705,16 @@ function saveOut(i) {
   const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), a = el('a', { href: URL.createObjectURL(toFile(stage.saves[i])), download: `네온균열_칸${i + 1}_${d}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('저장 파일을 내려받았다');
 }
+const lose = (i) => (stage.old[i] ? ` 앞서 지운 진행(${playedShort(stage.old[i])})은 이제 되살릴 수 없다.` : '');   // 되살릴 자리는 칸마다 하나라, 밀려나는 것을 미리 말한다
+// 지우거나 덮어쓰기 전 진행으로 되돌리기. 지금 것이 있으면 서로 자리를 바꾸므로 다시 누르면 돌아온다
+async function saveBack(i) {
+  const s = stage.old[i], was = stage.saves[i]; if (!s || !await putSave(s, was, i)) return; if (!was) await dropOld(i);
+  stage.saves[i] = s; stage.old[i] = was || null; stage.bad[i] = null; SFX.ui(); menu.back(); toast(`칸 ${i + 1} 에 되살렸다 — ${playedShort(s)}`);
+}
 function saveIn(i) {
   const f = el('input', { type: 'file', accept: '.json,application/json' });
-  f.onchange = async () => { try { const s = readBack(await checkFile(f.files[0])), put = async () => { await writeSave(s, i); stage.saves[i] = s; stage.bad[i] = null; menu.show('title'); menu.push('slots'); toast(`칸 ${i + 1} 에 불러왔다`); };
-    if (stage.saves[i]) menu.push('ask', { title: `칸 ${i + 1} 에 덮어쓸까요?`, text: `지금 있는 진행(${playedShort(stage.saves[i])})이 지워지고 파일의 진행(${playedShort(s)})으로 바뀐다.`, yes: '덮어쓰기', run: put }); else await put(); } catch (e) { SFX.no(); toast(`불러오지 못했다 — ${e.message}`); } };
+  f.onchange = async () => { try { const s = readBack(await checkFile(f.files[0])), put = async () => { const was = stage.saves[i]; if (!await putSave(s, was, i)) return; if (was) stage.old[i] = was; stage.saves[i] = s; stage.bad[i] = null; menu.show('title'); menu.push('slots'); toast(`칸 ${i + 1} 에 불러왔다`); };
+    if (stage.saves[i]) menu.push('ask', { title: `칸 ${i + 1} 에 덮어쓸까요?`, text: `지금 있는 진행(${playedShort(stage.saves[i])})을 파일의 진행(${playedShort(s)})으로 바꾼다. 지금 것은 이 칸에서 되살릴 수 있다.${lose(i)}`, yes: '덮어쓰기', run: put }); else await put(); } catch (e) { SFX.no(); toast(`불러오지 못했다 — ${e.message}`); } };
   f.click();
 }
 // 불러온 진행이 이 게임에서 정말 돌아가는지: 새 판과 같은 모양인지 보고 몇 틱을 돌려 본다. 하나라도 어긋나면 받지 않는다
@@ -1745,13 +1751,14 @@ const PAGES = {
       canQuick() && { name: '바로 입장', cls: 'big', note: '걸어가지 않고 등급을 골라 90초 폭주로 들어간다(테스트 기간). 도시에서는 {quick}', run: () => { menu.close(); quickBox(); } },
       isRush(state) && { name: '도시로 나가기', cls: 'big', note: '주운 것과 숙련은 가지고 나간다. 보상 상자는 받지 못한다.', run: () => { const go = () => { menu.close(); leaveRun(); }; if (state.run.phase === 'fight' || state.run.phase === 'pick') menu.push('ask', { title: '그만두고 나갈까요?', text: '보상 상자를 받지 못한다. 주운 것과 숙련은 그대로다.', yes: '도시로 나가기', run: go }); else go(); } },
       { name: '첫 화면으로', cls: 'big quiet', note: '저장하고 첫 화면으로 간다.', run: toTitle }, { name: '현실 지도로 가기', cls: 'big quiet', note: '저장하고 지금 혁신도시를 보는 지도로 간다. 돌아오면 이어진다.', run: goMap }] }) },
-  slots: { make: () => ({ title: '저장 칸', rows: Array.from({ length: SLOTS }, (_, i) => { const q = stage.saves[i]; return { name: `칸 ${i + 1}${q && i === slotNow() ? ' · 하던 것' : ''}`, cls: 'big', value: q ? playedShort(q) : stage.bad[i] ? '읽을 수 없음' : '비어 있음', note: q ? playedLine(q) : stage.bad[i] ? '저장이 깨졌다. 저장 파일이 있으면 불러오고, 없으면 지우고 새로 한다.' : '새로 시작하거나 저장 파일을 불러온다.', run: () => menu.push('slot', i) }; }) }) },
+  slots: { make: () => ({ title: '저장 칸', rows: Array.from({ length: SLOTS }, (_, i) => { const q = stage.saves[i]; return { name: `칸 ${i + 1}${q && i === slotNow() ? ' · 하던 것' : ''}`, cls: 'big', value: q ? playedShort(q) : stage.bad[i] ? '읽을 수 없음' : stage.old[i] ? '비어 있음 · 되살릴 수 있음' : '비어 있음', note: q ? playedLine(q) : stage.bad[i] ? '저장이 깨졌다. 저장 파일이 있으면 불러오고, 없으면 지우고 새로 한다.' : '새로 시작하거나 저장 파일을 불러온다.', run: () => menu.push('slot', i) }; }) }) },
   slot: { make: (i) => { const q = stage.saves[i]; return { title: `저장 칸 ${i + 1}`, lead: el('p', { class: 'asktext' }, q ? playedLine(q) : stage.bad[i] ? '저장이 깨져 읽을 수 없다.' : '비어 있다.'), rows: [
     q && { name: '이어하기', cls: 'big', note: '이 칸에서 이어서 한다.', run: () => playSlot(i) },
     !q && !stage.bad[i] && { name: '새로 시작', cls: 'big', note: '시작 팔 부품을 고르고 들어간다.', run: () => newIn(i) },
+    stage.old[i] && { name: q ? '앞 진행과 바꾸기' : '지운 진행 되살리기', cls: 'big', note: `${playedLine(stage.old[i])}${q ? ' 지금 진행과 자리를 바꾼다. 다시 누르면 돌아온다.' : ''}`, run: () => saveBack(i) },
     q && { name: '파일로 내보내기', cls: 'big', note: '이 컴퓨터에 저장 파일을 내려받는다. 브라우저 자료를 지우거나 컴퓨터를 바꿔도 다시 불러올 수 있다.', run: () => saveOut(i) },
     { name: '파일에서 불러오기', cls: 'big', note: '내보낸 저장 파일을 이 칸에 넣는다. 파일을 고르는 창은 마우스나 키보드로만 열린다.', run: () => saveIn(i) },
-    (q || stage.bad[i]) && { name: '지우기', cls: 'big warn', note: '이 칸을 비운다.', run: () => menu.push('ask', { title: `칸 ${i + 1} 을 지울까요?`, text: '이 칸의 진행이 지워지고 되돌릴 수 없다. 남겨 두려면 먼저 파일로 내보낸다.', yes: '지우기', run: async () => { await clearSave(i); stage.saves[i] = null; stage.bad[i] = null; menu.back(); menu.back(); toast(`칸 ${i + 1} 을 비웠다`); } }) }] }; } },
+    (q || stage.bad[i]) && { name: '지우기', cls: 'big warn', note: '이 칸을 비운다.', run: () => menu.push('ask', { title: `칸 ${i + 1} 을 지울까요?`, text: q ? `이 칸을 비운다. 지운 뒤에도 이 칸에서 되살릴 수 있다.${lose(i)}` : '읽을 수 없는 저장을 지운다. 되돌릴 수 없다.', yes: '지우기', run: async () => { if (!await putSave(null, q, i)) return; if (q) stage.old[i] = q; stage.saves[i] = null; stage.bad[i] = null; menu.back(); menu.back(); toast(`칸 ${i + 1} 을 비웠다`); } }) }] }; } },
   taken: { make: () => ({ title: '다른 창에서 이어 하고 있다', lead: el('p', { class: 'asktext' }, '같은 저장 칸을 두 창에서 하면 서로 덮어쓴다. 여기 것은 저장하고 멈췄다.'), rows: [{ name: '여기서 이어 하기', cls: 'big', note: '다른 창은 저장하고 멈춘다. 그 창에서 한 만큼 이어진다.', run: () => playSlot(slotNow()) }, { name: '첫 화면', cls: 'big quiet', note: '첫 화면으로 간다.', run: () => menu.back() }] }) },
   record: { make: () => ({ title: '기록', rows: [], lead: recordList(state) }) },
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },

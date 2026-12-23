@@ -1,7 +1,7 @@
 // 저장 — 내 브라우저 안(IndexedDB)에만 둔다. 서버로 보내지 않는다(DGE-03, 설계 승인 「바뀌는 정보」).
 // 존재 이유: 창을 닫았다 열어도 하던 판(장비·지식·스킬·균열 진행)이 그대로 이어지게 한다.
 //   칸이 셋이라 새로 시작해도 하던 것이 남고, 파일로 내보내 두면 브라우저 자료를 지우거나 컴퓨터를 바꿔도 잃지 않는다(DGE-10).
-// 바뀌는 정보: 저장 칸 셋, 지금 쓰는 칸 번호(localStorage). 보안·개인정보: 이름·연락처는 담지 않는다. 불러온 파일은 남이 만든 것일 수 있어 checkFile 로 거른 뒤에만 쓴다.
+// 바뀌는 정보: 저장 칸 셋(칸마다 이어하기 때의 한 벌 b, 지우거나 덮어쓰기 전의 한 벌 x), 지금 쓰는 칸 번호(localStorage). 보안·개인정보: 이름·연락처는 담지 않는다. 불러온 파일은 남이 만든 것일 수 있어 checkFile 로 거른 뒤에만 쓴다.
 const DB = 'cic-dungeon', STORE = 'save';
 export const SLOTS = 3;
 let slot = 0; try { slot = Math.min(SLOTS - 1, Math.max(0, parseInt(localStorage.getItem('dungeon.slot') || '0', 10) || 0)); } catch { /* 첫 칸 */ }
@@ -28,7 +28,10 @@ export const loadSave = (i = slot) => tx('readonly', (s) => s.get('slot' + i)).c
 const pack = (state) => ({ v: 1, at: Date.now(), state: { ...state, fx: [] } });
 let onFail = () => {}; export const saveFailed = (fn) => { onFail = fn; };   // 저장이 안 되면 조용히 넘기지 않고 알린다(저장 공간이 찼거나 막힌 때)
 export const writeSave = (state, i = slot) => tx('readwrite', (s) => s.put(pack(state), 'slot' + i)).then(() => true, () => { onFail(); return null; });
-export const clearSave = (i = slot) => tx('readwrite', (s) => { s.delete('slot' + i + 'b'); return s.delete('slot' + i); }).catch(() => null);
+// 지우거나 덮어쓰기 전의 진행을 칸마다 하나씩 남겨 둔다(DGE-10). 왜: 셋 중 엉뚱한 칸을 지우면 몇 시간이 한 번에 사라졌다
+export const putSave = (state, old, i) => tx('readwrite', (s) => { if (old) s.put(pack(old), 'slot' + i + 'x'); if (!state) { s.delete('slot' + i + 'b'); return s.delete('slot' + i); } s.put(pack(state), 'slot' + i + 'b'); return s.put(pack(state), 'slot' + i); }).then(() => true, () => { onFail(); return null; });
+export const loadOld = (i) => tx('readonly', (s) => s.get('slot' + i + 'x')).catch(() => null);
+export const dropOld = (i) => tx('readwrite', (s) => s.delete('slot' + i + 'x')).catch(() => null);
 // 이어하기를 누를 때마다 그때의 진행을 한 벌 더 둔다. 저장이 깨져 읽을 수 없으면 그것으로 잇는다
 export const keepCopy = (state, i = slot) => tx('readwrite', (s) => s.put(pack(state), 'slot' + i + 'b')).catch(() => null);
 export const loadCopy = (i = slot) => tx('readonly', (s) => s.get('slot' + i + 'b')).catch(() => null);

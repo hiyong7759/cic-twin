@@ -318,6 +318,19 @@ with sync_playwright() as p:
     key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "저장 칸"); js(PICK % "칸 2"); js(PICK % "지우기"); js(PICK % "지우기"); time.sleep(0.5); frames()
     check("칸을 지우면 그 칸만 빔", (lambda t: "비어" not in t[0] and "비어" in t[1] and "비어" not in t[2])(js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)")))
 
+    # 지운 진행은 그 칸에서 되살리고, 덮어쓰기 전 진행과는 자리를 바꾼다(다시 읽어도 남아 있다)
+    ROWS = "[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)"; lab = js(ROWS)[1]; js("document.dispatchEvent(new Event('visibilitychange'))"); time.sleep(0.5); js(PICK % "칸 2"); js(PICK % "지운 진행 되살리기"); time.sleep(0.6); frames(); back = js(ROWS)
+    check("지운 칸을 되살림", "되살릴 수 있음" in lab and "비어" not in back[1], [lab, back])
+    OLD = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const o = q.result.transaction('save').objectStore('save'), a = o.get('slot2'), b = o.get('slot2x'); b.onsuccess = () => { q.result.close(); r([a.result?.state.credit ?? null, b.result?.state.credit ?? null]); }; }; })"
+    two = json.loads(json.dumps(data)); two["state"]["credit"] = 777
+    while not js(TITLE): key("Escape")
+    js(PICK % "저장 칸"); js(PICK % "칸 3")
+    with page.expect_file_chooser() as c: page.evaluate_handle(PICK % "파일에서")
+    c.value.set_files({"name": "s.json", "mimeType": "application/json", "buffer": json.dumps(two).encode()}); time.sleep(1); js(PICK % "덮어쓰기"); time.sleep(0.8); w1 = js(OLD); js(PICK % "칸 3"); js(PICK % "앞 진행과 바꾸기"); time.sleep(0.6); w2 = js(OLD)
+    check("덮어쓴 칸은 앞 진행과 바꿀 수 있음", w1 == [777, 4321] and w2 == [4321, 777], [w1, w2])
+    while not js(TITLE): key("Escape")
+    js(PICK % "저장 칸"); js(PICK % "칸 2"); js(PICK % "지우기"); js(PICK % "지우기"); time.sleep(0.5); frames()
+
     # ── 진행 지키기: 두 창, 깨진 저장, 창 가리기 ──
     PUT = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const t = q.result.transaction('save', 'readwrite'); t.objectStore('save').put(%s, '%s'); t.oncomplete = () => { q.result.close(); r(true); }; }; })"
     HAVE = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const g = q.result.transaction('save').objectStore('save').get('%s'); g.onsuccess = () => { q.result.close(); r(g.result?.state?.credit ?? null); }; }; })"
