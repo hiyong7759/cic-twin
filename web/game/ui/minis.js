@@ -23,7 +23,7 @@ export function playDice({ state, ch, audio, fx }) {
     go.onclick = async () => {
       if (stage === 9) return;
       if (stage === 0) {
-        stage = 9; x.classList.add("hidden"); await roll(d0.first, d0.first.map((_, i) => i)); show(d0); stage = 1; go.textContent = "이대로 받기";
+        stage = 9; x.style.visibility = "hidden"; await roll(d0.first, d0.first.map((_, i) => i)); show(d0); stage = 1; go.textContent = "이대로 받기";
         [...box.children].forEach((e, i) => { e.classList.add("tap"); e.onclick = () => { if (stage !== 1) return; pick.has(i) ? pick.delete(i) : pick.add(i); e.classList.toggle("pick", pick.has(i)); audio.play("click"); go.textContent = pick.size ? `${pick.size}개 다시 굴리기` : "이대로 받기"; }; });
         return;
       }

@@ -27,7 +27,8 @@ export function playPinball({ state, data, fx, audio, title }) {
   const pop = (b, big) => { b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); if (big) fx.shake(big > 1); };
   // 작은 전체 판: 판이 화면보다 길면 내 건물 핀이 아래에 숨어 감으로 떨어뜨리게 된다. 고르는 동안만 오른쪽에 통째로 보여 준다(MGM-05)
   const mini = () => { const m = Math.min(W * 0.27, (H * 0.92) / bd.L); return bd.L * W > H * 1.1 ? { m, x: W - m - 10, y: (H - m * bd.L) / 2, h: m * bd.L } : null; };
-  let miniA = 0;
+  let miniA = 0, wasF = performance.now(), K = 1;                              // K = 이번 장이 1/60초의 몇 배인가. 불빛·숫자·카메라가 화면 주사율과 상관없이 같은 빠르기
+  const ease = (v) => 1 - Math.pow(1 - v, K);
   function drawMini(o) {
     const { m, x, y, h: mh } = o, r0 = (a, b, w, hh, r) => { g.beginPath(); g.roundRect(a, b, w, hh, r); };
     g.globalAlpha = miniA; g.fillStyle = "rgba(14,16,48,.88)"; g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1.5; r0(x - 5, y - 5, m + 10, mh + 10, 10); g.fill(); g.stroke();
@@ -38,14 +39,15 @@ export function playPinball({ state, data, fx, audio, title }) {
   }
   function frame() {
     if (dead) return;
+    { const now = performance.now(); K = Math.min(6, Math.max(0.1, (now - wasF) / 16.7)); wasF = now; }
     const s = W, top = cam * s, vis = H / s;
     const bg = g.createLinearGradient(0, -top, 0, bd.L * s - top); bg.addColorStop(0, "#1c2350"); bg.addColorStop(0.6, "#3b2f7a"); bg.addColorStop(1, "#6b2f73"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     g.fillStyle = "rgba(255,255,255,.07)"; for (let i = 0; i < 40; i++) { const x = ((i * 73) % 100) / 100, y = ((i * 0.417) % 1) * bd.L; const sy = y * s - top * 0.8; if (sy > -30 && sy < H + 30) { g.beginPath(); g.arc(x * s, sy, 2 + (i % 5) * 3, 0, 7); g.fill(); } }
     const Yp = (y) => y * s - top, seen = (y, m = 0.12) => y > cam - m && y < cam + vis + m;
-    bd.pegs.forEach((p, i) => { if (!seen(p.y)) return; pegGlow[i] *= 0.88; g.fillStyle = pegGlow[i] > 0.05 ? "#fff" : "#9fb0ea"; g.beginPath(); g.arc(p.x * s, Yp(p.y), (bd.pegR + pegGlow[i] * 0.008) * s, 0, 7); g.fill(); });
+    bd.pegs.forEach((p, i) => { if (!seen(p.y)) return; pegGlow[i] *= 0.88 ** K; g.fillStyle = pegGlow[i] > 0.05 ? "#fff" : "#9fb0ea"; g.beginPath(); g.arc(p.x * s, Yp(p.y), (bd.pegR + pegGlow[i] * 0.008) * s, 0, 7); g.fill(); });
     bd.pins.forEach((p, i) => {
       if (!seen(p.y, 0.25)) return;
-      glow[i] *= 0.9; const x = p.x * s, y = Yp(p.y), r = p.r * s, c = KIND_COL[p.kind], k = 1 + glow[i] * 0.16;
+      glow[i] *= 0.9 ** K; const x = p.x * s, y = Yp(p.y), r = p.r * s, c = KIND_COL[p.kind], k = 1 + glow[i] * 0.16;
       if (glow[i] > 0.03) { const q = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.3); q.addColorStop(0, c); q.addColorStop(1, "transparent"); g.globalAlpha = glow[i]; g.fillStyle = q; g.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8); g.globalAlpha = 1; }
       g.fillStyle = "rgba(10,12,40,.45)"; g.beginPath(); g.arc(x, y + r * 0.16, r * k, 0, 7); g.fill();
       g.fillStyle = c; g.beginPath(); g.arc(x, y, r * k, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, r * k * 0.82, 0, 7); g.fill();
@@ -58,8 +60,8 @@ export function playPinball({ state, data, fx, audio, title }) {
     if (aiming) { const x = aim * s, y = Yp(0); g.setLineDash([5, 7]); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 0.24 * s); g.stroke(); g.setLineDash([]); bdraw(x, y); }
     trail.forEach(([x, y], i) => { g.globalAlpha = (i / trail.length) * 0.45; g.fillStyle = "#ffd98a"; g.beginPath(); g.arc(x * s, Yp(y), bd.ballR * s * (i / trail.length), 0, 7); g.fill(); }); g.globalAlpha = 1;
     if (ball) bdraw(ball[0] * s, Yp(ball[1]));
-    const mm = mini(); miniA += ((aiming ? 1 : 0) - miniA) * 0.18; if (mm && miniA > 0.02) drawMini(mm);
-    for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.t += 0.022; if (p.t >= 1) { pops.splice(i, 1); continue; } g.globalAlpha = 1 - p.t * p.t; g.fillStyle = p.c; g.strokeStyle = "rgba(20,16,50,.75)"; g.lineWidth = 4; g.font = `900 ${p.s}px sans-serif`; g.textAlign = "center"; const y = Yp(p.y) - p.t * 44; g.strokeText(p.text, p.x * s, y); g.fillText(p.text, p.x * s, y); g.globalAlpha = 1; }
+    const mm = mini(); miniA += ((aiming ? 1 : 0) - miniA) * ease(0.18); if (mm && miniA > 0.02) drawMini(mm);
+    for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.t += 0.022 * K; if (p.t >= 1) { pops.splice(i, 1); continue; } g.globalAlpha = 1 - p.t * p.t; g.fillStyle = p.c; g.strokeStyle = "rgba(20,16,50,.75)"; g.lineWidth = 4; g.font = `900 ${p.s}px sans-serif`; g.textAlign = "center"; const y = Yp(p.y) - p.t * 44; g.strokeText(p.text, p.x * s, y); g.fillText(p.text, p.x * s, y); g.globalAlpha = 1; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -94,8 +96,8 @@ export function playPinball({ state, data, fx, audio, title }) {
           }
           chips = x.chips; mult = x.mult; chipsEl.textContent = fmt(chips); multEl.textContent = mult.toFixed(2);
         }
-        const k = Math.floor(t); ball = [b.path[k * 2], b.path[k * 2 + 1]]; trail.push(ball); if (trail.length > 14) trail.shift();
-        const vis = H / W; cam += (Math.max(-0.12, Math.min(bd.L - vis + 0.06, ball[1] - vis * 0.42)) - cam) * 0.16;
+        const k = Math.min(N - 2, Math.floor(t)), f = t - k, at2 = (o) => b.path[k * 2 + o] + (b.path[k * 2 + 2 + o] - b.path[k * 2 + o]) * f; ball = [at2(0), at2(1)]; // 두 점 사이를 이어 그려 느린 구간도 매끄럽게 trail.push(ball); if (trail.length > 14) trail.shift();
+        const vis = H / W; cam += (Math.max(-0.12, Math.min(bd.L - vis + 0.06, ball[1] - vis * 0.42)) - cam) * ease(0.16);
         if (t < N - 1) return requestAnimationFrame(go);
         slotGlow = b.slot; ball = null; trail = []; total += b.score; drops.push(drop); release = null;
         if (!skipped) { audio.play("slot"); pops.push({ x: (b.slot + 0.5) / bd.slots.length, y: bd.L - 0.14, t: 0, text: "+" + fmt(b.score), c: "#ffd95a", s: 30 }); pop(sumEl.parentNode, b.slotMult >= 2 ? 2 : 1); }

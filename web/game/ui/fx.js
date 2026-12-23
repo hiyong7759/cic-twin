@@ -31,49 +31,46 @@ export function createFx(canvas, audio) {
   const sparkle = (x, y, c = "#ffcf4a", n = 24) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3; P.push({ k: "spark", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, c, life: 30 + Math.random() * 20, max: 50, s: 2, tw: true }); } };
   const coins = (x = W / 2, y = H * 0.45, n = 100) => { for (let i = 0; i < n; i++) P.push({ k: "spark", x: x + (Math.random() - 0.5) * 120, y, vx: (Math.random() - 0.5) * 14, vy: -6 - Math.random() * 9, c: ["#ffcf4a", "#ffe58a", "#ff9f1c"][i % 3], life: 90 + Math.random() * 40, max: 130, s: 4 + Math.random() * 3 }); };
 
-  let dirty = false; canvas.style.display = "none"; // 연출이 없을 때는 빈 판을 화면에 얹지 않는다(SCN-11)
-  (function tick() {
-    if (!P.length) { if (dirty) { fc.clearRect(0, 0, W, H); dirty = false; canvas.style.display = "none"; } return requestAnimationFrame(tick); }
+  // 움직임은 1/60초 걸음으로 센다 — 화면 한 장마다 움직이면 120Hz 휴대폰에서 두 배 빨리 지나가고 느린 기기에서는 늘어진다
+  const STEP = 1000 / 60;
+  function move(p) {
+    if (p.k === "rocket") {
+      p.x += p.vx; p.y += p.vy; p.vy *= 0.985;
+      if (Math.random() < 0.8) P.push({ k: "spark", x: p.x, y: p.y + 4, vx: (Math.random() - 0.5) * 0.6, vy: 1 + Math.random(), c: p.pal[2], life: 18, max: 18, s: 1.6 });
+      if (p.y <= p.ty || p.vy > -2) { burst(p.x, p.y, p.pal, p.power); return false; }
+      return true;
+    }
+    if (--p.life <= 0) return false;
+    if (p.k === "spark") { p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.06; p.x += p.vx; p.y += p.vy; }
+    else if (p.k === "paper") { p.x += p.vx + Math.sin(p.life / 20) * 0.6; p.y += p.vy; p.r += p.vr; if (p.y > H + 20) return false; }
+    else if (p.k === "dust") { p.x += p.vx; p.y += p.vy; p.vx *= 0.95; p.vy *= 0.95; }
+    return Number.isFinite(p.x + p.y);                                       // 하나가 깨져도 나머지 연출은 이어진다
+  }
+  function paint(p) {
+    const t = p.life / p.max;
+    if (p.k === "rocket") { fc.globalAlpha = 1; fc.fillStyle = p.pal[1]; fc.beginPath(); fc.arc(p.x, p.y, 2.5, 0, 7); fc.fill(); }
+    else if (p.k === "spark") {
+      if (p.tw && Math.random() < 0.3) return;
+      fc.globalAlpha = Math.min(1, t * 1.5); fc.fillStyle = p.c; fc.beginPath(); fc.arc(p.x, p.y, p.s * (0.5 + t * 0.6), 0, 7); fc.fill();
+    } else if (p.k === "flash") {
+      const g = fc.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); g.addColorStop(0, p.c); g.addColorStop(1, "transparent");
+      fc.globalAlpha = t * 0.6; fc.fillStyle = g; fc.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+    } else if (p.k === "paper") {
+      fc.globalAlpha = Math.min(1, p.life / 60); fc.save(); fc.translate(p.x, p.y); fc.rotate(p.r); fc.scale(1, Math.abs(Math.cos(p.life / 9)));
+      fc.fillStyle = p.c; fc.fillRect(-p.w / 2, -3, p.w, 6); fc.restore();
+    } else { fc.globalAlpha = t * 0.35; fc.fillStyle = "#c9b79a"; fc.beginPath(); fc.arc(p.x, p.y, p.s * (2 - t), 0, 7); fc.fill(); }
+  }
+  let dirty = false, was = performance.now(), acc = 0; canvas.style.display = "none"; // 연출이 없을 때는 빈 판을 화면에 얹지 않는다(SCN-11)
+  (function tick(now = was) {
+    const dt = Math.max(0, Math.min(250, now - was)); was = now; requestAnimationFrame(tick);
+    if (!P.length) { if (dirty) { fc.clearRect(0, 0, W, H); dirty = false; canvas.style.display = "none"; } acc = 0; return; }
     if (!dirty) { dirty = true; canvas.style.display = ""; }
+    if (document.querySelector("[data-win]")) for (let i = P.length - 1; i >= 0; i--) if (P[i].k === "dust") P.splice(i, 1); // 공사 먼지는 지도 것 — 창 글자 위로 올라오지 않게
+    for (acc += dt; acc >= STEP; acc -= STEP) for (let i = P.length - 1; i >= 0; i--) if (!move(P[i])) P.splice(i, 1);
     fc.clearRect(0, 0, W, H);
-    fc.globalCompositeOperation = "lighter";
-    for (let i = P.length - 1; i >= 0; i--) {
-      const p = P[i]; if (!Number.isFinite(p.x + p.y)) { P.splice(i, 1); continue; } // 하나가 깨져도 나머지 연출은 이어진다
-      if (p.k === "rocket") {
-        p.x += p.vx; p.y += p.vy; p.vy *= 0.985;
-        fc.fillStyle = p.pal[1]; fc.beginPath(); fc.arc(p.x, p.y, 2.5, 0, 7); fc.fill();
-        if (Math.random() < 0.8) P.push({ k: "spark", x: p.x, y: p.y + 4, vx: (Math.random() - 0.5) * 0.6, vy: 1 + Math.random(), c: p.pal[2], life: 18, max: 18, s: 1.6 });
-        if (p.y <= p.ty || p.vy > -2) { burst(p.x, p.y, p.pal, p.power); P.splice(i, 1); }
-        continue;
-      }
-      if (p.k === "paper" || p.k === "dust") continue;
-      if (--p.life <= 0) { P.splice(i, 1); continue; }
-      const t = p.life / p.max;
-      if (p.k === "spark") {
-        p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.06; p.x += p.vx; p.y += p.vy;
-        if (p.tw && Math.random() < 0.3) continue;
-        fc.globalAlpha = Math.min(1, t * 1.5); fc.fillStyle = p.c; fc.beginPath(); fc.arc(p.x, p.y, p.s * (0.5 + t * 0.6), 0, 7); fc.fill();
-      } else if (p.k === "flash") {
-        const g = fc.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); g.addColorStop(0, p.c); g.addColorStop(1, "transparent");
-        fc.globalAlpha = t * 0.6; fc.fillStyle = g; fc.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
-      }
-    }
-    fc.globalCompositeOperation = "source-over";
-    for (let i = P.length - 1; i >= 0; i--) {
-      const p = P[i];
-      if (p.k !== "paper" && p.k !== "dust") continue;
-      if (--p.life <= 0) { P.splice(i, 1); continue; }
-      if (p.k === "paper") {
-        p.x += p.vx + Math.sin(p.life / 20) * 0.6; p.y += p.vy; p.r += p.vr;
-        fc.globalAlpha = Math.min(1, p.life / 60); fc.save(); fc.translate(p.x, p.y); fc.rotate(p.r); fc.scale(1, Math.abs(Math.cos(p.life / 9)));
-        fc.fillStyle = p.c; fc.fillRect(-p.w / 2, -3, p.w, 6); fc.restore(); if (p.y > H + 20) p.life = 0;
-      } else {
-        p.x += p.vx; p.y += p.vy; p.vx *= 0.95; p.vy *= 0.95; const t = p.life / p.max;
-        fc.globalAlpha = t * 0.35; fc.fillStyle = "#c9b79a"; fc.beginPath(); fc.arc(p.x, p.y, p.s * (2 - t), 0, 7); fc.fill();
-      }
-    }
+    fc.globalCompositeOperation = "lighter"; for (const p of P) if (p.k !== "paper" && p.k !== "dust") paint(p);
+    fc.globalCompositeOperation = "source-over"; for (const p of P) if (p.k === "paper" || p.k === "dust") paint(p);
     fc.globalAlpha = 1;
-    requestAnimationFrame(tick);
   })();
 
   // ---------- 글자 ----------

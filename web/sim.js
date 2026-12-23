@@ -55,6 +55,9 @@ sky.setWeather("맑음"); sky.setSun(13.5);
 hemi.intensity = 1.75; hemi.groundColor.set(0xe9e6f2); sun.intensity = 2.1; sun.color.set(0xfff4e0);
 scene.fog.near = 5000; scene.fog.far = 14000;
 await addOuterTerrain({ scene, Y, minH });
+// 바닥 조각이 아직 안 온 자리: 하늘이 비쳐 구멍처럼 보이지 않게 같은 풀색 판을 맨 아래 깔아 둔다(SCN-11). 계절 색도 같이 간다
+const under = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial()), GRASS = new THREE.Color(0x7f9a5c);
+under.position.y = -3; under.material.color.copy(GRASS).multiply(ground); scene.add(under);
 
 // 건물: 옆으로만 1.25배(SCN-06, 보고 정함). 게임이 지은 건물은 카드 모형이라 game/ui/world.js 가 따로 세운다(SCN-07)
 const bld = createBuildings({ scene, Y, widen: 1.25 });
@@ -249,7 +252,7 @@ const sun0 = { i: sun.intensity, c: sun.color.clone() }, dusk = new THREE.Color(
 function passMonth(month, ms = 420) {
   groundTo.setRGB(...SEASON[Math.floor((((month - 3) % 12) + 12) % 12 / 3)]);
   const from = ground.clone(), t0 = performance.now(), me = ++dayN; touch(ms + 60);
-  const paint = (t) => { ground.copy(from).lerp(groundTo, t); for (const T of tiles.all) if (T.gMesh) T.gMesh.material.color.copy(ground); const k = ms ? Math.sin(t * Math.PI) : 0; sun.intensity = sun0.i * (1 - 0.32 * k); sun.color.copy(sun0.c).lerp(dusk, 0.75 * k); };
+  const paint = (t) => { ground.copy(from).lerp(groundTo, t); for (const T of tiles.all) if (T.gMesh) T.gMesh.material.color.copy(ground); under.material.color.copy(GRASS).multiply(ground); const k = ms ? Math.sin(t * Math.PI) : 0; sun.intensity = sun0.i * (1 - 0.32 * k); sun.color.copy(sun0.c).lerp(dusk, 0.75 * k); };
   if (!ms) return paint(1);
   (function g() { if (me !== dayN) return; const t = Math.min(1, (performance.now() - t0) / ms); paint(t); if (t < 1) requestAnimationFrame(g); })();
 }
@@ -297,7 +300,7 @@ renderer.setAnimationLoop((t) => {
   if (++tickN % 12 === 0) { if (tiles.tick(9000, 5200, false) || busy()) touch(400); bright(); }
   const c = controls.target;                                                // 판 밖으로 너무 나가지 않게
   c.x = Math.max(-W * 0.6, Math.min(W * 0.6, c.x)); c.z = Math.max(-D * 0.6, Math.min(D * 0.6, c.z));
-  const moved = controls.update(), live = moved || t < liveUntil || app.live?.();
+  const moved = controls.update(Math.min(0.1, dt / 1000)), live = moved || t < liveUntil || app.live?.();
   if (!live && still && !ambient(t, dt)) return;                           // 바뀐 것이 없으면 그리지 않는다
   if (orbiting() && t - lastDraw < 30) return;                             // 첫 화면에서 도는 동안은 초당 30장이면 된다
   const q = LEVELS[quality.level];

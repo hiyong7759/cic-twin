@@ -252,6 +252,13 @@ def tips(p):
     need(not vis(pg, ".guide") and not vis(pg, ".coach"), "SCN-14 도움말을 끄면 사라진다")
     js(pg, '.corner [data-k="set"]'); js(pg, '.setwin [data-k="replay"]'); js(pg, '.setwin [data-k="back"]'); pg.wait_for_selector(".coach", timeout=20000); need("부문" in pg.inner_text(".coach"), "SCN-12 「따라 하기 다시」를 누르면 처음부터 다시 알려 준다")
     n = pg.evaluate("(async () => { const r = __sim.map.renderer, f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; await new Promise((x) => setTimeout(x, 1500)); r.render = f; return n; })()"); print("   가만히 1.5초 동안 그린 장수", n)
+    ms = pg.evaluate("""(async () => { const { createFx } = await import('/game/ui/fx.js'), raf = window.requestAnimationFrame, out = [], R = __sim.map.renderer, draw = R.render; R.render = () => {}; // 지도 그리기가 끼면 이 컴퓨터 속도를 재게 된다
+      for (const hz of [120, 25]) {                                                   // 빠른 화면·느린 기기 흉내
+        window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 1000 / hz);
+        const x = createFx(document.createElement('canvas'), { play() {} }); x.P.push({ k: 'spark', x: 9, y: 9, vx: 0, vy: 0, c: '#fff', life: 60, max: 60, s: 2 });
+        const t = performance.now(); while (x.P.length) await new Promise((r) => setTimeout(r, 10)); out.push(Math.round(performance.now() - t));
+      } window.requestAnimationFrame = raf; R.render = draw; return out; })()""")
+    need(all(800 < v < 1400 for v in ms), f"SCN-11 연출은 화면 주사율이 달라도 같은 빠르기다(1초짜리가 {ms}ms)")
     pg.emulate_media(reduced_motion="reduce"); pg.evaluate("(() => { const m = __sim.map, t = m.controls.target; for (let i = 0; i < 20; i++) m.flyTo(t.x + 200, -t.z, 1500, 0); })()"); pg.wait_for_timeout(300)
     need(pg.evaluate("__sim.map.camera.position.toArray().every(Number.isFinite)"), "SCN-15 움직임을 줄인 기기에서도 카메라가 깨지지 않는다")
     b.close()
@@ -271,7 +278,8 @@ def mobile(p):
     cut = pt.evaluate("""(() => { const H = document.querySelector('.hand'), h = H.getBoundingClientRect(), act = document.querySelector('.act').getBoundingClientRect(), c = [...H.querySelectorAll('.card')].map((e) => e.getBoundingClientRect());
       return { n: c.length, wide: H.scrollWidth > H.clientWidth, lap: c.slice(1).filter((r, i) => r.left < c[i].right - 40).length, act: h.right > act.left }; })()""")
     need(cut["wide"] and not cut["lap"] and not cut["act"], f"SCN-09 태블릿 손패는 겹치지 않고 옆으로 민다 {cut}"); pt.screenshot(path=f"{OUT}/21_tablet.png")
-    pt.evaluate("[...document.querySelectorAll('.rbtn')].at(-1).click()"); pt.wait_for_selector('[data-k="bench"]'); cam = "__sim.map.camera.position.toArray().map(Math.round).join()"; was = pt.evaluate(cam)
+    pt.evaluate("[...document.querySelectorAll('.rbtn')].at(-1).click()"); pt.wait_for_selector('[data-k="bench"]'); cam = "__sim.map.camera.position.toArray().map(Math.round).join()"; was = None
+    while was != (was := pt.evaluate(cam)): pt.wait_for_timeout(700)                 # 첫 화면에서 돌던 카메라가 스르르 멈춘 뒤에 적는다
     js(pt, '[data-k="bench"]'); pt.wait_for_function("/초당 [0-9]+장/.test(document.querySelector('[data-k=fps]').textContent)"); pt.wait_for_timeout(300)
     fps = pt.evaluate("document.querySelector('[data-k=fps]').textContent"); need(pt.evaluate(cam) == was, f"SCN-11 설정에서 속도를 재고 보던 자리로 돌아온다 ({fps})"); pt.screenshot(path=f"{OUT}/22_speed.png"); b.close()
 
