@@ -535,6 +535,9 @@ with sync_playwright() as p:
     for x, y in ((18.5, 2), (-18.5, -12), (18.5, -12), (0, 12.5)):
         for _ in range(3): js(f"window.__dungeon.patch(s => {{ s.runner.x = {x}; s.runner.y = {y}; s.runner.hp = 110; return s; }})"); page.wait_for_timeout(500)
         edge.append(js("(() => { const D = window.__dungeon, r = D.state.runner, p = D.view.toScreen(r.x, r.y, 0.2), wall = D.view.toScreen(Math.sign(r.x) * 20, r.y, 0)[0], hid = ['#lifeOrb', '#manaOrb', '.dock.left', '.dock.right', '.mapring'].some(q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && p[0] + 16 > b.left && p[0] - 16 < b.right && p[1] > b.top && p[1] - 60 < b.bottom; }); return [hid, r.x > 9 ? (innerWidth - wall) / innerWidth : r.x < -9 ? wall / innerWidth : 0]; })()"))
+    # 기둥 바로 뒤에 선 몹의 윗몸이 기둥에 가리지 않는다(카메라에서 몹까지 곧은 줄에 방의 물건이 없다)
+    hid = js("(() => { const D = window.__dungeon, v = D.view, R = D.state.runner; let n = 0, seen = 0; for (const [x, y] of [[-10, -6], [10, -6], [-10, 6], [10, 6]]) { const p = v.cam.position.clone().set(x, 1.1, -(y + 1.6)), d = p.clone().sub(v.cam.position), far = d.length(); v.ray.set(v.cam.position, d.normalize()); const h = v.ray.intersectObject(v.rushRoom.G, true).filter(q => q.object.visible && q.distance < far - 0.2); n++; if (!h.length) seen++; } return [n, seen]; })()")
+    check("기둥 뒤에 선 몹이 보임", hid[0] == hid[1] == 4, hid)
     js("window.__dungeon.act({t:'leave'})"); frames(); check("벽이나 구석에 서도 화면이 방으로 차고, 러너가 표시에 가리지 않음", not any(h for h, _ in edge) and max(v for _, v in edge) < 0.3, edge)
     # 못 움직이는 까닭이 러너 위에 뜨고, 상태 그림에 이름이 있다
     js("window.__dungeon.act({t:'quick',tier:1})"); until("window.__dungeon.state.run?.phase === 'fight'", 8); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.runner.st.off = 40; s.runner.st.inf = 80; s.runner.st.heat = 50; return s; })"); page.wait_for_timeout(300)

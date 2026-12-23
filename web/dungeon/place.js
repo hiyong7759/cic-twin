@@ -107,6 +107,7 @@ export class Doors {
 }
 
 // ───────── 90초 폭주 방 ─────────
+const PILLAR_H = 1.5;   // 가슴 높이. 3.4 m 였을 때는 기둥 뒤의 몹과 바닥 예고가 통째로 가려져, 보이지 않는 데서 맞았다
 export class RushRoom {
   constructor(view) {
     const { w: W, h: H, pillars, gates, box } = RUSH_ROOM, c = PLACE_COLOR.rush, G = (this.G = new THREE.Group()), T = kit(view, G, -W / 2, -H / 2), X = (x) => x + W / 2, Y = (y) => y + H / 2;
@@ -115,7 +116,7 @@ export class RushRoom {
     T.wall('fac_vio', 0, H, W, H, 4.2, 0.1, 0.5, c); T.wall('fac_dark', W, H, W, 0, 3.4, 0.2, 0.5, c); T.wall('fac_dark', 0, 0, 0, H, 3.4, 0.3, 0.5, c); T.wall('fac_dark', W, 0, 0, 0, 0.9, 0.2, 0.5, c);   // 남쪽 벽은 낮게(카메라를 가리지 않게)
     T.ring(c, X(0), Y(0), 4.5, 0.07, 0.8); T.ring(new THREE.Color(c).multiplyScalar(0.55), X(0), Y(0), 9.5, 0.07, 0.8);
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; T.neon(i % 3 ? 0x6a2a9a : c, X(Math.cos(a) * 9.6), Y(Math.sin(a) * 9.6), X(Math.cos(a) * 11.6), Y(Math.sin(a) * 11.6), 0.03, 0.05, 0.7); }
-    for (const [px, py] of pillars) { const x = X(px), y = Y(py); T.box('conc', x, y, 0, 1.9, 1.9, 3.4); T.box('trim_d', x, y, 3.4, 2.1, 2.1, 0.14); for (const z of [0.5, 3.1]) for (const s of [-1, 1]) { T.neon(c, x - 1, y + s, x + 1, y + s, z); T.neon(c, x + s, y - 1, x + s, y + 1, z); } T.pool(c, x, y, 3.4, 0.45); }
+    for (const [px, py] of pillars) { const x = X(px), y = Y(py); T.box('conc', x, y, 0, 1.9, 1.9, PILLAR_H); T.box('trim_d', x, y, PILLAR_H, 2.1, 2.1, 0.14); for (const z of [0.3, PILLAR_H - 0.2]) for (const s of [-1, 1]) { T.neon(c, x - 1, y + s, x + 1, y + s, z); T.neon(c, x + s, y - 1, x + s, y + 1, z); } T.pool(c, x, y, 3.4, 0.45); }
     // 몹이 들어오는 주황 문 넷. 버티면 꺼진다
     this.lights = new THREE.Group(); G.add(this.lights); const L = kit(view, this.lights, -W / 2, -H / 2);
     for (const [gx, gy, dx, dy] of gates) { const x = X(gx), y = Y(gy), ix = -Math.sign(gx) * 0.3, iy = -Math.sign(gy) * 0.3, z = gy < 0 ? 0.9 : 3, wx = dx * 2.4, wy = dy * 2.4, rot = dx ? 0 : Math.PI / 2; T.gate(0x101318, x + ix * 0.4, y + iy * 0.4, 4.8, z, rot); L.gate(0xff6a1e, x + ix * 0.6, y + iy * 0.6, 4.8, z, rot); L.neon(GATE, x + ix - wx, y + iy - wy, x + ix + wx, y + iy + wy, z, 0.12); for (const s of [-1, 1]) L.post(GATE, x + ix + wx * s, y + iy + wy * s, 0, z, 0.12); L.pool(GATE, x + ix * 7, y + iy * 7, 4, 0.75); }

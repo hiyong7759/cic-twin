@@ -928,7 +928,7 @@ function renderHud(force) {
   const boss = mobsOf(state).find((m) => m.boss && !m.sealed);
   const tm = boss || hoverMob();
   const tg = $('#target'), rush = isRush(state);
-  tg.classList.toggle('rush', rush);
+  tg.classList.toggle('rush', rush); tg.classList.toggle('picking', rush && state.run.phase === 'pick');
   if (rush) {   // 90초 폭주: 위 가운데는 남은 시간(RSH-01)
     const left = rushLeft(state, ctx), run = state.run, gr = grownText();
     tg.hidden = false; tg.classList.add('boss'); tg.querySelector('.tname').className = 'tname'; tg.querySelector('.tname').textContent = run.phase === 'loot' ? '버티기 성공' : `남은 시간 ${Math.ceil(left)}초`;
