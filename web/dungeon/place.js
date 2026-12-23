@@ -150,10 +150,28 @@ export class RushRoom {
     [[0, H / 2 - e / 2, W, e], [0, -H / 2 + e / 2, W, e], [-W / 2 + e / 2, 0, e, H - e * 2], [W / 2 - e / 2, 0, e, H - e * 2]].forEach(([x, y, w, h], i) => { const m = this.edges[i], l = this.edgeL[i], sx = i === 2 ? 1 : i === 3 ? -1 : 0, sy = i === 0 ? -1 : i === 1 ? 1 : 0; m.visible = l.visible = on; if (!on) return; m.position.set(x, 0.045, -y); m.scale.set(w, 1, h); l.position.set(x + sx * e / 2, 0.05, -(y + sy * e / 2)); l.scale.set(i < 2 ? W - e * 2 : 0.08, 1, i < 2 ? 0.08 : h); });
   }
 }
-function chest(T, x, y, c, open) {
-  const w = 1.5, d = 1, h = 0.7, body = open ? 'metal_d' : new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.35, emissive: c, emissiveIntensity: 0.32 });
+// 도시 건물 안의 상자(FLD-03). 90초 폭주의 보상 상자와 같은 모양을 작게 줄여 써서, 처음 보아도 여는 것인 줄 안다
+// 왜 따로 두나: 건물 안에서는 바깥 것을 모두 지우는데(ba6f6e2) 상자까지 함께 지워져, 있는데도 보이지 않았다. 여기서는 지금 있는 건물 것만 그린다
+// 연 상자는 잠깐 열린 채 있다가 사라진다 — 남겨 두면 러너가 뚫고 지나간다
+export class RoomBoxes {
+  constructor(view, n = 3) {
+    this.view = view; this.id = -1; this.at = [];
+    this.set = Array.from({ length: n }, () => { const G = new THREE.Group(); G.visible = false; view.scene.add(G); const [shut, open] = [false, true].map((o) => { const g = new THREE.Group(); G.add(g); chest(kit(view, g, 0, 0), 0, 0, 0xffc04a, o, true); return g; }); return { G, shut, open }; });
+  }
+  update(id, list, got, h, t) {
+    if (id !== this.id) { this.id = id; this.at = list.map((_, i) => (got & (1 << i) ? -9 : null)); }
+    this.set.forEach((q, i) => {
+      const p = list[i]; if (!p) { q.G.visible = false; return; }
+      const won = !!(got & (1 << i)); if (won && this.at[i] == null) this.at[i] = t; if (!won) this.at[i] = null;
+      const k = won ? t - this.at[i] : 0, z = 0.6 * (won ? Math.min(1, Math.max(0, (0.9 - k) / 0.25)) : 1 + 0.03 * Math.sin(t * 3 + i));
+      q.G.visible = z > 0.01; q.shut.visible = !won; q.open.visible = won; q.G.position.set(p[0], h, -p[1]); q.G.scale.setScalar(Math.max(0.01, z));
+    });
+  }
+}
+function chest(T, x, y, c, open, warm = false) {   // warm = 연 뒤에도 노란 채로(잠깐만 보이는 작은 상자)
+  const w = 1.5, d = 1, h = 0.7, body = open && !warm ? 'metal_d' : new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.35, emissive: c, emissiveIntensity: 0.32 });
   T.box(body, x, y, 0, w, d, h); T.box('metal', x, y, 0.08, w + 0.04, d + 0.04, 0.12);
-  if (open) { const l = T.box('metal_d', x, y + d * 0.62, h * 0.55, w, d, 0.22); l.rotation.x = -1.15; T.box('trim_d', x, y, h - 0.02, w * 0.86, d * 0.8, 0.03); return; }
+  if (open) { const l = T.box(warm ? body : 'metal_d', x, y + d * 0.62, h * 0.55, w, d, 0.22); l.rotation.x = -1.15; T.box('trim_d', x, y, h - 0.02, w * 0.86, d * 0.8, 0.03); return; }
   T.box(body, x, y, h, w + 0.06, d + 0.06, 0.22); for (const q of [-0.36, 0.36]) T.box('metal_d', x + q * w, y, 0, 0.16, d + 0.1, h + 0.25);
   for (const s of [-1, 1]) { T.neon(c, x - w / 2, y + s * (d / 2 + 0.04), x + w / 2, y + s * (d / 2 + 0.04), h + 0.02, 0.08); T.neon(c, x + s * (w / 2 + 0.04), y - d / 2, x + s * (w / 2 + 0.04), y + d / 2, h + 0.02, 0.08); }
   T.pool(c, x, y, 2.6, 0.55); T.beam(c, x, y, 0.5, 4.2, 0.22);

@@ -694,9 +694,10 @@ function handleFx(fx) {
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;
       case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, '빈 칸에 저절로 들어갔다 {skills}', true, 'skill', skillArtName(f.id)); break;
       case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
-      case 'knowledge': toast(`${f.attr} 지식 ${f.n}개`); break;
-      case 'principle': toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
-      case 'survey': toast(`조사 ${f.grade}: ${f.attr} ${f.know ? '지식 하나' : '조각 ' + f.pieces}${f.mat ? ' · 재료 ' + f.mat : ''}`); break;
+      case 'box': { const n = boxesOf(ctx, state.seed, f.bid).length, got = state.surveyed[f.bid] || 0; let k = 0; for (let i = 0; i < n; i++) if (got & (1 << i)) k++; SFX.coin(); rumble(0.15, 0.4, 120); num(f.x, f.y, `${k} / ${n}`, '#ffd24a'); break; }   // 몇 번째 상자인지
+      case 'knowledge': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} 지식 ${f.n}개`); break;
+      case 'principle': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
+      case 'survey': surveyDone(f, fx); break;
       case 'weak': SFX.weak(); num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
       case 'seal': SFX.seal(); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); if (!isRush(state) || f.elite) num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
       case 'aggro': toast('몹 무리가 알아챘다'); break;
@@ -743,11 +744,19 @@ function num(x, y, text, color, small) {
   const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.className = 'sm';
   box.append(e); setTimeout(() => e.remove(), 800);
 }
+// 건물 하나를 다 조사했다(FLD-03): 얻은 것과 다음 지식까지 얼마나 남았는지를 한 번에 크게 보인다
+// 왜: 상자 셋을 찾은 보상이 두 초짜리 작은 글 한 줄이라, 무엇을 얻었고 어디에 쓰는지 알 수 없었다
+function surveyDone(f, fx) {
+  const C = ctx.C, new1 = fx.find((q) => q.k === 'knowledge'), have = state.pieces[f.attr] || 0, need = C['knw.pieces'], mat = f.mat ? ` · ${f.attr} 재료 +${f.mat}` : '';
+  const title = new1 ? `${f.attr} 지식 ${new1.n} / ${C['knw.per_attr']}` : `${f.attr} 조각 +${f.pieces}`;
+  const sub = new1 ? `${fx.some((q) => q.k === 'principle') ? '시너지 준비됨' : `${f.attr} 스킬이 세진다`}${mat} {know}` : `지금 ${have} / ${need} — 다 모이면 ${f.attr} 지식이 된다${mat} {know}`;
+  (new1 ? SFX.grow : SFX.loot)(); rumble(0.3, 0.6, 260); banner(title, sub, true, 'got', ''); log(`건물 조사: ${title}${mat}`);
+}
 // 같은 알림이 이미 떠 있으면 새로 쌓지 않고 몇 번인지만 센다. 지나간 알림은 멈춤 메뉴의 「지난 알림」에서 다시 본다
 const LOG = [];
+function log(text, cls = '') { const last = LOG[LOG.length - 1]; if (last?.text === text) last.n++; else { LOG.push({ text, cls, n: 1, t: state?.t || 0 }); if (LOG.length > 80) LOG.shift(); } }
 function toast(text, cls = '') {
-  const b = $('#toasts'), same = [...b.children].find((e) => e.txt === text && e.at + 2200 > performance.now());
-  const last = LOG[LOG.length - 1]; if (last?.text === text) last.n++; else { LOG.push({ text, cls, n: 1, t: state?.t || 0 }); if (LOG.length > 80) LOG.shift(); }
+  const b = $('#toasts'), same = [...b.children].find((e) => e.txt === text && e.at + 2200 > performance.now()); log(text, cls);
   if (same) { same.n++; let q = same.querySelector('.n'); if (!q) { q = el('span', { class: 'n' }); same.append(q); } q.textContent = ' ×' + same.n; return; }
   while (b.childElementCount > 3) b.firstChild.remove(); const e = el('div', { class: cls }, ...rich(text)); e.txt = text; e.n = 1; e.at = performance.now(); b.append(e); setTimeout(() => e.remove(), 2600);
 }
@@ -940,7 +949,7 @@ function banner(title, sub, small, kind = '', icon = '') {
   if (picking()) { waitBn.push([title, sub, small, kind, icon]); return; } banner.last = [title, sub, small, kind, icon]; clearTimeout(banner.t2);
   const b = $('#banner'); b.replaceChildren(icon && art(icon) ? pic(art(icon), 'bi') : '', el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, ...rich(sub)) : '');
   b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on');
-  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); banner.t2 = setTimeout(() => (b.hidden = true), 600); }, small ? 1600 : 2800);
+  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); banner.t2 = setTimeout(() => (b.hidden = true), 600); }, small && kind !== 'got' ? 1600 : 2800);
 }
 // 글자·표시 크기를 크게 했거나 화면이 낮으면 상자를 줄여 한 화면에 다 담는다(고를 것과 단추가 화면 밖에 있지 않게)
 function fitBox(c) {

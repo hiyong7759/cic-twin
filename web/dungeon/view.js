@@ -14,7 +14,7 @@ import { holoize, holoTime } from './holo.js';
 import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift } from './engine/game.js';
 import { isRush, rushPlan, rushEdge, fitOf, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME } from './engine/data.js';
-import { Doors, RushRoom, PLACE_COLOR, borrow } from './place.js';
+import { Doors, RushRoom, RoomBoxes, PLACE_COLOR, borrow } from './place.js';
 import { RunnerAnim } from './runner_anim.js';
 import { Occluder, seeThrough, overCrowd } from './occlude.js';
 import { Chase, Follow } from './chase.js';
@@ -98,7 +98,7 @@ export class View {
   // 놀기 전에 그림 처리 프로그램·그림·모양을 모두 그래픽 장치에 올려 둔다. 처음 쓰는 순간에 만들면 그때마다 0.1~0.3초씩 멈춘다(싸움터에 들어갈 때, 첫 적이 나올 때, 건물이 처음 비칠 때)
   // 조명 수가 다르면 프로그램도 따로라서 도시와 싸움터 두 상태로 만들고, 흩어지는 적·비치는 건물처럼 투명해진 모습도 함께 만든다
   async warm(ctx) {
-    this.buildMinimap(ctx); this.occ = new Occluder(this, ctx.city); this.rushRoom = new RushRoom(this); this.roomIn.enter(ctx.city.buildings.findIndex((b) => b.look === 'shelf'), ctx.city, this.occ, ROOM_FLOOR);
+    this.buildMinimap(ctx); this.occ = new Occluder(this, ctx.city); this.rushRoom = new RushRoom(this); this.boxes = new RoomBoxes(this, ctx.C['fld.boxes']); this.roomIn.enter(ctx.city.buildings.findIndex((b) => b.look === 'shelf'), ctx.city, this.occ, ROOM_FLOOR);
     const pool = []; for (const [t, n] of Object.entries({ 무리: 44, 추격: 24, 원거리: 12, 돌진: 12, 엘리트: 2, 보스: 1 })) for (let i = 0; i < n; i++) { const o = this.castObj(CAST_OF[t]); if (i === 0) { o.holo.fade(0.5); } pool.push(o); if (i % 6 === 5) await rest(); }
     for (const k of Object.values(NPC_CAST)) { const o = this.castObj(k); (this.spareNpc ||= {})[k] = o; }
     const need = new Set(this.occ.parts.map((p) => p.o)), glass = []; for (let b = 1; b < this.occ.first && need.size && glass.length < 12; b++) { let hit = false; for (const p of this.occ.parts) if (need.has(p.o) && p.at[b + 1] > p.at[b]) { need.delete(p.o); hit = true; } if (hit) { const e = this.occ.make(b); glass.push(e); } }
@@ -417,6 +417,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       if (leaf && nd < 128) { doorI.setMatrixAt(nd, M); wgI.setMatrixAt(nd, M); csI.setMatrixAt(nd, M); doorI.geometry.attributes.aLook.setXY(nd++, Math.max(0, LOOK_NO.indexOf(look || 'plain')), col === DOOR_COLOR ? 1 : 0.35); } if (nx >= 160) return; C.setHex(col); for (const im of [frI, xI, padI]) { im.setMatrixAt(nx, (im === xI ? far : bare) ? Z0 : M); im.setColorAt(nx, C); } nx++; if (k) this.doorTags.push({ x, y, ...k }); };
     // 나가는 문: 들어온 문과 같은 자리·크기로 안쪽 벽에 서고, 밖의 밤거리가 비친다. 카메라 쪽 벽이 낮아지면 문도 같이 낮아진다
     if (b) for (const d of b.doors) { const z = this.cut.roomZ.value, u = (d[0] * z.x - d[1] * z.y - z.z) / z.w; door([d[0], d[1], -d[2], -d[3]], 0.35, EXIT_COLOR, false, { text: '나가기', c: '#7dffb0', exit: true }, false, null, chase ? 1 : 1 - 0.68 * Math.min(1, Math.max(0, (u - 0.35) / 0.35))); }
+    // 상자: 지금 있는 건물, 밖에서는 열린 문으로 들여다보이는 가장 가까운 건물 것
+    let bd0 = b; if (!inRift && !b) { let q0 = 14 * 14; for (const bd of ctx.city.buildings) for (const d of bd.doors) { const q = len2(d[0] - rx, d[1] - ry); if (q < q0) { q0 = q; bd0 = bd; } } }
+    this.boxes ||= new RoomBoxes(this, ctx.C['fld.boxes']); this.boxes.update(inRift || !bd0 ? -1 : bd0.id, inRift || !bd0 ? [] : boxesOf(ctx, s.seed, bd0.id), bd0 ? s.surveyed[bd0.id] || 0 : 0, b ? rh : ROOM_FLOOR, performance.now() / 1000);
     if (!inRift && !b) {
       for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 70 * 70) door([p.x, p.y, p.nx, p.ny], 0.3, PLACE_COLOR[p.kind], false, null, !this.doors.behind(p, rx, ry));   // 큰 문 그림이 숨는 뒤쪽에서는 문틀이 대신 선다
       for (const bd of ctx.city.buildings) {
@@ -425,7 +428,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
         for (const d of bd.doors) { if ((s.places || []).some((p) => len2(p.x - d[0], p.y - d[1]) < 30)) continue;   // 불 켜진 문과 같은 자리(5 m 안)의 보통 문은 그리지 않는다
           const q = len2(d[0] - rx, d[1] - ry); d.out ??= this.occ.proud(bd.id, d); door(d, d.out, left ? DOOR_COLOR : 0x35586a, true, q < 16 * 16 ? { text: left ? '입구' : '입구 · 다 봄', c: left ? '#8ff4ff' : '#7f9aa8', q } : null, false, bd.look); }
         const got = s.surveyed[bd.id] || 0;
-        if (len2(bd.c[0] - rx, bd.c[1] - ry) > 45 * 45) continue;
+        if (bd === bd0 || len2(bd.c[0] - rx, bd.c[1] - ry) > 45 * 45) continue;
         boxesOf(ctx, s.seed, bd.id).forEach(([x, y], i) => { if (!(got & (1 << i)) && nb < 64) boxI.setMatrixAt(nb++, M.compose(V(x, y, 0.3 + Math.abs(Math.sin(t * 3 + i)) * 0.15), Q.setFromEuler(new THREE.Euler(0, t + i, 0)), S.set(1, 1, 1))); });
       }
     }
@@ -517,7 +520,8 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     }
     { // 러너 머리 위 작은 체력·마나 막대(장르 관례: 싸우는 중 눈을 구슬로 옮기지 않아도 되게)
       const R = s.runner, [sx, sy, ok] = this.at(rx, ry, 2.15);
-      if (ok && R) { const w = 46, mh = maxHp(s, ctx), mm = ctx.C['cbt.mana_max'];
+      const mh = maxHp(s, ctx), mm = ctx.C['cbt.mana_max'];
+      if (ok && R && (inRift || R.hp < mh || (R.mp ?? mm) < mm)) { const w = 46;   // 안전지대에서 다 차 있으면 그리지 않는다
         g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 8);
         g.fillStyle = '#d81e46'; g.fillRect(sx - w / 2, sy, w * Math.max(0, Math.min(1, R.hp / mh)), 3.5);
         g.fillStyle = '#3c7bff'; g.fillRect(sx - w / 2, sy + 3.5, w * Math.max(0, Math.min(1, (R.mp ?? mm) / mm)), 2.5); }
@@ -731,7 +735,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       else if (f.k === 'hurt' && f.v > 8 && !isRush(s)) this.shake = Math.min(1, (this.shake || 0) + 0.3);
       else if (f.k === 'burst') this.fxv.burst(f);   // 키운 기본 공격이 터진다(RSH-03)
       else if (f.k === 'rushEnd') { for (const [x, y] of f.at) this.fxv.seal({ x, y }); if (s?.runner) this.fxv.grow(s.runner.x, s.runner.y, 0xff1fb4); }   // 종이 울리며 남은 몹이 한꺼번에 봉인
-      else if (f.k === 'box') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.5, t: 0.4, c: 0xffc04a, grow: true });
+      else if (f.k === 'box') this.fxv.found(f.x, f.y);
     }
   }
   drawFlashes(dt, s) {
