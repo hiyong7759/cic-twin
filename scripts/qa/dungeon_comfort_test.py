@@ -362,6 +362,12 @@ with sync_playwright() as p:
     page.wait_for_selector("#menu .mrow", timeout=180000); until(TITLE); js(PICK % "이어하기")
     check("그래픽이 끊기면 저장하고 알리며, 다시 열면 이어짐", lost and until("window.__dungeon.state?.credit === 888", 20), (lost, js("window.__dungeon.state?.credit")))
 
+    # 건물 조사: 연 상자 수가 보이고, 지식 창이 모으는 방법을 알려 준다
+    if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")
+    js("(() => { for (const x of document.querySelectorAll('#panelL .x, #panelR .x')) x.click(); const D = window.__dungeon, b = D.ctx.city.buildings.find(b => b.doors.length && D.ctx.city.at(b.doors[0][0] - b.doors[0][2] * 2, b.doors[0][1] - b.doors[0][3] * 2) === b.id + 2 && !D.state.surveyed[b.id]), d = b.doors[0]; window.__b = b; D.patch(s => { s.runner.x = d[0] - d[2] * 2; s.runner.y = d[1] - d[3] * 2; return s; }); })()"); page.wait_for_timeout(600)
+    ob = "document.querySelector('#objective').textContent"; first = js(ob); js("window.__dungeon.patch(s => { s.surveyed[window.__b.id] = 1; return s; })"); page.wait_for_timeout(400); one = js(ob); js("window.__dungeon.patch(s => { s.surveyed[window.__b.id] = 1023; return s; })"); page.wait_for_timeout(400); full = js(ob)
+    check("건물 안에서 연 상자 수가 보임", "건물 조사" in first and "연 상자 0" in first and "연 상자 1" in one and "다 조사했다" in full, [first, one, full])
+    key("l"); how = js("document.querySelector('#panelL').textContent"); check("지식 창에 모으는 방법과 나오는 건물이 보임", "상자를 모두 열면" in how and "상가 건물에서 나온다" in how and "업무·공공·교육 건물에서 나온다" in how, how[:200]); key("l")
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
 sys.exit(1 if fails else 0)

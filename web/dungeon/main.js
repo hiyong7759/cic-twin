@@ -3,9 +3,9 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
-import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
+import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
@@ -896,6 +896,9 @@ function renderHud(force) {
     const what = r.phase === 'done' ? '봉인 완료' : r.phase === 'boss' ? '보스를 봉인하라' : !el0.cleared ? '보스 앞 엘리트를 봉인하라' : '보스 자리로 가라';
     fill(ob, el('div', { class: 'h' }, `변형된 거리 · ${r.tier}등급`), el('div', {}, what), r.phase === 'go' ? el('div', {}, `보스까지 ${way} m`) : null, el('div', { class: 's' }, `정리한 무리 ${done} / ${gs.length}`),
       r.groups.some((g) => g.chasing && !g.cleared) ? el('div', { class: 's', style: 'color:#ff8aa2' }, '쫓기는 중') : null, ...pinRows());
+  } else if (R.inB >= 0) {   // 도시 건물 안: 상자가 몇 개 남았는지와 무엇이 나오는지(FLD-03). 자리는 직접 찾게 두고 수만 알려 준다
+    const use = ctx.city.buildings[R.inB].use, n = boxesOf(ctx, state.seed, R.inB).length, bits = state.surveyed[R.inB] || 0, got = [...Array(n).keys()].filter((i) => bits & (1 << i)).length;
+    fill(ob, el('div', { class: 'h' }, `${use} 건물 조사`), el('div', {}, got < n ? `연 상자 ${got} / ${n}` : '다 조사했다'), got < n ? el('div', { class: 's' }, `다 열면 ${USE_ATTR[use]} 조각을 얻는다`) : null, ...pinRows());
   } else {
     const rr = nearGate(state, R.x, R.y), L = gatesOf(state);
     fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), view.mark ? el('div', {}, `찍은 곳 ${wayM(view.mark, R)} m`) : rr ? el('div', {}, `${gateName(rr)} ${wayM(rr, R)} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', keyEl('quick')) : null, ...pinRows());
@@ -1380,10 +1383,9 @@ function growPanel() {
   svg += `<polygon points="${GROW.map((k, i) => pt(i, R * Math.max(0.04, ((state.grow?.[k] || 0) / C['skl.grow_unit'][k]) / top)).join(',')).join(' ')}" fill="rgba(25,240,255,.18)" stroke="#19f0ff" stroke-width="2"/>`;
   GROW.forEach((k, i) => { const [x, y] = pt(i, R + 20); svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" fill="#ece8ff">${k} ${tiers[i]}</text>`; });
   const fig = el('div', { class: 'radar small' }); fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="행동 8가지 단계 그래프">${svg}</svg>`;   // 글은 고정 이름과 숫자뿐
-  out.push(fig);
   const mn = Math.min(...tiers), hi = Math.max(...tiers);
-  out.push(el('div', { class: 'card' + (bal ? ' on' : '') }, el('div', { class: 't' }, bal ? '고른 러너 — 켜짐' : '고른 러너 — 꺼짐'),
-    el('p', {}, `가장 낮은 단계 ${mn} ÷ 가장 높은 단계 ${hi}${hi ? ` = ${Math.round(mn / hi * 100) / 100}` : ''} · ${C['skl.grow_balance']} 이상이면 모든 보상 ×${C['skl.grow_balance_mult']}`)));
+  out.push(el('div', { class: 'growtop' }, fig, el('div', { class: 'card' + (bal ? ' on' : '') }, el('div', { class: 't' }, bal ? '고른 러너 — 켜짐' : '고른 러너 — 꺼짐'),
+    el('p', {}, `가장 낮은 단계 ${mn} ÷ 가장 높은 단계 ${hi}${hi ? ` = ${Math.round(mn / hi * 100) / 100}` : ''} · ${C['skl.grow_balance']} 이상이면 모든 보상 ×${C['skl.grow_balance_mult']}`))));
   const gc = el('div', { class: 'cols' }); out.push(gc);
   for (const k of GROW) {
     const v = state.grow?.[k] || 0, u = C['skl.grow_unit'][k], tier = Math.floor(v / u), b = growBonus(state, ctx, k);
@@ -1458,16 +1460,17 @@ function jobPanel() {
   return out;
 }
 function knowPanel() {
-  const C = ctx.C, out = [head('지식 · 도감', () => { openL = null; renderPanels(); }), el('h3', {}, '지식')];
+  const C = ctx.C, out = [head('지식 · 도감', () => { openL = null; renderPanels(); }), el('p', {}, '하늘색 문이 있는 건물에 들어가 상자를 모두 열면 그 건물 쓰임에 맞는 조각을 얻는다. 조각이 다 모이면 지식이 되고, 같은 속성 스킬이 세진다.'), el('h3', {}, '지식')];
+  const usesOf = (a) => Object.keys(USE_ATTR).filter((u) => USE_ATTR[u] === a).join('·');   // 원하는 속성을 골라 모으게(KNW-01)
   const ac = el('div', { class: 'cols' }), mc = el('div', { class: 'cols' });
   for (const a of ATTRS) {
     const n = state.knowledge.filter((k) => k.startsWith(a + '#')).length;
     ac.append(el('div', { class: 'card' }, el('div', { class: 't ico a-' + a }, pic(attrArt(a), ''), `${a} — 지식 ${n}/${C['knw.per_attr']}${n >= C['knw.principle_n'] ? ' · 시너지 준비됨' : ''}`),
-      el('p', {}, `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}${n ? ` · ${a} 스킬 위력 ×${C['knw.bonus']}` : ''}`), bar((state.pieces[a] || 0) / C['knw.pieces'])));
+      el('p', {}, `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}${n ? ` · ${a} 스킬 위력 ×${C['knw.bonus']}` : ''}`), bar(n >= C['knw.per_attr'] ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, n >= C['knw.per_attr'] ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`)));
   }
   out.push(ac, el('h3', {}, '몹 도감'));
   const kinds = Object.keys(state.research).sort();
-  if (!kinds.length) out.push(el('p', {}, '아직 봉인한 몹이 없다.'));
+  if (!kinds.length) out.push(el('p', {}, '아직 봉인한 몹이 없다. 싸움터에서 같은 몹을 여러 번 봉인하면 성질과 습성이 차례로 적힌다.'));
   for (const k of kinds) {
     const n = state.research[k], st = C['knw.research'], stage = st.filter((x) => n >= x).length, seen = state.traitSeen.includes(k);
     const type = k.split(' ').pop();
