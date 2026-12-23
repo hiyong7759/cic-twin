@@ -251,6 +251,8 @@ function openCity(s, ctx) {                 // 불 켜진 문(등급마다 rsh.d
   lightDoors(s, ctx);
   fillRoad(s, ctx);
 }
+// 세트에 담긴 물건인지(GER-15): 합성에서 빼려고 본다
+export const inSets = (s, id) => (s.sets || []).some((q) => q && Object.values(q.parts).some((w) => w.id === id || w.chips.includes(id)));
 // 예전 저장을 지금 규칙으로(v1 = 도시에 몹이 있던 때, v2 = 외곽 균열이 있던 때): 도시 몹과 하던 균열·입구만 지우고, 장비·스킬·지식·진행은 그대로 둔다
 export function upgradeSave(state, ctx) {
   if (state?.v >= 3 && state.mode !== 'start' && (state.places.length < ctx.C['cty.tiers'] * ctx.C['rsh.doors'] || (ctx.C['rsh.test_open'] && state.places.some((p) => !p.found)))) { const s = clone(state); s.fx = []; lightDoors(s, ctx); return s; }   // 문을 늘리기 전 저장: 모자란 문만 더 켠다(CTY-09)
@@ -463,6 +465,7 @@ export function step(state, action, ctx) {
       const list = parts.every(Boolean) ? parts : chips.every(Boolean) ? chips : null;
       if (!ok(list && list.length === n, `같은 것 ${n}개가 필요함`)) break;
       if (!ok(!list.some((x) => x.lock), '잠근 것은 합성에 쓸 수 없음')) break;
+      if (!ok(!list.some((x) => inSets(s, x.id)), '세트에 담은 것은 합성에 쓸 수 없음')) break;
       const f = list[0], chip = list === chips;
       if (!ok(list.every((x) => x.grade === f.grade && (chip ? x.attr === f.attr : x.slot === f.slot)), '같은 칸·같은 등급만')) break;
       if (!ok(f.grade < C['ger.grades'].length - 1, '가장 높은 등급')) break;
@@ -477,6 +480,26 @@ export function step(state, action, ctx) {
     case 'lock': {                                                      // 잠그기·풀기(GER-14): 잠근 것은 합성에 쓰이지 않는다. 건물 안에서도 된다
       const it = findItem(s, a.item); if (!ok(it, '없는 물건')) break;
       it.lock = !it.lock; break;
+    }
+    case 'setSave': {                                                   // 차림 세트(GER-15): 지금 낀 부품·칩·스킬 칸을 한 벌로 기억한다. 물건은 그대로 있고 번호만 적는다
+      if (!ok([0, 1, 2].includes(a.i), '없는 세트')) break;
+      if (!s.sets) s.sets = [null, null, null];
+      s.sets[a.i] = { parts: Object.fromEntries(D.PARTS.filter((k) => s.gear[k]).map((k) => [k, { id: s.gear[k].id, chips: [...s.gear[k].chips] }])), skills: [...s.equipped] };
+      break;
+    }
+    case 'setUse': {                                                    // 세트로 갈아입기(GER-15)
+      if (!ok(menuOk, '건물 안에서는 바꿀 수 없음')) break;
+      const q = s.sets?.[a.i]; if (!ok(q, '빈 세트')) break;
+      const old = D.PARTS.map((k) => s.gear[k]).filter(Boolean); for (const p of old) p.chips = [];
+      for (const k of D.PARTS) {
+        const w = q.parts[k], i = w ? s.gear.bag.findIndex((p) => p.id === w.id) : -1;
+        if (i >= 0) { const [p] = s.gear.bag.splice(i, 1); if (s.gear[k]) s.gear.bag.push(s.gear[k]); s.gear[k] = p; }
+        else if (!w && s.gear[k] && k !== 'arm') { s.gear.bag.push(s.gear[k]); s.gear[k] = null; }   // 담을 때 비어 있던 자리는 비운다(팔은 늘 있어야 한다)
+        if (s.gear[k]) s.gear[k].chips = w ? w.chips.filter((c) => s.chips.some((x) => x.id === c)).slice(0, C['ger.chip_slots']) : [];
+      }
+      s.equipped = q.skills.filter((id) => s.skills[id]).slice(0, skillSlots(s, ctx));
+      s.runner.hp = Math.min(s.runner.hp, maxHp(s, ctx));
+      break;
     }
     case 'talk': {                                                      // 동네 사람에게 말 걸기. 쉼터는 체력·마나·물약을 채운다
       const n = npcSpots(ctx).find((x) => x.id === a.npc);

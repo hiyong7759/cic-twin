@@ -178,7 +178,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 
 /* 스킬: 가진 것은 큰 줄, 아직 없는 것은 두 칸짜리 작은 줄 */
 .skrow { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 9px 12px; margin-bottom: 6px; border-left: 3px solid var(--c, #6a56b8); background: linear-gradient(90deg, color-mix(in srgb, var(--c, #6a56b8) 16%, #120b2c), #120b2c 60%); }
-.skrow .slot { cursor: default; }
+.skrow .slot { cursor: inherit; } .skrow.can { cursor: pointer; } .skrow.can:hover { outline: 1px solid var(--c, #6a56b8); }
 .skrow .t { font-weight: 700; font-size: 15px; }
 .skmini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .skmini > div { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 8px; background: #0f0926; border: 1px solid #2c2058; }
@@ -413,6 +413,8 @@ body.pad .centerbox .pf, .centerbox.kbnav .pf { outline: 3px solid #fff; outline
 .item .bt { position: absolute; right: 3px; bottom: 1px; font-size: 13px; font-weight: 900; color: #7dffb2; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .item .lk { position: absolute; left: 2px; bottom: 2px; width: 15px; height: 15px; } .item .lk svg { width: 15px; height: 15px; } .item.chip .lk, .item.chip .lk svg { width: 11px; height: 11px; }
 .item.chip.fresh::after { width: 6px; height: 6px; right: 2px; top: 2px; }
+.sets { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; } .sets b { font-size: 13px; color: var(--dim); } .sets button { padding: 5px 13px; font-size: 13px; } .sets button.none { opacity: .55; border-style: dashed; } .sets button.on { border-color: #19f0ff; color: #19f0ff; opacity: 1; } .sets .put { margin-left: auto; }
+.tip.cmp { opacity: .96; border-color: #4a3f78; } .tip.cmp em { display: block; font-style: normal; font-size: 12px; font-weight: 700; padding: 4px; color: #fff; background: #3a2f6a; }
 .bagbar { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 8px; } .bagbar button { padding: 5px 10px; font-size: 13px; } .bagbar .hot { border-color: #7dffb2; color: #7dffb2; } .bagbar button:disabled { opacity: .5; }
 .merge .all { color: #7dffb2; }
 .menus button.new::after { content: attr(data-n); position: absolute; right: -5px; top: -6px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #ffe66b; color: #1a1030; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
@@ -432,4 +434,5 @@ body.pad .centerbox .pf, .centerbox.kbnav .pf { outline: 3px solid #fff; outline
 #msg.bad .lb, #msg.bad .tipline { visibility: hidden; } #msg.bad .lt { font-size: 15px; color: #fff; display: grid; gap: 10px; justify-items: center; } #msg.bad small { color: var(--dim); font-size: 12px; } #msg.bad button { padding: 9px 26px; font-size: 15px; }
 #coach { position: fixed; left: 22px; top: 32%; z-index: 7; width: 300px; padding: 12px 16px 13px; pointer-events: none; background: linear-gradient(90deg, rgba(8,4,24,.94), rgba(8,4,24,.8)); border-left: 3px solid var(--cya); animation: coachIn .3s; } #coach b { display: block; color: var(--cya); font-size: 15px; } #coach p { margin: 5px 0 0; color: #efedff; font-size: 14px; line-height: 1.55; } #coach > * { zoom: var(--tx, 1); } @keyframes coachIn { from { opacity: 0; transform: translateX(-16px); } } body.ontitle #coach { visibility: hidden; }
 .records { display: grid; gap: 2px; font-size: 16px; } .records h3 { margin: 14px 0 4px; font-size: 14px; color: var(--cya); } .records > div { display: flex; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid #2c2058; } .records b { color: #ffe66b; }
+body.haveL #coach { left: calc(min(570px, 42vw) + 26px); top: auto; bottom: 232px; } body.haveR #gains { right: calc(min(570px, 42vw) + 26px); } body.haveL.haveR #coach { visibility: hidden; }
 body.onmenu #coach { visibility: hidden; } body.onmenu #toasts { z-index: 46; }

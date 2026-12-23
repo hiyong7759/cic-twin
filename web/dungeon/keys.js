@@ -11,7 +11,7 @@ export const brandOf = (id = '') => (/054c|sony|dualsense|dualshock|playstation/
 const BIND0 = { LMB: 7, RMB: 5, Q: 2, E: 3, R: 4, T: 6, dodge: 1 };
 export const padBind = (() => { try { return { ...BIND0, ...JSON.parse(localStorage.getItem('dungeon.pad') || '{}') }; } catch { return { ...BIND0 }; } })();
 export function setPadBind(a, i) { if (a) { const o = Object.keys(padBind).find((k) => padBind[k] === i); if (o) padBind[o] = padBind[a]; padBind[a] = i; } else Object.assign(padBind, BIND0); try { localStorage.setItem('dungeon.pad', JSON.stringify(padBind)); } catch {} }
-const FIXED = { pick: 0, ok: 0, back: 1, flask0: 14, flask1: 15, inv: 12, skills: 13, map: 8, esc: 9, lock: 2, up: 3, quick: 3, names: 11, zoom: 10, tabL: 4, tabR: 5, ls: 'LS', rs: 'RS', dpad: 'DP', lr: 'LR' };
+const FIXED = { pick: 0, ok: 0, back: 1, flask0: 14, flask1: 15, inv: 12, skills: 13, map: 8, esc: 9, lock: 2, boost: 3, quick: 3, names: 11, zoom: 10, tabL: 4, tabR: 5, ls: 'LS', rs: 'RS', dpad: 'DP', lr: 'LR' };
 export const padOf = (a) => padBind[a] ?? FIXED[a];
 
 // ───────── 단추 그림 ─────────

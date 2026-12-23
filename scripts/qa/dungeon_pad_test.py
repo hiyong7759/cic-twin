@@ -46,7 +46,7 @@ with sync_playwright() as p:
     # 단추 표시: 패드를 쥐면 패드 그림, 키보드를 누르면 키보드 글자, 다른 회사 패드면 그 회사 그림(사용자 2026-12-23)
     slot = lambda: page.evaluate("document.querySelector('#skillBar .slot .kc[data-key=Q]').innerText + '|' + document.querySelector('#skillBar .slot .kc[data-key=RMB]').textContent")
     RMB = "document.querySelector('#skillBar .slot .kc[data-key=RMB]').textContent"
-    press(2, done=f"{RMB} === 'RB'"); a = slot(); page.keyboard.press("KeyX"); b1 = slot(); page.evaluate("window.__pad.id = 'DualSense (Vendor: 054c Product: 0ce6)'"); press(2, done=f"{RMB} === 'R1'"); c = slot(); page.evaluate("window.__pad.id = ''"); press(2, done=f"{RMB} === 'RB'"); d = slot()
+    press(2, done=f"{RMB} === 'RB'"); a = slot(); page.keyboard.press("Digit9"); b1 = slot(); page.evaluate("window.__pad.id = 'DualSense (Vendor: 054c Product: 0ce6)'"); press(2, done=f"{RMB} === 'R1'"); c = slot(); page.evaluate("window.__pad.id = ''"); press(2, done=f"{RMB} === 'RB'"); d = slot()
     check("화면의 단추 그림이 쥔 기기를 따라 바뀜(Xbox → 키보드 → PlayStation → Xbox)", "RB" in a and b1.startswith("Q") and "R1" in c and d == a)
     if d != a: print("   (본 것)", a, b1, c, d)
     # 바로 입장(Y) 상자: 방향키로 등급을 옮기고 B 로 닫기

@@ -131,6 +131,24 @@ with sync_playwright() as p:
     check("줍기 단추를 누르고 있으면 보이는 것만 이어서 주움", left and js("window.__dungeon.state.ground.every(d => d.item.grade === 0)"), js("window.__dungeon.state.ground.length"))
     key("x"); go = until(f"{MV} > 3", 5); key("d"); stop = until(f"!{MV}", 5); check("계속 달리기: 손을 떼도 달리고 이동 키를 누르면 멈춤", go and stop, (go, stop))
 
+    # ── 차림 세트·나란히 견주기·스킬 창에서 넣기 ──
+    js("""window.__dungeon.patch(st => { st.ground = []; st.sets = null; st.mode = 'field'; for (const k of Object.keys(window.__dungeon.ctx.skills).filter(k => k !== '기본 공격').slice(0, 3)) st.skills[k] = st.skills[k] || { level: 1, xp: 0 }; st.equipped = []; st.gear.bag.push({ id: 'zz', slot: 'arm', family: '날', grade: 1, up: 0, chips: [] }); return st; })"""); key("i")
+    A = js("window.__dungeon.state.gear.arm.id"); SET = "document.querySelectorAll('.sets button')[%d].click()"
+    js(SET % 0); js(f"({ITEM % 'zz'}).dispatchEvent(new MouseEvent('mouseenter'))"); frames()
+    tip = js("(() => { const a = document.querySelector('#tip'), b = document.querySelector('#tip2'), r = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return [a.hidden, b.hidden, b.textContent.startsWith('지금 낀 것'), q.right <= r.left || r.right <= q.left]; })()")
+    check("가방 부품을 가리키면 지금 낀 것이 옆에 나란히 뜸", tip == [False, False, True, True], tip)
+    check("강화 안내의 키가 이동 키로 잘못 보이지 않음", js("[...document.querySelectorAll('#tip .bd div')].some(e => e.textContent.startsWith('Shift+클릭 강화'))"), js("document.querySelector('#tip').textContent"))
+    over = js("(() => { const a = document.querySelector('#gains').getBoundingClientRect(), b = document.querySelector('#panelR').getBoundingClientRect(); return a.width > 0 && a.right > b.left; })()"); check("주운 물건 알림이 가방을 가리지 않음", not over)
+    if os.environ.get("SHOT11"): page.screenshot(path=os.environ["SHOT11"])
+    js("window.__dungeon.act({ t: 'fit', item: 'zz' })"); js(SET % 1); js(SET % 0); a = js("window.__dungeon.state.gear.arm.id"); js(SET % 1); b2 = js("window.__dungeon.state.gear.arm.id")
+    check("세트에 담고 한 번에 갈아입음", a == A and b2 == 'zz' and js("document.querySelectorAll('.sets button')[1].classList.contains('on')"), (A, a, b2))
+    key("i"); key("k"); SK = "[...document.querySelectorAll('.skrow.can')]"
+    ids = js(f"{SK}.map(e => e.dataset.skill)"); js(f"{SK}[0].click()"); on = js("window.__dungeon.state.equipped.slice()"); js(f"document.querySelector('.skrow[data-skill=\"{ids[0]}\"]').click()"); off = js("window.__dungeon.state.equipped.length")
+    check("스킬 창에서 누르면 칸에 들어가고 다시 누르면 빠짐", on == [ids[0]] and off == 0, (ids, on, off))
+    page.hover(f'.skrow[data-skill="{ids[1]}"]'); key("q"); check("스킬을 가리키고 Q 를 누르면 들어감", js("window.__dungeon.state.equipped").count(ids[1]) == 1); page.mouse.move(700, 300)
+    if os.environ.get("SHOT12"): page.screenshot(path=os.environ["SHOT12"])
+    key("k")
+
     # ── 저장 칸과 저장 파일 ──
     PICK = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent.startsWith('%s')).click()"
     TITLE = "document.querySelector('#menu').classList.contains('p-title')"
