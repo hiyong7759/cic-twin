@@ -12,7 +12,7 @@ for (const g of GROUPS) {
   md += `\n## ${g}\n\n| 하는 일 | 키보드·마우스 | 컨트롤러 | 설명 |\n|---|---|---|---|\n`;
   for (const m of MANUAL.filter((x) => x.g === g)) md += `| ${m.name} | ${cell(m.kb)} | ${cell(m.pad)} | ${m.text} |\n`;
 }
-const KEY = { map: 'Tab', dodge: 'Space', flask0: '1', flask1: '2', pick: 'F', inv: 'I' };
+const KEY = { map: 'Tab', dodge: 'Space', flask0: '1', flask1: '2', pick: 'F', inv: 'I', up: 'W', left: 'A', down: 'S', right: 'D' };
 md += '\n## 처음 안내\n\n처음 겪을 때 한 번씩 뜬다. 설정의 게임 갈래에서 끄거나 다시 볼 수 있다.\n\n| 안내 | 글 |\n|---|---|\n' + Object.values(COACH).map(([t, x]) => `| ${t} | ${x.replace(/\{(\w+)\}/g, (_, k) => '`' + KEY[k] + '`')} |\n`).join('');
 const out = join(root, 'web/dungeon/manual.md');
 if (process.argv.includes('--check')) {

@@ -22,6 +22,8 @@ with sync_playwright() as p:
     page = b.new_page(viewport={"width": 1440, "height": 810}); page.set_default_timeout(180000)
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     page.add_init_script("if (!sessionStorage.qa) { sessionStorage.qa = 1; localStorage.clear(); } localStorage.setItem('dungeon.view', 'top');")
+    # 켜고 끄기에 빈 값을 넘기면 매 장면 켜졌다 꺼진다(처음 안내 카드가 그렇게 깜빡였다) — 검사 내내 그런 호출을 모은다
+    page.add_init_script("window.__bad = []; { const T = DOMTokenList.prototype.toggle; DOMTokenList.prototype.toggle = function (c, ...a) { if (a.length && typeof a[0] !== 'boolean' && window.__bad.length < 5) window.__bad.push(c + ' ' + a[0]); return T.call(this, c, ...a); }; }")
     page.goto(URL); page.wait_for_function("window.__dungeon && (document.querySelector('#msg').hidden || document.querySelector('#msg.bad'))")
     if page.query_selector("#msg.bad"): print("✗ 게임을 불러오지 못함:", page.inner_text("#msg .lt")); sys.exit(1)
     js = page.evaluate
@@ -38,6 +40,12 @@ with sync_playwright() as p:
     if os.environ.get("SHOT15"): time.sleep(1); page.screenshot(path=os.environ["SHOT15"])
     page.keyboard.press("ArrowLeft"); page.keyboard.press("ArrowLeft"); page.keyboard.press("Enter"); check("어느 줄에서든 Enter 로 바로 첫 화면", until("document.querySelector('#menu .logo')", 5) and js("JSON.parse(localStorage.getItem('dungeon.opt')).bright") == 100)
     js("document.querySelector('#menu .mrow').click()"); until("document.querySelector('.fam')"); js("document.querySelector('.fam').click()")
+    # 처음 안내: 해 볼 때까지 깜빡임 없이 남고, 하면 체크하고 넘어간다
+    card = lambda: js("(() => { const c = document.querySelector('#coach'); return [!c.hidden && getComputedStyle(c).visibility === 'visible', c.textContent, c.classList.contains('did')]; })()")
+    until("window.__dungeon.state?.mode === 'field' && !document.querySelector('#coach').hidden", 20); time.sleep(0.5); stay = []
+    for _ in range(25): stay.append(card()[0]); time.sleep(0.12)
+    c0 = card(); at0 = js("[window.__dungeon.state.runner.x, window.__dungeon.state.runner.y]"); page.keyboard.down("w"); page.keyboard.down("d"); did = until("document.querySelector('#coach').classList.contains('did')", 12); page.keyboard.up("w"); page.keyboard.up("d")
+    check("처음 안내가 걸어 볼 때까지 깜빡임 없이 남고, 걸으면 체크함", all(stay) and "움직이기" in c0[1] and not c0[2] and did, [stay.count(False), c0, did]); page.evaluate("([x, y]) => window.__dungeon.patch(s => { s.runner.x = x; s.runner.y = y; return s; })", at0)
     until("window.__dungeon.state?.mode === 'field'"); frames()
 
     # ── 가방 ──
@@ -442,6 +450,7 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(s => { s.surveyed[window.__b.id] = 3; const q = window.__L[2]; s.runner.x = q[0]; s.runner.y = q[1]; return s; })"); got = until("/(조각 \\+|지식 \\d)/.test(document.querySelector('#banner .bt')?.textContent || '')", 8); check("다 조사하면 얻은 것이 크게 보임", got, js("document.querySelector('#banner').textContent"))
     check("건물 안에서 연 상자 수가 보임", "건물 조사" in first and "연 상자 0" in first and "연 상자 1" in one and "다 조사했다" in full, [first, one, full])
     key("l"); how = js("document.querySelector('#panelL').textContent"); check("지식 창에 모으는 방법과 나오는 건물이 보임", "상자를 모두 열면" in how and "상가 건물에서 나온다" in how and "업무·공공·교육 건물에서 나온다" in how, how[:200]); key("l")
+    check("켜고 끄기에 빈 값을 넘기지 않음", not js("window.__bad"), js("window.__bad"))
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
 sys.exit(1 if fails else 0)

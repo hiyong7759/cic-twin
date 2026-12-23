@@ -141,10 +141,11 @@ function helpCards(tab, q) {
   const pads = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', padWord(k) || kb(k)]) : '—'), words = q.toLowerCase().split(/\s+/).filter(Boolean), hit = (...t) => { const x = t.join(' ').toLowerCase(), y = x.replace(/\s/g, ''); return words.every((w) => x.includes(w) || y.includes(w)); };
   const L = GROUPS.filter((g) => tab === '전체' || tab === g).map((g) => [g, MANUAL.filter((m) => m.g === g && hit(m.name, m.text, m.g, ...m.kb.map(boundLabel), ...m.pad)).map((m) => el('div', { class: 'mrow' },
     el('b', {}, m.name), el('div', { class: 'mk' }, ...((p) => (dev.pad ? p.reverse() : p))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb, /카드 클릭|화살표|→/.test(m.kb.join(''))))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, m.text)))]);
-  if (tab === '전체' || tab === COACH_G) L.push([COACH_G, Object.values(COACH).filter(([t, x]) => hit(t, x)).map(([t, x]) => el('div', { class: 'mrow' }, el('b', {}, t), el('div', { class: 'mk' }), el('p', {}, ...rich(x))))]);
+  if (tab === '전체' || tab === COACH_G) L.push([COACH_G, Object.values(COACH).map(([t, x, p]) => [t, (dev.pad && p) || x]).filter(([t, x]) => hit(t, x)).map(([t, x]) => el('div', { class: 'mrow' }, el('b', {}, t), el('div', { class: 'mk' }), el('p', {}, ...rich(x))))]);
   const out = L.filter(([, r]) => r.length).map(([g, r]) => el('div', { class: 'card manual' }, el('div', { class: 't' }, g), ...r)); return out.length ? out : [el('p', { class: 'dim' }, `「${q}」 이(가) 든 설명이 없다. 다른 말로 찾거나 「전체」를 고른다.`)];
 }
-function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
+function firstHint() {   // 처음 안내를 꺼 둔 사람에게만: 켜져 있으면 안내가 하나씩 알려 준다.
+  if (opt.coach) return;   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
   try { if (localStorage.getItem('dungeon.hint')) return; localStorage.setItem('dungeon.hint', '1'); } catch { return; }
   const k = (n) => MANUAL.find((m) => m.name === n);
   toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
@@ -783,21 +784,27 @@ function hitFrom(f) {
 // 화면 밖 엘리트·보스: 가장자리에 그쪽을 가리키는 화살표(셋까지)
 const wayM = (to, R) => Math.round(view.way?.path && view.way.key === (view.mark ? `표시 ${to.x},${to.y}` : to.id) ? view.way.len : Math.hypot(to.x - R.x, to.y - R.y));   // 걸어갈 거리(길을 아직 모르면 곧은 거리)
 // 처음 안내: 처음 겪는 그때 한 번만, 하던 일을 막지 않고 왼쪽에 뜬다. 한 번에 하나씩, 글은 manual.js 의 COACH
-const coach = { seen: new Set((() => { try { return JSON.parse(localStorage.getItem('dungeon.coach') || '[]'); } catch { return []; } })()), until: 0, next: 0, t: 0 };
+const coach = { seen: new Set((() => { try { return JSON.parse(localStorage.getItem('dungeon.coach') || '[]'); } catch { return []; } })()), until: 0, next: 0, t: 0, from: 0, did: null };
+// 해 보면 끝나는 안내: 정한 시간에 사라지지 않고, 실제로 할 때까지 남는다(왜: 이동 방법이 2.6초 만에 사라져, 놓치면 무엇을 눌러야 할지 몰랐다)
+const COACH_DO = { move: () => { const { x, y } = state.runner; return () => Math.hypot(state.runner.x - x, state.runner.y - y) > 3; }, look: () => { const y = view.chase.yaw; return () => Math.abs(view.chase.yaw - y) > 0.7; } };
+if (coach.seen.has('city')) for (const k of ['move', 'look']) coach.seen.add(k);   // 이미 하던 사람에게 걷는 법부터 다시 알려 주지 않는다
 function coachSave() { try { localStorage.setItem('dungeon.coach', JSON.stringify([...coach.seen])); } catch { /* 이번에만 */ } }
 function coachReset() { coach.seen.clear(); coach.until = coach.next = 0; coachSave(); toast('처음 안내를 다시 보여 준다'); }
 function coachTick() {
   const now = performance.now(), box = $('#coach'), busy = menu.on || !$('#center').hidden || openL || openR || view.bigMap;
   const gone = now - (coach.at || now); coach.at = now; if (!box.hidden && busy) coach.until += gone;   // 창이나 카드에 가려 못 읽는 동안은 시간이 가지 않는다
-  if (!box.hidden && (now > coach.until || !opt.coach || coach.mode !== state.mode)) { box.hidden = true; if (coach.mode !== state.mode) coach.next = now + 1500; }   // 도시 안내를 싸움터까지 들고 가지 않는다
-  box.classList.toggle('wait', !$('#center').hidden || view.bigMap);
+  if (!box.hidden && (now > coach.until || !opt.coach || coach.mode !== state.mode)) {
+    box.hidden = true; if (coach.mode !== state.mode) { coach.next = now + 1500; if (now - coach.from < 3500) { coach.seen.delete(coach.id); coachSave(); } }   // 읽을 새 없이 장소가 바뀌었으면 다음에 다시 보인다
+  }
+  if (!box.hidden && !busy && coach.did && now - coach.from > 900 && coach.did()) { coach.did = null; coach.until = now + 1100; coach.next = now + 1800; box.classList.add('did'); SFX.menuOk(); }   // 도시 안내를 싸움터까지 들고 가지 않는다
+  box.classList.toggle('wait', !$('#center').hidden || !!view.bigMap);   // 빈 값을 넘기면 켜졌다 꺼졌다 한다(큰 지도를 열기 전까지 카드가 깜빡였다)
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
-    low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
-    drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0, city: !fight };
+    move: !fight, look: !fight && looking(), low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
+    fight, drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0 };
   const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
-  const [t, x] = COACH[id]; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.until = now + 9000; coach.next = now + 14000;
-  box.replaceChildren(el('b', {}, t), el('p', {}, ...rich(x))); box.hidden = false; SFX.ui();
+  const [t, x, xp] = COACH[id]; coach.id = id; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.from = now; coach.did = COACH_DO[id]?.() || null; coach.until = now + (coach.did ? 60000 : 9000); coach.next = coach.until + 5000; box.classList.remove('did');
+  box.replaceChildren(el('b', {}, t), el('p', {}, ...rich((dev.pad && xp) || x))); box.hidden = false; SFX.ui();
 }
 // 작은 지도와 목표 글이 놓인 자리. 이름표와 화면 끝 화살표가 이 자리를 비킨다. 자리는 드물게 바뀌므로 반 초에 한 번만 잰다
 let keepAt = 0;
