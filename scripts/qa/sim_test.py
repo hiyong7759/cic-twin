@@ -306,7 +306,9 @@ def flat(p):
     b, pg = resume(p, "y1", W, H, has_touch=True, is_mobile=True); pg.wait_for_timeout(500)
     hid = pg.evaluate("[...document.querySelectorAll('.lensb, .rbtn, .adv')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)"); need(not hid, f"SCN-09 눕혀도 단추를 다 누를 수 있다 {hid}")
     js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(300); need(pg.locator(".lenspanel").bounding_box()["height"] > 250 and not out(".lenspanel"), "SCN-04 눕혀도 렌즈 설명이 보인다"); js(pg, '.lensb[data-l="money"]')
-    js(pg, '[data-k="adv"]'); pg.wait_for_selector(".pbwrap", timeout=60000); pg.wait_for_timeout(600); need(pg.locator(".pbview").bounding_box()["height"] > 280 and not out(".pbpanel"), "MGM-05 눕혀도 핀볼 판이 크다"); pg.screenshot(path=f"{OUT}/24_flatball.png"); js(pg, ".pbskip")
+    js(pg, '[data-k="adv"]'); pg.wait_for_selector(".pbwrap", timeout=60000); box = lambda: pg.evaluate("(() => { const r = document.querySelector('.pbpanel').getBoundingClientRect(); return [r.top, r.bottom, document.querySelector('.pbview').getBoundingClientRect().height].map(Math.round); })()"); first = box()
+    pg.wait_for_function("document.querySelector('.pbpanel').getAnimations().every((a) => a.playState === 'finished')", timeout=30000); now = box()   # 창이 튀어 오르는 동안 재면 아래로 처져 있다
+    need(now[2] > 280 and now[0] >= 0 and now[1] <= H, f"MGM-05 눕혀도 핀볼 판이 크다 (뜨는 중 {first} → 다 뜬 뒤 {now})"); pg.screenshot(path=f"{OUT}/24_flatball.png"); js(pg, ".pbskip")
     pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(300); a, f = pg.locator(".bigscore").bounding_box(), pg.locator(".yearwin .foot").bounding_box(); need(a["y"] + a["height"] <= f["y"] and not out(".win"), "SCN-07 눕혀도 연말 총점이 가려지지 않는다"); b.close()
 
 with sync_playwright() as p: globals()[PART](p)
