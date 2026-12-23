@@ -185,12 +185,13 @@ function stillStep() { if (!still) return; still.n++; if (menu.on || !fighting()
 let tickAt = 0;
 function beat() {
   const run = state && isRush(state) ? state.run : null, go = !!run && !run.dead && (run.phase === 'fight' || run.phase === 'pick') && !pausedNow() && !document.hidden && sfxOn() && musicOn();
-  if (!go) return MUSIC.stop(); MUSIC.start(); MUSIC.level(Math.min(2, Math.floor(run.time * ctx.dt / ctx.C['rsh.pick_s']))); MUSIC.duck(run.phase === 'pick');
+  MUSIC.town(!run && state?.mode === 'field' && !document.hidden && sfxOn() && musicOn());   // 도시에서는 느린 곡이 깔린다
+  if (!go) return MUSIC.stop(); MUSIC.start(); MUSIC.tense(state.cb.mobs.some((m) => m.elite && !m.sealed)); MUSIC.level(Math.min(2, Math.floor(run.time * ctx.dt / ctx.C['rsh.pick_s']))); MUSIC.duck(run.phase === 'pick');
   const n = Math.ceil(rushLeft(state, ctx)); if (n <= 10 && n > 0 && n !== tickAt) { tickAt = n; SFX.tick(n); }
 }
 // 창을 가리거나 닫을 때 바로 저장하고, 첫 화면으로 돌아와 보면 다른 창에서 한 만큼 새로 읽는다
 const saveNow = () => { if (state && state.mode !== 'start') writeSave(state); }; addEventListener('pagehide', () => { saveNow(); if (state && state.mode !== 'start') lastSave(state); });
-document.addEventListener('visibilitychange', () => { checkVer(); if (document.hidden) { MUSIC.stop(); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
+document.addEventListener('visibilitychange', () => { checkVer(); if (document.hidden) { MUSIC.stop(); MUSIC.town(false); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
 // 싸우다 실수로 탭을 닫거나 새로 고치면(Ctrl+W·R 은 이동·스킬 키 바로 옆이다) 브라우저가 한 번 묻는다. 안전한 곳에서는 묻지 않는다
 let leaving = false, gfxLost = false;
 addEventListener('beforeunload', (e) => { if (leaving || gfxLost || !fighting()) return; saveNow(); e.preventDefault(); e.returnValue = ''; });
@@ -1750,7 +1751,7 @@ function optRows(tab) {
   if (tab === '소리') return [
     pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 ' + codeLabel(bind.mute) + ')', sfxOn, (v) => setSfx(v)),
     pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
-    pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)),
+    pctRow('음악', '싸움터의 박자와 도시의 느린 곡.', musVol, setMusVol), pickRow('음악 켜기', '싸울 때와 도시를 다닐 때 곡을 깐다.', musicOn, (v) => setMusic(v)),
     optPick('caps', '소리 자막', '몹 무리가 들어오는 소리처럼 글 없이 소리만 나는 것을 글과 화살표로 보인다. 화살표는 소리가 난 쪽이다.'), optPick('away', '다른 창에서는 끄기', '다른 프로그램이나 탭을 보는 동안 소리를 끈다.'), optPick('mono', '양쪽에 같은 소리', '한쪽 귀로 들어도 놓치지 않게 왼쪽·오른쪽 소리를 합친다.'), back];
   if (tab === '조작') return [
     optNum('sensM', '마우스 시점 감도', '뒤따라가는 시점에서 마우스로 둘러보는 빠르기.', 20, 300, 10), optNum('sensP', '컨트롤러 시점 감도', '오른쪽 스틱으로 둘러보는 빠르기.', 20, 300, 10),

@@ -129,6 +129,13 @@ FX = {
     "stepIn": (6, -31, lambda i: mix((thump(150 * v(.1), 75, .045), .8), (env(bp(noise(.035), 2200 * v(.2), 1), .0006, k=6), .5), (lp(metal(i, 1.7), 1800), .16))),
     # 몹: 예고(피하라) / 내지름 / 쏨 / 바닥이 터짐 / 무리가 들어옴 / 엘리트 / 보스
     "warn": (3, -18, lambda i: mix((swell(lp(tone(sweep(150 * v(), 420, .34), .34, "saw", 18), sweep(500, 2600, .34), 2), 1.3), .7), (swell(bp(noise(.34), sweep(600, 3400, .34), 2), 2), .5), (snap(3000, .012), .35, .335))),
+    # 몹마다 제 목소리(CBT-14): 보지 않고도 무엇이 어디서 무엇을 하려는지 안다. 길이는 규칙의 예고 시간(겨눔 0.7초, 돌진·내려치기 1초)에 맞춘다
+    "aim": (3, -24, lambda i: mix((swell(lp(tone(sweep(540 * v(), 1900, .66, 1.6) * (1 + .012 * np.sin(2 * np.pi * sweep(7, 26, .66) * T(.66))), .66, "saw", 7), sweep(900, 5200, .66)), 1.5), .5), (swell(env(bp(noise(.66), sweep(1500, 6000, .66), 3), .1, k=.5), 2), .5), (snap(5200, .012), .4, .65))),   # 원거리: 가늘게 차오르는 충전
+    "rev": (2, -21, lambda i: mix((swell(drive(lp(tone(sweep(46 * v(), 118, .96, 1.5), .96, "saw", 20) * (1 + .45 * np.sin(2 * np.pi * sweep(11, 34, .96) * T(.96))), sweep(260, 1500, .96)), 2.2), .8), 1), (swell(bp(noise(.96), sweep(300, 2100, .96), 1.4), 2), .4), (lp(metal(i, .7), 1600), .5))),   # 돌진: 굵게 돌아가는 엔진
+    "ram": (3, -17, lambda i: mix((low(.5, 150, 34), .9), (env(bp(noise(.42), sweep(3200, 240, .42), .9), .008, k=2.6), .9), (swish(i, .42), .8), (crunch(i, 1.2, .2), .35))),
+    "slamUp": (1, -18, lambda i: mix((wide(swell(lp(tone(sweep(note(0) / 4, note(0) / 2, .97, 2), .97, "saw", 26), sweep(180, 2100, .97), 1.4), 1.2), 12), .9), (wide(swell(bp(noise(.97), sweep(200, 2600, .97), 1.4), 2.4), 14), .6), (metal(1, .45), .5))),   # 엘리트: 낮은 나팔이 올라간다
+    "dive": (3, -23, lambda i: mix((env(bp(noise(.26), np.concatenate([sweep(700, 3400, .1), sweep(3400, 900, .16)]), 1.8), .05, k=2.4), .8), (swish(i + 2, .72), .7), (env(tone(sweep(980 * v(), 420, .18), .18, "tri"), .02), .16))),   # 추격: 옆에서 덮쳐 온다
+    "skit": (4, -30, lambda i: mix(*[(env(bp(noise(.018), rng.uniform(1800, 4600), 3), .001, k=4), rng.uniform(.4, 1), .034 * j + rng.uniform(0, .012)) for j in range(7)], (env(tone(sweep(900 * v(.15), 1500, .2), .2, "tri"), .03), .06))),   # 무리: 자잘하게 타닥거린다
     "dash": (3, -17, lambda i: mix((env(bp(noise(.3), sweep(2400, 260, .3), 1), .01, k=3), .9), (swish(i, .5), .8), (thump(140, 50, .2), .6))),
     "mshot": (3, -20, lambda i: mix((env(src("sci", f"laserRetro_00{[0, 1, 4][i]}.ogg", .7 * v(), d=.2), .001, k=3), .6), (thump(170, 70, .1), .6))),
     "boom": (3, -13, lambda i: mix((crunch(i, .9, 1.1), 1), (low(.9, 130, 30), .9), (wide(env(lp(noise(.8), sweep(4500, 180, .8)), .003, k=3.6), 12), .5))),
@@ -181,6 +188,52 @@ def bed(name, d):   # 도시: 먼 찻길의 낮은 울림, 젖은 바람, 네온
         for c, q in ((0, 0), (4.5, 1), (9, -1), (13.5, 2)): y = pad(wide(swell(env(tone(note(q + 2) / 2, 5, "tri"), 1.6, k=1.4), .3), 13), n - int(c * R)); x[int(c * R):] += y * .06
     m, k = int(d * R), int(f * R); a = np.sin(np.linspace(0, np.pi / 2, k))[:, None]; y = x[:m].copy(); y[:k] = x[:k] * a + x[m:m + k] * a[::-1]; return y
 
+# ── 음악의 겹 ── 바탕 음악(120 박)과 박자가 꼭 맞아 그 위에 얹힌다. 음은 바탕의 네 화음(미·레·시·도)에 모두 어울리는 시·레·미만 쓴다. 끝이 머리로 넘쳐 들어가 이음매가 없다
+class Ring:
+    def __init__(o, d): o.n = int(d * R); o.b = np.zeros((o.n, 2))
+    def add(o, x, g, t, pan=0.0):
+        x = x if x.ndim == 2 else np.stack([x * np.sqrt((1 - pan) / 2), x * np.sqrt((1 + pan) / 2)], 1) * 1.414; np.add.at(o.b, (int(t * R) + np.arange(len(x))) % o.n, x * g)
+    def hall(o, d, k, dark=3500):   # 울림: 도는 채로 겹쳐 꼬리도 머리로 이어진다
+        h = np.zeros((o.n, 2)); m = min(o.n, int(d * R)); w = rng.normal(size=(m, 2)) * np.exp(-6 * np.arange(m) / m)[:, None]; h[:m] = w / np.sqrt((w ** 2).sum(0)); H = np.fft.rfft(h, axis=0) / (1 + (np.fft.rfftfreq(o.n, 1 / R) / dark) ** 2)[:, None]; o.b += np.fft.irfft(np.fft.rfft(o.b, axis=0) * H, o.n, axis=0) * k; return o
+S16 = .125; BN = 123.47; hz = lambda n: BN * 2 ** (n / 12)   # 16분음표 길이, 낮은 시에서 반음 n 개 위
+def hats():      # 30초부터: 잘게 쪼개는 심벌과 셰이커
+    o = Ring(8)
+    for i in range(64):
+        a = [1, .35, .6, .4][i % 4] * v(.15); o.add(env(hp(noise(.045), 7200 * v(.1), .8), .0004, k=5), .5 * a, i * S16, .25)
+        if i % 4 == 2: o.add(env(hp(noise(.2), 6200, .9), .001, k=3.4), .5, i * S16, -.25)
+        o.add(env(bp(noise(.06), 5200, 1.2), .02, k=3), .3 * [.5, 1, .7, 1][i % 4], i * S16, -.5)
+        if i % 32 in (27, 30, 31): o.add(mix((snap(1800, .05), .7), (thump(320, 160, .07), .5)), .5, i * S16, .1)
+    return o.hall(.6, .25, 7000).b
+def drums():     # 60초부터: 달리는 아르페지오와 북
+    o = Ring(16); seq = [0, 12, 15, 12, 17, 12, 15, 24, 0, 12, 15, 17, 12, 24, 15, 12]
+    for i in range(128):
+        q = i / 128; cut = 700 + 3300 * (.5 - .5 * np.cos(2 * np.pi * q)); o.add(env(lp(tone(hz(seq[i % 16] + 12), .19, "saw", 9), sweep(cut * 1.7, cut * .5, .19), 1.8), .002, k=3.6), .42 * [1, .7, .85, .7][i % 4], i * S16, .5 * np.sin(i * .8))
+    for bar in range(8):
+        for st, f in ((0, 82), (3, 110), (6, 82), (10, 98), (12, 73), (14, 110)) + (((13, 131), (15, 98)) if bar % 4 == 3 else ()): o.add(mix((thump(f * 2.1, f, .24, 1.8), .8), (env(lp(noise(.05), 1400), .001), .3)), .5, bar * 2 + st * S16, (f - 98) / 80)
+    o.add(swell(hp(noise(1.6), 3500), 2.6), .35, 14.4); return o.hall(1.1, .3, 4200).b
+def dread():     # 엘리트가 있는 동안: 낮은 시가 쿵쿵 뛰고, 마디마다 어두운 나팔이 운다
+    o = Ring(8)
+    for i in range(32): o.add(env(drive(lp(tone(hz(-12), .23, "saw", 12), sweep(900 if i % 4 == 0 else 520, 120, .23), 1.6), 2.4), .003, k=2.6), .6 * [1, .6, .8, .6][i % 4], i * .25)
+    for b, n in ((0, 0), (2, 0), (4, 3), (6, 5)): o.add(wide(env(lp(tone(hz(n), 1.7, "saw", 22), np.concatenate([sweep(260, 1500, .5), sweep(1500, 200, 1.2)]), 1.3), .22, k=1.6), 13), .5, b)
+    for i in range(16): o.add(env(bp(noise(.05), 3100, 6), .0008, k=4), .4, i * .5 + .25, .6 * (-1) ** i)
+    return o.hall(1.4, .3, 2600).b
+def town():      # 도시: 비 갠 밤거리. 시단조로 느리게 도는 네 화음 위에 전자 피아노가 드문드문 놓인다
+    o = Ring(40); CH = ([0, 7, 10, 15, 19], [-4, 3, 8, 10, 15], [3, 10, 14, 17, 19], [-2, 5, 10, 12, 17], [0, 7, 10, 15, 17], [-4, 3, 7, 10, 14], [-7, 5, 8, 12, 15], [-5, 2, 7, 11, 14])
+    def ep(f, d): t = T(d); return env(np.sin(2 * np.pi * f * t + 1.5 * np.exp(-5 * t) * np.sin(2 * np.pi * f * t) + .25 * np.exp(-14 * t) * np.sin(2 * np.pi * f * 14 * t)), .003, k=3.4)
+    for c, ns in enumerate(CH):
+        t0 = c * 5
+        for j, n in enumerate(ns[1:]): x = tone(hz(n), 6.6, "saw", 7); w = int(1.8 * R); e = np.ones(len(x)); e[:w] = np.linspace(0, 1, w) ** 1.5; e[-w:] = np.linspace(1, 0, w) ** 1.5; o.add(lp(x, 620 + 160 * np.sin(np.linspace(0, np.pi, len(x)))) * e, .085, t0 - .8, [-.7, .5, -.3, .7][j])
+        o.add(env(lp(tone(hz(ns[0] - 12), 4.6, "tri"), 420), .06, k=1.8), .34, t0); o.add(env(tone(hz(ns[0] - 12), 1.6), .02, k=2.5), .2, t0 + 3.125)
+    MEL = [(0, 24, 0), (.94, 22, 0), (1.56, 19, 0), (3.12, 17, 0), (5.3, 15, 0), (6.25, 19, 0), (8.1, 17, 0), (10.6, 22, 0), (11.25, 26, 0), (12.5, 24, 0), (15.6, 22, 0), (16.9, 17, 0), (20, 24, 0), (20.94, 27, 0), (22.5, 22, 0), (25.3, 19, 0), (26.25, 22, 0), (27.5, 15, 0), (30.6, 20, 0), (31.25, 24, 0), (32.8, 17, 0), (35.3, 19, 0), (36.25, 23, 0), (37.5, 26, 0)]
+    for t, n, _ in MEL: o.add(ep(hz(n), 2.4) * v(.12), .26, t, .3 * np.sin(t)); o.add(ep(hz(n), 1.6), .08, t + .625, -.55)   # 메아리 한 번
+    for i in range(64):
+        if i % 8 in (0, 5): o.add(thump(110, 46, .2, 1.2), .2, i * .625)
+        if i % 4 == 2: o.add(env(bp(noise(.12), 1900, .9), .002, k=5), .07, i * .625, .1)
+        if i % 2: o.add(env(hp(noise(.03), 8000), .001), .035 * v(.4), i * .625, .4)
+    return o.hall(3.2, .55, 2600).b
+SCORE = {"hats": (hats, 8, -28), "drums": (drums, 16, -25), "dread": (dread, 8, -23), "town": (town, 40, -24)}
+def rms(x, db): return x * 10 ** (db / 20) / np.sqrt((x ** 2).mean())   # 평균 세기를 맞춘다(음악의 겹)
+
 def level(x, db):   # 가장 큰 0.05초의 세기를 맞추고, 넘치는 꼭대기는 부드럽게 누른다
     m = x if x.ndim == 1 else x.mean(1); m = np.diff(m, prepend=0) * .6 + m * .55; k = int(.05 * R); c = np.cumsum(np.concatenate([[0], pad(m, max(len(m), k)) ** 2])); r = np.sqrt((c[k:] - c[:-k]).max() / k); x = x * 10 ** (db / 20) / (r + 1e-9); lim = .92; return np.where(np.abs(x) > .6, np.sign(x) * (.6 + (lim - .6) * np.tanh((np.abs(x) - .6) / (lim - .6))), x)
 def trim(x):   # 꼬리의 안 들리는 곳을 자르고 끝을 녹인다
@@ -195,10 +248,12 @@ def main():
     loops = {}
     for name, (d, db) in LOOP.items():
         y = level(bed(name, d), db); k = int(.1 * R); x = np.concatenate([y[-k:], y, y[:k]]); loops[name] = [round(at + .1, 4), d]; parts += [x, GAP]; at += (len(x) + len(GAP)) / R
-    enc(np.concatenate(parts), OUT / "fx.mp3", "160k"); (OUT / "fx.json").write_text(json.dumps({"mark": .05, "fx": idx, "loop": loops}, ensure_ascii=False, separators=(",", ":")))
     p = SRC / "cyber_runer_files/Cyber_runer_files/cyber_runner.wav"; raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", "2", "-ar", str(R), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     m = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float); d = 98.0; m = m[:int(d * R)]; m = m * 10 ** ((-16 - -12.6) / 20); k = int(.1 * R)   # 120 박 49 마디 = 98초. 꼭 맞아떨어져 그대로 돈다
-    enc(np.concatenate([mark, np.zeros((k, 2)), m[-k:], m, m[:k]]), OUT / "music.mp3", "128k")
+    tail, score, at2 = [m[-k:], m, m[:k]], {"run": [.4, d]}, .4 + d + .1
+    for name, (fn, q, db) in SCORE.items(): y = rms(fn(), db); y = np.clip(y, -.9, .9); tail += [np.zeros((k, 2)), y[-k:], y, y[:k]]; score[name] = [round(at2 + .2, 4), q]; at2 += q + .3
+    enc(np.concatenate([mark, np.zeros((k, 2)), *tail]), OUT / "music.mp3", "128k")
+    enc(np.concatenate(parts), OUT / "fx.mp3", "160k"); (OUT / "fx.json").write_text(json.dumps({"mark": .05, "fx": idx, "loop": loops, "score": score}, ensure_ascii=False, separators=(",", ":")))
     print(f"효과음 {sum(len(q) for q in idx.values())}개({len(idx)}가지), {at:.0f}초 · 쓴 재료 {len(used)}개"); print("\n".join(sorted(used)))
 def enc(x, p, br): subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", br, str(p)], input=np.clip(x, -1, 1).astype(np.float32).tobytes(), check=True)
 main()

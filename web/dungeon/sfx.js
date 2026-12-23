@@ -2,21 +2,22 @@
 // 존재 이유: 그 자리에서 계산한 소리는 장난감 같았다(사용자 2026-12-23 "사운드도 너무 구리고", "이펙트에 맞게 조금 더 보강해 … 상용 게임 수준으로").
 //   ① 소리 난 쪽에서 들린다(멀면 작게) ② 같은 소리도 여러 벌을 번갈아, 음을 조금씩 달리 ③ 여럿을 한꺼번에 맞히면 촤르륵 이어진다 ④ 속성과 상성이 귀로 들린다(CBT-12)
 //   ⑤ 큰 소리가 날 때 음악이 비켜 준다 ⑥ 도시와 건물 안의 울림·배경이 다르다 ⑦ 체력이 낮으면 심장 소리가 나고 음악이 먹먹해진다
+//   ⑧ 몹 유형마다 덤비기 전 소리가 달라 보지 않고도 무엇인지 안다 ⑨ 30초마다·엘리트가 나올 때 음악에 악기가 더해진다
 // 바뀌는 정보: 켬/끔과 크기만 이 브라우저 저장소(localStorage)에 둔다. 보안·개인정보: 해당 없음(같은 사이트의 소리 파일만 읽고, 나가는 것 없음).
 let ac = null, main = null, master = null, wet = null, band = null, dip = null, tone = null, rooms = null, last = {};
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const num = (k) => { const v = parseFloat(load(k, '1')); return v >= 0 && v <= 1 ? v : 1; };
 let on = load('dungeon.sfx', '1') !== '0', music = load('dungeon.music', '1') !== '0', vol = num('dungeon.vol'), mvol = num('dungeon.mvol'), fvol = num('dungeon.fvol');   // 전체 · 음악 · 효과음 크기 0~1
-const LOUD = 0.9, MUS = 0.55;
+const LOUD = 0.9, MUS = 0.55, TOWN = 0.62;
 export const fxVol = () => fvol, musVol = () => mvol, sfxOn = () => on, sfxVol = () => vol, musicOn = () => music;
 export function setFxVol(v) { fvol = Math.max(0, Math.min(1, v)); save('dungeon.fvol', String(fvol)); if (master) master.gain.value = fvol; }
-export function setMusVol(v) { mvol = Math.max(0, Math.min(1, v)); save('dungeon.mvol', String(mvol)); if (tune) band.gain.setTargetAtTime(MUS * mvol + 0.0001, ac.currentTime, 0.05); }
+export function setMusVol(v) { mvol = Math.max(0, Math.min(1, v)); save('dungeon.mvol', String(mvol)); if (tune) band.gain.setTargetAtTime(MUS * mvol + 0.0001, ac.currentTime, 0.05); if (stroll) stroll.g.gain.setTargetAtTime(TOWN * mvol, ac.currentTime, 0.05); }
 export function setVol(v) { vol = Math.max(0, Math.min(1, v)); save('dungeon.vol', String(vol)); if (main) main.gain.value = heard ? LOUD * vol : 0; }
 let heard = true, one = false; const mono = () => { if (main) { main.channelCountMode = one ? 'explicit' : 'max'; main.channelCount = one ? 1 : 2; } };
 export function setMono(v) { one = !!v; mono(); }                        // 왼쪽·오른쪽을 합쳐 양쪽에 같은 소리
 export function setAway(here) { heard = !!here; if (main) main.gain.setTargetAtTime(heard ? LOUD * vol : 0, ac.currentTime, 0.08); }   // 다른 창을 보는 동안 조용히
 export function setSfx(v) { on = !!v; save('dungeon.sfx', v ? '1' : '0'); if (!v) place(null); }
-export function setMusic(v) { music = !!v; save('dungeon.music', v ? '1' : '0'); if (!v) MUSIC.stop(); }
+export function setMusic(v) { music = !!v; save('dungeon.music', v ? '1' : '0'); if (!v) { MUSIC.stop(); MUSIC.town(false); } }
 
 // ── 소리 장치 ── 켜고 울림을 만드는 데 0.1초 남짓 걸려, 불러오는 동안 미리 해 둔다(main.js boot). 소리는 첫 누름 뒤에야 난다(브라우저 규칙)
 function room(sec, dark, sparse) {   // 울림 하나: 길이, 어두움, 듬성함(바깥은 건물에 부딪혀 돌아오는 몇 번의 메아리)
@@ -48,7 +49,7 @@ let raw2 = null;
 const head = (b) => { const d = b.getChannelData(0), n = Math.min(d.length, b.sampleRate * 0.25); for (let i = 0; i < n; i++) if (d[i] > 0.35) return i / b.sampleRate - book.mark; return 0; };   // 파일 머리의 딸깍을 찾아 브라우저마다 다른 앞 빈칸을 맞춘다
 async function unpack() {
   if (raw) { const b = raw; raw = null; fxBuf = await ac.decodeAudioData(b); fxAt = head(fxBuf); if (where) place(where, true); }
-  if (raw2) { const b = raw2; raw2 = null; musBuf = await ac.decodeAudioData(b); musAt = head(musBuf) + 0.4;   // 딸깍 0.2초 + 빈칸 0.1초 + 되감는 이음매 0.1초
+  if (raw2) { const b = raw2; raw2 = null; musBuf = await ac.decodeAudioData(b); musAt = head(musBuf);
     if (tune === 'wait') { tune = null; MUSIC.start(); } }
 }
 
@@ -87,6 +88,7 @@ export const SFX = {
   // 봉인: 1.3초 안에 이어서 하면 음이 한 계단씩 올라간다 — 한꺼번에 쓸어버리면 저절로 가락이 된다(음악과 같은 조)
   seal: (f = {}) => { if (!on || !ac) return; if (f.elite || f.boss) { play('sealBig', { ...at(f), deep: true, send: 0.5 }); duck(0.5, 0.5); return; } const t = ac.currentTime; if (t - chainAt > 1.3) chain = 0; chainAt = t; const n = Math.min(14, chain++); if (free('seal', 0.05)) play('seal', { ...at(f), i: n > 9 ? n - 5 : n, rate: n > 9 ? 2 : 1, vary: 0, send: 0.35 }); },
   warn: (f) => { if (free('warn', 0.14)) play('warn', { ...at(f), send: 0.1 }); }, dash: (f) => { if (free('dash', 0.1)) play('dash', at(f)); }, mshot: (f) => { if (free('mshot', 0.08)) play('mshot', at(f)); },   // 몹: 예고 → 내지름·쏨
+  aim: (f) => { if (free('aim', 0.12)) play('aim', { ...at(f), send: 0.12 }); }, rev: (f) => { if (free('rev', 0.2)) play('rev', { ...at(f), send: 0.15, deep: true }); }, ram: (f) => { if (free('ram', 0.12)) play('ram', { ...at(f), send: 0.2 }); }, slamUp: (f) => { if (free('slamUp', 0.4)) play('slamUp', { ...at(f), send: 0.35, deep: true }); }, dive: (f) => { if (free('dive', 0.22)) play('dive', { ...at(f), send: 0.1 }); }, skit: (f) => { if (free('skit', 0.7)) play('skit', { ...at(f), send: 0.08 }); },   // 몹 유형마다(RSH-07): 겨눔 · 엔진 · 들이받음 · 내려치기 · 덮침 · 떼가 달려듦
   pack: (f) => { if (free('pack', 0.4)) play('pack', { ...at(f), g: 1.6, send: 0.4 }); }, elite: () => { if (free('elite', 1)) { play('elite', { deep: true, send: 0.5 }); duck(0.5, 0.6); } },
   boss: () => { if (free('boss', 1)) { play('boss', { deep: true, send: 0.5 }); duck(0.35, 1.2); } }, heart: () => play('heart', { deep: true, send: 0, vary: 0.01 }),
   step: (inside) => play(inside ? 'stepIn' : 'stepWet', { vary: 0.1, g: 0.8 + Math.random() * 0.4, send: inside ? 0.25 : 0.12 }),
@@ -103,14 +105,26 @@ export const SFX = {
   tick: (n) => { if (free('tick', 0.5)) play('tick', { i: n <= 3 ? 1 : 0, vary: 0, deep: true, g: n <= 3 ? 1.3 : 1 }); },   // 끝 10초 초읽기
 };
 
-// ── 음악 ── 폭주에서만. 120 박 98초 한 바퀴. 30초마다 막이 걷히듯 밝아지고(level), 카드를 고르는 동안과 체력이 낮을 때는 벽 너머처럼 먹먹하다
-let tune = null, lev = 0, card = false, faint = false; const CUT = [2600, 6500, 19000];
+// ── 음악 ── 폭주: 120 박 98초 한 바퀴. 30초마다 막이 걷히고(level) 악기가 하나씩 더해진다(심벌 → 북과 아르페지오). 엘리트가 있는 동안은 낮은 맥이 깔린다(tense).
+// 카드를 고르는 동안과 체력이 낮을 때는 벽 너머처럼 먹먹하다. 도시: 느린 전자 피아노(town). 자리는 fx.json 의 score, 겹은 마디(2초)에 맞춰 함께 돌아 늘 박자가 맞는다
+let tune = null, layers = {}, stroll = null, lev = 0, tense = false, card = false, faint = false; const CUT = [3200, 7500, 19000];
 const shade = () => { if (ac) tone.frequency.setTargetAtTime(card ? 420 : faint ? Math.min(900, CUT[lev]) : CUT[lev], ac.currentTime, card || faint ? 0.12 : 0.7); };
+const ring = (name, t, to) => { const [a, d] = book.score[name], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = musBuf; s.loop = true; s.loopStart = musAt + a; s.loopEnd = musAt + a + d; g.gain.value = 0; s.connect(g); g.connect(to); s.start(t, musAt + a); return { s, g }; };
+const want = () => ({ run: [1, 0.85, 0.7][lev], hats: lev > 0 ? 0.55 : 0, drums: lev > 1 ? 0.65 : 0, dread: tense ? 0.65 : 0 });
+// 악기가 더해지면 바탕은 조금 물러난다 — 곡이 두꺼워져도 때리는 소리가 묻히지 않게
+const blend = (soft) => { const w = want(); for (const k in layers) layers[k].g.gain.setTargetAtTime(w[k], ac.currentTime, w[k] ? soft : 0.8); };
 export const MUSIC = {
-  playing: () => !!tune,
-  start() { if (!music || tune || !ready()) return; if (!musBuf) { tune = 'wait'; return; } const s = tune = ac.createBufferSource(), t = ac.currentTime; s.buffer = musBuf; s.loop = true; s.loopStart = musAt; s.loopEnd = musAt + 98; s.connect(band); s.start(t, musAt); lev = 0; card = false; shade(); band.gain.cancelScheduledValues(t); band.gain.setTargetAtTime(MUS * mvol + 0.0001, t, 0.3); },
-  stop() { if (!tune) return; const s = tune; tune = null; if (s === 'wait') return; const t = ac.currentTime; band.gain.cancelScheduledValues(t); band.gain.setTargetAtTime(0.0001, t, 0.18); s.stop(t + 1); },
-  level(n) { if (n !== lev) { lev = Math.max(0, Math.min(2, n)); shade(); } }, duck(v) { if (!!v !== card) { card = !!v; shade(); } },
+  playing: () => !!tune, now: () => ({ ...want(), town: !!stroll }),
+  start() {
+    if (!music || tune || !ready()) return; if (!musBuf) { tune = 'wait'; return; } const t = ac.currentTime + 0.03, r = ring('run', t, band); tune = r.s; r.g.gain.value = 1; layers.run = r; for (const k of ['hats', 'drums', 'dread']) layers[k] = ring(k, t, band);
+    lev = 0; tense = false; card = false; shade(); band.gain.cancelScheduledValues(t); band.gain.setTargetAtTime(MUS * mvol + 0.0001, t, 0.3);
+  },
+  stop() { if (!tune) return; const s = tune, L = layers; tune = null; layers = {}; if (s === 'wait') return; const t = ac.currentTime; band.gain.cancelScheduledValues(t); band.gain.setTargetAtTime(0.0001, t, 0.18); s.stop(t + 1); for (const k in L) L[k].s.stop(t + 1); },
+  level(n) { if (n !== lev) { lev = Math.max(0, Math.min(2, n)); shade(); blend(0.35); } }, tense(v) { if (!!v !== tense) { tense = !!v; blend(0.25); } }, duck(v) { if (!!v !== card) { card = !!v; shade(); } },
+  town(v) {
+    if (!v) { if (stroll) { const q = stroll, t = ac.currentTime; stroll = null; q.g.gain.cancelScheduledValues(t); q.g.gain.setTargetAtTime(0, t, 0.35); q.s.stop(t + 2.5); } return; }
+    if (stroll || !music || !musBuf || !book?.score || !ready() || ac.state !== 'running') return; const t = ac.currentTime; stroll = ring('town', t, dip); stroll.g.gain.setTargetAtTime(TOWN * mvol, t + 0.4, 1.6);   // 나와서 한숨 돌린 뒤 천천히 들린다
+  },
 };
 // ── 배경 ── 도시: 먼 찻길·젖은 바람·네온 웅웅 / 건물 안: 환풍기의 낮은 울림
 let where = null, bed = null;
@@ -120,10 +134,16 @@ function place(w, again) {
   if (!w || !fxBuf || !on) return; const [a, d] = book.loop[w], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = fxBuf; s.loop = true; s.loopStart = a + fxAt; s.loopEnd = a + fxAt + d; g.gain.value = 0; g.gain.setTargetAtTime(1, t, 0.8); s.connect(g); g.connect(master); s.start(t, s.loopStart); bed = { s, g };
 }
 // ── 듣는 귀 ── 규칙 엔진이 따로 알리지 않는 것(걸음, 몹의 예고, 낮은 체력)을 상태를 보고 튼다. 틱마다 한 번
+// 몹이 하려는 일이 바뀐 순간의 소리. 겨눔·예고·내지름은 규칙의 상태에서, 덮침(추격)과 달려듦(무리)은 러너에게 바짝 다가온 순간에서 안다. 멀어졌다 다시 와야 또 난다
+const NEAR = { 추격: 4.5, 무리: 2.6 }, near = (m, R) => !m.elite && Math.hypot(m.x - R.x, m.y - R.y) < (NEAR[m.type] || 0) * (modes.get(m.id) === 'near' ? 1.35 : 1);
+function voice(m, k, was) {
+  if (k === 'windup') (m.elite ? SFX.slamUp : m.type === '돌진' ? SFX.rev : SFX.warn)(m); else if (k === 'aim') SFX.aim(m); else if (k === 'dash') (m.type === '돌진' ? SFX.ram : SFX.dash)(m);
+  else if (was === 'aim') SFX.mshot(m); else if (k === 'near') (m.type === '추격' ? SFX.dive : SFX.skit)(m); else if (was === 'windup' && !m.elite) (m.type === '원거리' ? SFX.mshot : SFX.dash)(m);
+}
 let px = 0, py = 0, walked = 0, modes = new Map(), beatAt = 0;
 export function hear(s, { inside, run, low, quiet }) {
   if (!s || !ac || !on) return; place(quiet ? where : inside ? 'room' : 'city'); if (quiet) return; const R = s.runner, d = Math.hypot(R.x - px, R.y - py); px = R.x; py = R.y;
   if (d > 0.01 && d < 1.5 && !(R.roll > 0)) { walked += d; if (walked > (run ? 1.55 : 0.95)) { walked = 0; SFX.step(inside); } } else if (d < 0.01) walked = Math.max(walked, 0.6);
-  const now = new Map(); for (const m of s.cb?.mobs || []) { if (m.sealed || m.weak) continue; now.set(m.id, m.mode); const was = modes.get(m.id); if (was === m.mode || was === undefined) continue; if (m.mode === 'windup') SFX.warn(m); else if (was === 'windup') (m.type === '원거리' ? SFX.mshot : SFX.dash)(m); } modes = now;
+  const now = new Map(); for (const m of s.cb?.mobs || []) { if (m.sealed || m.weak) continue; const was = modes.get(m.id), k = m.mode === 'chase' && near(m, R) ? 'near' : m.mode; now.set(m.id, k); if (was !== k && was !== undefined) voice(m, k, was); } modes = now;
   if (low !== faint) { faint = low; shade(); } if (low && ac.currentTime - beatAt > 0.92) { beatAt = ac.currentTime; SFX.heart(); }
 }
