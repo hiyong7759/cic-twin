@@ -830,7 +830,7 @@ function renderHud(force) {
   pr.hidden = !(near || out || ptx) || !$('#center').hidden;
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
-  $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'pointer' : 'crosshair';
+  $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
   edgeMarks(); coachTick();
   if (view.mark && state.mode === 'field' && Math.hypot(view.mark.x - R.x, view.mark.y - R.y) < 5) { setMark(null); toast('찍은 곳에 도착'); }
   if (openL || openR) renderPanelsLive();
@@ -1086,7 +1086,7 @@ function fitUi() {
   const auto = Math.max(1, Math.min(2, innerHeight / 1000, innerWidth / 1700)), k = opt.ui ? Math.min(opt.ui / 100, Math.max(1, Math.min(innerWidth / 1000, innerHeight / 620))) : auto, root = document.documentElement;
   UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('narrow', innerWidth / UI <= 1040);
   if (view && view.ui !== UI) { view.ui = UI; view.resize(); }
-  hideTip(); if (state) { hidePicker(); renderPanels(); }
+  paintCursor(); hideTip(); if (state) { hidePicker(); renderPanels(); }
 }
 addEventListener('resize', fitUi);
 const fitCell = () => { const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dockh')) || 208, mg = mergeSets().length ? 40 : 0; CELL = Math.max(26, Math.min(42, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 48) / 12), Math.floor((innerHeight / UI - dock - 236 - mg) / 12))); };
@@ -1316,7 +1316,7 @@ function jobPanel() {
   at[top['임시 직업']] = [c, c];
   const node = (j, rad) => {
     const id = j['임시 직업'], [x, y] = at[id], g = jobGrade(state, id), mx = jobMax(j), sel = id === jobSel;
-    let s = `<g class="n" data-id="${id}" tabindex="0" role="button" aria-label="${id} 자세히" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${rad}" fill="${g ? 'rgba(25,240,255,.08)' : '#140c2e'}" stroke="${sel ? '#ffe66b' : g ? COL[j['종류']] : '#6a56b8'}" stroke-width="${sel ? 3 : 2}"/>`;
+    let s = `<g class="n" data-id="${id}" tabindex="0" role="button" aria-label="${id} 자세히" style="cursor:var(--cur-hit, pointer)"><circle cx="${x}" cy="${y}" r="${rad}" fill="${g ? 'rgba(25,240,255,.08)' : '#140c2e'}" stroke="${sel ? '#ffe66b' : g ? COL[j['종류']] : '#6a56b8'}" stroke-width="${sel ? 3 : 2}"/>`;
     s += `<g transform="translate(${x - 12} ${y - 28}) scale(.5)"${g ? '' : ' opacity=".55"'}>${art(j['스킬'])}</g>`.replace('<svg ', '<svg width="48" height="48" ');   // 그 직업의 스킬 그림
     s += `<text x="${x}" y="${y + 10}" text-anchor="middle" font-size="${id.length > 5 ? 10.5 : 12}" font-weight="700" fill="${g ? '#fff' : '#cbc4ee'}">${id}</text>`;
     for (let k = 0; k < mx; k++) s += `<circle cx="${x + (k - (mx - 1) / 2) * 9}" cy="${y + 20}" r="3" fill="${k < g ? '#7dffb0' : '#4a3a8a'}"/>`;
@@ -1388,7 +1388,7 @@ const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get,
 const optPick = (k, name, note, opts) => pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), optNum = (k, name, note, ...r) => numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r);
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1421,6 +1421,7 @@ function optRows(tab) {
     : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
   return [
     optNum('sensM', '마우스 시점 감도', '뒤따라가는 시점에서 마우스로 둘러보는 빠르기.', 20, 300, 10), optNum('sensP', '컨트롤러 시점 감도', '오른쪽 스틱으로 둘러보는 빠르기.', 20, 300, 10),
+    optPick('cur', '마우스 표시', '화면에서 마우스 자리를 놓치면 크게 한다. 「기본」은 컴퓨터가 쓰는 모양 그대로다.', [['mid', '보통'], ['big', '크게'], ['huge', '아주 크게'], ['sys', '기본']]),
     optPick('invY', '위아래 뒤집기', '켜면 위로 밀 때 아래를 본다.'), optNum('dead', '스틱 무시 구간', '스틱을 놓았는데 저절로 움직이면 올린다. 살짝 밀어도 움직이게 하려면 내린다.', 5, 40, 1),
     optPick('walkT', '걷기 단추', '누르고 있기 힘들면 「누를 때마다」로 바꾼다. 스틱은 살짝 기울이면 걷는다.', HOLD), optPick('namesT', '몹 이름 보기 단추', '누르고 있기 힘들면 「누를 때마다」로 바꾼다.', HOLD),
     optPick('swap', '좌우 스틱 바꾸기', '컨트롤러의 이동 스틱과 조준 스틱을 서로 바꾼다.'),
@@ -1503,11 +1504,26 @@ function firstRows() {
 // 밝기를 맞추는 무늬 셋: 화면에 먹이는 밝기와 같은 셈(감마)으로 칠해, 밀대를 움직이면 바로 달라진다
 function shades() { return el('div', { class: 'shades', id: 'shades' }, ...['보일락 말락', '흐리게', '또렷하게'].map((t) => el('span', {}, el('i'), t))); }
 function paintShades(v) { document.querySelectorAll('#shades i').forEach((e, i) => { const c = Math.round(255 * [0.05, 0.14, 0.42][i] ** (100 / v)); e.style.background = `rgb(${c},${c},${Math.min(255, Math.round(c * 1.25))})`; }); }
+// 마우스 표시: 컴퓨터 기본 십자는 가늘어 네온 바닥과 몹 무리 속에서 놓친다. 흰 그림에 어두운 테를 둘러 어떤 바닥에서도 보이게 한다.
+// 겨눔(싸움)·가리킴(창)·누를 수 있음(하늘색) 셋. 화면 표시 크기를 따라 커진다
+const CURSOR = {
+  aim: ['crosshair', 16, 16, '<circle cx="16" cy="16" r="9"/><path d="M16 1v8M16 23v8M1 16h8M23 16h8"/><circle cx="16" cy="16" r="1" />', '#fff'],
+  arrow: ['default', 3, 3, '<path d="M3 3l8 24 4.500-10 10-4.500z" fill="#1c1246"/>', '#fff'],
+  hit: ['pointer', 3, 3, '<path d="M3 3l8 24 4.500-10 10-4.500z" fill="#19f0ff"/>', '#fff'],
+};
+function paintCursor() {
+  const k = { mid: 1, big: 1.5, huge: 2.2 }[opt.cur], px = Math.min(128, Math.round(32 * (k || 1) * UI));
+  for (const [name, [base, x, y, d, c]] of Object.entries(CURSOR)) {
+    const g = (w, col) => `<g fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">${d}</g>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 32 32">${g(5, '#0a0520')}${g(2.2, c)}</svg>`;
+    document.documentElement.style.setProperty('--cur-' + name, k ? `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${Math.round(x * px / 32)} ${Math.round(y * px / 32)}, ${base}` : base);
+  }
+}
 function applyOpt(k, v) {
   const root = document.documentElement;
   if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
-  else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
+  else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;
 }
 

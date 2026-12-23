@@ -172,6 +172,11 @@ with sync_playwright() as p:
     n0 = js("document.querySelectorAll('#panelR .grid .item').length"); js("document.querySelector('.bagbar .only').click()"); arms = js("[...document.querySelectorAll('#panelR .grid .item')].map(e => e.item.slot)"); key("i"); key("i")
     check("가방에서 한 종류만 골라 보고, 닫으면 모두로 돌아감", 0 < len(arms) < n0 and set(arms) == {"arm"} and js("document.querySelectorAll('#panelR .grid .item').length") == n0, (n0, arms)); key("i"); js("window.__dungeon.patch(st => { st.gear.bag = window.__few; return st; })")
 
+    # ── 마우스 표시 ──
+    CUR = "(() => { const c = getComputedStyle(document.querySelector('#view')).cursor, m = c.match(/width%3D%22(\\d+)%22/); return [c.split(',').pop().trim(), m ? +m[1] : 0]; })()"; c0 = js(CUR)
+    js("window.__o = import('/dungeon/options.js')"); js("(async () => (await window.__o).setOpt('cur', 'huge'))()"); c1 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'sys'))()"); c2 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'mid'))()")
+    check("마우스 표시가 우리 그림이고, 크게 하거나 기본 모양으로 바꿀 수 있음", c0[1] >= 32 and c1[1] > c0[1] * 2 and c2[1] == 0 and js(CUR) == c0, (c0, c1, c2))
+
     # ── 다른 창을 열면 맨 위부터 ──
     key("h"); js("document.querySelector('#panelL').scrollTop = 400"); key("c"); check("다른 창을 열면 맨 위부터 보임", js("document.querySelector('#panelL').scrollTop") == 0); key("Escape")
 

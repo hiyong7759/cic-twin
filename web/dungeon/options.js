@@ -11,6 +11,7 @@ export const DEF = {
   mono: false, away: true,                                       // 양쪽 귀에 같은 소리, 다른 창으로 가면 소리 끄기
   loot: 'all', mapN: false, mapW: 110,                           // 떨어진 장비 이름표 거르기(all·magic·rare·up), 작은 지도 북쪽 고정, 작은 지도에 보이는 너비(m)
   bagSort: 'new',                                                // 가방 줄 세우기: new 들어온 차례, grade 등급 높은 것부터, kind 종류끼리
+  cur: 'mid',                                                    // 마우스 표시 크기: mid·big·huge, sys = 컴퓨터 기본 모양
   sensM: 100, sensP: 100, invY: false, dead: 22, rumble: 100,    // 마우스·패드 시점 감도 %, 상하 반전, 스틱이 반응하기 시작하는 기울기 %, 진동 세기 %
 };
 const KEY = 'dungeon.opt';
