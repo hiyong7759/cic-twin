@@ -68,11 +68,13 @@ with sync_playwright() as p:
     check("B 로 구르기(구르는 상태가 켜짐)", ok)
     check("구르기 때 러너가 구르기 동작을 재생함", page.evaluate("!!window.__dungeon.view.animSeen?.has('roll')"))
     # 가방 + 커서로 부품 끼우기(끌어 놓기)
+    UNDER = "(() => { const c = document.querySelector('#padcur'); return c && !c.hidden ? document.elementFromPoint(parseFloat(c.style.left), parseFloat(c.style.top)) : null; })()"
+    press(12, done="!document.querySelector('#panelR').hidden"); first = until(f"!!{UNDER}?.closest('#panelR .eq .item') && !document.querySelector('#tip').hidden && document.querySelector('#legend').textContent.includes('강화')", 10); press(1, done="document.querySelector('#panelR').hidden")
     page.evaluate("() => window.__dungeon.patch(st => { st.gear.skin = null; st.gear.bag.push({id:'t1', slot:'skin', grade:1, up:0, chips:[], w:2, h:2}); return st; })")
     press(12, done="!document.querySelector('#panelR').hidden"); until("!!document.querySelector('#padcur') && !document.querySelector('#padcur').hidden", 20)
     check("방향키 ↑ 로 가방 열림 + 커서 표시", page.evaluate("!document.querySelector('#panelR').hidden && !document.querySelector('#padcur').hidden"))
-    first = until("(() => { const c = document.querySelector('#padcur'), e = document.elementFromPoint(parseFloat(c.style.left), parseFloat(c.style.top)); return !!e?.closest('#panelR .eq .item') && !document.querySelector('#tip').hidden && document.querySelector('#legend').textContent.includes('강화'); })()", 10)
     check("가방을 열면 커서가 끼운 부품 위에서 시작해 설명과 강화 단추가 바로 보임", first)
+    check("더 좋은 부품이 있으면 커서가 「더 좋은 부품 끼우기」 위에서 시작함", until(f"!!{UNDER}?.closest('.wear.hot')", 10))
     t_bag = page.evaluate("window.__dungeon.state.t")
     check("가방을 열어도 게임은 흐름(멈추지 않음)", until(f"window.__dungeon.state.t > {t_bag}", 20))
     def goto(t):

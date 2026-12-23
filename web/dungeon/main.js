@@ -552,10 +552,10 @@ function padCursorStep(ry = 0) {
   if (!pcur.el) { pcur.el = el('div', { id: 'padcur' }); document.body.append(pcur.el); }
   const on = padCursorOn(); pcur.el.hidden = !on;
   if (!on) { if (pcur.hover) { padFire(pcur.hover, 'mouseleave'); pcur.hover = null; } pcur.fresh = false; pcur.seen = {}; return false; }
-  // 커서는 빈 곳이 아니라 처음 고를 만한 것 위에서 시작한다(가방 = 끼운 부품) — 설명이 바로 뜨고 강화·잠그기 단추가 바로 듣는다. LB·RB 로 돌아온 창에서는 있던 자리로
+  // 커서는 빈 곳이 아니라 처음 고를 만한 것 위에서 시작한다(가방 = 끼운 부품, 더 좋은 것이 있으면 「더 좋은 부품 끼우기」) — 설명이 바로 뜨고 강화·잠그기 단추가 바로 듣는다. LB·RB 로 돌아온 창에서는 있던 자리로
   if (!pcur.fresh) {
     pcur.fresh = true; const P = openR ? $('#panelR') : $('#panelL'), p = P.getBoundingClientRect(), was = (pcur.seen ||= {})[openR || openL]; [pcur.x, pcur.y] = [p.left + p.width / 2, p.top + 120];
-    const e = !was && [...P.querySelectorAll('.eq .item'), ...P.querySelectorAll('.item, .skrow, .can, g.n, .card button, button:not(.x)')].find((q) => { const b = q.getBoundingClientRect(); return b.width > 4 && b.top >= p.top && b.bottom <= p.bottom; }); if (was) { P.scrollTop = was[2]; [pcur.x, pcur.y] = was; } else if (e) [pcur.x, pcur.y] = mid(e);
+    const e = !was && [...P.querySelectorAll('.wear.hot:not(:disabled)'), ...P.querySelectorAll('.eq .item'), ...P.querySelectorAll('.item, .skrow, .can, g.n, .card button, button:not(.x)')].find((q) => { const b = q.getBoundingClientRect(); return b.width > 4 && b.top >= p.top && b.bottom <= p.bottom; }); if (was) { P.scrollTop = was[2]; [pcur.x, pcur.y] = was; } else if (e) [pcur.x, pcur.y] = mid(e);
   }
   pcur.x = Math.max(0, Math.min(innerWidth - 2, pcur.x + pad.mx * 700 * dt)); pcur.y = Math.max(0, Math.min(innerHeight - 2, pcur.y - pad.my * 700 * dt));
   if (ry) { const p = document.elementFromPoint(pcur.x, pcur.y)?.closest('.panel') || (openL ? $('#panelL') : $('#panelR')); p.scrollTop += ry * 1100 * dt; }
@@ -842,11 +842,13 @@ let keepAt = 0;
 function keepOut(now) {
   if (now < keepAt) return; keepAt = now + 500;
   view.keep = ['.mapring', '#objective'].map((q) => $(q).getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left - 10, r.top - 8, innerWidth, r.bottom + 10]);
+  view.hud = [...document.querySelectorAll('.plate, .orb, .menus')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
 }
 const inKeep = (x, y) => (view.keep || []).find((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]);
+const underHud = (x, y) => (view.hud || []).some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]);   // 아래 체력·스킬·창 단추에 가린 이름표는 보이는 것이 아니다
 function edgeMarks() {
   const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? [...mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak), ...(boxWait() ? [{ id: 'box', gold: 1, x: RUSH_ROOM.box[0], y: RUSH_ROOM.box[1] }] : []), ...leftOver().sort((p, q) => far2(p) - far2(q))] : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 226 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
-  for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1 && !inKeep(x, y)) continue; if (view.labelRects?.some((q) => q.id === m.id && q.x0 >= 0 && q.x1 <= view.oW && !inKeep((q.x0 + q.x1) / 2 * UI, (q.y0 + q.y1) / 2 * UI))) continue;   // 이름표가 다 보이면 화살표는 군더더기
+  for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1 && !inKeep(x, y)) continue; if (view.labelRects?.some((q) => q.id === m.id && q.x0 >= 0 && q.x1 <= view.oW && q.y0 >= 0 && q.y1 * UI <= innerHeight && !inKeep((q.x0 + q.x1) / 2 * UI, (q.y0 + q.y1) / 2 * UI) && ![q.x0 + 8, (q.x0 + q.x1) / 2, q.x1 - 8].some((x) => underHud(x * UI, (q.y0 + q.y1) / 2 * UI)))) continue;   // 이름표가 다 보이면 화살표는 군더더기
     if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy; let k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); for (let n = 0; n < 2; n++) { const q = inKeep(cx + dx * k, cy + dy * k); if (q && dx > 0) k = Math.min(k, (q[0] - 22 * UI - cx) / dx); } out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
   while (box.childElementCount > out.length) box.lastChild.remove(); while (box.childElementCount < out.length) box.append(el('i'));
   out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.gold ? 'gold' : m.boss ? 'boss' : m.kind === 'item' || m.where ? 'drop' : ''; });

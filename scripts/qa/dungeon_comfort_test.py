@@ -404,6 +404,10 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(s => { s.ground = window.__g; return s; })"); time.sleep(3); key("f"); time.sleep(0.3); js("document.body.dataset.x = window.__dungeon.state.mode"); key("f"); time.sleep(0.5); check("이어서 두 번 누르면 두고 나감", js("[document.body.dataset.x, window.__dungeon.state.mode]") == ["rift", "field"])
     # 상자를 열던 F 연타로 보상 창이 넘어가지 않고, 다 본 뒤에는 F 한 번에 나간다
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.run.time = 1e6; return s; })"); until("window.__dungeon.state.run?.phase === 'loot'", 10)
+    # 아래 표시줄에 가리거나 화면 아래로 벗어난 물건은 화살표가 가리키고, 이름표가 다 보이는 물건에는 화살표가 없다
+    LOOT = "st => { st.runner.x = 0.5; st.runner.y = 2.3; st.ground = [{ id: 'lo', kind: 'item', where: 'rift', x: %s, y: %s, item: { id: 'loi', slot: 'skin', grade: 3, up: 0, chips: [], w: 2, h: 2 } }]; return st; }"; DROP = "document.querySelectorAll('#edges i.drop').length"; seenA = []
+    for at in ((7, -4), (1, -10.6), (4, 2)): js("window.__dungeon.patch(" + LOOT % at + ")"); page.wait_for_timeout(1500); seenA.append(js(DROP))
+    check("아래 표시줄에 가리거나 화면 밖인 물건은 화살표가 가리키고, 보이는 물건에는 없음", seenA == [1, 1, 0], seenA)
     # 상자에서 멀어도 할 일이 보인다: 아래 안내, 화면 밖이면 금빛 화살표, 멀리서 F 를 누르면 안내가 반짝인다
     js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 12.5; s.ground = []; return s; })"); page.wait_for_timeout(1200); inb = js("(() => { const [x, y, ok] = window.__dungeon.view.toScreen(0, 3.6, 1); return ok && x > 0 && x < innerWidth && y > 0 && y < innerHeight && !document.querySelector('#edges i.gold'); })()")   # 화면 안에 보이면 화살표는 없다
     js("window.__zm = window.__dungeon.view.zoomT; window.__dungeon.view.zoomT = 0.5; window.__dungeon.patch(s => { s.runner.x = 18; s.runner.y = -12; return s; })"); far = until("!!document.querySelector('#edges i.gold')", 10); key("f"); say = js("[document.querySelector('#prompt').hidden, document.querySelector('#prompt').textContent, document.querySelector('#prompt').classList.contains('nudge'), window.__dungeon.state.run.opened]")
