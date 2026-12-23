@@ -644,7 +644,7 @@ function handleFx(fx) {
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
-      case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · 문 네 곳에서 들어온다`, true); break;
+      case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier)} · ${ctx.C['rsh.time_s']}초를 버틴다`, true); break;
       case 'rushPick': pickBox(); break;
       case 'pack': SFX.pack(); caption('몹 무리가 들어오는 소리', f); break;
       case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
