@@ -528,4 +528,12 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   ok(skillSlots(r, ctx) === C['skl.slots'] + 1, `격 3 → 스킬 칸 ${skillSlots(r, ctx)}개`);
   ok(JSON.stringify(tick1(structuredClone(r))) === JSON.stringify(tick1(structuredClone(r))), '직업 계산도 같은 입력 → 같은 결과');
 }
+{   // 스킬 칸을 비워도 나머지 칸은 제자리(SKL-09)
+  let s = structuredClone(begin(5)); for (const id of ['휩쓸기', '파동', '잔상']) s.skills[id] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
+  s = step(s, { t: 'equip', slots: ['휩쓸기', null, '잔상'] }, ctx); ok(JSON.stringify(s.equipped) === JSON.stringify(['휩쓸기', null, '잔상']), '가운데 칸을 비워도 뒤 스킬이 제자리');
+  s = structuredClone(s); s.skills = structuredClone(s.skills); s.sets = [{ parts: {}, skills: ['휩쓸기', null, '없는 스킬'] }, null, null];
+  const q = step(structuredClone(s), { t: 'equip', slots: ['휩쓸기', '휩쓸기', null] }, ctx); ok(JSON.stringify(q.equipped) === JSON.stringify(['휩쓸기']), '같은 스킬은 한 번만, 뒤쪽 빈 칸은 적지 않음');
+  let r = advance(structuredClone(s), Array(40).fill({ x: 0, y: 0 }), ctx); ok(r.t === s.t + 40 && r.equipped[1] === null, '빈 칸이 있어도 도시 계산이 멈추지 않음');
+  r = step(structuredClone(s), { t: 'quick', tier: 1 }, ctx); r = advance(r, Array(200).fill({ x: 1, y: 0 }), ctx); ok(r.mode === 'rift' && r.run && r.equipped[1] === null, '빈 칸을 둔 채 90초 폭주에 들어가 싸움');
+}
 if (fail) process.exit(1);

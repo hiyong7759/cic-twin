@@ -29,6 +29,10 @@ export function makeCtx(coef, cityJson) {
   };
   return ctx;
 }
+// 스킬 칸(SKL-09): equipped 는 칸 차례 그대로이고 비운 칸은 null 이다. 하나를 빼도 나머지의 키가 바뀌지 않게
+export const worn = (s) => s.equipped.filter(Boolean);
+const slotList = (s, ctx, L) => { const q = L.map((id, i) => (id && s.skills[id] && L.indexOf(id) === i ? id : null)).slice(0, skillSlots(s, ctx)); while (q.length && !q[q.length - 1]) q.pop(); return q; };
+function equipFree(s, ctx, id) { const i = s.equipped.indexOf(null); if (i >= 0) s.equipped[i] = id; else if (s.equipped.length < skillSlots(s, ctx)) s.equipped.push(id); }
 export const sec = (ctx, s) => Math.max(1, Math.round(s / ctx.dt));           // 초 → 틱 수
 export const tw = (ctx, tier) => ctx.C['cty.tier_weight'][tier - 1];          // 등급 배수(CTY 표)
 
@@ -162,7 +166,7 @@ export function jobStat(s, ctx, stat) {
 function giveSkill(s, ctx, id) {
   if (s.skills[id]) return;
   s.skills[id] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };
-  if (s.equipped.length < skillSlots(s, ctx)) s.equipped.push(id);
+  equipFree(s, ctx, id);
   note(s, 'newSkill', { id });
 }
 function jobTick(s, ctx) {
@@ -417,8 +421,7 @@ export function step(state, action, ctx) {
     }
     case 'equip': {                                                     // SKL-09
       if (!ok(menuOk, '건물 안에서는 바꿀 수 없음')) break;
-      const list = (a.slots || []).filter((id, i, arr) => s.skills[id] && arr.indexOf(id) === i).slice(0, skillSlots(s, ctx));
-      s.equipped = list;
+      s.equipped = slotList(s, ctx, a.slots || []);
       break;
     }
     case 'variant': {                                                   // 직업 스킬 변형 고르기(SKL-14 Ⅲ등급)
@@ -497,7 +500,7 @@ export function step(state, action, ctx) {
         else if (!w && s.gear[k] && k !== 'arm') { s.gear.bag.push(s.gear[k]); s.gear[k] = null; }   // 담을 때 비어 있던 자리는 비운다(팔은 늘 있어야 한다)
         if (s.gear[k]) s.gear[k].chips = w ? w.chips.filter((c) => s.chips.some((x) => x.id === c)).slice(0, C['ger.chip_slots']) : [];
       }
-      s.equipped = q.skills.filter((id) => s.skills[id]).slice(0, skillSlots(s, ctx));
+      s.equipped = slotList(s, ctx, q.skills);
       s.runner.hp = Math.min(s.runner.hp, maxHp(s, ctx));
       break;
     }
@@ -1063,7 +1066,7 @@ function autoFire(s, ctx, mobs) {
     for (const m of live) { const d = len(m.x - R.x, m.y - R.y) - m.r; if (d < bd && d <= rng0 && !blocked(s, ctx, R.x, R.y, m.x, m.y)) { bd = d; best = m; } }
     return best;
   };
-  for (const id of ['기본 공격', ...s.equipped]) {
+  for (const id of ['기본 공격', ...worn(s)]) {
     R.cds[id] = (R.cds[id] || 0) - 1;
     if (R.cds[id] > 0) continue;
     const sk = ctx.skills[id], shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
@@ -1128,7 +1131,7 @@ function thickest(s, ctx, id, mobs) {
 // 직접 시전: 누르고 있는 스킬을 조준 자리 쪽으로. 재사용·마나가 되면 누르는 동안 거듭 나간다(PoE 식)
 function manualFire(s, ctx, mobs, inp) {
   const R = s.runner, C = ctx.C;
-  for (const id of ['기본 공격', ...s.equipped]) if (R.cds[id] > 0) R.cds[id]--;
+  for (const id of ['기본 공격', ...worn(s)]) if (R.cds[id] > 0) R.cds[id]--;
   R.cast = null;
   const id = inp.cast;
   if (!id || R.roll > 0 || R.st.off > 0 || R.st.stun > 0) return;
@@ -1423,7 +1426,7 @@ function checkEmerge(s, ctx) {
   for (const [id, p] of Object.entries(emergeProgress(s, ctx))) {
     if (p.have || p.value < p.need) continue;
     s.skills[id] = { level: 0, xp: 0, xpBy: {}, embodied: false, branch: null };      // 기준값을 넘으면 반드시(확률 없음)
-    if (s.equipped.length < skillSlots(s, ctx)) s.equipped.push(id);                  // 빈 칸이 있으면 바로 장착
+    equipFree(s, ctx, id);                  // 빈 칸이 있으면 바로 장착
     note(s, 'newSkill', { id });
   }
 }

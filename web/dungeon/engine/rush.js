@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
+import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -39,7 +39,7 @@ export const atDoor = (s, ctx, p) => { const [x, y] = doorFront(p); return len(x
 export const walkIn = (s, sx, sy) => { const R = s.runner, l = len(sx, sy); return l < 0.05 ? null : s.places.find((p) => { const x = R.x - p.x, y = R.y - p.y, d = x * p.nx + y * p.ny; return d > -0.5 && d < 1.6 && Math.abs(x * p.ny - y * p.nx) < 1.2 && (sx * p.nx + sy * p.ny) / l < -0.7; }); };
 // 나에게 맞는지(문 앞 이름표): 팔 강도와 스킬 수·체력을 그 등급에 필요한 힘(rsh.need — 화면 없는 실행기로 잰 값)과 견준다. 막지는 않는다 — 벅찬 곳에 들어가 보는 것도 고르는 것
 export function fitRatio(s, ctx, tier) {
-  const C = ctx.C, power = armPower(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * s.equipped.length) * maxHp(s, ctx) / C['cbt.player_hp'];
+  const C = ctx.C, power = armPower(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * worn(s).length) * maxHp(s, ctx) / C['cbt.player_hp'];
   return power / C['rsh.need'][tier - 1];
 }
 export function fitOf(s, ctx, tier) {
@@ -102,7 +102,7 @@ export function rushTick(s, ctx, moved) {
   if (e && run.time % sec(ctx, 0.5) === 0 && R.roll <= 0 && (Math.abs(R.x) > H.w / 2 - e || Math.abs(R.y) > H.h / 2 - e)) hurtRunner(s, ctx, maxHp(s, ctx) * C['rsh.edge_hit'], null, '위험한 바닥');
   // 키운 장판 스킬: 밟은 자리마다 남는다
   run.trail += moved;
-  if (run.trail >= C['rsh.trail_m']) { run.trail = 0; for (const id of s.equipped) if (ctx.skills[id]['모양'] === '장판' && grown(s, id, '크게')) castTrail(s, ctx, id); }
+  if (run.trail >= C['rsh.trail_m']) { run.trail = 0; for (const id of worn(s)) if (ctx.skills[id]['모양'] === '장판' && grown(s, id, '크게')) castTrail(s, ctx, id); }
 }
 function spawn(s, ctx, type, nth, elite = false) {   // nth = 한 떼에서 몇 번째
   const C = ctx.C, run = s.run, i = run.born++, g = RUSH_ROOM.gates[Math.max(0, run.gate)], w = ((nth * 2 + 1) / (elite ? 1 : C['rsh.pack'][type]) - 1) * 2;
@@ -194,7 +194,7 @@ export function openRushBox(s, ctx) {
 // 카드 = 내 스킬 하나 + 키우는 법. 스킬이 셋 이상이면 서로 다른 스킬 셋을 「크게」, 모자라면 같은 스킬의 다른 키우기로 채운다
 export const grown = (s, id, how) => (isRush(s) && s.run.grown[id]?.[how]) || 0;
 function dealCards(s, ctx, k) {
-  const own = ['기본 공격', ...s.equipped.slice(0, skillSlots(s, ctx))].filter((id) => ctx.skills[id]['모양'] !== '덮어쓰기'), out = [], left = own.slice();
+  const own = ['기본 공격', ...s.equipped.slice(0, skillSlots(s, ctx)).filter(Boolean)].filter((id) => ctx.skills[id]['모양'] !== '덮어쓰기'), out = [], left = own.slice();
   if (left.length > 3) left.shift();                                   // 스킬이 넉넉하면 기본 공격은 빼고 고르게
   while (out.length < 3 && left.length) out.push({ id: left.splice(Math.floor(rng(s.seed, 'mob', s.run.rift, s.run.deaths, 'card', k, out.length) * left.length), 1)[0], how: '크게' });
   for (const how of ['빠르게', '세게']) for (const id of own.slice().reverse()) if (out.length < 3) out.push({ id, how });

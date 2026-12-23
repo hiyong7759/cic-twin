@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
@@ -613,7 +613,7 @@ function bindInput() {
     if ($('#center').dataset.kind === 'quick' && !openL && /^Digit[1-9]$/.test(c)) { const t = $('#center').querySelector(`[data-tier="${c[5]}"]`); if (t) t.click(); return; }   // 바로 입장: 숫자로 등급 고르기
     const b = bindOf(c);
     const sk = openL === 'skills' && document.querySelector('.skrow.can:hover')?.dataset.skill, si = SLOT_KEYS.indexOf(b);   // 스킬 창에서 가리킨 스킬을 누른 키의 칸에
-    if (sk && si > 0 && si < slotCount()) { hideTip(); skillPut(si, sk); }
+    if (sk && si > 0) { hideTip(); skillPut(si, sk); }
     else if (b && 'QERT'.includes(b) && b.length === 1) { pushHeld(b); noFight(); }
     else if (b === 'dodge') { pendDodge = state.t; e.preventDefault(); }
     else if (b === 'flask0') pendFlask = 0;
@@ -1137,14 +1137,14 @@ const busyNote = () => (state.mode === 'rift' ? '건물 안 — 장비·스킬 �
 // 스킬(K): 모든 스킬의 생기는 조건·숙련(SKL-02~04), 칸 배치는 아래 스킬 칸을 눌러 고른다(SKL-09)
 function skillPanel() {
   const prog = emergeProgress(state, ctx), out = [head('스킬', () => { openL = null; renderPanels(); })];
-  out.push(el('p', {}, `장착 ${state.equipped.length}/${skillSlots(state, ctx)} — 스킬을 누르면 빈 칸에 들어가고, 다시 누르면 빠진다. ${dev.pad ? '' : '가리킨 채 칸의 키를 누르면 그 칸에 들어간다. '}행동이 쌓이면 스킬이 생긴다.`));
+  out.push(el('p', {}, `장착 ${worn(state).length}/${skillSlots(state, ctx)} — 스킬을 누르면 빈 칸에 들어가고, 다시 누르면 빠진다. ${dev.pad ? '' : '가리킨 채 칸의 키를 누르면 그 칸에 들어간다. '}행동이 쌓이면 스킬이 생긴다.`));
   const bn = busyNote(); if (bn) out.push(el('p', { class: 'warn' }, bn));
   // 가진 스킬은 큰 줄(장착한 것부터), 아직 없는 것은 두 칸짜리 작은 줄 — 잠긴 줄이 화면을 다 차지하지 않게
   const icon = (id) => el('div', { class: 'slot', style: skillTint(id) }, skillIc(id));
   const own = (id, title, sub, v, tag) => tipOn(el('div', { class: 'skrow' + (id === '기본 공격' ? '' : ' can'), style: skillTint(id), 'data-skill': id, on: () => id !== '기본 공격' && skillToggle(id) }, icon(id), el('div', {}, el('div', { class: 't' }, title), el('p', {}, sub), v == null ? null : bar(v)), el('span', { class: 'tag' }, tag)), () => skillTip(id));
   const jobOf = Object.fromEntries(ctx.C.tables.jobs.map((j) => [j['스킬'], j['임시 직업']]));
   out.push(own('기본 공격', '기본 공격', `팔 부품 · ${state.gear.arm.family} · 늘 있음`, null, keyEl('LMB')));
-  const have = [...state.equipped, ...[...Object.keys(prog), ...Object.keys(jobOf)].filter((id) => state.skills[id] && !state.equipped.includes(id))];
+  const have = [...worn(state), ...[...Object.keys(prog), ...Object.keys(jobOf)].filter((id) => state.skills[id] && !state.equipped.includes(id))];
   for (const id of have) {
     const sk = state.skills[id], at = state.equipped.indexOf(id); if (!sk) continue;
     out.push(own(id, id + (jobOf[id] ? ` · ${jobOf[id]}` : ''), `숙련 ${sk.level}단계 · 다음 단계까지 ${Math.round(xpNeed(ctx, sk.level) - sk.xp)}`, sk.xp / xpNeed(ctx, sk.level), at >= 0 ? keyEl(SLOT_KEYS[at + 1]) : '칸에 없음'));
@@ -1157,12 +1157,14 @@ function skillPanel() {
 }
 // 스킬 창에서 바로 넣고 빼기(SKL-09): 누르면 빈 칸에, 가리킨 채 칸 키를 누르면 그 칸에
 function skillToggle(id) {
-  const on = state.equipped.includes(id); if (!on && state.equipped.length >= skillSlots(state, ctx)) { SFX.no(); return toast('스킬 칸이 모두 찼다 — 넣을 칸의 키를 누르거나, 아래 칸을 눌러 바꾼다'); }
-  act({ t: 'equip', slots: on ? state.equipped.filter((x) => x !== id) : [...state.equipped, id] }); SFX.ui(); renderPanels();
+  const on = state.equipped.includes(id); if (!on && worn(state).length >= skillSlots(state, ctx)) { SFX.no(); return toast('스킬 칸이 모두 찼다 — 넣을 칸의 키를 누르거나, 아래 칸을 눌러 바꾼다'); }
+  const L = state.equipped.map((x) => (x === id ? null : x)), hole = state.equipped.indexOf(null); if (!on) { if (hole >= 0) L[hole] = id; else L.push(id); }   // 뺀 칸은 비워 두고, 넣을 때는 앞의 빈 칸부터
+  act({ t: 'equip', slots: L }); SFX.ui(); renderPanels();
 }
 function skillPut(i, id) {   // i = 칸 번호(1부터). 이미 다른 칸에 있으면 자리를 맞바꾼다
-  const list = [...state.equipped], from = list.indexOf(id), to = Math.min(i - 1, from >= 0 ? list.length - 1 : list.length); if (from === to) return;
-  if (from >= 0) { list[from] = list[to]; list[to] = id; } else list[to] = id;
+  const to = i - 1, list = [...state.equipped], from = list.indexOf(id); if (from === to) return; if (to >= skillSlots(state, ctx)) { SFX.no(); return toast('아직 잠긴 칸이다 — 러너 격이 오르면 열린다'); }
+  while (list.length <= to) list.push(null);
+  if (from >= 0) list[from] = list[to]; list[to] = id;
   act({ t: 'equip', slots: list }); SFX.ui(); renderPanels();
 }
 function skillTip(id) {
@@ -1176,9 +1178,9 @@ function skillTip(id) {
 function openPicker(i, anchor) {
   if (!state) return;
   if (busyNote()) { SFX.no(); return toast(busyNote()); }
-  const pk = $('#picker'), cur = slotSkill(i), owned = [...state.equipped, ...Object.keys(state.skills).filter((id) => !state.equipped.includes(id))];   // 넣어 둔 것부터 칸 차례대로
+  const pk = $('#picker'), cur = slotSkill(i), owned = [...worn(state), ...Object.keys(state.skills).filter((id) => !state.equipped.includes(id))];   // 넣어 둔 것부터 칸 차례대로
   // 다른 칸에 있는 스킬을 고르면 자리를 맞바꾼다(스킬 창에서 키로 넣을 때와 같게). 전에는 원래 있던 스킬이 빠졌다
-  const pickOne = (id) => { hidePicker(); hideTip(); if (id) return skillPut(i, id); act({ t: 'equip', slots: state.equipped.filter((x) => x !== cur) }); SFX.ui(); renderPanels(); };
+  const pickOne = (id) => { hidePicker(); hideTip(); if (id) return skillPut(i, id); act({ t: 'equip', slots: state.equipped.map((x) => (x === cur ? null : x)) }); SFX.ui(); renderPanels(); };
   pk.replaceChildren(...[el('div', { class: 'pkh' }, keyEl(SLOT_KEYS[i]), ' 칸에 넣을 스킬'), ...owned.map((id) => { const at = state.equipped.indexOf(id), s = el('div', { class: 'slot' + (id === cur ? ' now' : ''), style: skillTint(id), on: () => pickOne(id) }, skillIc(id), at >= 0 ? keyEl(SLOT_KEYS[at + 1], 'key') : null); s.addEventListener('mouseenter', () => showTip(skillTip(id), s)); s.addEventListener('mouseleave', hideTip); return s; }),
     owned.length ? (cur ? el('button', { class: 'none', on: () => pickOne(null) }, '비우기') : null) : el('div', { class: 'none', style: 'grid-column:1/-1;width:220px;color:var(--dim)' }, '아직 생긴 스킬이 없다. 싸우고 걷고 피하다 보면 생긴다.')].filter(Boolean));
   const r = anchor.getBoundingClientRect();
