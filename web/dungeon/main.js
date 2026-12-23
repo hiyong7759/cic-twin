@@ -10,7 +10,7 @@ import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { wayKey } from './way.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
-import { prime, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
+import { prime, loadSound, hear, setEar, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
@@ -75,8 +75,9 @@ async function boot() {
   ctx = makeCtx(coef, city);
   view = new View($('#view'), $('#over'), $('#minimap'));
   window.__dungeon = { ver, get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
-  loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
-  loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); if (sfxOn()) prime(); loading.set(100);
+  if (sfxOn()) prime(); const snd = loadSound(); loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
+  loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); await Promise.race([snd, new Promise((r) => setTimeout(r, 4000))]); loading.set(100);   // 소리가 늦으면 기다리지 않고 시작한다
+  setEar((x, y) => { const R = state?.runner; if (!R) return [0, 0]; const [a] = view.chase.toView(x - R.x, y - R.y); return [a / 10, Math.hypot(x - R.x, y - R.y)]; });
   view.onZoom = (k, v) => setOpt(k, Math.round(v * 100)); onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); document.body.classList.toggle('bare', menu.on && menu.page !== 'opt' && menu.page !== 'first'); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const back = await readSaves();
   if (!stage.saved) { const i = back.map((q, k) => [stage.saves[k] ? q.at || 1 : 0, k]).sort((a, b) => b[0] - a[0])[0]; if (i[0]) useSlot(i[1]); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
@@ -240,7 +241,7 @@ function draw(now) {
     if (n) {
       prevPos = snapshot(state);
       state = advance(state, inputs, ctx);
-      handleFx(state.fx);
+      handleFx(state.fx); { const R = state.runner, f = state.mode === 'rift'; hear(state, { inside: f, run: R.moving > ctx.C['fld.walk_speed'] * 0.65, low: f && !state.run.dead && state.run.phase === 'fight' && R.hp < maxHp(state, ctx) * 0.3, quiet: !!state.run?.dead }); }
       renderHud(false);
       if (now > saveAt) { saveAt = now + 5000; writeSave(state); }
     }
@@ -745,42 +746,44 @@ function handleFx(fx) {
   view.pushFx(fx, ctx, state);
   for (const f of fx) {
     switch (f.k) {
-      case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
-      case 'flask': SFX.flask(); break;
-      case 'hit': { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, f.eff < 0 ? '#c9c3e4' : DMG_COLOR[f.attr] || '#ffffff', true, f.eff > 0 || f.open ? 'wk' : f.eff < 0 ? 'rs' : ''); if (f.eff < 0) dull(f.attr); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
+      case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; if (f.id === '기본 공격') SFX.shot(state.gear.arm?.family, armAttr(state)); else (f.ult ? SFX.ult : SFX.skill)(f.shape, armAttr(state)); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
+      case 'flask': SFX.flask(f.k); break;
+      case 'hit': { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(f); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, f.eff < 0 ? '#c9c3e4' : DMG_COLOR[f.attr] || '#ffffff', true, f.eff > 0 || f.open ? 'wk' : f.eff < 0 ? 'rs' : ''); if (f.eff < 0) dull(f.attr); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${goodFor(f.trait)}`); break;
       case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다', true, 'skill', skillArtName(f.id)); break;
-      case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
+      case 'level': SFX.level(); toast(`${f.id} 숙련 ${f.level}단계`); break;
       case 'box': { const n = boxesOf(ctx, state.seed, f.bid).length, got = state.surveyed[f.bid] || 0; let k = 0; for (let i = 0; i < n; i++) if (got & (1 << i)) k++; SFX.coin(); rumble(0.15, 0.4, 120); num(f.x, f.y, `${k} / ${n}`, '#ffd24a'); break; }   // 몇 번째 상자인지
       case 'knowledge': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} 지식 ${f.n}개`); break;
       case 'principle': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
       case 'survey': surveyDone(f, fx); break;
-      case 'weak': SFX.weak(); num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
-      case 'seal': SFX.seal(); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); if (!isRush(state) || f.elite) num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
+      case 'chain': SFX.chain(f); break;
+      case 'boom': case 'burst': SFX.boom(f); break;
+      case 'weak': SFX.weak(f); num(f.x, f.y, '약화', '#ffd21f'); break;   // 체력이 다 닳아 약해진 순간(곁에 서면 봉인)
+      case 'seal': SFX.seal(f); rumble(0.2, f.boss ? 0.9 : 0.5, f.boss ? 400 : 160); if (!isRush(state) || f.elite) num(f.x, f.y, f.boss ? '봉인 완료' : '봉인', '#ff7bea'); break;   // 봉인되는 순간 글자(고리는 view 가 그림)
       case 'aggro': toast('몹 무리가 알아챘다'); break;
       case 'rest': toast('푹 쉬었다 — 체력·물약 가득'); break;
       case 'leash': toast('따돌렸다 — 무리가 자리로 돌아간다'); break;
       case 'groupClear': SFX.ui(); toast(f.elite ? '엘리트 봉인 — 보스가 깨어날 수 있다' : `무리 정리 — 남은 무리 ${f.left}`, f.elite ? 'mag' : ''); break;
-      case 'found': SFX.ui(); toast(`${f.tier ? `불 켜진 문을 찾았다: ${f.type} ${f.tier}등급` : `입구를 찾았다: ${f.type}`} — 큰 지도{map}에서 바로 올 수 있다`, 'mag'); break;
+      case 'found': SFX.level(); toast(`${f.tier ? `불 켜진 문을 찾았다: ${f.type} ${f.tier}등급` : `입구를 찾았다: ${f.type}`} — 큰 지도{map}에서 바로 올 수 있다`, 'mag'); break;
       case 'travel': SFX.ui(); break;
-      case 'growUp': SFX.ui(); toast(`행동 단계: ${f.act} ${f.tier}단계 — ${growReward(f.act, growBonus(state, ctx, f.act))}`, 'r-1'); break;   // 행동이 한 단계 자람(SKL-15)
-      case 'jobUp': SFX.rare(); rumble(0.4, 0.6, 260); if (f.grade === 1) banner(`직업 열림 — ${f.job}`, `「${f.title}」 · 직업 스킬이 생겼다 {job}`, true); else toast(`${f.job} ${JGRADE[f.grade]}등급 「${f.title}」 — ${jobGainText(f.job, f.grade)}${f.grade === 3 && jobDue().includes(f.job) ? ' {job}' : ''}`, 'r-1'); break;   // 직업(SKL-14)
-      case 'rankUp': SFX.rare(); rumble(0.4, 0.6, 260); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? (slotDue() ? `스킬 칸이 하나 늘었다 — ${state.mode === 'field' ? '넣을 스킬을 고른다' : '도시로 나가면 채울 수 있다'} {skills}` : '스킬 칸이 하나 늘었다') : '가진 직업이 쌓여 칭호가 올랐다', true); break;
+      case 'growUp': SFX.level(); toast(`행동 단계: ${f.act} ${f.tier}단계 — ${growReward(f.act, growBonus(state, ctx, f.act))}`, 'r-1'); break;   // 행동이 한 단계 자람(SKL-15)
+      case 'jobUp': SFX.fanfare(); rumble(0.4, 0.6, 260); if (f.grade === 1) banner(`직업 열림 — ${f.job}`, `「${f.title}」 · 직업 스킬이 생겼다 {job}`, true); else toast(`${f.job} ${JGRADE[f.grade]}등급 「${f.title}」 — ${jobGainText(f.job, f.grade)}${f.grade === 3 && jobDue().includes(f.job) ? ' {job}' : ''}`, 'r-1'); break;   // 직업(SKL-14)
+      case 'rankUp': SFX.fanfare(); rumble(0.4, 0.6, 260); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? (slotDue() ? `스킬 칸이 하나 늘었다 — ${state.mode === 'field' ? '넣을 스킬을 고른다' : '도시로 나가면 채울 수 있다'} {skills}` : '스킬 칸이 하나 늘었다') : '가진 직업이 쌓여 칭호가 올랐다', true); break;
       case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
-      case 'pickup': (f.kind === 'item' && f.item.grade >= 2 ? SFX.rare : f.kind === 'item' ? SFX.loot : SFX.coin)(); rumble(0, 0.35, 70); gained(f); break;
-      case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(); if (f.grade >= 1) caption(f.grade >= 2 ? '귀한 장비 떨어지는 소리' : '좋은 장비 떨어지는 소리', f); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
+      case 'pickup': (f.kind === 'item' && f.item.grade >= 2 ? SFX.rare : f.kind === 'item' ? SFX.pickup : SFX.coin)(); rumble(0, 0.35, 70); gained(f); break;
+      case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(f); if (f.grade >= 1) caption(f.grade >= 2 ? '귀한 장비 떨어지는 소리' : '좋은 장비 떨어지는 소리', f); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
       case 'research': if (f.stage === 1 && fx.some((q) => q.k === 'reveal' && q.kind === f.kind)) break; toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
-      case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
+      case 'elite': SFX.elite(); banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)} · ${attrSay(state.run)}`, true); break;
       case 'rushPick': pickBox(); break;
-      case 'pack': SFX.pack(); caption('몹 무리가 들어오는 소리', f); break;
+      case 'pack': SFX.pack(f); caption('몹 무리가 들어오는 소리', f); break;
       case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); log(`${f.id} — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
-      case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
-      case 'dodge': num(state.runner.x, state.runner.y, '피함'); break;
+      case 'phase2': SFX.elite(); toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
+      case 'dodge': SFX.dodge(); num(state.runner.x, state.runner.y, '피함'); break;
       case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e');   // 내가 맞은 피해 숫자(붉은색)
  if (isRush(state) && f.v < maxHp(state, ctx) * 0.06 && performance.now() - (vigAt || 0) < 1500) break; vigAt = performance.now();   // 폭주에서는 잔매가 이어져 화면이 내내 붉어지므로, 약한 것은 1.5초에 한 번만
  const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); if (f.x !== undefined) hitFrom(f); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
@@ -790,7 +793,7 @@ function handleFx(fx) {
 case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
       case 'clear': SFX.boom(); clearBox(f); break;
       case 'upgrade': { const it = [...Object.values(state.gear), ...allItems()].find((q) => q?.id === f.item); SFX.stamp(); rumble(0.2, 0.4, 120); lit(f.item); toast(`강화 +${f.up}${it?.slot ? change({ ...it, up: it.up - 1 }, it) : ''}`); break; }
-      case 'merge': if (mergeRun) { mergeRun.push(f.item); log(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break; } SFX.loot(); lit(f.item.id); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
+      case 'merge': if (mergeRun) { mergeRun.push(f.item); log(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break; } SFX.merge(); lit(f.item.id); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
     }
   }
 }
@@ -1065,7 +1068,7 @@ function pickBox() {
     el('p', { class: 'dim' }, ...rich(`시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`)));
   document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointermove', (ev) => { if ((ev.movementX || ev.movementY) && i !== cardI) cardMove(i - cardI); }); });
 }
-function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); focusOn(L[cardI]); SFX.ui(); }   // 테두리도 같이 옮긴다(앞 카드에 남아 둘 다 고른 것처럼 보였다)
+function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); focusOn(L[cardI]); SFX.cardMove(); }   // 테두리도 같이 옮긴다(앞 카드에 남아 둘 다 고른 것처럼 보였다)
 // 고르면 그 카드가 빛나며 앞으로 나오고 나머지는 떨어진다. 연출이 끝나면 싸움이 이어진다(시간은 멈춰 있다)
 function takeCard(i) {
   if (state?.run?.phase !== 'pick' || !state.run.cards[i] || taken) return; taken = true;
@@ -1352,7 +1355,7 @@ function mergeAll(merges, N) {
   mergeRun = []; for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); }
   const M = mergeRun; mergeRun = null; if (!M.length) return renderPanels();
   const n = {}; for (const x of M) n[x.grade] = (n[x.grade] || 0) + 1; const top = Math.max(...Object.keys(n).map(Number));
-  SFX.loot(); lit(...M.map((x) => x.id)); toast(`합성 ${M.length}번 — ${Object.entries(n).sort((a, b) => b[0] - a[0]).map(([g, c]) => `${GRADE[g]} ${c}개`).join(' · ')}`, 'r-' + top); renderPanels();
+  SFX.merge(); lit(...M.map((x) => x.id)); toast(`합성 ${M.length}번 — ${Object.entries(n).sort((a, b) => b[0] - a[0]).map(([g, c]) => `${GRADE[g]} ${c}개`).join(' · ')}`, 'r-' + top); renderPanels();
 }
 function invPanel() {
   fitCell();
@@ -1446,11 +1449,11 @@ const glow = { ids: [], t: -1e9 }, lit = (...ids) => { glow.ids = ids; glow.t = 
 const change = (p, q) => { const a = p && partValue(p), b = partValue(q); return !b ? '' : !a ? ` — ${b[0]} ${Math.round(b[1])}` : Math.round(a[1]) === Math.round(b[1]) ? '' : ` — ${b[0]} ${Math.round(a[1])} → ${Math.round(b[1])}`; };
 function fitSay(id, was) {
   const now = Object.values(state.gear).find((q) => q?.id === id); if (!now || was[now.slot]?.id === id) return;   // 못 끼웠으면 까닭은 엔진이 말한다
-  const old = was[now.slot]; SFX.stamp(); rumble(0.1, 0.4, 90); lit(id);
+  const old = was[now.slot]; SFX.equip(); rumble(0.1, 0.4, 90); lit(id);
   toast(`${PART_NAME[now.slot]} 부품을 끼웠다${change(old, now)}${old?.family && now.family && old.family !== now.family ? ` · 계열 ${old.family} → ${now.family}` : ''}`);
 }
 const CHIP_DOES = { arm: '공격', skin: '막기', nerve: '키우기' };   // 같은 칩이 부위마다 하는 일(GER-13)
-function plugSay(a) { if (a.off) { const c = state.chips.find((q) => q.id === a.chip); if (c && state.mode === 'field') { SFX.ui(); toast(`${c.attr} 칩을 빼서 가방에 넣었다`); } return; } const p = state.gear[a.part], c = state.chips.find((q) => q.id === a.chip); if (!c || !p?.chips?.includes(c.id)) return; SFX.stamp(); lit(p.id); toast(`${PART_NAME[a.part]}에 ${c.attr} 칩을 꽂았다 — ${CHIP_DOES[a.part]}`); }
+function plugSay(a) { if (a.off) { const c = state.chips.find((q) => q.id === a.chip); if (c && state.mode === 'field') { SFX.plug(); toast(`${c.attr} 칩을 빼서 가방에 넣었다`); } return; } const p = state.gear[a.part], c = state.chips.find((q) => q.id === a.chip); if (!c || !p?.chips?.includes(c.id)) return; SFX.plug(); lit(p.id); toast(`${PART_NAME[a.part]}에 ${c.attr} 칩을 꽂았다 — ${CHIP_DOES[a.part]}`); }
 // 가리킨 물건에 바로 하기: 잠그기(오른쪽 클릭·패드 X), 강화(Shift+클릭·패드 Y)
 function itemKey(it, what) { act({ t: what, item: it.id }); if (what === 'lock') { SFX.ui(); } renderPanels(); }
 function itemEl(it, kind, fitted, box) {

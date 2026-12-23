@@ -32,6 +32,7 @@ if on pad; then
 fi
 if on comfort; then
   echo "▶ 던전 편의 기능";   "$PY" scripts/qa/dungeon_comfort_test.py
+  echo "▶ 던전 소리";   "$PY" scripts/qa/dungeon_sound_test.py
 fi
 if on view; then
   echo "▶ 던전 입구 표시·건물 비침";   "$PY" scripts/qa/dungeon_view_test.py
