@@ -79,7 +79,7 @@ async function boot() {
   view.onZoom = (k, v) => setOpt(k, Math.round(v * 100)); onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); document.body.classList.toggle('bare', menu.on && menu.page !== 'opt' && menu.page !== 'first'); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const back = await readSaves();
   if (!stage.saved) { const i = back.map((q, k) => [stage.saves[k] ? q.at || 1 : 0, k]).sort((a, b) => b[0] - a[0])[0]; if (i[0]) useSlot(i[1]); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
-  onTaken(() => state && state.mode !== 'start' && state, () => { showTitle(); menu.push('taken'); });
+  onTaken(() => state && state.mode !== 'start' && state, () => { showTitle(); menu.push('taken'); readSaves().then(() => menu.paint()); });   // 칸을 다시 읽는다: 내가 새로 시작해 채운 칸을 비었다고 알고 있으면 「새로 시작」이 다른 창의 진행을 덮어쓴다
   let told = -1e9; saveFailed(() => { if (performance.now() - told > 60000) { told = performance.now(); toast('저장하지 못했다 — 브라우저 저장 공간을 확인한다', 'warn'); } });
   showTitle();
   bindInput(); dressHud();
@@ -120,7 +120,7 @@ function startScreen() {
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
     el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'), el('p', { class: 'dim' }, '싸움터에서 다른 팔 부품을 주우면 도시에서 언제든 바꿔 끼울 수 있다.'),
-    el('div', { class: 'fams' }, FAMILIES.map((f, i) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { if (stage.pick !== null) useSlot(stage.pick); claim(slotNow()); try { for (const k of ['mark', 'pin']) localStorage.removeItem('dungeon.' + k + slotNow()); } catch { /* 없음 */ } const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f]), el('div', { class: 'fst' }, famStats(f).map(([k, v, good]) => el('i', { class: good ? 'up' : 'dn' }, `${k} ${v}`))), el('kbd', { class: 'k1' }, `${i + 1}`)))),
+    el('div', { class: 'fams' }, FAMILIES.map((f, i) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => startWith(f) }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f]), el('div', { class: 'fst' }, famStats(f).map(([k, v, good]) => el('i', { class: good ? 'up' : 'dn' }, `${k} ${v}`))), el('kbd', { class: 'k1' }, `${i + 1}`)))),
     keyHelp(), el('button', { style: 'margin-top:12px', on: showTitle }, '뒤로'));
 }
 const kb = (k) => el('kbd', {}, k);
@@ -1751,7 +1751,19 @@ async function playSlot(i) {
   if (stage.going) return; stage.going = true;
   try { await claim(i); await readSaves(); if (!stage.saves[i]) { menu.paint(); return; } useSlot(i); state = stage.saves[i]; if (!stage.bad[i]) keepCopy(state, i); menu.close(); enterPlay(); if (stage.bad[i]) toast('마지막 저장이 깨져 있어 그 전에 이어한 때부터 잇는다', 'warn'); } finally { stage.going = false; }
 }
-function newIn(i) { stage.pick = i; startScreen(); }
+// 새로 시작: 화면이 아는 것이 낡았을 수 있으므로(다른 창이 그 사이 채운 칸) 쓰기 바로 전에 저장을 다시 읽어, 찬 칸이면 덮어쓰지 않는다
+async function stillFree(i) { await readSaves(); if (!stage.saves[i] && !stage.bad[i]) return true; SFX.no(); showTitle(); menu.push('slots'); toast(`칸 ${i + 1} 에 다른 창에서 하던 진행이 있다 — 덮어쓰지 않았다`, 'warn'); return false; }
+async function newIn(i) { if (stage.going) return; stage.going = true; try { if (await stillFree(i)) { stage.pick = i; startScreen(); } } finally { stage.going = false; } }
+async function startWith(f) {
+  if (stage.going) return; stage.going = true;
+  try {
+    const i = stage.pick ?? slotNow(); if (!await stillFree(i)) return; useSlot(i); claim(i);
+    try { for (const k of ['mark', 'pin']) localStorage.removeItem('dungeon.' + k + i); } catch { /* 없음 */ }
+    const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay();
+  } finally { stage.going = false; }
+}
+// 칸을 통째로 바꾸기 전에(불러오기·되살리기·지우기) 그 칸을 하던 다른 창을 저장하고 멈추게 한 뒤 다시 읽는다 — 그 창의 다음 저장이 바꾼 것을 되덮지 않게
+const holdSlot = async (i) => { await claim(i); await readSaves(); };
 function saveOut(i) {
   const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), a = el('a', { href: URL.createObjectURL(toFile(stage.saves[i])), download: `네온균열_칸${i + 1}_${d}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('저장 파일을 내려받았다');
@@ -1759,12 +1771,12 @@ function saveOut(i) {
 const lose = (i) => (stage.old[i] ? ` 앞서 지운 진행(${playedShort(stage.old[i])})은 이제 되살릴 수 없다.` : '');   // 되살릴 자리는 칸마다 하나라, 밀려나는 것을 미리 말한다
 // 지우거나 덮어쓰기 전 진행으로 되돌리기. 지금 것이 있으면 서로 자리를 바꾸므로 다시 누르면 돌아온다
 async function saveBack(i) {
-  const s = stage.old[i], was = stage.saves[i]; if (!s || !await putSave(s, was, i)) return; if (!was) await dropOld(i);
+  await holdSlot(i); const s = stage.old[i], was = stage.saves[i]; if (!s || !await putSave(s, was, i)) return; if (!was) await dropOld(i);
   stage.saves[i] = s; stage.old[i] = was || null; stage.bad[i] = null; SFX.ui(); menu.back(); toast(`칸 ${i + 1} 에 되살렸다 — ${playedShort(s)}`);
 }
 function saveIn(i) {
   const f = el('input', { type: 'file', accept: '.json,application/json' });
-  f.onchange = async () => { try { const s = readBack(await checkFile(f.files[0])), put = async () => { const was = stage.saves[i]; if (!await putSave(s, was, i)) return; if (was) stage.old[i] = was; stage.saves[i] = s; stage.bad[i] = null; menu.show('title'); menu.push('slots'); toast(`칸 ${i + 1} 에 불러왔다`); };
+  f.onchange = async () => { try { const s = readBack(await checkFile(f.files[0])), put = async () => { await holdSlot(i); const was = stage.saves[i]; if (!await putSave(s, was, i)) return; if (was) stage.old[i] = was; stage.saves[i] = s; stage.bad[i] = null; menu.show('title'); menu.push('slots'); toast(`칸 ${i + 1} 에 불러왔다`); };
     if (stage.saves[i]) menu.push('ask', { title: `칸 ${i + 1} 에 덮어쓸까요?`, text: `지금 있는 진행(${playedShort(stage.saves[i])})을 파일의 진행(${playedShort(s)})으로 바꾼다. 지금 것은 이 칸에서 되살릴 수 있다.${lose(i)}`, yes: '덮어쓰기', run: put }); else await put(); } catch (e) { SFX.no(); toast(`불러오지 못했다 — ${e.message}`); } };
   f.click();
 }
@@ -1809,7 +1821,7 @@ const PAGES = {
     stage.old[i] && { name: q ? '앞 진행과 바꾸기' : '지운 진행 되살리기', cls: 'big', note: `${playedLine(stage.old[i])}${q ? ' 지금 진행과 자리를 바꾼다. 다시 누르면 돌아온다.' : ''}`, run: () => saveBack(i) },
     q && { name: '파일로 내보내기', cls: 'big', note: '이 컴퓨터에 저장 파일을 내려받는다. 브라우저 자료를 지우거나 컴퓨터를 바꿔도 다시 불러올 수 있다.', run: () => saveOut(i) },
     { name: '파일에서 불러오기', cls: 'big', note: '내보낸 저장 파일을 이 칸에 넣는다. 파일을 고르는 창은 마우스나 키보드로만 열린다.', run: () => saveIn(i) },
-    (q || stage.bad[i]) && { name: '지우기', cls: 'big warn', note: '이 칸을 비운다.', run: () => menu.push('ask', { title: `칸 ${i + 1} 을 지울까요?`, text: q ? `이 칸을 비운다. 지운 뒤에도 이 칸에서 되살릴 수 있다.${lose(i)}` : '읽을 수 없는 저장을 지운다. 되돌릴 수 없다.', yes: '지우기', run: async () => { if (!await putSave(null, q, i)) return; if (q) stage.old[i] = q; stage.saves[i] = null; stage.bad[i] = null; menu.back(); menu.back(); toast(`칸 ${i + 1} 을 비웠다`); } }) }] }; } },
+    (q || stage.bad[i]) && { name: '지우기', cls: 'big warn', note: '이 칸을 비운다.', run: () => menu.push('ask', { title: `칸 ${i + 1} 을 지울까요?`, text: q ? `이 칸을 비운다. 지운 뒤에도 이 칸에서 되살릴 수 있다.${lose(i)}` : '읽을 수 없는 저장을 지운다. 되돌릴 수 없다.', yes: '지우기', run: async () => { await holdSlot(i); const q = stage.saves[i]; if (!await putSave(null, q, i)) return; if (q) stage.old[i] = q; stage.saves[i] = null; stage.bad[i] = null; menu.back(); menu.back(); toast(`칸 ${i + 1} 을 비웠다`); } }) }] }; } },
   taken: { make: () => ({ title: '다른 창에서 이어 하고 있다', lead: el('p', { class: 'asktext' }, '같은 저장 칸을 두 창에서 하면 서로 덮어쓴다. 여기 것은 저장하고 멈췄다.'), rows: [{ name: '여기서 이어 하기', cls: 'big', note: '다른 창은 저장하고 멈춘다. 그 창에서 한 만큼 이어진다.', run: () => playSlot(slotNow()) }, { name: '첫 화면', cls: 'big quiet', note: '첫 화면으로 간다.', run: () => menu.back() }] }) },
   record: { make: () => ({ title: '기록', rows: [], lead: recordList(state) }) },
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },

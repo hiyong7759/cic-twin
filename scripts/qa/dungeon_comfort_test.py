@@ -378,6 +378,17 @@ with sync_playwright() as p:
     check("다른 창에서 이어 하면 여기는 저장하고 멈춤", until("document.querySelector('#menu').textContent.includes('다른 창에서 이어 하고 있다')", 15) and js("window.__dungeon.state") is None and js(HAVE % "slot2") == 777)
     if os.environ.get("SHOT10"): page.screenshot(path=os.environ["SHOT10"])
     js(PICK % "여기서"); check("여기서 다시 이어 할 수 있음", until("window.__dungeon.state?.credit === 777", 15))
+    # 다른 창이 채운 칸을 비었다고 알고 있어도 「새로 시작」이 덮어쓰지 않는다. 저장이 확정 때 실패해도 알리고 첫 화면으로 나간다
+    COPY = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const t = q.result.transaction('save', 'readwrite'), s = t.objectStore('save'), g = s.get('slot2'); g.onsuccess = () => { const v = g.result; v.state.credit = 4040; s.put(v, 'slot1'); }; t.oncomplete = () => { q.result.close(); r(true); }; }; })"
+    WIPE = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const t = q.result.transaction('save', 'readwrite'); for (const k of ['slot1', 'slot1b', 'slot1x']) t.objectStore('save').delete(k); t.oncomplete = () => { q.result.close(); r(true); }; }; })"
+    js("window.__dungeon.act({ t: 'lock', item: '없음' })"); time.sleep(0.3); js(COPY); js("new BroadcastChannel('cic-dungeon').postMessage({ me: '다른 창', play: 2 })"); until("document.querySelector('#menu').textContent.includes('다른 창에서 이어 하고 있다')", 15)
+    js(PICK % "첫 화면"); js(PICK % "저장 칸"); check("다른 창에 넘겨주면 저장 칸을 다시 읽음", until(f"{names}[1]?.startsWith('칸 2') && !{names}[1].includes('읽을 수 없음') && !{names}[1].includes('비어')", 15), js(names))
+    js(WIPE); js(SEE); until(f"{names}[1]?.includes('비어 있음')", 15); js(COPY); js(PICK % "칸 2"); js(PICK % "새로 시작")
+    kept = until("document.querySelector('#toasts').textContent.includes('덮어쓰지 않았다')", 15); check("다른 창이 채운 칸은 「새로 시작」이 덮어쓰지 않음", kept and js(HAVE % "slot1") == 4040 and js("window.__dungeon.state") is None and js("document.querySelector('#center').hidden"), js(HAVE % "slot1"))
+    js(PICK % "칸 3"); js(PICK % "이어하기"); until("window.__dungeon.state?.credit === 777", 15)
+    js("(() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { const q = window.__put.apply(this, a), t = this.transaction; q.addEventListener('success', () => t.abort()); return q; }; })()")
+    key("Escape"); told = until("document.querySelector('#toasts').textContent.includes('저장하지 못했다')", 10); js(PICK % "첫 화면으로"); out = until("document.querySelector('#menu .logo')", 10); js("(() => { IDBObjectStore.prototype.put = window.__put; })()")
+    check("저장이 확정 때 실패해도 알리고 첫 화면으로 나감", told and out, (told, out)); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'", 15)
 
     # ── 새 판 알림 ──
     page.route("**/ver.json", lambda r: r.fulfill(json={"v": "new"})); js(PICK % "여기서") if js("!document.querySelector('#menu').hidden") else None

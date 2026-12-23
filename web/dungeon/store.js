@@ -22,6 +22,7 @@ async function tx(mode, fn) {
     const t = db.transaction(STORE, mode), q = fn(t.objectStore(STORE));
     t.oncomplete = () => { db.close(); res(q && q.result); };
     t.onerror = () => { db.close(); rej(t.error); };
+    t.onabort = () => { db.close(); rej(t.error || new Error('저장이 취소됨')); };   // 공간이 모자라면 확정할 때 이것만 온다. 듣지 않으면 저장을 기다리던 「첫 화면으로」가 영영 멈췄다
   });
 }
 export const loadSave = (i = slot) => tx('readonly', (s) => s.get('slot' + i)).catch(() => null);
