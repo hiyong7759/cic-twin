@@ -319,7 +319,7 @@ with sync_playwright() as p:
     check("칸을 지우면 그 칸만 빔", (lambda t: "비어" not in t[0] and "비어" in t[1] and "비어" not in t[2])(js("[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)")))
 
     # 지운 진행은 그 칸에서 되살리고, 덮어쓰기 전 진행과는 자리를 바꾼다(다시 읽어도 남아 있다)
-    ROWS = "[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)"; lab = js(ROWS)[1]; js("document.dispatchEvent(new Event('visibilitychange'))"); time.sleep(0.5); js(PICK % "칸 2"); js(PICK % "지운 진행 되살리기"); time.sleep(0.6); frames(); back = js(ROWS)
+    ROWS = "[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)"; lab = js(ROWS)[1]; js("document.dispatchEvent(new Event('visibilitychange'))"); time.sleep(0.5); js(PICK % "칸 2"); js(PICK % "지운 진행 되살리기"); time.sleep(0.6); frames(); back = js(ROWS); hit = js("(() => { const t = document.querySelector('#toasts > *')?.getBoundingClientRect(); return !!t && [...document.querySelectorAll('#menu .mrow')].some(e => { const r = e.getBoundingClientRect(); return t.bottom > r.top && t.top < r.bottom && t.right > r.left && t.left < r.right; }); })()"); check("메뉴에서 알림이 고를 줄을 가리지 않음", not hit)
     check("지운 칸을 되살림", "되살릴 수 있음" in lab and "비어" not in back[1], [lab, back])
     OLD = "new Promise(r => { const q = indexedDB.open('cic-dungeon'); q.onsuccess = () => { const o = q.result.transaction('save').objectStore('save'), a = o.get('slot2'), b = o.get('slot2x'); b.onsuccess = () => { q.result.close(); r([a.result?.state.credit ?? null, b.result?.state.credit ?? null]); }; }; })"
     two = json.loads(json.dumps(data)); two["state"]["credit"] = 777

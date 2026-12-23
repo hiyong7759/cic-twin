@@ -487,7 +487,7 @@ body.photo :is(#over, #hud, #coach, #caps, #gains, #legend, #edges, #hits, #nums
 .records { display: grid; gap: 2px; font-size: 16px; } .records h3 { margin: 14px 0 4px; font-size: 14px; color: var(--cya); } .records > div { display: flex; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid #2c2058; } .records b { color: #ffe66b; }
 #coach.did { border-left-color: #7dffb2; } #coach.did b { color: #7dffb2; } #coach.did b::after { content: " ✓"; }
 body.haveL #coach { left: calc(min(570px, calc(42 * var(--vw))) + 26px + var(--edge, 0px)); top: auto; bottom: 232px; } body.haveR #gains { right: calc(min(570px, calc(42 * var(--vw))) + 26px + var(--edge, 0px)); } body.haveL.haveR #coach { visibility: hidden; }
-body.onmenu #coach, #coach.wait { visibility: hidden; } body.onmenu #toasts { z-index: 46; }
+body.onmenu #coach, #coach.wait { visibility: hidden; } body.onmenu #toasts, body.onmenu #toasts.side { z-index: 46; top: auto; bottom: 84px; }   /* 메뉴를 보는 동안은 단추 안내 바로 위에: 고를 줄을 가리지 않게 */
 /* 표시 크기: 구슬·지도·창·메뉴·알림을 한 배율로 키운다. 이 안에서 vw·vh 대신 --vw·--vh 를 쓴다(배율만큼 넘치지 않게) */
 :is(#hud, .panel, .centerbox, #menu, #toasts, #coach, #gains, #legend, #banner, #saved, #lookHint, #caps, .tip, .picker, #msg, #notice, #fps) { zoom: var(--ui); }
 #caps { position: fixed; left: calc(22px + var(--edge, 0px)); bottom: calc(var(--dockh) + 40px); z-index: 6; display: grid; gap: 4px; justify-items: start; pointer-events: none; } #caps > * { zoom: var(--tx, 1); }
