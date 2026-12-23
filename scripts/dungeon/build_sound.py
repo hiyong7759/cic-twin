@@ -111,7 +111,7 @@ FX = {
     "hitUp": (4, -13, lambda i: mix((thump(230 * v(.08), 46, .2, 2.2), 1), (crunch(i % 3, 1.5, .26), .65), (metal(i, .95), .5), (snap(2800, .02), .6), (modal(note(10 + i % 3), .35), .28, .012))),
     "hitDown": (4, -21, lambda i: mix((lp(metal(i, .8), 700), .9), (env(lp(noise(.08), 500), .002), .5), (env(tone(sweep(240 * v(), 190, .08), .08, "tri"), .002), .35))),
     "open": (3, -12, lambda i: mix((thump(260, 40, .28, 2.6), 1), (crunch(i, 1.15, .4), .8), (snap(2000, .03), .7), (env(src("ui", "glass_004.ogg", 1.1 * v()), .001, k=3), .35, .01))),
-    **{f"el{k}": (4, -20, (lambda g: lambda i: g())(g)) for k, g in ELEM.items()},
+    **{f"el{k}": (8, -20, (lambda g: lambda i: g())(g)) for k, g in ELEM.items()},
     "chain": (4, -19, lambda i: mix((zap(.16), 1), (env(tone(sweep(2400 * v(.2), 700, .09), .09, "saw"), .001), .14))),
     "weak": (3, -17, lambda i: mix((env(lp(tone(sweep(620 * v(), 130, .3), .3, "saw", 16), sweep(3600, 260, .3)), .002, k=3), .6), (env(src("ui", "glass_004.ogg", .8 * v()), .001, k=3), .5), (thump(130, 50, .16), .6))),
     # 봉인: 나단조 다섯 음. 이어서 할수록 한 계단씩 올라간다

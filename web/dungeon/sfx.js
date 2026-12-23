@@ -70,13 +70,13 @@ const at = (f) => (f && f.x !== undefined ? { x: f.x, y: f.y } : {});
 const el = (attr, o) => { if (attr && book?.fx['el' + attr]) play('el' + attr, o); };
 let chain = 0, chainAt = -9, burst = 0, burstAt = -9;
 export const SFX = {
-  shot: (family, attr) => { if (!free('shot', 0.06)) return; play('shot' + (family || '사출'), { send: 0.1, vary: 0.06 }); el(attr, { g: 0.35, vary: 0.1 }); },
+  shot: (family, attr) => { if (!free('shot', 0.06)) return; play('shot' + (family || '사출'), { send: 0.1, vary: 0.06 }); if (free('elShot', 0.6)) el(attr, { g: 0.35, vary: 0.1 }); },   // 속성 결은 맞을 때 나므로 쏠 때는 가끔만(기본 공격마다 겹치면 귀가 지친다)
   skill: (shape, attr) => { if (!free('skill', 0.06)) return; play(book?.fx['cast' + shape] ? 'cast' + shape : 'cast둘레', { deep: true, send: 0.3 }); el(attr, { g: 1.1, send: 0.3 }); },
   ult: (_, attr) => { if (free('ult', 0.3)) { play('ult', { deep: true, send: 0.45 }); el(attr, { g: 1.6, late: 0.26, send: 0.4 }); duck(0.35, 0.7); } },   // 직업 스킬 궁극(SKL-14 Ⅳ)
   // 맞힘: 같은 순간에 여럿이면 넷까지 촤르륵 이어진다. 잘 듣는 속성·빈틈은 묵직하게, 덜 듣는 속성은 둔하게(CBT-12)
   hit: (f = {}) => {
     if (!on || !ac) return; const t = ac.currentTime; if (t - burstAt > 0.05) { burst = 0; burstAt = t; } const n = burst++; if (n > 3) return; const k = f.open ? 'open' : f.eff > 0 ? 'hitUp' : f.eff < 0 ? 'hitDown' : 'hit';
-    play(k, { ...at(f), g: n ? 0.55 : 1, late: n * 0.017, vary: 0.08, send: k === 'hit' ? 0.1 : 0.2 }); if (!n && free('elHit', 0.11)) el(f.attr, { ...at(f), g: f.eff < 0 ? 0.2 : f.eff > 0 ? 0.6 : 0.4, late: 0.008, vary: 0.12 });
+    play(k, { ...at(f), g: n ? 0.55 : 1, late: n * 0.017, vary: 0.08, send: k === 'hit' ? 0.1 : 0.2 }); if (!n && free('elHit', f.eff < 0 ? 0.45 : 0.24)) el(f.attr, { ...at(f), g: f.eff < 0 ? 0.2 : f.eff > 0 ? 0.6 : 0.4, late: 0.008, vary: 0.12 });
   },
   chain: (f) => { if (free('chain', 0.05)) play('chain', { x: f.x1, y: f.y1, g: 0.8, vary: 0.12 }); },   // 옮겨 붙음
   boom: (f) => { if (free('boom', 0.09)) play('boom', { ...at(f), g: f ? Math.min(1, 0.45 + (f.r || 2) * 0.14) : 1, send: 0.35 }); },   // 예고한 바닥이 터짐
