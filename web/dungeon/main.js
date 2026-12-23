@@ -288,7 +288,8 @@ const doorHere = () => (state?.mode === 'field' ? state.places.find((p) => atDoo
 const doorUnderCursor = () => (state?.mode === 'field' && !mouse.overUi ? state.places.find((p) => Math.hypot(p.x + p.nx - mouse.gx, p.y + p.ny - mouse.gy) < 3) || null : null);
 const goIn = (p) => { closePanels(); prevPos = new Map(); act({ t: 'door', place: p.id }); };
 const boxHere = () => nearBox(state, ctx);
-const boxUnderCursor = () => !mouse.overUi && isRush(state) && state.run.phase === 'loot' && !state.run.opened && Math.hypot(RUSH_ROOM.box[0] - mouse.gx, RUSH_ROOM.box[1] - mouse.gy) < 1.6;
+const boxWait = () => isRush(state) && state.run.phase === 'loot' && !state.run.opened;   // 버텨 냈고 상자를 아직 안 열었다: 할 일이 이것뿐이라 어디 있든 알려 준다
+const boxUnderCursor = () => !mouse.overUi && boxWait() && Math.hypot(RUSH_ROOM.box[0] - mouse.gx, RUSH_ROOM.box[1] - mouse.gy) < 1.6;
 const leftOver = () => (isRush(state) && state.run.phase === 'loot' ? (state.ground || []).filter((d) => d.where === 'rift' && view.lootShown(state, ctx, d)) : []);   // 버티기가 끝난 뒤 아직 줍지 않은 것(이름표를 거른 것은 뺀다)
 const rushOut = () => isRush(state) && state.run.phase === 'loot' && state.run.opened && !opening;   // 상자를 연 뒤에는 언제든 나간다(RSH-05)
 const exitHere = () => state?.mode === 'rift' && !isRush(state) && !state.run.dead && state.run.phase !== 'done' && atGate(state, ctx);   // 균열 입구에 서 있다 = 나갈 수 있다(RFT-05)
@@ -334,6 +335,7 @@ function pickKey() {
   const near = lootList()[0]; pickT = performance.now() + 350;
   if (near) return tryPick(near);
   if (boxHere()) return act({ t: 'box' });
+  if (boxWait()) { SFX.no(); return replay($('#prompt'), 'nudge'); }   // 멀리서 누르면 아래 안내가 반짝인다(구석 알림은 눈에 안 띈다)
   if (rushOut()) return leaveAsk();
   if (exitHere()) return exitBox();
   const npc = state.mode === 'field' && npcNear(); if (npc) return npcBox(npc);
@@ -570,7 +572,7 @@ function bindInput() {
     if (k === 'LMB' && exitUnderCursor()) { exitBox(); return; }
     if (k === 'RMB') noFight();
     const gate = k === 'LMB' && riftUnderCursor();                 // 균열 입구를 누르면 등급 고르기(RFT-03)
-    if (k === 'LMB' && boxUnderCursor()) { if (boxHere()) act({ t: 'box' }); else toast('상자에 가까이 가서 누르기'); return; }
+    if (k === 'LMB' && boxUnderCursor()) { if (boxHere()) act({ t: 'box' }); else { SFX.no(); replay($('#prompt'), 'nudge'); } return; }
     const gi = k === 'LMB' && groundItemAt(true);                    // 바닥 보상 이름표를 누르면 줍기(공격으로 새지 않게)
     if (gi) { tryPick(gi); return; }
     const npc = k === 'LMB' && npcUnderCursor();                    // 동네 사람을 누르면 말 걸기(장르 관례)
@@ -805,11 +807,11 @@ function keepOut(now) {
 }
 const inKeep = (x, y) => (view.keep || []).find((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]);
 function edgeMarks() {
-  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? [...mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak), ...leftOver().sort((p, q) => far2(p) - far2(q))] : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 190 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
+  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? [...mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak), ...(boxWait() ? [{ id: 'box', gold: 1, x: RUSH_ROOM.box[0], y: RUSH_ROOM.box[1] }] : []), ...leftOver().sort((p, q) => far2(p) - far2(q))] : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 190 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
   for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1 && !inKeep(x, y)) continue; if (view.labelRects?.some((q) => q.id === m.id && q.x0 >= 0 && q.x1 <= view.oW && !inKeep((q.x0 + q.x1) / 2 * UI, (q.y0 + q.y1) / 2 * UI))) continue;   // 이름표가 다 보이면 화살표는 군더더기
     if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy; let k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); for (let n = 0; n < 2; n++) { const q = inKeep(cx + dx * k, cy + dy * k); if (q && dx > 0) k = Math.min(k, (q[0] - 22 * UI - cx) / dx); } out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
   while (box.childElementCount > out.length) box.lastChild.remove(); while (box.childElementCount < out.length) box.append(el('i'));
-  out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.boss ? 'boss' : m.kind === 'item' || m.where ? 'drop' : ''; });
+  out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.gold ? 'gold' : m.boss ? 'boss' : m.kind === 'item' || m.where ? 'drop' : ''; });
 }
 
 // ───────── 화면 위 띠 ─────────
@@ -933,7 +935,7 @@ function renderHud(force) {
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = '{pick}', tap = dev.pad ? '' : '누르거나 ';
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
-  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
+  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : boxWait() ? `보상 상자에 가까이 가서 ${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
   const who = !ptx && !near && !out && state.mode === 'field' && !lootNear() && npcNear();   // 앞에 선 동네 사람: 문과 같이 키를 알려 준다
   pr.hidden = !(near || out || ptx || who) || (dev.pad && panelOpen()) ||   // 창이 열려 있으면 같은 단추(A)가 창에서 쓰인다
     !$('#center').hidden;

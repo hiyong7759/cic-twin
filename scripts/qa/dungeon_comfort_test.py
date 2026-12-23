@@ -367,6 +367,9 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(s => { s.ground = window.__g; return s; })"); time.sleep(3); key("f"); time.sleep(0.3); js("document.body.dataset.x = window.__dungeon.state.mode"); key("f"); time.sleep(0.5); check("이어서 두 번 누르면 두고 나감", js("[document.body.dataset.x, window.__dungeon.state.mode]") == ["rift", "field"])
     # 상자를 열던 F 연타로 보상 창이 넘어가지 않고, 다 본 뒤에는 F 한 번에 나간다
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.run.time = 1e6; return s; })"); until("window.__dungeon.state.run?.phase === 'loot'", 10)
+    # 상자에서 멀어도 할 일이 보인다: 아래 안내, 화면 밖이면 금빛 화살표, 멀리서 F 를 누르면 안내가 반짝인다
+    js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 12.5; s.ground = []; return s; })"); far = until("!!document.querySelector('#edges i.gold')", 10); key("f"); say = js("[document.querySelector('#prompt').hidden, document.querySelector('#prompt').textContent, document.querySelector('#prompt').classList.contains('nudge'), window.__dungeon.state.run.opened]")
+    check("상자가 멀거나 화면 밖이어도 어디로 가서 무엇을 누를지 보임", js("!!document.querySelector('#edges i.gold')") and not say[0] and "가까이 가서" in say[1] and say[2] and not say[3], say)
     js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 1.2; s.ground = []; return s; })"); frames(); key("f"); until("document.querySelector('#center').dataset.kind === 'clear'", 10)
     for _ in range(8): page.keyboard.press("f"); time.sleep(0.07)
     kept = js("[document.querySelector('#center').dataset.kind, window.__dungeon.state.mode]"); until("!document.querySelector('#center .wait')", 10); time.sleep(0.6); lab = js("document.querySelector('#center .row').textContent"); key("f"); time.sleep(0.4)
