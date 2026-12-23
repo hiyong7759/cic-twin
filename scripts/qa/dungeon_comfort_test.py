@@ -194,6 +194,12 @@ with sync_playwright() as p:
     check("소식꾼이 방향과 거리를 말하고 그 문까지 길을 찍어 줌", "쪽으로" in say and mk is not None and door and low > 0.4, (say, mk, door, low))
     js("(() => { window.__dungeon.view.mark = null; localStorage.removeItem('dungeon.mark0'); window.__dungeon.patch(s => { [s.runner.x, s.runner.y] = window.__was; return s; }); })()"); frames()
 
+    # ── 목표 고정 ──
+    key("j"); js("document.querySelector('.pinbtn').click()"); frames(); p1 = js("document.querySelector('.pin')?.innerText || ''"); key("Escape"); frames(); p2 = js("document.querySelector('.pin')?.innerText || ''"); kept = js("localStorage.getItem('dungeon.pin0')")
+    key("k"); js("document.querySelector('.skmini .can').click()"); frames(); p3 = js("[document.querySelectorAll('.pin').length, document.querySelector('.pin b').textContent, document.querySelector('.skmini .pinned .t').textContent]")
+    clear = js("(() => { const t = document.querySelector('#toasts div'), p = document.querySelector('#panelL').getBoundingClientRect(); return t && t.getBoundingClientRect().left >= p.right - 1; })()"); js("document.querySelector('.skmini .can').click()"); frames(); p4 = js("document.querySelectorAll('.pin').length"); key("Escape")
+    check("고른 직업·스킬의 진행이 화면에 고정되고, 다시 누르면 풀림", "단계" in p1 and p1 == p2 and "job" in (kept or "") and p3[0] == 1 and p3[1] == p3[2] and p4 == 0, (p1, p2, kept, p3, p4)); check("알림이 열린 창을 덮지 않음", clear, clear)
+
     # ── 마우스 표시 ──
     CUR = "(() => { const c = getComputedStyle(document.querySelector('#view')).cursor, m = c.match(/width%3D%22(\\d+)%22/); return [c.split(',').pop().trim(), m ? +m[1] : 0]; })()"; c0 = js(CUR)
     js("window.__o = import('/dungeon/options.js')"); js("(async () => (await window.__o).setOpt('cur', 'huge'))()"); c1 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'sys'))()"); c2 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'mid'))()")

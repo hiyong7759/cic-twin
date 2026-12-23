@@ -145,6 +145,7 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .panel .ph svg { width: 20px; height: 20px; }
 .panel .ph .x { position: absolute; right: 10px; top: 9px; width: 30px; height: 30px; padding: 0; font-size: 18px; line-height: 1; }
 .panel h3 { font-size: 15px; color: var(--gold); font-weight: 700; margin: 20px 0 8px; }
+.panel h3 small { margin-left: 10px; font-size: 12px; font-weight: 500; color: var(--dim); }
 .panel p { margin: 4px 0; color: var(--dim); font-size: 13px; }
 .panel .warn, .panel p.warn { color: #ff8aa2; font-weight: 700; }
 .panel p.pausedline, .pausedline { color: #ffe66b; font-size: 13px; font-weight: 700; margin: 0 0 10px; }
@@ -184,6 +185,8 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .skrow .t { font-weight: 700; font-size: 15px; }
 .skmini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .skmini > div { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 8px; background: #0f0926; border: 1px solid #2c2058; }
+.skmini > .can { cursor: var(--cur-hit, pointer); } .skmini > .can:hover { border-color: #6a56b8; } .skmini > .pinned { border-color: var(--cya); box-shadow: inset 3px 0 0 var(--cya); }
+.objective .pin { margin-top: 9px; padding-right: 9px; border-right: 2px solid var(--cya); font-size: 13px; } .objective .pin b { color: #fff; }
 .skmini .slot { width: 38px; height: 38px; border-color: #3a2c74; cursor: var(--cur-arrow, default); } .skmini .slot .ic { filter: grayscale(.75) brightness(.7); }
 .skmini .t { font-weight: 700; color: #c9c3ec; } .skmini p { font-size: 12px; margin: 0; }
 .bar { height: 6px; background: #060312; border: 1px solid #3a2c74; overflow: hidden; margin-top: 5px; }
@@ -266,6 +269,7 @@ body:has(.centerbox[data-kind="npc"]:not([hidden])) .menus { visibility: hidden;
 .centerbox:not([hidden]) ~ #toasts { top: auto; bottom: 21%; }   /* 가운데 창이 떠 있으면 그 아래로 — 창 제목을 덮지 않게 */
 #toasts div { padding: 6px 40px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 0 #000; background: linear-gradient(90deg, transparent, rgba(6,3,16,.9) 15% 85%, transparent); animation: tin 2.6s forwards; max-width: calc(60 * var(--vw)); text-align: center; }
 #toasts div.mag { color: #ffc8f2; }
+body.haveL:not(.haveR) #toasts:not(.side) { left: min(570px, calc(42 * var(--vw))); } body.haveR:not(.haveL) #toasts:not(.side) { right: min(570px, calc(42 * var(--vw))); }   /* 창이 열려 있으면 남은 자리의 가운데에 — 창을 덮지 않게 */
 @keyframes tin { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 #nums { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #nums span { position: absolute; transform: translate(-50%, -50%); font-weight: 800; font-size: calc(15px * var(--ui)); color: var(--ylw); text-shadow: 0 0 3px #000, 0 0 6px #000; animation: up .8s forwards; white-space: nowrap; }

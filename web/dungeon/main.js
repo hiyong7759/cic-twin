@@ -113,7 +113,7 @@ function startScreen() {
   center('start', el('div', { class: 'title' }, 'NEON-V 균열'),
     el('p', {}, '디지털 이세계의 혁신도시. 길에서는 싸우지 않는다 — 불 켜진 문을 찾아 건물에 들어가면 그 건물만의 싸움이 시작된다.'),
     el('h2', {}, '시작 팔 부품을 고르세요'),
-    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { if (stage.pick !== null) useSlot(stage.pick); claim(slotNow()); const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
+    el('div', { class: 'fams' }, FAMILIES.map((f) => el('div', { class: 'fam', style: '--c:' + artColor('팔:' + f), on: () => { if (stage.pick !== null) useSlot(stage.pick); claim(slotNow()); try { for (const k of ['mark', 'pin']) localStorage.removeItem('dungeon.' + k + slotNow()); } catch { /* 없음 */ } const seed = Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'); state = newGame(seed, ctx); setMark(null); act({ t: 'pickArm', family: f }); closeCenter(); enterPlay(); } }, pic(art('팔:' + f)), el('b', {}, f), el('span', {}, FAM_NOTE[f])))),
     keyHelp(), el('button', { style: 'margin-top:12px', on: showTitle }, '뒤로'));
 }
 const kb = (k) => el('kbd', {}, k);
@@ -146,7 +146,7 @@ function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
-function enterPlay() { askKeep(); loadMark(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { askKeep(); loadMark(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -395,7 +395,7 @@ function nextTo(list, x, y, dx, dy) { let best = null, bs = 1e9; for (const e of
 function padSnap(dx, dy) {
   const at = document.elementFromPoint(pcur.x, pcur.y);
   if (dx && at?.type === 'range') { at.value = +at.value + dx * at.step; at.dispatchEvent(new Event('input')); at.dispatchEvent(new Event('change')); return; }
-  const q = 'button, input, .item, .eq, .cur, .skrow, .slot', roots = !$('#picker').hidden ? '#picker' : null, L = [...document.querySelectorAll(roots ? '#picker .slot, #picker button' : ['#panelL', '#panelR'].map((p) => q.split(', ').map((k) => p + ' ' + k).join(', ')).join(', ') + ', #skillBar .slot')].filter((e) => e.offsetParent && !e.parentElement.closest('.skrow, .skmini') && !(e.classList.contains('eq') && e.querySelector('.item')));
+  const q = 'button, input, .item, .eq, .cur, .skrow, .slot, .can', roots = !$('#picker').hidden ? '#picker' : null, L = [...document.querySelectorAll(roots ? '#picker .slot, #picker button' : ['#panelL', '#panelR'].map((p) => q.split(', ').map((k) => p + ' ' + k).join(', ')).join(', ') + ', #skillBar .slot')].filter((e) => e.offsetParent && !e.parentElement.closest('.skrow, .skmini > div') && !(e.classList.contains('eq') && e.querySelector('.item')));
   const e = nextTo(L, pcur.x, pcur.y, dx, dy); if (!e) { const p = openL ? $('#panelL') : $('#panelR'); p.scrollTop += dy * 160; return; }
   e.scrollIntoView({ block: 'nearest' }); const p = e.closest('.panel'), top = p ? p.getBoundingClientRect().top + 56 : 0; if (p && mid(e)[1] < top) p.scrollTop -= top - mid(e)[1] + 20; [pcur.x, pcur.y] = mid(e); SFX.ui();
 }
@@ -445,6 +445,21 @@ function padInteract() {
 // 가고 싶은 곳 찍기(FLD-11): 빈 곳 클릭이나 오른쪽 클릭, 패드는 고른 문에 X. 이 브라우저에만 남는다
 function setMark(m) { view.mark = m; try { if (m) localStorage.setItem('dungeon.mark' + slotNow(), JSON.stringify(m)); else localStorage.removeItem('dungeon.mark' + slotNow()); } catch { /* 이번에만 */ } SFX.ui(); }
 function loadMark() { try { const m = JSON.parse(localStorage.getItem('dungeon.mark' + slotNow()) || 'null'); view.mark = m && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) <= ctx.city.half && Math.abs(m.y) <= ctx.city.half ? { x: m.x, y: m.y } : null; } catch { view.mark = null; } }
+// 목표 고정: 스킬(K)이나 직업 지도(J)에서 고른 하나의 조건과 진행을 목표 글 아래에 늘 보인다. 창을 열어 보지 않아도 얼마나 남았는지 안다.
+// 고른 것만 보이고 게임이 먼저 시키지 않는다(DG-03: 되풀이를 시키지 않는다). 이루면 저절로 풀린다. 저장 칸마다 따로 이 브라우저에 둔다
+let pin = null;   // { kind: 'skill' | 'job', id }
+function setPin(kind, id) { pin = pin?.id === id && pin.kind === kind ? null : { kind, id }; keepPin(); SFX.ui(); toast(pin ? `화면에 고정: ${id}` : `고정을 풀었다: ${id}`); renderPanels(); }
+function keepPin() { try { if (pin) localStorage.setItem('dungeon.pin' + slotNow(), JSON.stringify(pin)); else localStorage.removeItem('dungeon.pin' + slotNow()); } catch { /* 이번에만 */ } }
+function loadPin() { pin = null; try { const p = JSON.parse(localStorage.getItem('dungeon.pin' + slotNow()) || 'null'); if (p && typeof p.id === 'string' && Object.hasOwn(p.kind === 'job' ? ctx.jobs : emergeProgress(state, ctx), p.id)) pin = { kind: p.kind === 'job' ? 'job' : 'skill', id: p.id }; } catch { /* 없음 */ } }
+function pinRows() {
+  if (!pin) return [];
+  let L, name = pin.id;
+  if (pin.kind === 'skill') { const p = emergeProgress(state, ctx)[pin.id]; L = p && !state.skills[pin.id] ? [{ label: p.from, have: Math.floor(p.value), need: p.need }] : null; }
+  else { const g = jobGrade(state, pin.id); L = g < jobMax(ctx.jobs[pin.id]) ? jobConds(state, ctx, pin.id, g + 1).filter((c) => c.have < c.need) : null; name += ` ${JGRADE[g + 1]}등급`; }
+  if (!L) { pin = null; keepPin(); return []; }
+  return [el('div', { class: 'pin' }, el('b', {}, name), ...L.slice(0, 3).map((c) => el('div', {}, `${c.label} ${c.have} / ${c.need}`)))];
+}
+const pinTag = (kind, id) => (pin?.kind === kind && pin.id === id ? ' pinned' : '');
 function markAt(px, py) {
   const at = view.mapAt(px, py); if (!at) return false;
   const old = view.mark, k = view.mapBox.span / view.mapBox.W, gate = view.riftOnMap(px, py), g = gate && gatesOf(state).find((r) => r.id === gate.id);
@@ -821,15 +836,15 @@ function renderHud(force) {
   const ob = $('#objective');
   if (rush) {
     const r = state.run, left = rushLeft(state, ctx), what = r.phase === 'loot' ? (r.opened ? '도시로 나갈 수 있다' : '버티기 성공 — 상자를 열어라') : r.phase === 'pick' ? '키울 스킬을 골라라' : left <= C['rsh.pick_s'] ? '한꺼번에 쓸어버려라' : '몰려오는 몹을 버텨라';
-    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier)}`));
+    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier)}`), ...pinRows());
   } else if (state.mode === 'rift') {
     const r = state.run, gs = r.groups.filter((g) => !g.elite), done = gs.filter((g) => g.cleared).length, el0 = r.groups.find((g) => g.elite), way = Math.max(0, Math.round(planRift(ctx, r.x, r.y).back.at(R.x, R.y)));
     const what = r.phase === 'done' ? '봉인 완료' : r.phase === 'boss' ? '보스를 봉인하라' : !el0.cleared ? '보스 앞 엘리트를 봉인하라' : '보스 자리로 가라';
     fill(ob, el('div', { class: 'h' }, `변형된 거리 · ${r.tier}등급`), el('div', {}, what), r.phase === 'go' ? el('div', {}, `보스까지 ${way} m`) : null, el('div', { class: 's' }, `정리한 무리 ${done} / ${gs.length}`),
-      r.groups.some((g) => g.chasing && !g.cleared) ? el('div', { class: 's', style: 'color:#ff8aa2' }, '쫓기는 중') : null);
+      r.groups.some((g) => g.chasing && !g.cleared) ? el('div', { class: 's', style: 'color:#ff8aa2' }, '쫓기는 중') : null, ...pinRows());
   } else {
     const rr = nearGate(state, R.x, R.y), L = gatesOf(state);
-    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), view.mark ? el('div', {}, `찍은 곳 ${wayM(view.mark, R)} m`) : rr ? el('div', {}, `${gateName(rr)} ${wayM(rr, R)} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', keyEl('quick')) : null);
+    fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), view.mark ? el('div', {}, `찍은 곳 ${wayM(view.mark, R)} m`) : rr ? el('div', {}, `${gateName(rr)} ${wayM(rr, R)} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', keyEl('quick')) : null, ...pinRows());
   }
   $('#skillBar').classList.toggle('safe', state.mode === 'field');   // 도시에서는 스킬 칸을 흐리게(쓸 수 없음, FLD-01)
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
@@ -1052,10 +1067,10 @@ function skillPanel() {
     const sk = state.skills[id], at = state.equipped.indexOf(id); if (!sk) continue;
     out.push(own(id, id + (jobOf[id] ? ` · ${jobOf[id]}` : ''), `숙련 ${sk.level}단계 · 다음 단계까지 ${Math.round(xpNeed(ctx, sk.level) - sk.xp)}`, sk.xp / xpNeed(ctx, sk.level), at >= 0 ? keyEl(SLOT_KEYS[at + 1]) : '칸에 없음'));
   }
-  const mini = (id, sub, v) => el('div', { style: skillTint(id) }, icon(id), el('div', {}, el('div', { class: 't' }, id), el('p', {}, sub), v == null ? null : bar(v)));
+  const mini = (id, sub, v, kind, key) => el('div', { class: 'can' + pinTag(kind, key), style: skillTint(id), on: () => setPin(kind, key) }, icon(id), el('div', {}, el('div', { class: 't' }, id), el('p', {}, sub), v == null ? null : bar(v)));
   const wait = Object.entries(prog).filter(([id]) => !state.skills[id]), jobs = Object.keys(jobOf).filter((id) => !state.skills[id]);
-  if (wait.length) out.push(el('h3', {}, '행동하면 생기는 스킬'), el('div', { class: 'skmini' }, wait.map(([id, p]) => mini(id, `${p.from} ${Math.floor(p.value)} / ${p.need}`, p.value / p.need))));
-  if (jobs.length) out.push(el('h3', {}, '직업이 열리면 생기는 스킬'), el('div', { class: 'skmini' }, jobs.map((id) => mini(id, jobOf[id]))));   // SKL-14
+  if (wait.length) out.push(el('h3', {}, '행동하면 생기는 스킬', el('small', {}, '누르면 진행을 화면에 고정')), el('div', { class: 'skmini' }, wait.map(([id, p]) => mini(id, `${p.from} ${Math.floor(p.value)} / ${p.need}`, p.value / p.need, 'skill', id))));
+  if (jobs.length) out.push(el('h3', {}, '직업이 열리면 생기는 스킬', el('small', {}, '누르면 그 직업의 조건을 고정')), el('div', { class: 'skmini' }, jobs.map((id) => mini(id, jobOf[id], null, 'job', jobOf[id]))));   // SKL-14
   return out;
 }
 // 스킬 창에서 바로 넣고 빼기(SKL-09): 누르면 빈 칸에, 가리킨 채 칸 키를 누르면 그 칸에
@@ -1347,6 +1362,7 @@ function jobPanel() {
   const j = ctx.jobs[jobSel], g = jobGrade(state, jobSel), titles = jobTitles(j), mx = jobMax(j);
   const sub = j['종류'] === '기본' ? `기본 직업 · 주 행동 ${j['주 행동']}` : j['종류'] === '상위' ? `상위 직업 · ${j['부모']}` : '최상위 직업 · 가운데';
   const box = el('div', { class: 'card' + (g ? ' on' : '') }, el('div', { class: 't' }, `${jobSel} — ${g ? `${JGRADE[g]}등급 「${titles[g - 1]}」` : '아직 안 열림'}`), el('p', {}, sub + (jobStars(state, ctx, jobSel) ? ` · 별 ${jobStars(state, ctx, jobSel)}개(직업 스킬 피해 +${pcs(jobStars(state, ctx, jobSel) * C['skl.job_star_bonus'])}%)` : '')));
+  if (g < mx) box.append(el('div', { class: 'row' }, el('button', { class: 'pinbtn' + (pinTag('job', jobSel) ? ' primary' : ''), on: () => setPin('job', jobSel) }, pinTag('job', jobSel) ? '화면 고정 풀기' : '다음 등급 조건을 화면에 고정')));
   for (let k = 1; k <= mx; k++) {
     const conds = jobConds(state, ctx, jobSel, k), done = k <= g, next = k === g + 1;
     const row = el('div', { class: 'jg' + (done ? ' done' : next ? ' next' : '') }, el('div', { class: 't' }, `${JGRADE[k]} ${titles[k - 1]}`, el('span', { class: 'gr' }, done ? '오름' : next ? '다음' : '')), el('p', {}, `생기는 것: ${jobGainText(jobSel, k)}`));
