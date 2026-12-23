@@ -14,7 +14,7 @@ import { createApp } from "./game/ui/app.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
-const phone = matchMedia("(max-width:700px)").matches;
+const phone = matchMedia("(max-width:700px),(max-height:500px)").matches;                 // 눕힌 휴대폰도 휴대폰이다
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: phone || devicePixelRatio < 2, powerPreference: "high-performance" });
 // ---------- 화질 세 단계(SCN-11). 왜: 느린 기기에서 도시 전체를 고해상도로 매 순간 다시 그려 조작이 밀렸다(2026-12-23 사용자 "플레이가 너무 느리다") ----------
 // 움직이는 동안은 낮은 해상도(move), 멈추면 한 장만 또렷하게(rest). 자동이면 움직일 때 걸린 시간을 재서 느리면 한 단계 내리고 그 값을 기억한다. 숫자는 보고 정함(근거 없음)

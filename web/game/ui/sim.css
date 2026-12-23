@@ -119,7 +119,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:25px;heigh
 .fd,.syn{display:flex;align-items:center;gap:9px;margin-top:6px;font-weight:700}.fd .sic,.syn .sic{width:26px;height:26px;border-radius:9px}.fb{flex:1;height:10px;border-radius:9px;background:#e1e7f3;position:relative;overflow:hidden}.fb i,.fb u,.fb em{position:absolute;top:0;bottom:0;left:0}.fb i{background:var(--c)}.fb u{background:repeating-linear-gradient(45deg,#ffd23f 0 5px,#ffb01f 5px 10px)}.fb em{width:2px;background:#232742}.fd b{font-size:13px}.syn b{margin-left:auto}.syn.good b{color:#0b7345}.syn.badc b{color:var(--bad)}
 .wtag{margin-top:7px;font-size:13px;font-weight:700;color:#8a4406;background:#ffeed6;border-radius:11px;padding:5px 10px;display:flex;gap:7px;align-items:center}.wtag.no{color:#a81c42;background:#ffe3ea}
 .opts{display:flex;gap:6px;margin-top:9px;align-items:center;font-weight:700}.opts > span{color:var(--sub);min-width:36px}.opts.big{margin:12px 0}.opts.big > span{min-width:104px}.opts.big small{display:block;color:#a5541a}.mini:not(.win){border:2px solid #dfe5f2;border-radius:11px;padding:5px 12px;background:#fff;font-weight:700;cursor:pointer}.mini.on:not(.win){border-color:var(--pri);background:#fff1e2;color:#a5440a}
-.more{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:4px}.more > div{width:100%}.more table{width:100%;border-collapse:collapse;font-size:13px}.more td{padding:3px 2px;border-bottom:1px solid #e6ebf5}.more td + td{text-align:right;font-weight:700}.vfoot{margin-top:8px}.vfoot .gbtn{width:100%;font-size:16px;padding:12px}
+.more{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:4px}.more > div{width:100%}.more table{width:100%;border-collapse:collapse;font-size:13px}.more td{padding:3px 2px;border-bottom:1px solid #e6ebf5}.more td + td{text-align:right;font-weight:700}.vfoot{margin:8px -14px -14px;padding:6px 14px 14px;position:sticky;bottom:0;z-index:1;background:linear-gradient(180deg,transparent,var(--panel) 10px)}.vfoot .gbtn{width:100%;font-size:16px;padding:12px}
 .bsum{display:flex;gap:11px;flex-wrap:wrap;margin-bottom:6px}.bsum span{display:flex;align-items:center;gap:5px}.own{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #e6ebf5;font-weight:700}.own > span:nth-child(2){flex:1}.own small{display:block;color:var(--sub);font-weight:600}
 @keyframes pop{from{opacity:0;transform:scale(.92)}}
 /* 지도 위 */
@@ -188,7 +188,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:25px;heigh
 /* 태블릿 폭: 자원이 두 줄이 되므로 렌즈를 그 아래로, 값 카드가 열리면 할 일 줄은 숨긴다(값 카드에 같은 단추가 있다) */
 @media (min-width:701px) and (max-width:1120px){.lens{top:124px}.lenspanel{top:124px;max-height:calc(100vh - 320px)}.guide{left:12px;transform:none;min-width:0;max-width:calc(100vw - 270px)}.guide.vpon{display:none}@keyframes gin{from{opacity:0;transform:translateY(14px)}}.hud{max-width:calc(100vw - 250px)}}
 /* 휴대폰(SCN-09) */
-@media (max-width:700px){
+@media (max-width:700px) and (min-height:501px){
   .virt{top:3px;right:auto;left:50%;transform:translateX(-50%);font-size:10px;padding:0 10px}
   .hud{left:6px;right:6px;top:26px;gap:5px;max-width:none}.res{padding:3px 9px 3px 4px;min-height:38px;border-radius:13px;gap:5px}.res b{font-size:13.5px}.res small{font-size:10px}.res.date small{display:none}.rico{width:26px;height:26px}.rico .ic{width:16px;height:16px}.rg{width:30px;height:30px}.res.goal{width:100%;justify-content:space-between;gap:6px;padding:4px 8px}.gl .medal{width:18px;height:22px}.gl b{font-size:11px}.gl u{min-width:56px}
   .corner{top:auto;bottom:206px;right:6px;flex-direction:column}.rbtn{width:36px;height:36px}
@@ -209,4 +209,26 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:25px;heigh
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important}}
 /* 키가 작은 휴대폰: 한 줄로는 손패 뒤로 넘어간다 */
-@media (max-width:700px) and (max-height:700px){.lens.two{--bh:34px;grid-template-columns:1fr 1fr}.lens.two .lensb{width:40px}.morefeed{margin-right:46px}}
+@media (max-width:700px) and (min-height:501px) and (max-height:700px){.lens.two{--bh:34px;grid-template-columns:1fr 1fr}.lens.two .lensb{width:40px}.morefeed{margin-right:46px}}
+/* 눕힌 휴대폰(높이 500 이하, SCN-09). 높이가 귀하다: 창과 값 카드는 위아래를 꽉 채우고, 위에서 아래로 쌓던 것은 옆으로 나눈다 */
+@media (max-height:500px){
+  .virt{top:3px;right:8px;font-size:10px;padding:0 10px}#credit{top:auto;bottom:2px;right:8px;left:auto;font-size:9px;padding:0 6px}
+  .hud{top:6px;left:8px;gap:5px;max-width:calc(100vw - 216px)}.res{padding:2px 9px 2px 4px;min-height:34px;border-radius:13px;gap:5px}.res b{font-size:13px}.res small{font-size:9.500px}.res.date small{display:none}.rico{width:24px;height:24px}.rico .ic{width:15px;height:15px}.rico.coin .ic{width:24px;height:24px}.rg{width:28px;height:28px}.res.goal{gap:6px;padding:2px 8px}.gl .medal{width:16px;height:20px}.gl b{font-size:11px}.gl u{min-width:44px}
+  .corner{top:24px;right:8px;gap:4px}.rbtn{width:34px;height:34px}
+  .lens,.lens.two,.lens:not(.two){top:86px;left:8px;gap:4px;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(4,34px)}.lensb{width:38px;height:34px;border-radius:11px;padding:0;justify-content:center}.lensb span{display:none}.lensb .ring{top:2px;width:30px;height:30px}.lensb > .ic{position:static;width:15px;height:15px}
+  .lenspanel,.lens.two + .lenspanel,.lens:not(.two) + .lenspanel{left:auto;right:8px;top:24px;bottom:16px;width:290px;max-height:none;z-index:10}
+  .feed{top:64px;right:8px;width:186px;gap:5px}.feed .bubble:nth-child(n+4){display:none}.feed .bubble{padding:4px 9px 4px 6px}.bubble b{font-size:12px}.bubble small{font-size:10.500px}.bic{width:26px;height:26px}
+  .hand{bottom:2px}.hand.scroll{right:196px;height:136px;padding:0 10px 2px}.hand .card .nm{font-size:10px}.hand .card .meta span:last-child{display:none}.hand .card .cost{font-size:11px}.hint{bottom:146px;font-size:12px;padding:4px 12px}
+  .act{right:8px;bottom:18px;gap:7px}.adv{font-size:16px;padding:7px 10px 7px 14px}[data-k="commit"]{font-size:16px;padding:9px 16px}.stagebox{width:186px;padding:8px 11px}.slist{max-height:66px;margin:4px 0}
+  .guide,.guide.up{left:176px;right:204px;bottom:142px;transform:none;min-width:0;max-width:none;padding:4px 6px;gap:7px;border-radius:15px}.guide.vpon{display:none}.gface{display:none}.gt{padding-left:5px}.gt b{font-size:12.500px}.gt em{font-size:11px}.gt small{display:none}.guide .gbtn{padding:7px 10px;font-size:12.500px}.guide.up{bottom:152px}
+  .coach{padding:9px 13px 8px;grid-template-columns:42px 1fr;gap:2px 10px}.cface svg{width:42px;height:42px}
+  .vp{right:8px;top:24px;bottom:16px;width:300px;max-height:none;z-index:10;display:flex;flex-direction:column}.vp.hidden{display:none}.hart{width:44px;height:38px}.vp .head{padding:4px 12px;flex:none}.head b{font-size:16px}.vp .body{padding:8px 12px;flex:1 0 auto;display:flex;flex-direction:column}.vp .vfoot{margin:auto -12px -8px;padding:6px 12px 10px}.vfoot .gbtn{padding:9px}.stat .ic{display:none}.stat div{padding:3px 2px}.stat b{font-size:16px}
+  .win{top:calc(50% + 3px);max-height:calc(100vh - 42px);border-radius:20px}.ribbon{padding:6px 18px;font-size:16px;border-radius:20px 20px 0 0}.wbody{padding:10px 18px 4px}.win > .foot{padding:6px 18px 11px}.foot .gbtn{padding:7px 16px;font-size:14px}.win h5{margin:8px 0 5px}.steps{display:none}
+  .ladder{padding:8px 6px 10px}.rung,.rung.locked{min-height:0;flex-basis:150px;padding:6px 8px 8px}.rart,.rung.locked .rart{height:92px}
+  .brief{gap:14px}.bart{width:130px;height:84px}.how{padding:6px 8px;margin:8px 0}.how i{width:28px;height:28px}.how span{font-size:11px}.goals{margin:8px 0 2px;grid-auto-flow:column;grid-auto-columns:1fr}.goals div{padding:5px 10px;font-size:13px;gap:7px}
+  .collection{max-height:none;grid-template-columns:repeat(auto-fill,84px)}.collection .card{width:84px}.dsum{display:none}
+  .formula{min-height:44px;gap:9px}.fcell b{font-size:20px}.mults{min-height:42px;gap:6px}.mbig{padding:3px 11px}.mbig b{font-size:17px}.mbig span{font-size:11px}.bigscore{font-size:42px}.medals{gap:18px;margin:4px 0}.medals .medal{width:42px;height:50px}.banner b{font-size:30px}.stamp{width:70px;height:70px;font-size:32px}
+  .pbpanel{width:min(600px,calc(100vw - 16px));height:calc(100vh - 46px);margin-top:6px;display:grid;grid-template:auto auto 1fr/190px minmax(0,1fr);gap:0 12px}.pbview{grid-area:1/2/4/3}.pbtop{flex-wrap:wrap}.pbrow{grid-template-columns:1fr;gap:4px;margin:0;align-self:start}.pbrow > i{display:none}.pbfoot{align-self:end;flex-direction:column;align-items:flex-start;gap:8px;padding:4px 4px 2px}
+  .win:has(.pz){display:grid;grid-template:auto auto 1fr auto/auto 190px;width:auto!important}.win:has(.pz) > .ribbon,.win:has(.pz) > .pzt{grid-column:1/3}.pz{grid-area:3/1/5/2;width:calc(100vh - 100px);margin:8px 14px 12px}.win:has(.pz) > .pad{align-content:start;margin:8px 12px 0 0}
+  .dices{margin:8px 0}.crowned{gap:2px}.crowned > .ic{width:52px;height:52px}.crowned .iso,.crowned svg.iso{height:92px}
+}

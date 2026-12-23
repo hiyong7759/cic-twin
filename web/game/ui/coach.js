@@ -45,7 +45,7 @@ export function createCoach(a) {
     place();
   }
   function place() {
-    const s = steps[at], r = rectOf(s), by = s.beside && shown(s.beside()), W = innerWidth, H = innerHeight, bw = Math.min(330, W - 20); box.style.width = bw + "px"; const bh = box.offsetHeight, p = s.pad ?? 8;
+    const s = steps[at], r = rectOf(s), by = s.beside && shown(s.beside()), W = innerWidth, H = innerHeight, p = s.pad ?? 8; let bw = Math.min(330, W - 20); box.style.width = bw + "px"; let bh = box.offsetHeight;
     box.style.visibility = s.target && !r ? "hidden" : ""; focus.style.display = r ? "" : "none";
     if (!r) { box.style.left = (W - bw) / 2 + "px"; box.style.top = (H - bh) / 2 + "px"; return; }
     Object.assign(focus.style, { left: r.left - p + "px", top: r.top - p + "px", width: r.width + p * 2 + "px", height: r.height + p * 2 + "px" }); focus.classList.toggle("round", !!s.round);
@@ -54,7 +54,10 @@ export function createCoach(a) {
     }
     let x = r.left + r.width / 2 - bw / 2, y = r.top - p - bh - 16;                 // 위 → 아래 → 왼쪽 차례로 들어가는 곳에
     if (y < 8) y = r.bottom + p + 16;
-    if (y + bh > H - 8) { y = Math.max(8, Math.min(H - bh - 8, r.top + r.height / 2 - bh / 2)); x = r.left - p - bw - 16; if (x < 8) x = r.right + p + 16; }
+    if (y + bh > H - 8) {                                                          // 눕힌 휴대폰: 옆에 놓되, 눌러야 할 것을 덮지 않게 남은 폭에 맞춰 좁힌다
+      const L = r.left - p - 24, R = W - r.right - p - 24, left = L >= bw || L >= R, room = Math.max(180, Math.min(bw, left ? L : R)); if (room < bw) { bw = room; box.style.width = bw + "px"; bh = box.offsetHeight; }
+      y = Math.max(8, Math.min(H - bh - 8, r.top + r.height / 2 - bh / 2)); x = left ? r.left - p - bw - 16 : r.right + p + 16;
+    }
     box.style.left = Math.max(8, Math.min(W - bw - 8, x)) + "px"; box.style.top = y + "px";
   }
   const run = (list) => new Promise((res) => { if (steps) return res(false); steps = list; done = res; open(); go(0); });
@@ -117,7 +120,7 @@ export function createCoach(a) {
         const p = world.empties(st, b, c)[0]; if (!p) continue;
         for (const count of [1, 2, 3]) {                                             // 작은 집을 한 채씩 수십 번 누르지 않게 여러 동도 견준다
           const act = { type: "build", cardId: id, blockId: b.id, parcelId: p.id, count, ...(c.forms ? { form: c.forms[0].id } : {}) }, v = E.preview(st, act);
-          if (v.ok && v.months <= Math.min(left, maxMonths) && v.cost <= av) { const gain = s ? v.fillDelta?.[s] ?? 0 : (v.score ?? 0) / 1e4, k = gain * (v.cost > av * 0.7 ? 0.5 : 1) * (v.months > left * 0.7 ? 0.3 : 1);  // 돈을 다 쓰거나 임기 끝에 걸리는 카드는 뒤로 
+          if (v.ok && v.months <= Math.min(left, maxMonths) && v.cost <= av) { const gain = s ? v.fillDelta?.[s] ?? 0 : (v.score ?? 0) / 1e4, k = gain * (v.cost > av * 0.7 ? 0.5 : 1) * (v.months > left * 0.7 ? 0.3 : 1) * (!s && v.warnings?.some((w) => /^공급과잉/.test(w)) ? 0.35 : 1);  // 돈을 다 쓰거나 임기 끝에 걸리거나, 점수만 보고 넘치게 짓는 카드는 뒤로 — 값 카드에 「공급과잉」이 뜨는 것을 권하면 앞뒤가 안 맞는다 
             if (k > 0) list.push({ id, k, count, cost: v.cost, months: v.months, act }); }
         }
         if (++tries >= 2) break;

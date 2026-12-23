@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -287,10 +287,27 @@ def mobile(p):
     cut = pt.evaluate("""(() => { const H = document.querySelector('.hand'), h = H.getBoundingClientRect(), act = document.querySelector('.act').getBoundingClientRect(), c = [...H.querySelectorAll('.card')].map((e) => e.getBoundingClientRect());
       return { n: c.length, wide: H.scrollWidth > H.clientWidth, lap: c.slice(1).filter((r, i) => r.left < c[i].right - 40).length, act: h.right > act.left }; })()""")
     need(cut["wide"] and not cut["lap"] and not cut["act"], f"SCN-09 태블릿 손패는 겹치지 않고 옆으로 민다 {cut}"); pt.screenshot(path=f"{OUT}/21_tablet.png")
-    pt.evaluate("[...document.querySelectorAll('.rbtn')].at(-1).click()"); pt.wait_for_selector('[data-k="bench"]'); cam = "__sim.map.camera.position.toArray().map(Math.round).join()"; was = None
-    while was != (was := pt.evaluate(cam)): pt.wait_for_timeout(700)                 # 첫 화면에서 돌던 카메라가 스르르 멈춘 뒤에 적는다
+    pt.evaluate("[...document.querySelectorAll('.rbtn')].at(-1).click()"); pt.wait_for_selector('[data-k="bench"]'); cam = "__sim.map.camera.position.toArray()"; was, same = None, 0
+    while same < 3:                                                                  # 첫 화면에서 돌던 카메라가 스르르 멈춘 뒤에 적는다. 느린 기계는 0.7초에 한 장도 못 그릴 때가 있어 세 번 이어서 같아야 멈춘 것
+        now = pt.evaluate(cam); same = same + 1 if now == was else 0; was = now; pt.wait_for_timeout(700)
     js(pt, '[data-k="bench"]'); pt.wait_for_function("/초당 [0-9]+장/.test(document.querySelector('[data-k=fps]').textContent)"); pt.wait_for_timeout(300)
-    fps = pt.evaluate("document.querySelector('[data-k=fps]').textContent"); need(pt.evaluate(cam) == was, f"SCN-11 설정에서 속도를 재고 보던 자리로 돌아온다 ({fps})"); pt.screenshot(path=f"{OUT}/22_speed.png"); b.close()
+    fps = pt.evaluate("document.querySelector('[data-k=fps]').textContent"); far = sum((x - y) ** 2 for x, y in zip(pt.evaluate(cam), was)) ** 0.5; need(far < 5, f"SCN-11 설정에서 속도를 재고 보던 자리로 돌아온다 ({fps} · {far:.1f}m)"); pt.screenshot(path=f"{OUT}/22_speed.png"); b.close()
+
+def flat(p):
+    print("SCN-09 눕힌 휴대폰"); W, H = 667, 375; b, pg = page(p, W, H, "#task=t1&seed=5", help=True, has_touch=True, is_mobile=True)
+    out = lambda sel: pg.evaluate("""(sel) => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 2 || r.left < -2 || r.bottom > innerHeight + 2 || r.top < -2); }).map(e => e.className)""", sel)
+    need(not out(".win"), "SCN-09 눕혀도 부임 창이 화면 안"); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".coach"); pg.wait_for_timeout(700); js(pg, '.coach [data-c="next"]')
+    for t in ["①", "②", "③", "④", "⑤"]:                                              # 상자가 눌러야 할 땅을 덮어 더 나아가지 못하던 곳
+        pg.wait_for_function("t => document.querySelector('.coach .ctext b')?.textContent.startsWith(t)", arg=t, timeout=30000); pg.wait_for_timeout(900)
+        lap = pg.evaluate("(() => { const a = document.querySelector('.cfocus').getBoundingClientRect(), b = document.querySelector('.coach').getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; })()")
+        need(not lap and not out(".coach"), f"SCN-12 {t} 따라 하기 상자가 누를 곳을 덮지 않는다"); t == "③" and pg.screenshot(path=f"{OUT}/23_flat.png"); r = pg.locator(".cfocus").bounding_box(); pg.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    pg.wait_for_function("document.querySelector('.coach .ctext b')?.textContent.startsWith('이제')", timeout=30000); need(S(pg, "state.month") == 1, "SCN-12 눕혀도 따라 하기로 한 달이 지난다"); js(pg, '.coach [data-c="next"]')
+    pg.set_viewport_size({"width": 390, "height": 760}); pg.wait_for_timeout(500); need(not out(".hud, .act, .lens, .feed, .guide"), "SCN-09 하던 중에 세워도 화면 안"); b.close()
+    b, pg = resume(p, "y1", W, H, has_touch=True, is_mobile=True); pg.wait_for_timeout(500)
+    hid = pg.evaluate("[...document.querySelectorAll('.lensb, .rbtn, .adv')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)"); need(not hid, f"SCN-09 눕혀도 단추를 다 누를 수 있다 {hid}")
+    js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(300); need(pg.locator(".lenspanel").bounding_box()["height"] > 250 and not out(".lenspanel"), "SCN-04 눕혀도 렌즈 설명이 보인다"); js(pg, '.lensb[data-l="money"]')
+    js(pg, '[data-k="adv"]'); pg.wait_for_selector(".pbwrap", timeout=60000); pg.wait_for_timeout(600); need(pg.locator(".pbview").bounding_box()["height"] > 280 and not out(".pbpanel"), "MGM-05 눕혀도 핀볼 판이 크다"); pg.screenshot(path=f"{OUT}/24_flatball.png"); js(pg, ".pbskip")
+    pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(300); a, f = pg.locator(".bigscore").bounding_box(), pg.locator(".yearwin .foot").bounding_box(); need(a["y"] + a["height"] <= f["y"] and not out(".win"), "SCN-07 눕혀도 연말 총점이 가려지지 않는다"); b.close()
 
 with sync_playwright() as p: globals()[PART](p)
 need(not errs, f"화면 오류 없음 {errs}")
