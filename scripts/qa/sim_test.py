@@ -257,13 +257,14 @@ def tips(p):
     need(not vis(pg, ".guide") and not vis(pg, ".coach"), "SCN-14 도움말을 끄면 사라진다")
     js(pg, '.corner [data-k="set"]'); js(pg, '.setwin [data-k="replay"]'); js(pg, '.setwin [data-k="back"]'); pg.wait_for_selector(".coach", timeout=20000); need("부문" in pg.inner_text(".coach"), "SCN-12 「따라 하기 다시」를 누르면 처음부터 다시 알려 준다")
     n = pg.evaluate("(async () => { const r = __sim.map.renderer, f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; await new Promise((x) => setTimeout(x, 1500)); r.render = f; return n; })()"); print("   가만히 1.5초 동안 그린 장수", n)
-    ms = pg.evaluate("""(async () => { const { createFx } = await import('/game/ui/fx.js'), raf = window.requestAnimationFrame, out = [], R = __sim.map.renderer, draw = R.render; R.render = () => {}; // 지도 그리기가 끼면 이 컴퓨터 속도를 재게 된다
-      for (const hz of [120, 25]) {                                                   // 빠른 화면·느린 기기 흉내
-        window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 1000 / hz);
-        const x = createFx(document.createElement('canvas'), { play() {} }); x.P.push({ k: 'spark', x: 9, y: 9, vx: 0, vy: 0, c: '#fff', life: 60, max: 60, s: 2 });
-        const t = performance.now(); while (x.P.length) await new Promise((r) => setTimeout(r, 10)); out.push(Math.round(performance.now() - t));
-      } window.requestAnimationFrame = raf; R.render = draw; return out; })()""")
-    need(all(800 < v < 1400 for v in ms), f"SCN-11 연출은 화면 주사율이 달라도 같은 빠르기다(1초짜리가 {ms}ms)")
+    ms = pg.evaluate("""(async () => { const { createFx } = await import('/game/ui/fx.js'), raf = window.requestAnimationFrame, out = [];
+      for (const hz of [120, 25]) {                                                   // 빠른 화면·느린 기기 흉내. 가짜 시계로 한 장씩 넘겨 이 컴퓨터 속도와 상관없이 센다
+        let next = null, t = performance.now(); const t0 = t; window.requestAnimationFrame = (f) => { next = f; };
+        const x = createFx(document.createElement('canvas'), { play() {} });
+        x.P.push({ k: 'spark', x: 9, y: 9, vx: 0, vy: 0, c: '#fff', life: 60, max: 60, s: 2 });
+        for (let i = 0; x.P.length && i < 1000; i++) next(t += 1000 / hz); out.push(Math.round(t - t0));
+      } window.requestAnimationFrame = raf; return out; })()""")
+    need(all(950 < v < 1100 for v in ms), f"SCN-11 연출은 화면 주사율이 달라도 같은 빠르기다(1초짜리가 {ms}ms)")
     pg.emulate_media(reduced_motion="reduce"); pg.evaluate("(() => { const m = __sim.map, t = m.controls.target; for (let i = 0; i < 20; i++) m.flyTo(t.x + 200, -t.z, 1500, 0); })()"); pg.wait_for_timeout(300)
     need(pg.evaluate("__sim.map.camera.position.toArray().every(Number.isFinite)"), "SCN-15 움직임을 줄인 기기에서도 카메라가 깨지지 않는다")
     b.close()
