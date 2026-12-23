@@ -307,6 +307,12 @@ with sync_playwright() as p:
     if os.environ.get("SHOT10"): page.screenshot(path=os.environ["SHOT10"])
     js(PICK % "여기서"); check("여기서 다시 이어 할 수 있음", until("window.__dungeon.state?.credit === 777", 15))
 
+    # ── 물건이 많은 가방 ──
+    js("(() => { window.__bag = structuredClone(window.__dungeon.state.gear.bag); window.__dungeon.patch(s => { const a = s.gear.arm || s.gear.bag[0]; for (let i = 0; i < 40; i++) s.gear.bag.push({ ...structuredClone(a), id: 'many' + i, slot: ['arm', 'skin', 'nerve'][i % 3], chips: [], lock: false }); s.credit = 128480; return s; }); })()"); frames(); key("i"); time.sleep(0.3)
+    many = js("(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), G = q('#panelR .grid'), I = document.querySelector('#panelR .grid .item').getBoundingClientRect(), P = document.querySelector('#panelR'), C = document.querySelector('.currency .cur'), c = [...C.children].map(e => e.getBoundingClientRect()); return [Math.round(G.width / I.width * 2) > 12, P.scrollWidth <= P.clientWidth, c[0].right <= c[1].left + 1, q('#saved').right <= P.getBoundingClientRect().left]; })()")
+    if os.environ.get("SHOT12"): page.screenshot(path=os.environ["SHOT12"])
+    key("Escape"); js("window.__dungeon.patch(s => { s.gear.bag = window.__bag; return s; })"); check("물건이 많으면 옆으로 더 놓고, 숫자·저장 표시가 겹치지 않음", all(many), many)
+
     # ── 실수로 닫기·그래픽 끊김 ──
     ASK = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
     safe = js(ASK); js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); fight = js(ASK)

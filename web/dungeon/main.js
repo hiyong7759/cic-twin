@@ -1147,11 +1147,13 @@ function fitUi() {
   paintCursor(); hideTip(); if (state) { hidePicker(); renderPanels(); }
 }
 addEventListener('resize', fitUi);
-const fitCell = () => { const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dockh')) || 208, mg = mergeSets().length ? 40 : 0; CELL = Math.max(26, Math.min(42, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 48) / 12), Math.floor((innerHeight / UI - dock - 236 - mg) / 12))); };
+const fitCell = () => { const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dockh')) || 208, mg = mergeSets().length ? 40 : 0; CELL = Math.max(26, Math.min(42, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 48) / 12), Math.floor((innerHeight / UI - dock - 236 - mg) / 12)));
+  const need = state.gear.bag.reduce((n, p) => n + SIZE[p.slot][0] * SIZE[p.slot][1], state.chips.length); if (need > 60) CELL = Math.max(26, Math.min(CELL, need > 110 ? 28 : 32)); };   // 다섯 줄을 넘으면 칸을 조금 줄여 굴리지 않고 더 많이 본다
 const SIZE = { arm: [2, 3], skin: [2, 3], nerve: [2, 2], chip: [1, 1] };
 const PAPER = { arm: [1, 2.2, 2, 3], nerve: [9, 0.6, 2, 2], skin: [9, 3.5, 2, 3] };   // 장비 칸 자리·크기(칸)
 // 러너 몸 그림: 부위마다 선이 그 칸으로 이어진다(어느 칸이 몸의 어디인지). 12×7 칸을 100 배 한 자리
 const BODY = `<svg viewBox="0 0 1200 700" aria-hidden="true"><g fill="#1b1244" stroke="#7a66cc" stroke-width="5" stroke-linejoin="round" transform="translate(48 4) scale(.92)"><path d="M600 24Q662 24 662 96 658 160 600 172 542 160 538 96 538 24 600 24Z"/><path d="M566 176H634L640 206 742 236 764 300 726 330 712 300 704 420 716 470H484L496 420 488 300 474 330 436 300 458 236 560 206Z"/><path d="M434 312 474 342 452 440 432 520 396 512 408 430ZM766 312 726 342 748 440 768 520 804 512 792 430Z"/><path d="M486 482H594L588 690H516ZM714 482H606L612 690H684Z"/></g><g fill="none" stroke="#19f0ff" stroke-width="4" opacity=".8"><path d="M325 385H410L442 400"/><path d="M880 165H760L638 90"/><path d="M880 500H830L684 326"/></g><g fill="#19f0ff"><circle cx="442" cy="400" r="11"/><circle cx="638" cy="90" r="11"/><circle cx="684" cy="326" r="11"/></g></svg>`;
+const coins = (v) => (v >= 1e5 ? Math.floor(v / 1e4) + '만' : String(Math.floor(v)));   // 재화 칸에 들어가는 길이로
 function invPanel() {
   fitCell();
   const out = [head('가방', () => { openR = null; armedUpgrade = false; renderPanels(); })];
@@ -1172,8 +1174,8 @@ function invPanel() {
     sets.append(tipOn(b, () => setTip(q, i)));
   }
   sets.append(el('button', { class: 'put' + (armedSet ? ' on' : ''), on: () => { armedSet = !armedSet; renderPanels(); } }, armedSet ? '담을 번호를 누른다' : '지금 차림 담기')); out.push(sets);
-  // 가방 칸: 가로 12칸, 처음 5줄. 물건이 많으면 줄이 늘어난다 — 칸 밖에 숨는 물건이 없게
-  const COLS = 12, ROWS = 99, grid = el('div', { class: 'grid' }); let rows = 5;
+  // 가방 칸: 가로는 창 너비에 들어가는 만큼(적어도 12칸), 처음 5줄. 화면이 낮아 칸이 작아지면 옆으로 더 놓아 한눈에 많이 보인다. 물건이 많으면 줄이 늘어난다 — 칸 밖에 숨는 물건이 없게
+  const COLS = Math.max(12, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 56) / CELL)), ROWS = 99, grid = el('div', { class: 'grid' }); let rows = 5;
   const used = new Set(), place = (w, h) => { for (let y = 0; y + h <= ROWS; y++) for (let x = 0; x + w <= COLS; x++) { let ok = true; for (let i = 0; i < w && ok; i++) for (let j = 0; j < h && ok; j++) if (used.has((y + j) * COLS + x + i)) ok = false; if (ok) { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) used.add((y + j) * COLS + x + i); rows = Math.max(rows, y + h); return [x, y]; } } return null; };
   const plugged = new Set(['arm', 'skin', 'nerve'].flatMap((k) => state.gear[k]?.chips || []));
   // 줄 세우기: 들어온 차례 · 등급 높은 것부터 · 종류끼리. 고른 것은 이 브라우저가 기억한다
@@ -1204,12 +1206,12 @@ function invPanel() {
   }
   // 재화(크롬·속성 재료)
   const cur = el('div', { class: 'currency' });
-  const chrome = el('div', { class: 'cur' + (armedUpgrade ? ' armed' : '') }, pic(art('크롬'), ''), el('b', {}, String(Math.floor(state.credit))), '크롬');
+  const chrome = el('div', { class: 'cur' + (armedUpgrade ? ' armed' : '') }, pic(art('크롬'), ''), el('b', {}, coins(state.credit)), el('small', {}, '크롬'));
   chrome.addEventListener('contextmenu', (e) => { e.preventDefault(); armedUpgrade = !armedUpgrade; renderPanels(); });
   chrome.addEventListener('click', () => { armedUpgrade = !armedUpgrade; renderPanels(); });
   chrome.addEventListener('mouseenter', () => showTip({ head: ['크롬', '강화 재화'], cls: 'r-0', rows: [['d', dev.pad ? '{ok} 로 집은 뒤 강화할 부품·칩을 누른다.' : '눌러서 집은 뒤 강화할 부품·칩을 누른다.'], ['d', '강화는 실패하지 않는다. 속성 재료도 함께 든다.']] }, chrome));
   chrome.addEventListener('mouseleave', hideTip);
-  cur.append(chrome, ...ATTRS.map((a) => el('div', { class: 'cur' }, pic(matArt(a), ''), el('b', {}, String(Math.floor(state.materials[a] || 0))), a + ' 재료')));
+  cur.append(chrome, ...ATTRS.map((a) => el('div', { class: 'cur' }, pic(matArt(a), ''), el('b', {}, coins(state.materials[a] || 0)), el('small', {}, a + ' 재료'))));
   out.push(cur);
   out.push(el('p', { style: 'margin-top:14px' }, '부품은 누르거나 끌어서 끼운다. 칩은 끌어서 끼운 부품 위에 놓으면 꽂힌다 — 팔은 공격 속성, 피부·골격은 막기, 신경은 키우기. 잠근 것은 합성에 쓰이지 않는다.'));
   return out;
