@@ -16,18 +16,17 @@ export function board(state, ctx) {
   });
   const L = Math.max(2, Math.min(6, coef.get("mini.pinball.lenPerPin") * list.length)) * SCREEN;
   // 같은 묶음이 이웃 블록이면 한 핀으로
-  const parent = list.map((_, i) => i);
-  const root = (i) => { while (parent[i] !== i) i = parent[i]; return i; };
-  for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
-    if (list[i].g !== list[j].g) continue;
-    if (list[i].blockId === list[j].blockId || ctx.blockMap.get(list[i].blockId).nbr.includes(list[j].blockId)) parent[root(i)] = root(j);
+  // 상한이 없으면 이웃의 이웃까지 줄줄이 붙어, 많이 지을수록 핀이 한두 개로 줄고 판이 빈다
+  const cap = coef.get("mini.pinball.mergeMax"), groups = [];
+  for (const b of list) {
+    const nbr = ctx.blockMap.get(b.blockId).nbr;
+    const to = groups.find((v) => v.length < cap && v[0].g === b.g && v.some((o) => o.blockId === b.blockId || nbr.includes(o.blockId)));
+    if (to) to.push(b); else groups.push([b]);
   }
-  const by = new Map();
-  list.forEach((b, i) => { const r = root(i); if (!by.has(r)) by.set(r, []); by.get(r).push(b); });
   const xs = list.map((b) => b.x), ys = list.map((b) => b.y);
   const cx = list.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, cy = list.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
   const sx = Math.max(MIN_SPAN, Math.max(...xs, 0) - Math.min(...xs, Infinity)), sy = Math.max(MIN_SPAN, Math.max(...ys, 0) - Math.min(...ys, Infinity));
-  const pins = [...by.values()].map((v) => {
+  const pins = groups.map((v) => {
     const mx = v.reduce((a, b) => a + b.x, 0) / v.length, my = v.reduce((a, b) => a + b.y, 0) / v.length;
     return {
       kind: v[0].g, n: v.length, ids: v.map((b) => b.id),

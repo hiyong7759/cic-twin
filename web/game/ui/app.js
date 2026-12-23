@@ -3,7 +3,7 @@
 // 규칙: SCN-02(판 시작 순서) · SCN-03(한 달 화면) · SCN-04(놓기·확정·예산선) · SCN-05(진행) · SCN-08(결산) · SCN-12(처음 보는 것만 반짝임) · SCN-13
 //       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
 // 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
-import { loadData, createRun, step, advanceMonths, replay, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
+import { loadData, createRun, step, advanceMonths, restore, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
 import { h, ic, fmt, sgn, pct, ym, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
 import { createFx } from "./fx.js";
@@ -72,12 +72,12 @@ export async function createApp(map, data) {
     scr.deck({ st: S(), steps: { list: scr.stepsOf(t), at: 2 }, onGo: go }); coach.hint("deck");
   }
   function resume(saved) {
-    try { run = replay(data, saved); if (E.stateHash(run.state) !== E.stateHash(saved.state)) throw new Error("저장한 판과 지금 규칙이 다르다"); }
+    let moved = false; try { ({ run, moved } = restore(data, saved)); if (moved) saveRun(run); }
     catch (e) { console.warn(e); run = null; clearRun(); toast("규칙이 바뀌어 이어할 수 없는 판이라 새로 시작한다", "warn"); return ladder(); }
     const ph = S().phase; staged = []; stagedState = S();
     if (ph === "plan") return planning();
     if (ph === "deck") return decking();
-    world.sync(S()); enter(false);
+    world.sync(S()); enter(false); if (moved) toast("새로 바뀐 규칙으로 이어서 해요", "check");
     after([]);
   }
   function enter(intro) {

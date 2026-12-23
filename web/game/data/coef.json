@@ -1329,6 +1329,13 @@
    "why": "modules/mgm.md · MGM-04 공 움직임(끄는 힘 · 튕김 · 교통 핀 튕김 · 흔들림 · 가장 빠른 속도). 판 너비 = 1",
    "range": "범위 없음 — 실행기는 움직이지 않는다"
   },
+  "mini.pinball.mergeMax": {
+   "value": 4,
+   "lever": true,
+   "min": 2,
+   "max": 8,
+   "why": "modules/mgm.md · MGM-05 한 핀에 합쳐지는 건물 수 상한. 정수"
+  },
   "mini.pinball.pegChip": {
    "value": 2,
    "lever": true,

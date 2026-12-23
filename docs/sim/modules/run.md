@@ -145,9 +145,9 @@
 
 - 자동 저장 · 이어하기. **세이브 슬롯은 두지 않는다.** 로그인이 없으니 기록도 내 기기 안이다. 서버에 보내지 않는다.
 - 48개월치 상태는 localStorage 5MB 를 넘을 수 있어 **IndexedDB `cic-sim`** 에 둔다.
-  - `run` — 지금 판 하나 `{ v, seed, mode, taskId, actions, state }`. 확정·진행할 때마다 저장.
+  - `run` — 지금 판 하나 `{ v, seed, mode, taskId, base, actions, state }`. 확정·진행할 때마다 저장.
   - `profile` — `{ unlocked, best:{ "seed:mode": 점수 }, records:[{date,seed,mode,score,grade,line}], stalledSites, codex:[처음 만난 것 id], ladder:{ t1:"bronze", … } }`.
-- 이어하기: `state` 가 없거나 버전이 다르면 `actions` 를 처음부터 다시 재생한다. 실패하면 「새 판을 시작합니다」.
+- 이어하기: `actions` 를 처음부터 다시 재생해 `state` 와 같으면 그대로 잇는다. **규칙이나 값이 바뀌어 결과가 다르면 저장한 `state` 를 지금 규칙으로 이어받는다**(업데이트했다고 하던 판을 잃지 않게). 이어받은 때의 상태를 `base` 로 적어 그 뒤 재생은 거기서 시작한다. 없어진 카드·블록이 든 판처럼 이어받을 수 없을 때만 새로 시작한다.
 - 나중에 겨루기가 필요하면 `replay(seed, actions)` 를 서버에서 돌려 검증한다(같은 최종 점수).
 
 ### RUN-13 기록·해금·재도전

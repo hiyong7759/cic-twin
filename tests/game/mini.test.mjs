@@ -24,6 +24,8 @@ test("MGM-05 판: 정주는 칩·경제는 배수·교통은 튕김, 이웃에 �
   assert.deepEqual(bd.pins.map((p) => p.kind).sort(), ["chip", "kick", "mult"]);
   assert.equal(bd.pins.find((p) => p.kind === "chip").n, 2);
   assert.ok(board(city(t2(), 24), ctx).L > board(city(t2(), 4), ctx).L);
+  const many = board(city(t2(), 24), ctx).pins, few = board(city(t2(), 4), ctx).pins; // 이웃의 이웃까지 다 붙어 판이 비지 않는다
+  assert.ok(many.every((p) => p.n <= ctx.coef.get("mini.pinball.mergeMax")) && many.length > few.length);
 });
 test("MGM-05 공은 언제나 끝 칸에 닿고 벽을 넘지 않는다", () => {
   for (const n of [0, 3, 12, 30]) {

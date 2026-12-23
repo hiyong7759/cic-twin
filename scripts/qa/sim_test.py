@@ -186,6 +186,8 @@ def late1(p):
     js(pg, '.yearwin [data-k="go"]'); pg.wait_for_selector(".hud"); need(S(pg, "state.phase") == "run" and S(pg, "state.month") == 12, "SCR-08 다음 해로 이어진다"); b.close()
     print("AGG 집적"); b, pg = resume(p, "agg"); js(pg, '[data-m="1"]'); pg.wait_for_selector(".banner", timeout=20000); pg.screenshot(path=f"{OUT}/13_agg.png"); need(True, "AGG-02 집적 선언 연출")
     pg.wait_for_function("document.querySelector('[data-win], .pbwrap') || !document.querySelector('.banner')", timeout=20000); need(len(S(pg, "state.aggs")) > 0, "AGG-01 집적이 상태에 남는다"); b.close()
+    old = Path(f"{OUT}/saves/y1.json"); d = json.loads(old.read_text()); d["state"]["ctx"] = "옛 규칙"; d["state"]["cash"] += 1; Path(f"{OUT}/saves/old.json").write_text(json.dumps(d))   # 규칙이 바뀌기 전에 저장한 판 흉내
+    b, pg = resume(p, "old"); need(S(pg, "state.month") == d["state"]["month"] and S(pg, "state.cash") == d["state"]["cash"], "RUN-12 규칙이 바뀌어도 하던 판을 그대로 잇는다"); b.close()
 
 def late2(p):
     print("EVT-07 돌발"); b, pg = resume(p, "shock_leave"); m0 = S(pg, "state.month")
