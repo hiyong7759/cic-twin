@@ -10,7 +10,7 @@ export const KIND = { build: "건물", landmark: "단지", policy: "제도", eve
 export const START = { y: 2031, m: 3 }; // 부임 연월(시안 「부임 · 2031년 3월」, 화면 표시용)
 
 export const fmt = (n) => Math.round(n).toLocaleString("ko-KR");
-export const sgn = (n) => (Math.round(n) >= 0 ? "+" : "−") + fmt(Math.abs(n));
+export const sgn = (n) => (Math.round(n) > 0 ? "+" : Math.round(n) < 0 ? "−" : "±") + fmt(Math.abs(n));
 export const pct = (v) => Math.round(v * 100) + "%";
 export const big = (n) => (Math.abs(n) >= 1e8 ? (n / 1e8).toFixed(1) + "억" : Math.abs(n) >= 1e5 ? fmt(n / 1e4) + "만" : fmt(n));
 export const ym = (month) => { const t = START.m - 1 + month; return `${START.y + Math.floor(t / 12)}년 ${(t % 12) + 1}월`; };

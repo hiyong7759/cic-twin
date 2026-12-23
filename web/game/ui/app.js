@@ -142,7 +142,7 @@ export async function createApp(map, data) {
     const all = ["bronze", "silver", "gold"], same = G.bronze.length && all.every((k) => G[k][0].t === G.bronze[0].t), shown = same ? [all.find((k) => goalView(G[k][0], st)[0] < 1) ?? "gold"] : all;
     Q("res").innerHTML = `<div class="res date"><span class="rg">${ring(st.month / st.length, "#22b573", { size: 34, max: 1, mark: 0, w: 5 })}<b class="num">${st.length - st.month}</b></span><span><b>${ym(st.month)}</b><small class="num">${st.month}/${st.length}개월 · 남은 ${st.length - st.month}</small></span></div>
       <div class="res cash" title="쓸 수 있는 돈">${`<i class="rico coin">${ic("coin")}</i>`}<span><b class="num ${av < 0 ? "bad" : ""}" data-v="cash" data-n="cash" data-to="${av}">${fmt(av)}</b><small class="num ${R.money.net < 0 ? "bad" : "ok"}">${sgn(R.money.net)}/월</small></span></div>
-      <div class="res pop" title="사는 사람"><i class="rico" style="--c:#6478d6">${ic("people")}</i><span><b class="num" data-n="pop" data-to="${st.pop.night}">${fmt(st.pop.night)}</b><small class="num ${d < 0 ? "bad" : d > 0 ? "ok" : ""}">${d ? sgn(d) : "±0"}/월</small></span></div>
+      <div class="res pop" title="사는 사람"><i class="rico" style="--c:#6478d6">${ic("people")}</i><span><b class="num" data-n="pop" data-to="${st.pop.night}">${fmt(st.pop.night)}</b><small class="num ${Math.round(d) < 0 ? "bad" : Math.round(d) > 0 ? "ok" : ""}">${sgn(d)}/월</small></span></div>
       ${G.bronze.length ? `<div class="res goal">${shown.map((k) => { const [t, x] = goalView(G[k][0], st); return `<span class="gl ${t >= 1 ? "met" : ""}" data-met="m:${k}" title="${scr.goalText(G[k][0])}">${medal(k, t >= 1)}<span><small>${scr.goalIcon(G[k][0])}</small><b class="num">${x}</b><u><i data-w="w:${k}" style="width:${Math.min(100, Math.max(0, t * 100))}%"></i></u></span></span>`; }).join("")}</div>` : ""}`;
     rollRes(Q("res"));
   }
@@ -246,7 +246,7 @@ export async function createApp(map, data) {
   // ---------- 손패 ----------
   function renderHand() {
     const H = Q("hand"), st = S(), n = st.deck.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...st.deck].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef); H.innerHTML = "";
-    const small = innerWidth <= 700, cw = small ? 72 : 98, room = innerWidth - (small ? 16 : 264), gap = Math.min(cw * 1.04, (room - cw) / Math.max(1, n - 1)), mid = small ? innerWidth / 2 : Math.min(innerWidth / 2, innerWidth - 252 - ((n - 1) * gap + cw) / 2);
+    const small = innerWidth <= 700, cw = small ? 72 : 98, room = innerWidth - (small ? 16 : 288), gap = Math.min(cw * 1.04, (room - cw) / Math.max(1, n - 1)), mid = small ? innerWidth / 2 : Math.min(innerWidth / 2, innerWidth - 252 - ((n - 1) * gap + cw) / 2);
     H.style.setProperty("--cw", cw + "px"); const roll = small && n > 5, at = H.scrollLeft; H.classList.toggle("scroll", roll); // 휴대폰에서는 부채꼴 대신 옆으로 민다
     ids.forEach((id, i) => {
       const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
@@ -379,7 +379,8 @@ export async function createApp(map, data) {
     const r = from?.getBoundingClientRect(); if (!r?.width || calm() || !from.animate) return done();
     const e = from.cloneNode(true); e.classList.add("flyer"); Object.assign(e.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); ui.append(e);
     const dx = to[0] - r.left - r.width / 2, dy = to[1] - r.top - r.height / 2;
-    e.animate([{ transform: "none" }, { transform: `translate(${dx * 0.45}px,${dy * 0.45 - 90}px) scale(1.25) rotate(-8deg)`, offset: 0.45 }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0.6 }], { duration: 360 / Math.sqrt(SPEEDS[speed]), easing: "cubic-bezier(.4,.1,.7,1)" }).finished.catch(() => {}).then(() => { e.remove(); done(); });
+    const an = e.animate([{ transform: "none" }, { transform: `translate(${dx * 0.45}px,${dy * 0.45 - 90}px) scale(1.25) rotate(-8deg)`, offset: 0.45 }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0.6 }], { duration: 360 / Math.sqrt(SPEEDS[speed]), easing: "cubic-bezier(.4,.1,.7,1)" });
+    Promise.race([an.finished.catch(() => {}), wait(700)]).then(() => { e.remove(); done(); }); // 느린 기기에서도 카드가 화면에 남지 않게
   }
 
   // ---------- 「이번 계획」(SCN-03 ⓔ) ----------
@@ -430,7 +431,7 @@ export async function createApp(map, data) {
   // 멈춘 까닭을 하나씩 보여 주고 고르게 한다(RUN-07)
   async function after(stops) {
     if (S().phase !== "run") stops = stops.filter((s) => !["shock", "expire"].includes(s.kind)); // 해가 넘어가는 달이면 결산부터. 고를 것은 새해 첫 달 말풍선에 남는다
-    telling = true; // 보여 주는 사이(창과 창 사이 짧은 틈)에 진행을 누르면 창이 겹친다
+    telling = true; coach.refresh(); // 보여 주는 사이(창과 창 사이 짧은 틈)에 진행을 누르면 창이 겹친다
     try { for (const s of stops) {
       if (s.kind === "shock") await shock(s);
       else if (s.kind === "recruit") await recruitResult(s);

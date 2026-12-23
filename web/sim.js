@@ -46,7 +46,7 @@ const Y = (h) => h - minH;
 const terrain = createTerrain({ scene, renderer, index, Y });
 const baseGround = terrain.groundMaterial;
 // 계절 빛(SCN-15): 게임 달력의 달에 따라 땅 색만 조금 바꾼다. 봄 · 여름 · 가을 · 겨울, 보고 정함
-const SEASON = [[1.2, 1.26, 1.12], [1.12, 1.27, 1.04], [1.36, 1.2, 0.98], [1.26, 1.27, 1.32]], ground = new THREE.Color().setRGB(...SEASON[0]), groundTo = ground.clone();
+const SEASON = [[1.22, 1.24, 1.12], [1.02, 1.26, 0.96], [1.62, 1.14, 0.8], [1.42, 1.33, 1.54]], ground = new THREE.Color().setRGB(...SEASON[0]), groundTo = ground.clone();
 terrain.groundMaterial = (m, tex) => { const mt = baseGround(m, tex); mt.color.copy(ground); return mt; };
 // 하늘: 맑은 낮 고정(날씨·시각과 연결하지 않음, GEN-02)
 const sky = createSky({ scene, sun, hemi, ctx: { nightMats: [] }, label: document.createElement("span") });
@@ -223,11 +223,12 @@ function screenOf(x, n, up = 0) {
 }
 let flyN = 0;
 function flyTo(x, n, dist = 1600, ms = 700) {
+  if (![x, n, dist].every(Number.isFinite)) return;                       // 좌표가 깨지면 카메라가 사라져 지도가 통째로 빈다
   const from = controls.target.clone(), to = new THREE.Vector3(x, Y(heightAt(x, n)), -n), me = ++flyN;
   const off0 = camera.position.clone().sub(controls.target), off = off0.clone().setLength(dist), t0 = performance.now();
   (function g() {
     if (me !== flyN) return;                                              // 새로 날아가면 앞의 것은 그만
-    const t = Math.min(1, (performance.now() - t0) / ms), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const t = ms > 0 ? Math.min(1, (performance.now() - t0) / ms) : 1, e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     controls.target.lerpVectors(from, to, e); camera.position.copy(controls.target).add(off0.clone().lerp(off, e));
     if (t < 1) requestAnimationFrame(g);
   })();

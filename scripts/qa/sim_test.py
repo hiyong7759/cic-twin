@@ -250,6 +250,8 @@ def tips(p):
     need(not vis(pg, ".guide") and not vis(pg, ".coach"), "SCN-14 도움말을 끄면 사라진다")
     js(pg, '.corner [data-k="set"]'); js(pg, '.setwin [data-k="replay"]'); js(pg, '.setwin [data-k="back"]'); pg.wait_for_selector(".coach", timeout=20000); need("부문" in pg.inner_text(".coach"), "SCN-12 「따라 하기 다시」를 누르면 처음부터 다시 알려 준다")
     n = pg.evaluate("(async () => { const r = __sim.map.renderer, f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; await new Promise((x) => setTimeout(x, 1500)); r.render = f; return n; })()"); print("   가만히 1.5초 동안 그린 장수", n)
+    pg.emulate_media(reduced_motion="reduce"); pg.evaluate("(() => { const m = __sim.map, t = m.controls.target; for (let i = 0; i < 20; i++) m.flyTo(t.x + 200, -t.z, 1500, 0); })()"); pg.wait_for_timeout(300)
+    need(pg.evaluate("__sim.map.camera.position.toArray().every(Number.isFinite)"), "SCN-15 움직임을 줄인 기기에서도 카메라가 깨지지 않는다")
     b.close()
 
 def mobile(p):

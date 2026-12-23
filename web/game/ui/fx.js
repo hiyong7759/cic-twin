@@ -38,7 +38,7 @@ export function createFx(canvas, audio) {
     fc.clearRect(0, 0, W, H);
     fc.globalCompositeOperation = "lighter";
     for (let i = P.length - 1; i >= 0; i--) {
-      const p = P[i];
+      const p = P[i]; if (!Number.isFinite(p.x + p.y)) { P.splice(i, 1); continue; } // 하나가 깨져도 나머지 연출은 이어진다
       if (p.k === "rocket") {
         p.x += p.vx; p.y += p.vy; p.vy *= 0.985;
         fc.fillStyle = p.pal[1]; fc.beginPath(); fc.arc(p.x, p.y, 2.5, 0, 7); fc.fill();
