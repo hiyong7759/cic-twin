@@ -490,3 +490,6 @@ body.haveL #caps, body.onmenu #caps { visibility: hidden; }
 .hbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; } .hbar button { padding: 5px 12px; font-size: 13px; } .hbar button.on { color: #fff; border-color: var(--cya); background: rgba(25,240,255,.18); }
 .hq { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 9px 12px; font: 600 14px/1.3 inherit; font-family: inherit; color: #fff; background: #0a0620; border: 1px solid #6a56b8; border-radius: 2px; } .hq::placeholder { color: #8f86c0; } .hq:focus { outline: 2px solid var(--cya); outline-offset: 1px; }
 .fam .step { font-size: 13px; color: #cfc8f2; } .fam .step b { display: inline; margin: 0; font-size: 15px; color: #6bff9a; }
+/* 저절로 뜬 창이 누름을 받기 시작할 때 단추가 또렷해진다(main.js GUARD) */
+.centerbox.dead.held .row { animation: held var(--hold, .7s) linear; } @keyframes held { 0%, 60% { opacity: .35; } 100% { opacity: 1; } }
+.centerbox .fleft { color: #ffb3bf; font-weight: 600; }

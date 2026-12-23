@@ -256,9 +256,14 @@ with sync_playwright() as p:
     # ── 이번 판 요약 ──
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.gave", 60)
     js("window.__dungeon.patch(st => { st.run.gave = { '기본 공격': 300, 감염: 100 }; st.run.took = { 추격: 40 }; st.lastHit = { src: '추격', attr: null, v: 9 }; st.runner.hp = 0.01; st.runner.roll = 0; for (const m of st.cb.mobs) { m.x = st.runner.x + 0.5; m.y = st.runner.y; } return st; })")
+    js("(() => { const c = document.querySelector('#center'); new MutationObserver(() => { if (c.dataset.kind === 'dead') window.__deadAt ??= performance.now(); }).observe(c, { attributes: true }); addEventListener('pointerdown', () => { window.__hitAt = performance.now(); }, true); })()")
     for _ in range(60):                                     # 몹이 먼저 봉인되면 못 맞으므로 쓰러질 때까지 되풀이한다
         if until("document.querySelector('#center').dataset.kind === 'dead'", 0.5): break
         js("window.__dungeon.state.mode === 'rift' && window.__dungeon.patch(st => { st.runner.hp = 0.01; st.runner.roll = 0; for (const m of st.cb.mobs) { m.x = st.runner.x + 0.5; m.y = st.runner.y; } return st; })")
+    page.mouse.click(*js("(() => { const r = document.querySelector('#center .primary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")); late = js("window.__hitAt - window.__deadAt")
+    check("쓰러진 창은 뜨자마자 누른 것을 받지 않음" + (" (느려서 0.7초를 넘김 — 이번에는 못 봄)" if late >= 690 else ""), late >= 690 or js("document.querySelector('#center').dataset.kind") == "dead", late)
+    if late >= 690 and js("document.querySelector('#center').dataset.kind") != "dead": js("window.__dungeon.patch(st => { st.run.gave = { '기본 공격': 300, 감염: 100 }; st.run.took = { 추격: 40 }; st.runner.hp = 0.01; for (const m of st.cb.mobs) { m.x = st.runner.x + 0.5; m.y = st.runner.y; } return st; })"); until("document.querySelector('#center').dataset.kind === 'dead'", 20)
+    check("물약을 남기고 쓰러지면 알려 줌", js("(window.__dungeon.state.runner.flasks[0] < 1) || document.querySelector('#center').textContent.includes('모금 남아 있었다')"))
     t = js("document.querySelector('.recap')?.textContent || ''"); check("쓰러지면 무엇으로 깎고 무엇에 맞았는지 보임", "기본 공격" in t and "감염" in t and "추격" in t and "%" in t, t)
     if os.environ.get("SHOT14"): time.sleep(0.5); page.screenshot(path=os.environ["SHOT14"])
     js("[...document.querySelectorAll('#center button')].find(e => e.textContent.includes('도시로')).click()"); until("window.__dungeon.state.mode === 'field'"); frames()

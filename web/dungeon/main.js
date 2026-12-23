@@ -456,7 +456,7 @@ function padBox(i) {
   if (i === 0) boxOk(); else if (i === 1) BACK[k]?.(); else if (i === 9 && state) togglePanel('esc');
   else if (i >= 12 && i <= 15) boxNav(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0);
 }
-function boxOk() { if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
+function boxOk() { if (early()) return; if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
 // 아래 가운데 단추 안내(패드를 쥐고 창·상자·큰 지도를 볼 때)
 function legend() {
   const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? `{dpad} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기${view.mapZ > 1 ? ' · {rs} 옮기기' : ''} · {back} 닫기` : '';
@@ -610,8 +610,8 @@ function bindInput() {
     const c = e.code;
     if (rebinding) { e.preventDefault(); keys.delete(norm(c)); finishRebind(c); return; }
     if (state.run?.phase === 'pick' && !openL) {   // 카드 고르기(RSH-03): 1·2·3, 또는 ←→ 와 Enter
-      const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(c); if (i >= 0) return takeCard(i);
-      if (c === 'ArrowLeft' || c === 'ArrowRight') return cardMove(c === 'ArrowLeft' ? -1 : 1); if (c === 'Enter' || c === 'Space') { e.preventDefault(); return takeCard(cardI); }
+      const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(c); if (i >= 0) return void (early() || takeCard(i));
+      if (c === 'ArrowLeft' || c === 'ArrowRight') return cardMove(c === 'ArrowLeft' ? -1 : 1); if (c === 'Enter' || c === 'Space') { e.preventDefault(); return void (early() || takeCard(cardI)); }
     }
     if ($('#center').dataset.kind === 'quick' && !openL && /^Digit[1-9]$/.test(c)) { const t = $('#center').querySelector(`[data-tier="${c[5]}"]`); if (t) t.click(); return; }   // 바로 입장: 숫자로 등급 고르기
     const b = bindOf(c);
@@ -948,7 +948,15 @@ function fitBox(c) {
   for (let k = tx, i = 0; i < 12 && tall() > room && k > 0.6; i++) { k = Math.max(0.6, k * Math.min(0.98, (1 + room / tall()) / 2)); c.style.setProperty('--tx', k); }
   c.style.maxHeight = '';
 }
-function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (kind === 'grow') holdBanner(); fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
+// 싸우는 중에 저절로 뜨는 창(카드 고르기·쓰러짐)은 잠깐 누름을 받지 않는다. 싸우던 손이 왼쪽 단추나 1·2(물약)를 연타하고 있어, 전에는 쓰러진 까닭을 보기도 전에 「바로 다시」가 눌렸다.
+// 연타가 이어지면 손이 멎을 때까지(0.3초) 기다리되 1.6초는 넘기지 않는다
+const GUARD = { grow: 480, dead: 700 }, hold = { at: 0, last: 0 };
+function early() {
+  const h = GUARD[$('#center').dataset.kind], n = performance.now(); if (!h || $('#center').hidden) return false;
+  if (n - hold.at < h || (n - hold.last < 300 && n - hold.at < 1600)) { hold.last = n; return true; } return false;
+}
+$('#center').addEventListener('click', (e) => { if (e.isTrusted && early()) { e.stopPropagation(); e.preventDefault(); } }, true);
+function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (kind === 'grow') holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; document.body.classList.remove('boxed'); show.stop(); view.focusBox = false; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
 const HOW_NOTE = { 크게: '크게', 세게: '세게', 빠르게: '빠르게' }, growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
@@ -961,10 +969,9 @@ const growNote = (id, how) => {
 // 고르기 전에 지금 값과 고른 뒤 값을 나란히
 const growStep = (id, how) => { if (how === '크게') return null; const C = ctx.C, n = grown(state, id, how), d = how === '세게', u = C['rsh.grow_dmg'], v = d ? skillDamage(state, ctx, id) : skillCd(state, ctx, id); return el('span', { class: 'step' }, `${d ? '피해' : '재사용'} ${fmt(v)} → `, el('b', {}, fmt(d ? v * (1 + u * (n + 1)) / (1 + u * n) : v * C['rsh.grow_cd']) + (d ? '' : '초'))); };
 const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} ${Object.entries(g).map(([h, n]) => h + (n > 1 ? ' ×' + n : '')).join('·')}`).join(', ');
-let cardI = 1, vigAt = 0, cardAt = 0, taken = false;
-const CARD_IN = 480;   // 카드가 다 뒤집힐 때까지(ms)는 고르지 않는다: 싸우던 손이 1·2 물약이나 왼쪽 단추를 누르다가 잘못 고르지 않게
+let cardI = 1, vigAt = 0, taken = false;
 function pickBox() {
-  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; cardAt = performance.now(); held.length = 0; closePanels();
+  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; held.length = 0; closePanels();
   center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
     el('div', { class: 'fams' }, cards.map((c, i) => { const lv = grown(state, c.id, c.how); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
       el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how),
@@ -975,7 +982,7 @@ function pickBox() {
 function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); SFX.ui(); }
 // 고르면 그 카드가 빛나며 앞으로 나오고 나머지는 떨어진다. 연출이 끝나면 싸움이 이어진다(시간은 멈춰 있다)
 function takeCard(i) {
-  if (state?.run?.phase !== 'pick' || !state.run.cards[i] || taken || performance.now() - cardAt < CARD_IN) return; taken = true;
+  if (state?.run?.phase !== 'pick' || !state.run.cards[i] || taken) return; taken = true;
   const box = $('#center'), L = [...box.querySelectorAll('.fam')]; L.forEach((e, k) => e.classList.add(k === i ? 'take' : 'drop')); L[i].classList.add('on'); box.classList.add('done'); SFX.pick(); rumble(0.3, 0.8, 160);
   setTimeout(() => { if (state?.run?.phase === 'pick') { closeCenter(); act({ t: 'grow', i }); } }, 430);
 }
@@ -1029,16 +1036,18 @@ function quickBox() {
     el('div', { class: 'row' }, ...tiers.map((t) => el('button', { class: t === now ? 'primary' : '', 'data-tier': t, on: () => goQuick(t) }, `${t}등급 · ${fitOf(state, ctx, t)}`, state.bests?.[t] ? el('small', {}, ` 최고 ${state.bests[t]}`) : null))),
     el('div', { class: 'row' }, el('button', { on: quickShut }, '닫기')));
 }
-function quickShut() { closeCenter(); if (state.run?.dead) deathBox(); }
+function quickShut() { closeCenter(); if (state.run?.dead) { deathBox(); hold.at = 0; $('#center').classList.remove('held'); } }
 function exitBox() {
   center('exit', el('h2', {}, '도시로 나가기'), el('p', {}, '주운 것은 그대로 가져간다. 보스 상자와 정화도는 받지 못하고, 다시 들어오면 처음부터다.'),
     el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'leave' }); } }, '나가기'), el('button', { on: () => closeCenter() }, '계속 싸우기')));
 }
+// 물약을 남긴 채 쓰러졌으면 알려 준다: 처음에는 있는 줄도 모르고 지는 일이 많다
+const flaskLeft = () => { const n = Math.floor(state.runner.flasks?.[0] || 0); return n > 0 ? el('p', { class: 'fleft' }, ...rich(`체력 물약이 ${n}모금 남아 있었다. 체력이 낮아지면 {flask0} 로 마신다.`)) : null; };
 function deathBox(by) {
   const r = state.run;
   if (isRush(state)) {
     const hint = rushHint(by);
-    center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), recap(r), hint ? el('p', { class: 'a-전기' }, hint) : null,
+    center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), recap(r), flaskLeft(), hint ? el('p', { class: 'a-전기' }, hint) : null,
       el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), canQuick() ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { on: leaveRun }, '도시로 나가기')));
     return;
   }
