@@ -70,7 +70,7 @@ async function boot() {
   window.__dungeon = { get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
   loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); loading.set(100);
-  onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { document.body.classList.toggle('ontitle', menu.has('title')); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
+  onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const back = await readSaves();
   if (!stage.saved) { const i = back.map((q, k) => [stage.saves[k] ? q.at || 1 : 0, k]).sort((a, b) => b[0] - a[0])[0]; if (i[0]) useSlot(i[1]); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
   onTaken(() => state && state.mode !== 'start' && state, () => { showTitle(); menu.push('taken'); });
@@ -99,10 +99,12 @@ function dressHud() {
 // 처음 시작(흐름 1~3): 팔 부품 하나를 고른다(SKL-14)
 // 현실 지도(/)로 나가기 — 메뉴(Esc)와 첫 화면의 단추. 하던 판을 저장한 뒤 링크로만 넘어간다. 지도의 상태·함수는 부르지 않는다(DG-04)
 async function goMap() { if (state) await writeSave(state); location.href = '../'; }
+// 처음 켰는지: 이 브라우저에 진행도 설정도 없을 때 한 번만 「처음 맞추기」 쪽을 띄운다(CBT-10)
+function firstTime() { try { if (localStorage.getItem('dungeon.first') || localStorage.getItem('dungeon.opt') || stage.saves?.some(Boolean) || stage.bad?.some(Boolean)) return false; localStorage.setItem('dungeon.first', '1'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) setOpt('calm', true); return true; } catch { return false; } }
 // 첫 화면: 살아 있는 도시를 천천히 도는 카메라 앞에 메뉴를 띄운다. 첫 누름 뒤에야 소리가 나는 브라우저 규칙도 여기서 풀린다
 function showTitle() {
   stage.show = stage.saved?.mode === 'field' ? stage.saved : step(newGame('title', ctx), { t: 'pickArm', family: '날' }, ctx);   // 싸움터에서 저장했으면 배경은 처음 자리의 도시로(저장하지 않는다)
-  state = null; $('#hud').hidden = true; closeCenter(); closePanels(); view.chase.yaw = Math.atan2(stage.show.runner.fy, stage.show.runner.fx) + 2.4; view.chase.pitch = 0.12; menu.show('title');
+  state = null; $('#hud').hidden = true; closeCenter(); closePanels(); view.chase.yaw = Math.atan2(stage.show.runner.fy, stage.show.runner.fx) + 2.4; view.chase.pitch = 0.12; menu.show('title'); if (firstTime()) menu.push('first');
 }
 async function toTitle() { await writeSave(state); stage.saves[slotNow()] = { ...structuredClone(state), fx: [] }; showTitle(); }
 function startScreen() {
@@ -1460,12 +1462,21 @@ const PAGES = {
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },
   log: { make: () => ({ title: '지난 알림', rows: [], lead: el('div', { class: 'loglist' }, LOG.length ? [...LOG].reverse().map((q) => el('div', { class: q.cls }, el('small', {}, `${Math.max(0, Math.round((state.t - q.t) * ctx.dt / 60))}분 전`), el('span', {}, ...rich(q.text), q.n > 1 ? ` ×${q.n}` : ''))) : el('p', { class: 'dim' }, '아직 지나간 알림이 없다.')) }) },
   keys: { make: () => ({ title: '조작표', rows: [], lead: el('div', { class: 'keysheet' }, ...helpPanel().slice(1)) }) },
+  first: { make: () => ({ title: '처음 맞추기', lead: el('div', { class: 'first' }, el('p', { class: 'asktext' }, '눈과 귀에 맞게 맞추고 시작한다. 나중에 설정에서 언제든 바꿀 수 있다.'), shades()), rows: firstRows() }) },
   ask: { make: (q) => ({ title: q.title, lead: el('p', { class: 'asktext' }, q.text), rows: [{ name: '아니요', cls: 'big', note: '돌아간다.', run: () => menu.back() }, { name: q.yes, cls: 'big warn', note: q.text, run: q.run }] }) },
 };
 // 설정 값을 화면·카메라·글자에 먹인다
+// 처음 맞추기: 게임을 못 볼 만큼 어둡거나 글자가 작은 채로 시작하지 않게, 많이 바꾸는 것만 모은다. 설정의 같은 줄을 그대로 쓴다
+function firstRows() {
+  const pick = (tab, ...names) => names.map((n) => optRows(tab).find((r) => r && r.name === n));
+  return [...pick('화면', '밝기'), ...pick('게임', '화면 표시 크기', '글자 크기', '번쩍임 줄이기'), ...pick('화면', '적·위험 표시 색'), ...pick('소리', '전체 크기').map((r) => ({ ...r, name: '소리 크기' })), { name: '이대로 하기', cls: 'big', note: '첫 화면으로 간다. 컨트롤러를 쓰려면 이어 놓고 아무 단추나 누르면 된다.', run: () => menu.back() }];
+}
+// 밝기를 맞추는 무늬 셋: 화면에 먹이는 밝기와 같은 셈(감마)으로 칠해, 밀대를 움직이면 바로 달라진다
+function shades() { return el('div', { class: 'shades', id: 'shades' }, ...['보일락 말락', '흐리게', '또렷하게'].map((t) => el('span', {}, el('i'), t))); }
+function paintShades(v) { document.querySelectorAll('#shades i').forEach((e, i) => { const c = Math.round(255 * [0.05, 0.14, 0.42][i] ** (100 / v)); e.style.background = `rgb(${c},${c},${Math.min(255, Math.round(c * 1.25))})`; }); }
 function applyOpt(k, v) {
   const root = document.documentElement;
-  if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') view.post.bright(v / 100); else if (k === 'glow') view.post.glow(v / 100);
+  if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
   else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;

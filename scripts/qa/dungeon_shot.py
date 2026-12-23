@@ -27,6 +27,7 @@ with sync_playwright() as p:
     page = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
     page.on("console", lambda m: m.type == "error" and errors.append(m.text))
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script("localStorage.setItem('dungeon.first', '1')")
     page.goto(URL, timeout=180000)
     page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
     shot(page, "1_start", 0.5)

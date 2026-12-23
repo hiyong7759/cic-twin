@@ -30,7 +30,7 @@ with sync_playwright() as p:
     err = []
     pg.on('pageerror', lambda e: err.append(str(e)))
     pg.on('console', lambda m: err.append(m.text[:200]) if m.type == 'error' else None)
-    pg.add_init_script("localStorage.getItem('dungeon.view') || localStorage.setItem('dungeon.view', 'top')")   # 먼저 위에서 보는 시점을 검사한다
+    pg.add_init_script("localStorage.setItem('dungeon.first', '1'); localStorage.getItem('dungeon.view') || localStorage.setItem('dungeon.view', 'top')")   # 먼저 위에서 보는 시점을 검사한다
     pg.goto('http://localhost:8000/dungeon/')
     pg.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden", timeout=180000)
     pg.evaluate("document.querySelector('#menu .mrow').click()")   # 첫 화면의 「새로 시작」

@@ -33,7 +33,11 @@ with sync_playwright() as p:
         return False
     def frames(): js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))")
     def key(k): page.keyboard.press(k); frames()
-    until("document.querySelector('#menu .mrow')"); js("document.querySelector('#menu .mrow').click()"); until("document.querySelector('.fam')"); js("document.querySelector('.fam').click()")
+    until("document.querySelector('#menu .mrow')"); shade = lambda: js("getComputedStyle(document.querySelector('#shades i')).backgroundColor")
+    dim = shade(); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowRight"); check("처음 켜면 「처음 맞추기」가 뜨고 밝기 무늬가 바로 달라짐", js("document.querySelector('#menu h2').textContent") == "처음 맞추기" and shade() != dim, (dim, shade()))
+    if os.environ.get("SHOT15"): time.sleep(1); page.screenshot(path=os.environ["SHOT15"])
+    page.keyboard.press("ArrowLeft"); page.keyboard.press("ArrowLeft"); page.keyboard.press("Escape"); check("뒤로 단추로 바로 첫 화면", until("document.querySelector('#menu .logo')", 5) and js("JSON.parse(localStorage.getItem('dungeon.opt')).bright") == 100)
+    js("document.querySelector('#menu .mrow').click()"); until("document.querySelector('.fam')"); js("document.querySelector('.fam').click()")
     until("window.__dungeon.state?.mode === 'field'"); frames()
 
     # ── 가방 ──

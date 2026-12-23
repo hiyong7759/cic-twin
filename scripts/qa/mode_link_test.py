@@ -19,6 +19,7 @@ with sync_playwright() as p:
     pg.goto("http://localhost:8000/"); pg.wait_for_function(MAP)
     pg.click("#ctlBtn"); pg.click("#toNeon"); pg.wait_for_url("**/dungeon/"); pg.wait_for_function(GAME)
     check("지도 설정 창에서 네온 도시로 간다", True)
+    pg.get_by_role("button", name="이대로 하기").click()      # 처음 켜면 한 번 뜨는 「처음 맞추기」
     pg.get_by_role("button", name="현실 지도로 돌아가기").wait_for()
     check("첫 화면에 돌아가는 단추가 있다", True)
     pg.get_by_role("button", name="새로 시작").click(); pg.click(".fam"); pg.wait_for_function("!!window.__dungeon.state")

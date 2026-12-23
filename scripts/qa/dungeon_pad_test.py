@@ -20,7 +20,7 @@ with sync_playwright() as p:
       window.__pad = { connected: true, axes: [0,0,0,0], buttons: Array.from({length:17}, () => ({pressed:false, value:0})) };
       window.__rumbles = []; window.__pad.vibrationActuator = { playEffect: (t, o) => { window.__rumbles.push(o); return Promise.resolve(); } };
       navigator.getGamepads = () => [window.__pad];
-      localStorage.removeItem('dungeon.save'); localStorage.setItem('dungeon.view', 'top');
+      localStorage.removeItem('dungeon.save'); localStorage.setItem('dungeon.view', 'top'); localStorage.setItem('dungeon.first', '1');
     """)
     if os.environ.get("PAD_SLOW"): page.context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": int(os.environ["PAD_SLOW"])})   # 느린 컴퓨터 흉내(검사가 느려도 되는지)
     page.goto(URL, timeout=180000)

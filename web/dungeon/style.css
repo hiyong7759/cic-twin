@@ -442,3 +442,6 @@ body.onmenu #coach { visibility: hidden; } body.onmenu #toasts { z-index: 46; }
 :is(#hud, .panel, .centerbox, #menu, #toasts, #coach, #gains, #legend, #banner, #saved, #lookHint, .tip, .picker, #msg, #notice, #fps) { zoom: var(--ui); }
 #nums span.sm { font-size: calc(12px * var(--ui)); }
 #padcur { scale: var(--ui); transform-origin: 0 0; }
+/* 처음 맞추기: 검은 바탕 위의 밝기 무늬 */
+.shades { display: flex; gap: 14px; margin: 0 16px 14px; padding: 16px 18px 12px; background: #000; border: 1px solid #3a2c74; }
+.shades span { display: grid; justify-items: center; gap: 12px; width: 96px; font-size: 13px; color: #a79fd6; } .shades i { width: 34px; height: 34px; transform: rotate(45deg); }
