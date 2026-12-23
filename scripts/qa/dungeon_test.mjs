@@ -268,6 +268,8 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
     q = step(step(step(q, { t: 'fit', item: 'm1' }, ctx), { t: 'plug', chip: null, part: 'arm' }, ctx), { t: 'setSave', i: 1 }, ctx);
     const u = step(q, { t: 'setUse', i: 0 }, ctx), v = step(u, { t: 'setUse', i: 1 }, ctx);
     ok(u.gear.arm.id === A && u.gear.arm.chips[0] === 'k1' && u.gear.bag.length === 3 && v.gear.arm.id === 'm1' && !v.gear.arm.chips.length && v.gear.bag.length === 3, '세트로 갈아입으면 부품과 칩이 그대로 돌아오고 물건 수는 그대로');
+    const c2 = structuredClone(u); c2.chips.push({ id: 'k2', attr: '물', grade: 0, up: 0 }); const sw = step(c2, { t: 'plug', chip: 'k2', part: 'arm' }, ctx), out = step(sw, { t: 'plug', chip: 'k2', part: 'arm', off: true }, ctx);
+    ok(sw.gear.arm.chips.join() === 'k2' && !out.gear.arm.chips.length && out.chips.length === 2, '다른 칩을 꽂으면 바뀌고, 빼면 칩은 가방에 남는다');
     const lost = step(u, { t: 'merge', ids: ['m1', 'm2', 'm3'] }, ctx); ok(lost.gear.bag.length === 3, '세트에 담은 것은 합성에 쓰이지 않음');
     const inb = structuredClone(u); inb.mode = 'rift'; ok(step(inb, { t: 'setUse', i: 1 }, ctx).gear.arm.id === A && step(u, { t: 'setUse', i: 2 }, ctx).gear.arm.id === A, '건물 안에서는 갈아입지 못하고, 빈 세트는 아무 일도 없음');
   }

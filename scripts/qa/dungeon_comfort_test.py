@@ -179,6 +179,14 @@ with sync_playwright() as p:
     key("Escape"); wiped = js("[document.querySelector('.hq').value, document.activeElement.className]"); key("Escape"); js("[...document.querySelectorAll('.hbar button')].find(b => b.textContent === '싸우기').click()"); g1 = js("[...document.querySelectorAll('.helplist .t')].map(e => e.textContent)"); js("document.querySelector('.hbar button').click()")
     check("Esc 는 글자를 먼저 지우고, 갈래를 고르면 그것만 보임", wiped == ["", "hq"] and g1 == ["싸우기"], (wiped, g1)); key("Escape")
 
+    # ── 칩: 눌러 집고 부품을 눌러 꽂기, 꽂은 칩을 눌러 빼기 ──
+    js("window.__dungeon.patch(st => { window.__ch = st.chips; st.chips = [...st.chips, { id: 'cp1', attr: '물', grade: 0, up: 0 }]; return st; })"); key("i"); ARM = "window.__dungeon.state.gear.arm.chips"; was_c = js(f"structuredClone({ARM})")
+    page.click(".grid [data-id=cp1]"); frames(); hold1 = js("[!!document.querySelector('.held'), document.querySelector('.eq[data-slot=arm] .lbl').textContent, document.querySelector('.armhint')?.textContent || '']"); key("Escape"); hold2 = js("[!!document.querySelector('.held'), document.querySelector('#panelR').hidden]"); page.wait_for_timeout(400)
+    page.click(".grid [data-id=cp1]"); frames(); page.click(".eq[data-slot=arm] .item"); frames(); on1 = js(f"[{ARM}.join(), !!document.querySelector('.eq[data-slot=arm] .sock[data-id=cp1]'), !!document.querySelector('.grid [data-id=cp1]')]"); page.wait_for_timeout(400)
+    page.click(".eq[data-slot=arm] .sock"); frames(); off1 = js(f"[{ARM}.length, !!document.querySelector('.grid [data-id=cp1]')]")
+    check("칩을 눌러 집고 부품을 누르면 꽂히고, 꽂은 칩을 누르면 빠짐", hold1[0] and "공격" in hold1[1] and "물 칩" in hold1[2] and hold2 == [False, False] and on1 == ["cp1", True, False] and off1 == [0, True], (hold1, hold2, on1, off1))
+    js("a => window.__dungeon.patch(st => { st.chips = window.__ch; st.gear.arm.chips = a; return st; })", was_c); key("i")
+    hp = js("window.__dungeon.state.runner.hp"); js("window.__dungeon.patch(st => { st.gear.skin = { id: 'hpx', slot: 'skin', family: null, grade: 0, up: 1, chips: [] }; st.grow = { ...st.grow, 버티기: 0 }; st.runner.hp = 9999; return st; })"); frames(); ln = js("document.querySelector('#lifeNum').textContent").split(" / "); check("체력 수가 최대보다 크게 보이지 않음", ln[0] == ln[1], ln); js("h => window.__dungeon.patch(st => { st.runner.hp = h; return st; })", hp)
     # ── 물건이 많을 때 ──
     js("window.__dungeon.patch(st => { window.__few = st.gear.bag; st.gear.bag = [...st.gear.bag, ...Array.from({ length: 30 }, (_, i) => ({ id: 'q' + i, slot: 'skin', family: null, grade: i % 3, up: i % 4, chips: [], lock: true }))]; return st; })"); key("i"); far = js("(() => { const p = document.querySelector('#panelR'), c = document.querySelector('#panelR .currency'), g = () => c.getBoundingClientRect().bottom - p.getBoundingClientRect().bottom, a = g(); p.scrollTop = 9999; return [p.scrollHeight > p.clientHeight, a, g()]; })()")
     if os.environ.get("SHOT16"): page.screenshot(path=os.environ["SHOT16"])

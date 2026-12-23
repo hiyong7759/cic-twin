@@ -445,6 +445,7 @@ export function step(state, action, ctx) {
       if (!ok(menuOk, '건물 안에서는 바꿀 수 없음')) break;
       const part = s.gear[a.part]; if (!ok(part, '없는 부위')) break;
       for (const k of D.PARTS) if (s.gear[k]) s.gear[k].chips = s.gear[k].chips.filter((c) => c !== a.chip);
+      if (a.off) break;                                                 // 이 칩만 뺀다
       if (a.chip && s.chips.some((c) => c.id === a.chip)) part.chips = [a.chip].concat(part.chips.filter((c) => c !== a.chip)).slice(0, C['ger.chip_slots']);
       else part.chips = [];
       break;

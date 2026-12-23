@@ -61,6 +61,7 @@ const mouse = { x: innerWidth / 2, y: innerHeight / 2, gx: 0, gy: 0, overUi: fal
 let groundTip = null;   // 지금 설명을 띄운 바닥 장비 id
 const stage = { saves: [], bad: [], pick: null, show: null, get saved() { return this.saves[slotNow()] || null; } };   // 첫 화면 뒤에 보일 도시와, 이어할 저장
 let pendDodge = false, pendFlask = null, armedUpgrade = false, drag = null;
+let heldChip = null, chipAt = -999;   // 집은 속성 칩: 누르면 집고, 꽂을 부품을 누르면 꽂힌다. 끌어 놓기만 되던 때는 눌러도 반응이 없어 칩을 모으고도 못 꽂았다(GER-13)
 
 boot().catch((e) => { const m = $('#msg'); m.classList.add('bad'); m.querySelector('.lt').replaceChildren('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요. 진행은 지워지지 않습니다.', el('small', {}, String(e?.message || e)), el('button', { on: () => location.reload() }, '다시 시도')); m.querySelector('button').focus(); console.error(e); });
 // 불러오는 화면: 막대와 도움말 한 줄. 도움말은 이 게임에서 실제로 그런 것만 적는다
@@ -596,7 +597,7 @@ function bindInput() {
   cv.addEventListener('pointerdown', press);
   function press(e) {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
-    if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
+    if (armedUpgrade || heldChip) { armedUpgrade = false; heldChip = null; renderPanels(); }
     hidePicker();
     if (looking() && !view.bigMap) { lookLock(); if (k === 'LMB' && lookLocked() && (npcNear() || doorHere() || lootNear())) pickKey(); return; }   // 도시에서 뒤따라갈 때 클릭은 앞의 사람·문·물건
     if (view.bigMap && state.mode === 'field' && view.mapAt(e.clientX, e.clientY)) { mapDrag = { k, x: e.clientX, y: e.clientY, on: false }; cv.setPointerCapture(e.pointerId); return; }
@@ -839,7 +840,8 @@ function coachTick() {
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
     move: !fight, look: !fight && looking(), low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
-    fight, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0 };
+    fight, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0,
+    chip: !fight && state.chips.length > 0 && !['arm', 'skin', 'nerve'].some((k) => state.gear[k]?.chips?.length) };
   const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
   const [t, x, xp] = COACH[id]; coach.id = id; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.from = now; coach.did = COACH_DO[id]?.() || null; coach.until = now + (coach.did ? 60000 : 9000); coach.next = coach.until + 5000; box.classList.remove('did');
   box.replaceChildren(el('b', {}, t), el('p', {}, ...rich((dev.pad && xp) || x))); box.hidden = false; SFX.ui();
@@ -869,7 +871,7 @@ function renderHud(force) {
   const R = state.runner, mh = maxHp(state, ctx), mm = maxMp(state, ctx), C = ctx.C;
   $('#lifeFill').style.height = Math.max(0, R.hp / mh * 100) + '%';
   $('#vig').classList.toggle('low', state.mode === 'rift' && R.hp > 0 && R.hp / mh < 0.3);   // 안전한 도시에서는 다그치지 않는다
-  $('#lifeNum').textContent = `${Math.max(0, Math.ceil(R.hp))} / ${Math.round(mh)}`;
+  $('#lifeNum').textContent = `${Math.min(Math.round(mh), Math.max(0, Math.ceil(R.hp)))} / ${Math.round(mh)}`;   // 소수점 때문에 「136/135」가 되지 않게
   $('#manaFill').style.height = Math.max(0, (R.mp ?? mm) / mm * 100) + '%';
   $('#manaNum').textContent = `${Math.floor(R.mp ?? mm)} / ${mm}`;
   for (const k of [0, 1]) {
@@ -1085,7 +1087,7 @@ const SIDE8 = ['동', '북동', '북', '북서', '서', '남서', '남', '남동
 const whereTo = (g) => { const R = state.runner, dx = g.x - R.x, dy = g.y - R.y; return `${SIDE8[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]}쪽으로 ${Math.round(Math.hypot(dx, dy))} m`; };
 // 말을 걸면 지금 내 형편을 함께 말해 준다: 공방은 강화할 수 있는 것, 쉼터는 닳은 것 — 창을 열어 봐야 아는 헛걸음이 없게
 function npcSay(n) {
-  if (n.role === '쉼터') { const R = state.runner, F = ctx.C['cbt.flask_max'], hp = maxHp(state, ctx), [a, b] = (R.flasks || [0, 0]).map(Math.floor); return R.hp >= hp && a >= F && b >= F ? '지금은 체력도 물약도 다 차 있네.' : `지금 체력 ${Math.floor(R.hp)} / ${hp}, 물약은 ${a}모금과 ${b}모금 남았네.`; }
+  if (n.role === '쉼터') { const R = state.runner, F = ctx.C['cbt.flask_max'], hp = Math.round(maxHp(state, ctx)), [a, b] = (R.flasks || [0, 0]).map(Math.floor); return R.hp >= hp && a >= F && b >= F ? '지금은 체력도 물약도 다 차 있네.' : `지금 체력 ${Math.floor(R.hp)} / ${hp}, 물약은 ${a}모금과 ${b}모금 남았네.`; }
   if (n.role !== '공방') return '';
   const on = ['arm', 'skin', 'nerve'].filter((k) => state.gear[k]), can = on.filter((k) => canUp(state.gear[k])).map((k) => PART_NAME[k]), bag = allItems().filter(canUp).length;
   if (can.length || bag) return `지금 강화할 수 있는 것: ${[...(can.length ? [`끼운 ${can.join(', ')}`] : []), ...(bag ? [`가방의 ${bag}개`] : [])].join(' / ')}.`;
@@ -1213,17 +1215,17 @@ let bagShow = 'all';   // 가방에서 골라 볼 종류. 닫으면 모두로 �
 const sawBag = () => { bagShow = 'all'; if (openR && state) for (const x of allItems()) seenItem.add(x.id); };   // 가방을 닫으면 새 물건 표시를 거둔다
 // 손에 든 것(끌던 물건, 집은 크롬)부터 내려놓는다. 들고 있던 것이 있었으면 true — 창은 닫지 않는다
 function letGo() {
-  if (!drag && !armedUpgrade) return false;
-  if (drag) { drag.el.remove(); drag = null; for (const b of document.querySelectorAll('.eq.drop')) b.classList.remove('drop'); } armedUpgrade = false; SFX.ui(); renderPanels(); return true;
+  if (!drag && !armedUpgrade && !heldChip) return false;
+  if (drag) { drag.el.remove(); drag = null; for (const b of document.querySelectorAll('.eq.drop')) b.classList.remove('drop'); } armedUpgrade = false; heldChip = null; SFX.ui(); renderPanels(); return true;
 }
 const canUp = (it) => { const c = upgradeCost(state, ctx, it); return it.up < ctx.C['ger.max_upgrade'] && state.credit >= c.credit && Object.values(state.materials).reduce((n, v) => n + Math.floor(v), 0) >= c.mat; };
 function armUp() {   // 크롬 집기: 강화할 수 있는 것이 하나도 없으면 집지 않고 까닭을 말한다
   if (armedUpgrade) return letGo();
   if (state.mode !== 'field') return toast('강화는 도시에서만 할 수 있다', 'warn');
   if (![...['arm', 'skin', 'nerve'].map((k) => state.gear[k]).filter(Boolean), ...allItems()].some(canUp)) return toast('지금 가진 크롬과 재료로 강화할 수 있는 것이 없다', 'warn');
-  armedUpgrade = true; SFX.ui(); renderPanels();
+  armedUpgrade = true; heldChip = null; SFX.ui(); renderPanels();
 }
-function closePanels() { sawBag(); if (openL || openR) SFX.panel(false); openL = openR = null; rebindPad = null; armedUpgrade = false; renderPanels(); hideTip(); }
+function closePanels() { sawBag(); if (openL || openR) SFX.panel(false); openL = openR = null; rebindPad = null; armedUpgrade = false; heldChip = null; renderPanels(); hideTip(); }
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR; document.body.classList.toggle('haveL', !!openL); document.body.classList.toggle('haveR', !!openR);   // 안내 카드·주운 물건 알림이 창을 비켜 선다
@@ -1298,7 +1300,7 @@ function openPicker(i, anchor) {
 }
 function hidePicker() { $('#picker').hidden = true; }
 
-// 가방·장비(I): 개조 부위 셋 + 칸 나뉜 가방 + 재화. 부품·칩은 끌어서 끼우고(GER-01, GER-13), 크롬을 오른쪽 단추로 집고 물건을 누르면 강화(GER-08)
+// 가방·장비(I): 개조 부위 셋 + 칸 나뉜 가방 + 재화. 부품은 누르거나 끌어서 끼우고, 칩은 눌러 집어 부품에 꽂고 꽂은 것을 누르면 뺀다(GER-01, GER-13), 크롬을 오른쪽 단추로 집고 물건을 누르면 강화(GER-08)
 // 칸 크기는 창에 맞춘다: 몸 그림(7칸 높이)·가방 12×5·재화가 옆 창 안에 한 번에 들어오게(28~42 px)
 let CELL = 38;
 // 표시 크기: 자동이면 높이 1000 px 를 1배로 보고 큰 화면일수록 키운다. 고른 값도 화면 밖으로 넘치지 않을 만큼만 쓴다
@@ -1321,13 +1323,14 @@ const BODY = `<svg viewBox="0 0 1200 700" aria-hidden="true"><g fill="#1b1244" s
 const coins = (v) => (v >= 1e5 ? Math.floor(v / 1e4) + '만' : String(Math.floor(v)));   // 재화 칸에 들어가는 길이로
 function invPanel() {
   fitCell();
-  const out = [head('가방', () => { openR = null; armedUpgrade = false; renderPanels(); })];
+  const out = [head('가방', () => { openR = null; armedUpgrade = false; heldChip = null; renderPanels(); })];
+  const hc = heldChip && state.mode === 'field' && !['arm', 'skin', 'nerve'].some((k) => state.gear[k]?.chips.includes(heldChip)) ? state.chips.find((c) => c.id === heldChip) : null; if (!hc) heldChip = null;
   const bn = busyNote(); if (bn) out.push(el('p', { class: 'warn', style: 'text-align:center' }, bn));
   // 장비 칸
   const paper = el('div', { class: 'paper', style: `width:${12 * CELL}px;height:${7 * CELL}px` }); paper.innerHTML = BODY;
   for (const [slot, [x, y, w, h]] of Object.entries(PAPER)) {
-    const p = state.gear[slot], box = el('div', { class: 'eq', 'data-slot': slot, style: `left:${x * CELL}px;top:${y * CELL}px;width:${w * CELL + 6}px;height:${h * CELL + 6}px` }, el('span', { class: 'lbl' }, PART_NAME[slot]));
-    if (p) box.append(itemEl(p, 'part', true, { left: 3, top: 3, w: w * CELL, h: h * CELL }));
+    const p = state.gear[slot], box = el('div', { class: 'eq' + (hc && p ? ' take' : ''), 'data-slot': slot, style: `left:${x * CELL}px;top:${y * CELL}px;width:${w * CELL + 6}px;height:${h * CELL + 6}px` }, el('span', { class: 'lbl' }, hc && p ? `${PART_NAME[slot]} — ${CHIP_DOES[slot]}` : PART_NAME[slot]));
+    if (p) box.append(itemEl(p, 'part', true, { left: 3, top: 3, w: w * CELL, h: h * CELL }), ...(p.chips || []).map((id) => state.chips.find((c) => c.id === id)).filter(Boolean).map((c, i) => { const q = Math.max(24, Math.round(CELL * 0.8)), e = itemEl(c, 'chip', true, { left: w * CELL - q + 12, top: h * CELL - q + 12 - i * q, w: q, h: q }); e.classList.add('sock'); return e; }));   // 꽂은 칩은 그림으로 보이고, 누르면 빠진다
     else box.append(...pic(partArt({ slot, family: '날' })).childNodes);   // 빈 칸: 무엇이 들어가는지 흐린 그림
     paper.append(box);
   }
@@ -1358,6 +1361,7 @@ function invPanel() {
   const N = ctx.C['ger.merge_n'], merges = mergeSets();
   const foot = el('div', { class: 'foot' });   // 합성 단추와 재화는 한 덩어리로 창 아래에 붙는다(물건이 많아 굴려도 늘 보임)
   if (armedUpgrade) foot.append(el('p', { class: 'armhint' }, ...rich('강화할 부품·칩을 누른다. 흐린 것은 지금 강화할 수 없다 · {back} 내려놓기')));
+  else if (hc) foot.append(el('p', { class: 'armhint' }, ...rich(`「${hc.attr} 칩」을 꽂을 부품을 누른다 · {back} 내려놓기`)));
   else if (merges.length) {
     const box = el('div', { class: 'merge' }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
     if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); } renderPanels(); } }, `한 번에 모두 (${sets}번)`));
@@ -1379,7 +1383,7 @@ function invPanel() {
   chrome.addEventListener('mouseleave', hideTip);
   cur.append(chrome, ...ATTRS.map((a) => el('div', { class: 'cur' }, pic(matArt(a), ''), el('b', {}, coins(state.materials[a] || 0)), el('small', {}, a + ' 재료'))));
   foot.append(cur); out.push(foot);
-  out.push(el('p', { style: 'margin-top:14px' }, '부품은 누르거나 끌어서 끼운다. 칩은 끌어서 끼운 부품 위에 놓으면 꽂힌다 — 팔은 공격 속성, 피부·골격은 막기, 신경은 키우기. 잠근 것은 합성에 쓰이지 않는다.'));
+  out.push(el('p', { style: 'margin-top:14px' }, '부품은 누르거나 끌어서 끼운다. 칩은 눌러 집은 다음 부품을 누르면 꽂힌다 — 팔은 공격 속성, 피부·골격은 막기, 신경은 키우기. 잠근 것은 합성에 쓰이지 않는다.'));
   return out;
 }
 let armedSet = false;
@@ -1411,14 +1415,15 @@ function fitSay(id, was) {
   const old = was[now.slot]; SFX.stamp(); rumble(0.1, 0.4, 90); lit(id);
   toast(`${PART_NAME[now.slot]} 부품을 끼웠다${change(old, now)}${old?.family && now.family && old.family !== now.family ? ` · 계열 ${old.family} → ${now.family}` : ''}`);
 }
-function plugSay(a) { const p = state.gear[a.part], c = state.chips.find((q) => q.id === a.chip); if (!c || !p?.chips?.includes(c.id)) return; SFX.stamp(); lit(p.id); toast(`${PART_NAME[a.part]}에 ${c.attr} 칩을 꽂았다`); }
+const CHIP_DOES = { arm: '공격', skin: '막기', nerve: '키우기' };   // 같은 칩이 부위마다 하는 일(GER-13)
+function plugSay(a) { if (a.off) { const c = state.chips.find((q) => q.id === a.chip); if (c && state.mode === 'field') { SFX.ui(); toast(`${c.attr} 칩을 빼서 가방에 넣었다`); } return; } const p = state.gear[a.part], c = state.chips.find((q) => q.id === a.chip); if (!c || !p?.chips?.includes(c.id)) return; SFX.stamp(); lit(p.id); toast(`${PART_NAME[a.part]}에 ${c.attr} 칩을 꽂았다 — ${CHIP_DOES[a.part]}`); }
 // 가리킨 물건에 바로 하기: 잠그기(오른쪽 클릭·패드 X), 강화(Shift+클릭·패드 Y)
 function itemKey(it, what) { act({ t: what, item: it.id }); if (what === 'lock') { SFX.ui(); } renderPanels(); }
 function itemEl(it, kind, fitted, box) {
   const g = it.grade || 0;
   const e = el('div', { class: `item g${g}${kind === 'chip' ? ' chip' : ''}`, 'data-id': it.id, style: `left:${box.left}px;top:${box.top}px;width:${box.w}px;height:${box.h}px` });
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
-  if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`));
+  if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`)); if (it.id === heldChip) e.classList.add('held');
   if (armedUpgrade && !canUp(it)) e.classList.add('nope');
   { const k = performance.now() - glow.t; if (glow.id === it.id && k < 900) { e.classList.add('lit'); e.style.animationDelay = -k + 'ms'; } }
   e.item = it; if (it.lock) e.append(pic(art('잠김'), 'lk')); if (!fitted && !seenItem.has(it.id)) e.classList.add('fresh');
@@ -1433,8 +1438,9 @@ function itemEl(it, kind, fitted, box) {
     ev.stopPropagation();
     if (ev.shiftKey) return itemKey(it, 'upgrade');
     if (armedUpgrade) { armedUpgrade = false; act({ t: 'upgrade', item: it.id }); renderPanels(); return; }
+    if (fitted && heldChip) { const c = heldChip; heldChip = null; act({ t: 'plug', chip: c, part: e.closest('.eq').dataset.slot }); return renderPanels(); }
     if (fitted && kind === 'part') return;
-    drag = { it, kind, el: e.cloneNode(true), sx: ev.clientX, sy: ev.clientY, moved: false };
+    drag = { it, kind, sock: fitted && e.closest('.eq').dataset.slot, el: e.cloneNode(true), sx: ev.clientX, sy: ev.clientY, moved: false };
     drag.el.style.cssText += ';position:fixed;pointer-events:none;z-index:30;opacity:.85;zoom:' + UI;
     hideTip();
   });
@@ -1455,9 +1461,15 @@ function endDrag(e) {
   const d = drag; drag = null; d.el.remove();
   const target = [...document.querySelectorAll('.eq')].find((b) => inside(b, e));
   // 누르기만 해도 끼움. 벗은 것이 같은 칸에 놓이므로, 두 번 누르는 버릇이 있으면 도로 벗지 않게 잇단 누름은 한 번으로 친다
-  if (!d.moved) { const now = performance.now(); if (d.kind === 'part' && now - fitAt > 350) { act({ t: 'fit', item: d.it.id }); fitAt = now; } renderPanels(); return; }
+  const now = performance.now(), off = () => act({ t: 'plug', chip: d.it.id, part: d.sock, off: true });
+  if (!d.moved) {
+    if (d.kind === 'part') { if (now - fitAt > 350) { act({ t: 'fit', item: d.it.id }); fitAt = now; } }
+    else if (now - chipAt > 350) { chipAt = now; if (d.sock) off(); else if (state.mode !== 'field') act({ t: 'plug', chip: d.it.id, part: 'arm' }); else { heldChip = heldChip === d.it.id ? null : d.it.id; SFX.ui(); } }   // 건물 안이면 엔진이 까닭을 말한다
+    renderPanels(); return;
+  }
   if (target && d.kind === 'part' && target.dataset.slot === d.it.slot) act({ t: 'fit', item: d.it.id });
-  else if (target && d.kind === 'chip') act({ t: 'plug', chip: d.it.id, part: target.dataset.slot });
+  else if (target && d.kind === 'chip') { heldChip = null; if (target.dataset.slot !== d.sock) act({ t: 'plug', chip: d.it.id, part: target.dataset.slot }); }
+  else if (d.sock) off();   // 꽂은 칩을 밖으로 끌어내면 빠진다
   renderPanels();
 }
 // 부품 하나가 주는 수: 팔은 강도, 피부·골격은 최대 체력. 신경과 칩은 수로 보일 것이 없다
@@ -1476,7 +1488,7 @@ function itemTip(it, kind, fitted) {
   const C = ctx.C, g = it.grade || 0;
   if (kind === 'chip') {
     const where = ['arm', 'skin', 'nerve'].find((k) => state.gear[k]?.chips.includes(it.id));
-    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ['d', '피부·골격: 이 속성을 막음'], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', where ? '' : '끌어서 끼운 부품에 놓으면 꽂힌다']].filter((r) => r && r[1] !== '') };
+    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ['d', '피부·골격: 이 속성을 막음'], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', fitted ? `${dev.pad ? '{ok}' : '누르면'} 빼서 가방에 넣기` : dev.pad ? '{ok} 집기 → 꽂을 부품에서 {ok}' : '눌러 집거나 끌어서 부품에 꽂기']].filter((r) => r && r[1] !== '') };
   }
   const power = (q) => q ? C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up) : 0;
   const pw = power(it);

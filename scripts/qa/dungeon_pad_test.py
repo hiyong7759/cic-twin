@@ -100,6 +100,13 @@ with sync_playwright() as p:
         check("끌면 맞는 칸이 하이라이트", until("!!document.querySelector('.eq.drop')", 20))
         page.evaluate("window.__pad.buttons[0].pressed=false")
         check("A 를 놓으면 부품이 끼워짐", until("!!window.__dungeon.state.gear.skin", 20))
+    # 칩: A 로 집고 꽂을 부품에서 A. 꽂은 칩에서 A 를 누르면 빠진다
+    page.evaluate("() => window.__dungeon.patch(st => { st.chips.push({ id: 'pc1', attr: '물', grade: 0, up: 0 }); return st; })"); press(1, done="document.querySelector('#panelR').hidden"); press(12, done="!document.querySelector('#panelR').hidden && !!document.querySelector('.grid [data-id=pc1]')")
+    mid = lambda q: page.evaluate("q => { const b = document.querySelector(q).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }", q)
+    goto(mid('.grid [data-id=pc1]')); press(0); until("!!document.querySelector('.eq.take')", 20); goto(mid('.eq[data-slot=arm]')); press(0, done="window.__dungeon.state.gear.arm.chips[0] === 'pc1'"); inn = page.evaluate("window.__dungeon.state.gear.arm.chips[0] === 'pc1'")
+    if inn: page.wait_for_timeout(400); goto(mid('.eq[data-slot=arm] .sock')); press(0); until("!window.__dungeon.state.gear.arm.chips.length", 20)
+    check("칩을 A 로 집어 부품에 꽂고, 꽂은 칩에서 A 를 누르면 빠짐", inn and page.evaluate("!window.__dungeon.state.gear.arm.chips.length"))
+    page.evaluate("() => window.__dungeon.patch(st => { st.chips = st.chips.filter(c => c.id !== 'pc1'); return st; })")
     press(1, done="document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden")
     check("B 로 창 닫힘", page.evaluate("document.querySelector('#panelR').hidden && document.querySelector('#panelL').hidden"))
     L = "document.querySelector('#panelL')"
