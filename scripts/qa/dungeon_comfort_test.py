@@ -188,6 +188,12 @@ with sync_playwright() as p:
     seen = js("(() => new Promise(done => { const g = window.__dungeon.view.og, f = g.fillText, L = []; g.fillText = function (t, ...a) { L.push(t); return f.call(this, t, ...a); }; window.__dungeon.view.hoverRift = null; requestAnimationFrame(() => requestAnimationFrame(() => { g.fillText = f; done(L); })); }))()")
     doors = [t for t in seen if "등급 · " in t]; check("큰 지도의 문에 등급과 여유·알맞음·벅참이 보임", any("벅참" in t for t in doors) and any("여유" in t or "알맞음" in t for t in doors) and "지금은 벅찬 문" in seen, doors[:6]); key("Tab"); frames()
 
+    # ── 소식꾼이 길을 찍어 줌 ──
+    js("(async () => { const g = await import('/dungeon/engine/game.js'), n = g.npcSpots(window.__dungeon.ctx).find(q => q.role === '소식'); window.__was = [window.__dungeon.state.runner.x, window.__dungeon.state.runner.y]; window.__dungeon.patch(s => { s.runner.x = n.x; s.runner.y = n.y - 2; return s; }); })()"); frames(); key("f"); frames()
+    say = js("document.querySelector('#center').innerText"); low = js("document.querySelector('#center').getBoundingClientRect().top / innerHeight"); key("Enter"); mk = js("window.__dungeon.view.mark"); door = js("window.__dungeon.state.places.some(p => window.__dungeon.view.mark && Math.hypot((p.x ?? p.door?.[0]) - window.__dungeon.view.mark.x, (p.y ?? p.door?.[1]) - window.__dungeon.view.mark.y) < 3)")
+    check("소식꾼이 방향과 거리를 말하고 그 문까지 길을 찍어 줌", "쪽으로" in say and mk is not None and door and low > 0.4, (say, mk, door, low))
+    js("(() => { window.__dungeon.view.mark = null; localStorage.removeItem('dungeon.mark0'); window.__dungeon.patch(s => { [s.runner.x, s.runner.y] = window.__was; return s; }); })()"); frames()
+
     # ── 마우스 표시 ──
     CUR = "(() => { const c = getComputedStyle(document.querySelector('#view')).cursor, m = c.match(/width%3D%22(\\d+)%22/); return [c.split(',').pop().trim(), m ? +m[1] : 0]; })()"; c0 = js(CUR)
     js("window.__o = import('/dungeon/options.js')"); js("(async () => (await window.__o).setOpt('cur', 'huge'))()"); c1 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'sys'))()"); c2 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'mid'))()")

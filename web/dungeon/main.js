@@ -909,14 +909,19 @@ function riftBox(r) {
     el('p', {}, '이 거리가 변형된 공간으로 들어간다. 나올 때까지 장비·스킬 칸을 바꿀 수 없고, 입구로 돌아오면 언제든 나갈 수 있다.'),
     el('div', { class: 'row' }, tiers.map((t) => { const lock = t > state.openTier; return el('button', { class: 'tier primary', disabled: lock, 'aria-label': `${t}등급 ${lock ? '잠김' : '들어가기'}`, on: () => { closeCenter(); act({ t: 'enter', rift: r.id, tier: t }); } }, lock ? pic(art('잠김'), '') : el('b', {}, String(t)), el('small', {}, lock ? `${t}등급 잠김` : '등급 들어가기')); })));
 }
-// 동네 사람 대화 창: 공방 = 가방 열기, 쉼터 = 쉬기(체력·물약 채움), 소식 = 가까운 균열 알려 주기
+// 동네 사람 대화 창: 공방 = 가방 열기, 쉼터 = 쉬기(체력·물약 채움), 소식 = 가까운 문과 지금 힘에 맞는 문을 알려 주고 길을 찍어 준다.
+// 말하는 사람의 얼굴을 가리지 않게 화면 아래쪽에 뜬다(style.css)
+const SIDE8 = ['동', '북동', '북', '북서', '서', '남서', '남', '남동'];
+const whereTo = (g) => { const R = state.runner, dx = g.x - R.x, dy = g.y - R.y; return `${SIDE8[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]}쪽으로 ${Math.round(Math.hypot(dx, dy))} m`; };
 function npcBox(n) {
-  const near = nearGate(state, state.runner.x, state.runner.y);
+  const R = state.runner, near = nearGate(state, R.x, R.y), away = (g) => Math.hypot(g.x - R.x, g.y - R.y);
+  const fit = near?.kind ? gatesOf(state).filter((g) => g.found && fitOf(state, ctx, g.tier) === '알맞음').sort((a, b) => away(a) - away(b))[0] : null, two = fit && fit.id !== near.id;
+  const go = (g, t, cls) => el('button', { class: cls, on: () => { closeCenter(); setMark({ x: g.x, y: g.y }); toast(`${gateName(g)}까지 길을 표시했다 — 흰 화살표를 따라간다`); } }, t);
   const btns = n.role === '공방' ? [el('button', { class: 'primary', on: () => { closeCenter(); if (!openR) togglePanel('inv'); } }, '부품 손보기 (가방)')]
     : n.role === '쉼터' ? [el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'talk', npc: n.id }); } }, '쉬기 — 체력·물약 채움')]
-    : [el('button', { class: 'primary', on: () => closeCenter() }, '고마워')];
-  const news = n.role === '소식' && near ? el('p', {}, `가장 가까운 불 켜진 문은 「${gateName(near)}」, ${Math.round(Math.hypot(near.x - state.runner.x, near.y - state.runner.y))} m 쪽이야. 속성은 ${near.attr || '섞임'}.`) : null;
-  center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
+    : near ? [go(near, two ? '가까운 문 길 표시' : '길 표시', two ? '' : 'primary'), two ? go(fit, '알맞은 문 길 표시', 'primary') : null] : [];
+  const news = n.role === '소식' && near ? [el('p', {}, `제일 가까운 불 켜진 문은 「${gateName(near)}」, ${whereTo(near)}야.`), two ? el('p', {}, `지금 네 힘에는 「${gateName(fit)}」이 알맞아. ${whereTo(fit)}.`) : null] : [];
+  center('npc', el('h2', {}, n.name), el('p', { class: 'role' }, n.role), el('p', {}, n.line), ...news, el('div', { class: 'row' }, ...btns, el('button', { on: () => closeCenter() }, '닫기')));
 }
 // 바로 입장(CTY-09, 테스트 기간): 걸어가지 않고 등급만 골라 들어간다. 끝난 판·쓰러진 판에서도 열려 도시로 나가지 않고 이어서 한다
 const canQuick = () => !!ctx.C['rsh.test_open'] && !!state && !opening && (state.mode === 'field' || (isRush(state) && (state.run.dead || state.run.opened)));

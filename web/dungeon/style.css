@@ -260,6 +260,8 @@ kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box
 .picker { position: fixed; z-index: 15; background: #0d0824; border: 1px solid #9a88e8; box-shadow: 0 0 0 4px rgba(9,5,26,.95), 0 8px 30px #000; padding: 10px; display: grid; grid-template-columns: repeat(4, 56px); gap: 7px; }
 .picker .none { grid-column: 1 / -1; font-size: 13px; }
 
+.centerbox[data-kind="npc"] { top: auto; bottom: 64px; transform: translateX(-50%); }   /* 대화: 말하는 사람의 얼굴이 보이게 아래에 */
+body:has(.centerbox[data-kind="npc"]:not([hidden])) .menus { visibility: hidden; }
 #toasts { position: fixed; left: 0; right: 0; top: 19%; display: grid; justify-items: center; gap: 4px; pointer-events: none; z-index: 8; }
 .centerbox:not([hidden]) ~ #toasts { top: auto; bottom: 21%; }   /* 가운데 창이 떠 있으면 그 아래로 — 창 제목을 덮지 않게 */
 #toasts div { padding: 6px 40px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 0 #000; background: linear-gradient(90deg, transparent, rgba(6,3,16,.9) 15% 85%, transparent); animation: tin 2.6s forwards; max-width: calc(60 * var(--vw)); text-align: center; }
