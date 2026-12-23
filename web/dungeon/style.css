@@ -189,9 +189,12 @@ body.haveR #saved { right: calc(min(570px, calc(42 * var(--vw))) + 26px); }
 .merge button { border-color: currentColor; padding: 5px 9px; }
 
 /* 스킬: 가진 것은 큰 줄, 아직 없는 것은 두 칸짜리 작은 줄 */
-.skrow { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 9px 12px; margin-bottom: 6px; border-left: 3px solid var(--c, #6a56b8); background: linear-gradient(90deg, color-mix(in srgb, var(--c, #6a56b8) 16%, #120b2c), #120b2c 60%); }
-.skrow .slot { cursor: inherit; } .skrow.can { cursor: var(--cur-hit, pointer); } .skrow.can:hover { outline: 1px solid var(--c, #6a56b8); }
+.skrow { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 5px 12px; margin-bottom: 5px; border-left: 3px solid var(--c, #6a56b8); background: linear-gradient(90deg, color-mix(in srgb, var(--c, #6a56b8) 16%, #120b2c), #120b2c 60%); }
+.skrow .slot { cursor: inherit; width: 46px; height: 46px; } .skrow p { margin: 0; } .skrow.can { cursor: var(--cur-hit, pointer); } .skrow.can:hover { outline: 1px solid var(--c, #6a56b8); }
 .skrow .t { font-weight: 700; font-size: 15px; }
+.skgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; } .skrow.sm { grid-template-columns: 42px minmax(0, 1fr); gap: 10px; padding: 6px 10px; margin: 0; } .skrow.sm .slot { width: 42px; height: 42px; } .skrow.sm .t { font-size: 14px; } .skrow.sm p { font-size: 12px; margin: 0; }
+.duebox { border: 1px solid #ffe66b; padding: 9px 14px 11px; margin-bottom: 8px; background: rgba(255,230,107,.07); } .duebox p { margin: 0 0 7px; color: #ffe66b; } .duerow { display: flex; flex-wrap: wrap; gap: 6px; }
+.vrow { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0 2px; margin-top: 9px; border-top: 1px solid #3a2c74; } .vrow span { flex: 1 0 100%; font-weight: 700; } .vrow.due span { color: #ffe66b; }
 .skmini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .skmini > div { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 8px; background: #0f0926; border: 1px solid #2c2058; }
 .skmini > .can { cursor: var(--cur-hit, pointer); } .skmini > .can:hover { border-color: #6a56b8; } .skmini > .pinned { border-color: var(--cya); box-shadow: inset 3px 0 0 var(--cya); }
@@ -383,7 +386,7 @@ body.boxed #over { opacity: 0; transition: opacity .15s; }   /* 가운데 창 �
 
 /* 좁은 화면: 틀을 줄여 가운데 메뉴 줄 자리를 남긴다 */
 .compact { --orb: 118px; --dockh: 174px; } .compact .dock { height: 142px; } .compact .dock.left { padding-left: 70px; } .compact .dock.right { padding-right: 70px; } .compact .dock.left .plate { padding-left: 70px; padding-right: 24px; } .compact .dock.right .plate { padding-right: 68px; } .compact .fam .ic { height: 110px; } .compact .fam .ic svg { width: 88px; height: 88px; }
-.narrow .menus button { width: 30px; } .narrow .skmini, .narrow .cols { grid-template-columns: minmax(0, 1fr); }
+.narrow .menus button { width: 30px; } .narrow .skmini, .narrow .skgrid, .narrow .cols { grid-template-columns: minmax(0, 1fr); }
 /* 키울 카드(RSH-03): 뒤집히며 하나씩 들어오고, 고른 카드는 빛나며 앞으로, 나머지는 떨어진다. 카드마다 무엇이 달라지는지 그림이 움직여 보여 준다 */
 .centerbox.grow { min-width: 780px; max-width: 900px; overflow: visible; background: none; border: 0; box-shadow: none; padding: 0; perspective: 1400px; }
 .centerbox.grow::before { content: ""; position: fixed; inset: -100vh -100vw; z-index: -1; background: radial-gradient(ellipse at center, rgba(10,4,30,.55), rgba(4,2,14,.88) 60%); animation: g-dim .3s both; }

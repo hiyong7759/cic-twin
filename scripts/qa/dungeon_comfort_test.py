@@ -440,6 +440,16 @@ with sync_playwright() as p:
     js("window.__dungeon.act({ t: 'merge', ids: ['mg1', 'mg4', 'mg7'] })"); page.wait_for_timeout(100); mn = js("document.querySelector('#toasts').innerText")
     check("합성 단추가 한 줄이고 자세한 것은 설명에 있음", mg[0] < 48 and len(mg[1]) >= 4 and "3개를 합친다" in mt and "피부·골격 부품" in mn, [mg, mt, mn])
     key("i"); page.mouse.move(700, 500); js("(() => { const [g, c, m] = JSON.parse(window.__was); window.__dungeon.patch(s => { s.gear = g; s.credit = c; s.materials = m; return s; }); })()")
+    # 오래 키운 사람: 스킬이 열아홉이어도 두 화면 안에서 바꿔 끼우고, 끝까지 익힌 스킬에 다음 단계를 말하지 않으며, 고를 변형을 알려 준다
+    js("(() => { for (const x of document.querySelectorAll('#panelL .x, #panelR .x')) x.click(); })()"); js("window.__was2 = JSON.stringify([window.__dungeon.state.skills, window.__dungeon.state.equipped, window.__dungeon.state.jobs, window.__dungeon.state.jobVar, window.__dungeon.state.rank])")
+    js("""(async () => { const m = await import('/dungeon/engine/game.js'), D = window.__dungeon, C = D.ctx.C, J = C.tables.jobs, ids = [...Object.keys(m.emergeProgress(D.state, D.ctx)), ...J.map(j => j['스킬'])];
+      D.patch(s => { ids.forEach((id, i) => s.skills[id] = { level: i % 2 ? 3 : C['skl.max_level'], xp: 3, xpBy: {}, embodied: false, branch: null }); s.equipped = ids.slice(0, 2); s.jobs = { 레인메이커: 3 }; s.jobVar = {}; return s; }); })()"""); frames()
+    if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")
+    key("k"); sk = js("(() => { const L = document.querySelector('#panelL'); return [L.scrollHeight / L.clientHeight, document.querySelectorAll('.skrow.can').length, /10단계 · 다음 단계까지/.test(L.textContent), L.textContent.includes('끝까지 익혔다')]; })()"); key("k")
+    check("스킬이 열아홉이어도 스킬 창이 두 화면 안이고, 끝까지 익힌 것을 바르게 말함", sk[0] <= 2 and sk[1] == 19 and not sk[2] and sk[3], sk)
+    due = "document.querySelector('.menus [data-panel=job]').classList.contains('new')"; seen = until(due, 5); key("j"); btn = js("[...document.querySelectorAll('[data-due]')].map(e => e.dataset.due)"); js("document.querySelector('[data-due]').click()"); frames(); js("document.querySelector('#jobVar button').click()"); gone = until("!" + due, 5); key("j")
+    check("고를 수 있는 직업 변형을 단추에 알리고, 고르면 표시가 사라짐", seen and btn == ['레인메이커'] and gone and js("!!window.__dungeon.state.jobVar['레인메이커']"), [seen, btn, gone])
+    js("(() => { const [k, e, j, v, r] = JSON.parse(window.__was2); window.__dungeon.patch(s => { s.skills = k; s.equipped = e; s.jobs = j; s.jobVar = v; s.rank = r; return s; }); })()"); frames()
     # 건물 조사: 연 상자 수가 보이고, 지식 창이 모으는 방법을 알려 준다
     if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")
     js("(() => { for (const x of document.querySelectorAll('#panelL .x, #panelR .x')) x.click(); const D = window.__dungeon, b = D.ctx.city.buildings.find(b => b.doors.length && D.ctx.city.at(b.doors[0][0] - b.doors[0][2] * 2, b.doors[0][1] - b.doors[0][3] * 2) === b.id + 2 && !D.state.surveyed[b.id]), d = b.doors[0]; window.__b = b; D.patch(s => { s.runner.x = d[0] - d[2] * 2; s.runner.y = d[1] - d[3] * 2; return s; }); })()"); page.wait_for_timeout(600)
