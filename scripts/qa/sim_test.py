@@ -1,156 +1,221 @@
-"""/sim 설계 점검 — 축소판 한 판을 사람처럼 누르며, 설계(docs/sim/modules/scn.md · 화면 시안) 항목이 화면에 실제로 있는지 하나씩 확인한다.
+"""/sim 설계 점검 — 과제를 사람처럼 누르며, 설계(docs/sim/modules/scn.md) 항목이 화면에 실제로 있는지 하나씩 확인한다.
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
-스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
-사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT]
+네 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰
+사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
-import sys, os
+import json, os, subprocess, sys, time
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+ROOT = Path(__file__).resolve().parents[2]
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cic-qa/sim"
+PART = sys.argv[2] if len(sys.argv) > 2 else None
 os.makedirs(OUT, exist_ok=True)
-FAILS, OK = [], []
+URL = "http://localhost:8000/sim.html"
+FAILS, OK, errs = [], [], []
 def need(ok, msg):
     (OK if ok else FAILS).append(msg)
-    print(("  ✓ " if ok else "  ✗ ") + msg)
+    print(("  ✓ " if ok else "  ✗ ") + msg, flush=True)
 
-FIND = """(id) => { const S = window.__sim, W = innerWidth, H = innerHeight;
+if PART is None:                      # 토막을 셋씩 나란히 돌리고 결과를 모은다
+    subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
+    bad, parts = [], [["first", "late2", "mobile"], ["plan", "late1", "late3"]]
+    for pair in parts:
+        run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
+        for p, r in run:
+            print(f"── {p}\n" + r.communicate()[0], end="")
+            if r.returncode: bad.append(p)
+    sys.exit("실패한 토막: " + ", ".join(bad) if bad else 0)
+
+FIND = """(id) => { const S = window.__sim, W = innerWidth, H = innerHeight, left = W < 700 ? 60 : 160, right = W < 700 ? 60 : 340;
   for (const b of S.placeable(id)) { const p = S.blockScreen(b); if (!p) continue;
-    if (p[0] < 120 || p[0] > W - 340 || p[1] < 130 || p[1] > H - 200) continue;
+    if (p[0] < left || p[0] > W - right || p[1] < 180 || p[1] > H - 260) continue;
     const g = S.map.blockAt(p[0], p[1]); if (g && g.id === b) return p; }
   return null; }"""
 vis = lambda pg, sel: pg.locator(sel).first.is_visible() if pg.locator(sel).count() else False
-L = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+js = lambda pg, sel: pg.eval_on_selector(sel, "e => e.click()")      # 움직이는 단추·겹친 손패는 좌표 대신 바로 누른다
+S = lambda pg, x: pg.evaluate("window.__sim." + x)
+idle = lambda pg: pg.wait_for_function("!window.__sim.busy", timeout=60000)
+
+def ready(pg):
+    pg.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
+def page(p, w=1280, h=760, hash="", **k):
+    b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    pg = b.new_page(viewport={"width": w, "height": h}, **k); pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(URL + hash); ready(pg); return b, pg
+def resume(p, name):                  # 저장판을 넣고 이어하기로 들어간다
+    b, pg = page(p)
+    pg.evaluate("""v => new Promise(r => { const q = indexedDB.open('cic-sim', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv');
+      q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put(JSON.parse(v), 'run'); t.oncomplete = () => { q.result.close(); r(); }; }; })""", Path(f"{OUT}/saves/{name}.json").read_text())
+    pg.reload(); ready(pg); pg.wait_for_selector('[data-k="resume"]'); js(pg, '[data-k="resume"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(300)
+    return b, pg
 
 def place_one(pg, card, check=False):
-    tap = lambda: pg.eval_on_selector(f'.hand .card[data-id="{card}"]', "e => e.click()")   # 겹친 손패는 좌표로 누르면 옆 카드가 눌린다
-    tap(); pg.wait_for_timeout(250)
+    js(pg, f'.hand .card[data-id="{card}"]'); pg.wait_for_timeout(250)
     if check:
         need(vis(pg, ".hint"), "SCN-03 ⓒ 카드를 집으면 놓을 자리 안내가 뜬다")
         need(pg.locator(".hand .card.off").count() > 0, "SCN-03 ⓒ 집은 카드 말고 다른 카드는 흐려진다")
         need(not vis(pg, ".bubble"), "SCN-03 ⓒ 카드를 집으면 말풍선이 접힌다")
     pos = pg.evaluate(FIND, card)
-    if not pos:
-        tap(); return False
+    if not pos: pg.keyboard.press("Escape"); return False
+    if check:
+        pg.mouse.move(pos[0], pos[1]); pg.wait_for_timeout(250)
+        need(S(pg, "ghost") is not None, "SCN-04 지도 위에 올리면 건물 모형이 미리 떠 보인다")
     pg.mouse.click(pos[0], pos[1]); pg.wait_for_timeout(350)
     add = pg.locator('.vp [data-k="add"]')
-    if not add.is_visible() or add.is_disabled():
-        if vis(pg, '.vp [data-k="x"]'): pg.click('.vp [data-k="x"]')
-        return False
+    if not add.count() or not add.is_visible() or add.is_disabled(): pg.keyboard.press("Escape"); return False
     if check:
+        pg.screenshot(path=f"{OUT}/5_value.png")
         need(vis(pg, ".vp .stat") and pg.locator(".vp .stat b").count() == 3, "SCN-04 값 카드에 비용·기간·점수 세 칸")
         need(vis(pg, ".vp .budget"), "SCN-04 값 카드에 예산선")
-        pg.click('.vp [data-k="more"]'); need(vis(pg, '.vp [data-k="tbl"]'), "SCN-04 「자세히」가 그 자리에서 펼쳐진다(별도 화면 없음)")
-    add.click(); pg.wait_for_timeout(200)
+        need(vis(pg, ".vp .fd"), "SCN-04 값 카드에 충족률이 어디까지 오르는지")
+        js(pg, '.vp [data-k="detail"]'); need(vis(pg, '.vp [data-k="tbl"]'), "SCN-04 「자세히」가 그 자리에서 펼쳐진다(별도 화면 없음)")
+    js(pg, '.vp [data-k="add"]'); pg.wait_for_timeout(200)
     return True
 
-with sync_playwright() as p:
-    b = p.chromium.launch(args=L)
-    pg = b.new_page(viewport={"width": 1280, "height": 760})
-    errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto("http://localhost:8000/sim.html"); pg.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
-    pg.evaluate("indexedDB.deleteDatabase('cic-sim')")
-    pg.reload(); pg.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
-    pg.screenshot(path=f"{OUT}/1_start.png")
+def pinball(pg, name=None):           # 열려 있으면 확인하고 넘긴다
+    pg.wait_for_selector(".pbwrap", timeout=20000)
+    if name: need(vis(pg, ".pbbox.chips") and vis(pg, ".pbbox.mult") and vis(pg, ".pbskip"), "SCN-08 · MGM-08 핀볼 결산(칩 × 배수, 건너뛰기)"); pg.wait_for_timeout(1500); pg.screenshot(path=f"{OUT}/{name}.png")
+    js(pg, ".pbskip")
+    pg.wait_for_selector(".pbwrap", state="detached", timeout=15000)
+
+def first(p):
+    b, pg = page(p); pg.wait_for_selector(".title"); pg.wait_for_timeout(1500); pg.screenshot(path=f"{OUT}/1_start.png")
     print("SCN-01 · 06 지도와 필름")
     need("가상 도시" in pg.inner_text(".virt"), "SCN-01 「게임 · 가상 도시 — 실제 자료가 아닙니다」 상시 표시")
     need(pg.locator("#credit").count() == 1, "SCN-01 출처(credits.js) 표시")
-    need(pg.evaluate("window.__sim.map.camera.fov") == 30, "SCN-06 시야각 30°")
+    need(S(pg, "map.camera.fov") == 30, "SCN-06 시야각 30°")
     need(pg.evaluate("!!window.__sim.map.bld.paint.fn"), "SCN-06 건물 색 바깥 함수(paint.fn)")
     need(pg.evaluate("window.__sim.map.tiles.all.some(t => t.data === 2)"), "SCN-01 실제 지도 조각이 불러와져 있다")
-    print("SCN-02 시작 순서")
-    need(vis(pg, ".win") and "부임" in pg.inner_text(".win .ribbon"), "SCN-02 ① 부임(여건) 화면")
-    pg.click('[data-k="go"]'); pg.wait_for_timeout(300)
-    need(pg.evaluate("window.__sim.state.phase") == "plan" and "종합계획" in pg.inner_text(".win .ribbon"), "SCN-02 ② 계획 화면")
-    need(pg.locator('.plan input[type=range]').count() == 3, "PLN-02 켜진 부문(3)만 슬라이더")
-    pg.screenshot(path=f"{OUT}/2_plan.png")
-    pg.fill('.plan input[data-s="housing"]', "49"); pg.dispatch_event('.plan input[data-s="housing"]', "input")
-    need(pg.is_disabled('[data-k="go"]'), "RUN-14 합이 100 이 아니면 계획 확정이 막힌다")
-    pg.fill('.plan input[data-s="housing"]', "34"); pg.dispatch_event('.plan input[data-s="housing"]', "input")
-    need("👑" in pg.inner_text(".plan"), "PLN-05 주력 왕관")
-    pg.click('[data-k="go"]'); pg.wait_for_timeout(300)
-    need("카드" in pg.inner_text(".win .ribbon"), "SCN-02 ③ 덱 화면(계획 확정 뒤에만)")
-    pg.screenshot(path=f"{OUT}/3_deck.png")
-    pg.click('[data-k="go"]'); pg.wait_for_timeout(500)
-    st = pg.evaluate("window.__sim.state")
-    need(st["phase"] == "run" and len(st["deck"]) > 0, "SCN-02 ④ 한 달 화면")
-    print("SCN-03 한 달 화면")
-    need(vis(pg, ".hud .res") and pg.locator(".hud .res").count() >= 3, "SCN-03 자원(달·남은 개월·돈)")
-    need(pg.locator(".lensb").count() >= 4, "SCN-03 렌즈(켜진 부문 + 인구 + 돈)")
-    need(pg.locator(".hand .card").count() == len(st["deck"]), "SCN-03 손패 = 덱")
-    pg.click('.lensb[data-l="housing"]'); pg.wait_for_timeout(400)
-    need(vis(pg, ".lenspanel"), "SCN-03 ⓑ 렌즈를 켜면 숫자 판")
-    pg.screenshot(path=f"{OUT}/4_lens.png")
-    pg.click('.lensb[data-l="money"]'); pg.wait_for_timeout(200)
-    need(vis(pg, '.lenspanel [data-k="bor"]'), "SCN-04 돈 렌즈에서 차입·상환")
-    pg.click('.lensb[data-l="money"]'); pg.wait_for_timeout(200)
-    need(not vis(pg, ".lenspanel"), "SCN-03 렌즈를 다시 누르면 접힌다")
-    deck = st["deck"]
-    housing = [c for c in deck if c in ("house", "rowhouse", "apt", "rental", "youth")] or deck
+    print("SCN-02 · 13 첫 화면과 사다리")
+    need(vis(pg, ".title") and vis(pg, '[data-k="codex"]') and vis(pg, '[data-k="set"]'), "SCN-02 첫 화면(시작·도감·설정)")
+    js(pg, '[data-k="start"]'); pg.wait_for_timeout(300)
+    need(pg.locator(".rung").count() == 5 and pg.locator(".rung.locked").count() == 4, "RUN-15 사다리 다섯 칸, 처음엔 한 칸만 열림")
+    need(pg.locator(".rung.locked b").count() == 0, "SCN-13 잠긴 칸은 이름 없이 실루엣")
+    js(pg, '[data-t="t1"]'); pg.wait_for_timeout(300)
+    need(vis(pg, ".win") and "부임" in pg.inner_text(".win .ribbon"), "SCN-02 ① 부임 화면")
+    need(pg.locator(".goals .medal").count() == 3, "RUN-15 과제 목표 동·은·금")
+    js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(400)
+    st = S(pg, "state")
+    need(st["phase"] == "run", "RUN-15 첫 과제는 계획·덱 없이 바로 한 달 화면")
+    need([e.get_attribute("data-l") for e in pg.locator(".lensb").all()] == ["money"], "SCN-12 첫 과제에는 꺼진 기능(부문 렌즈·집적·유치)이 화면에 없다")
+    js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(200)
+    need(vis(pg, ".lenspanel") and not vis(pg, '.lenspanel [data-k="bor"]'), "SCN-12 첫 과제에는 차입 단추가 없다"); js(pg, '.lensb[data-l="money"]')
+    need(pg.locator(".hand .card.fresh").count() == len(st["deck"]), "SCN-12 처음 보는 카드는 반짝인다")
     placed = 0
-    first = True
-    for m in range(40):
-        st = pg.evaluate("window.__sim.state")
-        if st["phase"] == "ended": break
-        for card in housing[:2] + [c for c in deck if c not in housing][:1]:
-            if place_one(pg, card, check=first): placed += 1; first = False
-        if pg.locator('[data-k="commit"]').is_visible():
-            if m == 0:
-                need(vis(pg, ".stagebox") and vis(pg, '[data-k="undo"]'), "SCN-03 ⓔ 「이번 계획」 상자와 빼기·확정이 이때 나타난다")
-                pg.screenshot(path=f"{OUT}/5_staged.png")
-            pg.click('[data-k="commit"]'); pg.wait_for_timeout(400)
-            if m == 0:
-                need(pg.evaluate("window.__sim.sites") > 0 and pg.evaluate("window.__sim.marks") > 0, "SCN-07 공사 중 덩어리와 🚧 표시")
-                pg.screenshot(path=f"{OUT}/6_committed.png")
-        elif m == 0:
-            need(False, "SCN-04 확정 단추가 안 보임(놓은 것이 없음)")
-        if m == 3:
-            mo = pg.evaluate("window.__sim.state.month")
-            pg.reload(); pg.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
-            pg.wait_for_selector('[data-k="resume"]', timeout=20000)   # 저장된 판을 읽은 뒤에 뜬다
-            need(vis(pg, '[data-k="resume"]'), "RUN-12 이어하기 단추")
-            pg.click('[data-k="resume"]'); pg.wait_for_timeout(800)
-            need(pg.evaluate("window.__sim.state.month") == mo, "RUN-12 이어하기 — 같은 달")
-            pg.screenshot(path=f"{OUT}/7_resumed.png")
-        pg.click('[data-k="adv"]')
+    for m in range(14):
+        if S(pg, "state.phase") != "run": break
+        for card in ["rowhouse", "rental", "house"][: 3 if m < 3 else 1]: placed += place_one(pg, card, check=placed == 0)
+        if m == 0: need(pg.locator('.hand .card[data-id="rowhouse"].fresh').count() == 0, "SCN-12 한 번 집은 카드는 반짝임이 꺼진다")
+        if S(pg, "staged.length"):
+            if m == 0: need(vis(pg, ".stagebox") and vis(pg, '[data-k="undo"]'), "SCN-03 ⓔ 「이번 계획」 상자와 빼기·확정이 이때 나타난다"); pg.screenshot(path=f"{OUT}/5_staged.png")
+            js(pg, '[data-k="commit"]'); pg.wait_for_timeout(300)
+            if m == 0: need(S(pg, "sites") > 0 and S(pg, "marks") > 0, "SCN-07 공사 중 모형과 남은 달 표시"); pg.screenshot(path=f"{OUT}/6_committed.png")
+        elif m == 0: need(False, "SCN-04 확정 단추가 안 보임(놓은 것이 없음)")
+        if m == 2:
+            mo = S(pg, "state.month"); pg.reload(); ready(pg); pg.wait_for_selector('[data-k="resume"]', timeout=20000)
+            js(pg, '[data-k="resume"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(300)
+            need(S(pg, "state.month") == mo, "RUN-12 이어하기 — 같은 달"); pg.screenshot(path=f"{OUT}/7_resumed.png")
         if m == 0:
-            need(pg.locator(".menu button").count() == 4, "SCN-05 진행 메뉴 네 가지(1·3개월·완공까지·다음 사건까지)")
-            need(vis(pg, '[data-k="speed"]'), "SCN-05 배속 버튼(애니메이션 속도만)")
-        pg.click('.menu [data-m="1"]' if m < 6 else '.menu [data-m="3"]')
-        pg.wait_for_function("!window.__sim.busy", timeout=90000); pg.wait_for_timeout(300)
-        if m == 0:
-            need("지남" in pg.inner_text(".toast"), "SCN-05 멈추면 한 줄 요약")
-        ph = pg.evaluate("window.__sim.state.phase")
-        if m == 5: pg.screenshot(path=f"{OUT}/8_month6.png")
-        if ph == "yearEnd" or ph == "ended":
-            pg.wait_for_selector('.pbhud', timeout=30000)
-            need(vis(pg, ".pbhud .chips") and vis(pg, ".pbhud .mult"), "SCN-08 결산 연출(점수 × 배수)")
-        if ph == "yearEnd":
-            pg.wait_for_selector('.pbskip', timeout=30000); pg.click('.pbskip')
-            pg.wait_for_selector('.win [data-k="go"]', timeout=60000); pg.click('.win [data-k="go"]'); pg.wait_for_timeout(400)
-        if ph == "ended":
-            pg.wait_for_timeout(2500); pg.screenshot(path=f"{OUT}/9_pinball.png"); pg.click('.pbskip')
-            pg.wait_for_selector('.win [data-k="new"]', timeout=60000); pg.wait_for_timeout(4500)
-            need("🥉" in pg.inner_text(".medals"), "SCN-08 최종 — 메달·등급 자리")
-            pg.screenshot(path=f"{OUT}/10_end.png")
-            break
-    st = pg.evaluate("window.__sim.state")
-    print("놓은 카드", placed, "· 끝", st["phase"], st.get("ended") and {k: st["ended"][k] for k in ("reason", "score", "medals", "line")})
-    need(placed > 0, "카드를 놓을 수 있다")
-    need(st["phase"] == "ended", "판이 끝까지 간다")
-    need(pg.evaluate("window.__sim.mine") > 0, "SCN-07 완공 건물이 지도에 그려진다")
+            js(pg, '.advmore'); need(vis(pg, ".menu") and pg.locator(".menu button").count() == 4, "SCN-05 진행 고르기 네 가지(1·3개월·완공까지·다음 사건까지)")
+            need(vis(pg, '[data-k="speed"]'), "SCN-05 배속 버튼(애니메이션 속도만)"); js(pg, '.menu [data-m="1"]')
+        elif m == 1: pg.keyboard.press("Space")
+        else: js(pg, '.menu [data-m="3"]')
+        pg.wait_for_timeout(150); idle(pg); pg.wait_for_timeout(250)
+        if m == 0: need("지남" in pg.inner_text(".toast"), "SCN-05 멈추면 한 줄 요약"); need(S(pg, "state.month") == 1, "SCN-05 진행 = 한 달")
+        if m == 1: need(S(pg, "state.month") == 2, "SCN-05 Space 로도 한 달 진행")
+        if S(pg, "state.month") in (6, 8): pg.screenshot(path=f"{OUT}/8_month6.png")
+    st = S(pg, "state")
+    print("놓은 카드", placed, "· 끝", st["phase"], st.get("ended") and {k: st["ended"][k] for k in ("reason", "score", "medals")})
+    need(placed > 0, "카드를 놓을 수 있다"); need(st["phase"] == "ended", "판이 끝까지 간다"); need(S(pg, "mine") > 0, "SCN-07 완공 건물이 지도에 그려진다")
+    pinball(pg, "9_pinball")
+    pg.wait_for_selector(".endwin .win", timeout=20000); pg.wait_for_timeout(6500); pg.screenshot(path=f"{OUT}/10_end.png")
+    need(pg.locator(".medals .medal").count() == 3, "SCN-08 최종 — 메달 자리")
+    need(bool(st["ended"]["medals"]["bronze"]) == vis(pg, '.endwin [data-k="next"]'), "RUN-15 동메달을 따면 다음 과제로 가는 단추")
+    need(vis(pg, '.endwin [data-k="retry"]') and vis(pg, '.endwin [data-k="new"]'), "RUN-03 같은 판 다시 · 새 판")
+    need(pg.evaluate("window.__sim.profile.records.length") == 1, "RUN-13 기록이 남는다")
+    js(pg, '.endwin [data-k="home"]'); pg.wait_for_timeout(600); pg.wait_for_selector(".title", timeout=60000); need(not vis(pg, '[data-k="resume"]'), "끝난 판은 이어하기에 남지 않는다")
     b.close()
-    print("SCN-09 휴대폰")
-    b = p.chromium.launch(args=L)
-    pm = b.new_page(viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True)
-    pm.on("pageerror", lambda e: errs.append(str(e)))
-    pm.goto("http://localhost:8000/sim.html"); pm.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
-    pm.evaluate("indexedDB.deleteDatabase('cic-sim')"); pm.reload(); pm.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
-    pm.click('[data-k="go"]'); pm.click('[data-k="go"]'); pm.click('[data-k="go"]'); pm.wait_for_timeout(600)
-    pm.screenshot(path=f"{OUT}/11_mobile.png")
-    over = pm.evaluate("""() => [...document.querySelectorAll('.hud, .hand, .act, .lens')].filter(e => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 2 || r.left < -2; }).map(e => e.className)""")
-    need(not over, f"SCN-09 휴대폰에서 화면 밖으로 나가는 것 없음 {over}")
-    need(vis(pm, ".hand .card") and vis(pm, '[data-k="adv"]'), "SCN-09 손패와 진행 단추가 보인다")
+
+def plan(p):
+    b, pg = page(p, hash="#task=t3&seed=5"); print("SCN-02 계획·덱")
+    js(pg, '[data-win] [data-k="go"]'); pg.wait_for_timeout(400)
+    need(S(pg, "state.phase") == "plan" and "종합계획" in pg.inner_text(".win .ribbon"), "SCN-02 ② 계획 화면")
+    need(pg.locator('.plan input[type=range]').count() == len(S(pg, "state.sectorsOn")) == 7, "PLN-02 켜진 부문(7)만 슬라이더")
+    pg.screenshot(path=f"{OUT}/2_plan.png")
+    setv = lambda s, v: pg.eval_on_selector(f'.plan input[data-s="{s}"]', "(e, v) => { e.value = v; e.dispatchEvent(new Event('input')); }", v)
+    setv("housing", 30); need(pg.is_disabled('[data-win] [data-k="go"]'), "RUN-14 합이 100 이 아니면 계획 확정이 막힌다")
+    need(pg.locator('.plan em.on').count() == 1 and pg.locator('.plan em.on').get_attribute("data-crown") == "housing", "PLN-05 주력 왕관은 가장 큰 부문 하나")
+    js(pg, '[data-p="life"]'); pg.wait_for_timeout(100); need(not pg.is_disabled('[data-win] [data-k="go"]'), "PLN-02 미리 짠 배분은 합이 100")
+    js(pg, '[data-win] [data-k="go"]'); pg.wait_for_timeout(400)
+    need("덱" in pg.inner_text(".win .ribbon"), "SCN-02 ③ 덱 화면(계획 확정 뒤에만)"); need(pg.is_disabled('[data-win] [data-k="go"]'), "SCN-10 20종이 아니면 덱 확정이 막힌다")
+    n = pg.locator(".collection .card:not(.lockcard)").count(); js(pg, '.filters [data-s="edu"]'); pg.wait_for_timeout(150)
+    need(0 < pg.locator(".collection .card:not(.lockcard)").count() < n, "SCN-10 부문으로 거르기"); js(pg, '.filters [data-f="all"]')
+    js(pg, '[data-k="auto"]'); pg.wait_for_timeout(200); need("20/20" in pg.inner_text('[data-k="cnt"]'), "SCN-10 추천 덱 20종"); pg.screenshot(path=f"{OUT}/3_deck.png")
+    js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(500); st = S(pg, "state")
+    need(st["phase"] == "run" and len(st["deck"]) == 20, "SCN-02 ④ 한 달 화면"); print("SCN-03 한 달 화면")
+    need(pg.locator(".hud .res").count() >= 3, "SCN-03 자원(달·남은 개월·돈·인구)"); need(vis(pg, ".hud .goal .gl"), "SCN-13 목표까지 얼마나 왔는지")
+    need(pg.locator(".lensb").count() == 7 + 3, "SCN-03 렌즈(켜진 부문 + 인구 + 돈 + 집적)"); need(pg.locator(".hand .card").count() == 20, "SCN-03 손패 = 덱")
+    need(vis(pg, ".bubble"), "RPT-06 부족한 부문을 말풍선으로 권한다")
+    js(pg, '.lensb[data-l="housing"]'); pg.wait_for_timeout(400); need(vis(pg, ".lenspanel") and "76%" in pg.inner_text(".lenspanel"), "SCN-03 ⓑ 렌즈를 켜면 숫자 판"); pg.screenshot(path=f"{OUT}/4_lens.png")
+    js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(200); need(vis(pg, '.lenspanel [data-k="bor"]'), "SCN-04 돈 렌즈에서 차입·상환")
+    c0 = S(pg, "state.cash"); js(pg, '[data-k="bor"]'); pg.wait_for_timeout(200); need(S(pg, "state.cash") - c0 == 500 and S(pg, "state.debt") == 500, "FIN-03 차입은 바로 금고로"); js(pg, '.lenspanel [data-k="rep"]'); pg.wait_for_timeout(150); need(S(pg, "state.debt") == 0, "FIN-03 상환")
+    js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(200); need(not vis(pg, ".lenspanel"), "SCN-03 렌즈를 다시 누르면 접힌다")
+    build = [c for c in st["deck"] if c in ("daycare", "rowhouse", "pocketPark", "store", "busStop", "house")]
+    need(place_one(pg, build[0]) and place_one(pg, build[1]), "SCN-04 두 장을 이번 계획에 쌓는다"); need(S(pg, "staged.length") == 2, "SCN-04 확정 전에는 쌓이기만 한다"); need(S(pg, "state.projects.length") == 0, "SCN-04 확정 전에는 돈·공사가 움직이지 않는다")
+    js(pg, '[data-k="adv"]'); pg.wait_for_timeout(200); need(S(pg, "state.month") == 0, "SCN-05 확정하지 않은 계획이 있으면 진행하지 않는다")
+    pg.keyboard.press("z"); pg.wait_for_timeout(150); need(S(pg, "staged.length") == 1, "SCN-04 빼기"); pg.keyboard.press("Enter"); pg.wait_for_timeout(300); need(S(pg, "state.projects.length") == 1, "SCN-04 Enter 로 확정")
+    pol = next(c for c in st["deck"] if S(pg, f"E.ctxOf(__sim.state).cardMap.get('{c}').kind") == "policy"); js(pg, f'.hand .card[data-id="{pol}"]'); pg.wait_for_timeout(250); need(vis(pg, '.vp [data-k="add"]'), "PRJ-04 제도는 자리를 고르지 않고 바로 값 카드"); pg.keyboard.press("Escape")
+    js(pg, '.corner [data-k="set"]'); pg.wait_for_timeout(200); need(pg.locator('.setwin input[type=range]').count() == 2, "소리 설정(음악·효과음)"); js(pg, '.setwin [data-k="back"]')
     b.close()
+
+def late1(p):
+    print("SCN-08 연말 결산"); b, pg = resume(p, "y1"); js(pg, '[data-m="1"]'); pinball(pg)
+    pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(200); pg.screenshot(path=f"{OUT}/12_year.png")
+    ys = S(pg, "state.yearScores.at(-1)"); need(f"{round(ys['score']):,}" == pg.inner_text(".yearwin .bigscore"), "SCR-08 화면의 연점수 = 엔진 연점수")
+    need(pg.locator(".yearwin .mbig").count() == len(ys["mults"]) + (ys["weight"] != 1), "SCR-04 연차 배수가 하나씩 켜진다"); need(pg.locator(".yearwin .cond .tile").count() == 2, "EVT-03 내년 여건 예고")
+    js(pg, '.yearwin [data-k="ups"] .card'); js(pg, '.yearwin [data-k="replan"]'); pg.wait_for_timeout(300); need(pg.locator('.plan input[type=range]').count() == 9, "PLN-07 재정비 화면"); js(pg, '[data-win]:last-of-type [data-k="back"]')
+    js(pg, '.yearwin [data-k="go"]'); pg.wait_for_selector(".hud"); need(S(pg, "state.phase") == "run" and S(pg, "state.month") == 12, "SCR-08 다음 해로 이어진다"); b.close()
+    print("AGG 집적"); b, pg = resume(p, "agg"); js(pg, '[data-m="1"]'); pg.wait_for_selector(".banner", timeout=20000); pg.screenshot(path=f"{OUT}/13_agg.png"); need(True, "AGG-02 집적 선언 연출")
+    pg.wait_for_function("document.querySelector('[data-win], .pbwrap') || !document.querySelector('.banner')", timeout=20000); need(len(S(pg, "state.aggs")) > 0, "AGG-01 집적이 상태에 남는다"); b.close()
+
+def late2(p):
+    print("EVT-07 돌발"); b, pg = resume(p, "shock_leave"); m0 = S(pg, "state.month")
+    if S(pg, "state.pinball"):         # 저장판이 분기 핀볼 앞이면 — 핀볼이 뜨기 전 틈에 진행을 눌러도 넘어가지 않아야 한다
+        js(pg, '[data-m="1"]'); need(S(pg, "state.month") == m0, "SCN-05 보여 줄 것이 남아 있으면 진행하지 않는다(창이 겹치지 않게)"); pinball(pg)
+    js(pg, '[data-m="1"]')
+    pg.wait_for_selector(".choices", timeout=30000); pg.wait_for_timeout(400); pg.screenshot(path=f"{OUT}/14_shock.png"); need(not vis(pg, ".pbwrap"), "SCN-08 돌발 창과 핀볼이 겹치지 않는다"); need(pg.locator(".choices .opt").count() == 3, "EVT-07 기업 철수에 대응 셋")
+    js(pg, '.choices [data-c="C"]'); pg.wait_for_timeout(500); need(S(pg, "state.events.pendingShock") is None, "EVT-07 대응하면 풀린다"); b.close()
+    print("REC 유치"); b, pg = resume(p, "recruit_open"); js(pg, '.lensb[data-l="recruit"]'); pg.wait_for_timeout(300); need(vis(pg, ".cand.open"), "REC-01 유치 후보 목록")
+    js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
+    need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png")
+    js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(300); need(any(c["st"] == "talk" for c in S(pg, "state.recruits")), "REC-02 제안하면 다음 달에 답이 온다"); b.close()
+
+def late3(p):
+    print("MGM 주사위·퍼즐"); b, pg = resume(p, "has_dice"); n = len(S(pg, "state.year.mini")); pg.evaluate("document.querySelector('.chance.dice').parentNode.click()"); pg.wait_for_selector('[data-k="roll"]')
+    js(pg, '[data-k="roll"]'); pg.wait_for_timeout(2500); pg.screenshot(path=f"{OUT}/16_dice.png")
+    for _ in range(4):
+        if not vis(pg, ".win.mini"): break
+        js(pg, '.win.mini .foot button:last-child'); pg.wait_for_timeout(1500)
+    need(len(S(pg, "state.year.mini")) == n + 1, "MGM-06 주사위 점수가 그 해 놀이 점수에 들어간다"); b.close()
+    b, pg = resume(p, "has_puzzle"); n = len(S(pg, "state.year.mini")); sol = pg.evaluate("(() => { const s = window.__sim, st = s.state, c = st.chances.find((x) => x.kind === 'puzzle'); return s.E.puzzle(st, s.E.ctxOf(st), c, 1); })()")
+    pg.evaluate("document.querySelector('.chance.puzzle').parentNode.click()"); pg.wait_for_selector(".levels"); need(pg.locator(".levels .opt:not(:disabled)").count() == 1, "RUN-15 퍼즐은 4×4 부터"); js(pg, '.levels [data-l="1"]'); pg.wait_for_selector(".pz")
+    for i, v in enumerate(sol["grid"]):
+        if i == 8: pg.screenshot(path=f"{OUT}/17_puzzle.png")
+        if not v: js(pg, f'.pz [data-i="{i}"]'); pg.evaluate("v => [...document.querySelectorAll('.pad button')].find((b) => b.textContent === String(v)).click()", sol["sol"][i])
+    pg.wait_for_selector(".pz", state="detached", timeout=15000); m = S(pg, "state.year.mini"); need(len(m) == n + 1 and m[-1]["score"] > 0, "MGM-07 다 채우면 점수로 끝난다"); b.close()
+
+def mobile(p):
+    print("SCN-09 휴대폰"); b, pm = page(p, 390, 760, "#task=t3&seed=5", has_touch=True, is_mobile=True)
+    over = lambda sel: pm.evaluate("""(sel) => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 2 || r.left < -2 || r.bottom > innerHeight + 2); }).map(e => e.className)""", sel)
+    need(not over(".win"), "SCN-09 부임 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_timeout(300); need(not over(".win, .prow"), "SCN-09 계획 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_timeout(300)
+    js(pm, '[data-k="auto"]'); need(not over(".win"), "SCN-09 덱 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_selector(".hud"); pm.wait_for_timeout(1800); pm.screenshot(path=f"{OUT}/11_mobile.png")
+    bad = over(".hud, .hand, .act, .lens, .feed"); need(not bad, f"SCN-09 휴대폰에서 화면 밖으로 나가는 것 없음 {bad}"); need(vis(pm, ".hand .card") and vis(pm, '[data-k="adv"]'), "SCN-09 손패와 진행 단추가 보인다")
+    need(pm.evaluate("(() => { const h = document.querySelector('.hand'); return h.scrollWidth > h.clientWidth; })()"), "SCN-09 손패는 옆으로 밀어 본다"); need(place_one(pm, "rowhouse"), "SCN-09 휴대폰에서도 놓는다"); need(not over(".stagebox, .act"), "SCN-09 이번 계획 상자가 화면 안"); b.close()
+
+t0 = time.time()
+with sync_playwright() as p: globals()[PART](p)
 need(not errs, f"화면 오류 없음 {errs}")
-print(f"\n통과 {len(OK)} · 실패 {len(FAILS)}")
+print(f"통과 {len(OK)} · 실패 {len(FAILS)} · {time.time() - t0:.0f}초")
 if FAILS: sys.exit("실패: " + " / ".join(FAILS))
