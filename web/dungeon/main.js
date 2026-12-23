@@ -1004,7 +1004,7 @@ function pickBox() {
     el('p', { class: 'dim' }, ...rich(`시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`)));
   document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointermove', (ev) => { if ((ev.movementX || ev.movementY) && i !== cardI) cardMove(i - cardI); }); });
 }
-function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); SFX.ui(); }
+function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')]; if (!L.length || taken) return; cardI = (cardI + d + L.length) % L.length; L.forEach((e, i) => e.classList.toggle('on', i === cardI)); focusOn(L[cardI]); SFX.ui(); }   // 테두리도 같이 옮긴다(앞 카드에 남아 둘 다 고른 것처럼 보였다)
 // 고르면 그 카드가 빛나며 앞으로 나오고 나머지는 떨어진다. 연출이 끝나면 싸움이 이어진다(시간은 멈춰 있다)
 function takeCard(i) {
   if (state?.run?.phase !== 'pick' || !state.run.cards[i] || taken) return; taken = true;
@@ -1704,8 +1704,9 @@ function firstRows() {
   return [...pick('화면', '밝기'), ...pick('표시', '화면 표시 크기', '글자 크기'), ...pick('게임', '번쩍임 줄이기'), ...pick('화면', '적·위험 표시 색'), ...pick('소리', '전체 크기').map((r) => ({ ...r, name: '소리 크기' })), { name: '이대로 하기', cls: 'big', note: '첫 화면으로 간다. 컨트롤러를 쓰려면 이어 놓고 아무 단추나 누르면 된다.', run: () => menu.back() }];
 }
 // 밝기를 맞추는 무늬 셋: 화면에 먹이는 밝기와 같은 셈(감마)으로 칠해, 밀대를 움직이면 바로 달라진다
-function shades() { return el('div', { class: 'shades', id: 'shades' }, ...['보일락 말락', '흐리게', '또렷하게'].map((t) => el('span', {}, el('i'), t))); }
-function paintShades(v) { document.querySelectorAll('#shades i').forEach((e, i) => { const c = Math.round(255 * [0.05, 0.14, 0.42][i] ** (100 / v)); e.style.background = `rgb(${c},${c},${Math.min(255, Math.round(c * 1.25))})`; }); }
+function shades() { return el('div', { class: 'shades', id: 'shades' }, ...['보일락 말락', '흐리게', '또렷하게'].map((t, i) => el('span', {}, el('i', { style: 'background:' + shadeOf(i, opt.bright) }), t))); }   // 만들 때부터 칠한다: 컨트롤러로 바꿔 쥐면 쪽을 다시 그려 무늬가 까맣게 사라졌다
+const shadeOf = (i, v) => { const c = Math.round(255 * [0.05, 0.14, 0.42][i] ** (100 / v)); return `rgb(${c},${c},${Math.min(255, Math.round(c * 1.25))})`; };
+function paintShades(v) { document.querySelectorAll('#shades i').forEach((e, i) => { e.style.background = shadeOf(i, v); }); }
 // 마우스 표시: 컴퓨터 기본 십자는 가늘어 네온 바닥과 몹 무리 속에서 놓친다. 흰 그림에 어두운 테를 둘러 어떤 바닥에서도 보이게 한다.
 // 겨눔(싸움)·가리킴(창)·누를 수 있음(하늘색) 셋. 화면 표시 크기를 따라 커진다
 const CURSOR = {
