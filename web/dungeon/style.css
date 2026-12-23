@@ -172,16 +172,18 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .item .sockets { position: absolute; bottom: 4px; display: flex; gap: 3px; }
 .item .sockets s { width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid #b3a6ee; background: #120a28; }
 .grid { position: relative; margin: 0 auto; background-image: linear-gradient(#3a2c74 1px, transparent 1px), linear-gradient(90deg, #3a2c74 1px, transparent 1px); background-color: #070414; box-shadow: 0 0 0 1px #6a56b8, 0 0 0 4px #150d34, 0 0 0 5px #3a2c74; }
-.currency { display: flex; gap: 8px; justify-content: center; margin-top: 4px; padding: 8px 0; position: sticky; bottom: -14px; z-index: 2; background: linear-gradient(transparent, #0b071f 10px); }   /* 물건이 많아 굴려도 가진 재료는 늘 보인다 */
+.currency { display: flex; gap: 8px; justify-content: center; padding: 8px 0; }
+.foot { position: sticky; bottom: -14px; z-index: 2; margin-top: 4px; padding-top: 6px; background: linear-gradient(transparent, #0b071f 10px); }   /* 물건이 많아 굴려도 합성과 가진 재료는 늘 보인다 */
 .cur { position: relative; width: 74px; height: 58px; border: 1px solid #4a3a8a; border-radius: 3px; background: radial-gradient(circle at 50% 40%, #1f1548, #0a0620 85%); display: grid; justify-items: center; align-content: end; padding-bottom: 3px; box-sizing: border-box; font-size: 11px; color: #c9c3ec; cursor: var(--cur-hit, pointer); }
 .cur svg { width: 30px; height: 30px; margin-left: 20px; }
 .currency .cur { flex: 1 1 60px; width: auto; min-width: 0; max-width: 98px; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 5px; row-gap: 2px; padding: 4px 2px; align-content: center; text-align: center; } .currency .cur small { grid-column: 1 / -1; font-size: 11px; white-space: nowrap; } .currency .cur svg { width: 26px; height: 26px; margin: 0; } .currency .cur b { position: static; font-size: 14px; }
-.compact .currency { position: static; } .compact .paper { zoom: .78; }   /* 작은 화면: 물건 칸이 먼저 보이게 */
+.compact .foot:not(:has(.armhint)) { position: static; } .compact .paper { zoom: .78; } .short .paper { zoom: .7; }   /* 작은 화면: 물건 칸이 먼저 보이게 */
 body.haveR #saved { right: calc(min(570px, calc(42 * var(--vw))) + 26px); }
 .cur b { position: absolute; left: 4px; top: 1px; font-size: 14px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .cur:hover { border-color: #b9a8ff; }
+.item.nope { opacity: .3; } .armhint { margin: 4px 0 0; padding: 7px 10px; text-align: center; color: var(--ylw); border: 1px solid rgba(255,210,31,.4); background: rgba(40,30,4,.6); }
 .cur.armed { border-color: var(--ylw); box-shadow: 0 0 12px rgba(255,210,31,.6); }
-.merge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 13px; }
+.merge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; font-size: 13px; max-height: 76px; overflow-y: auto; scrollbar-width: thin; }
 .merge b { color: #c9c4ee; margin-right: 4px; }
 .merge button { border-color: currentColor; padding: 5px 9px; }
 

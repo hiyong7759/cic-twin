@@ -419,7 +419,7 @@ function pollPad() {
 const TABS = ['inv', 'skills', 'grow', 'job', 'know'];
 function padPanel(i) {
   if (i === 0) { padCursorStep(0); padClick(true); }
-  else if (i === 1 || i === 9) { if (!$('#picker').hidden) hidePicker(); else closePanels(); }
+  else if (i === 1 || i === 9) { if (!$('#picker').hidden) hidePicker(); else if (!letGo()) closePanels(); }
   else if (i === 2 || i === 3) { padCursorStep(0); const e = document.elementFromPoint(pcur.x, pcur.y)?.closest('.item'); if (e?.item) itemKey(e.item, i === 2 ? 'lock' : 'upgrade'); }
   else if (i === 4 || i === 5) { const at = TABS.indexOf(openL || 'inv'); if (at < 0) return; const t = TABS[(at + (i === 4 ? -1 : 1) + TABS.length) % TABS.length]; openL = t === 'inv' ? null : t; openR = t === 'inv' ? 'inv' : null; pcur.fresh = false; hideTip(); renderPanels(); SFX.ui(); }
   else if (i >= 12 && i <= 15) padSnap(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0);
@@ -628,7 +628,7 @@ function bindInput() {
     else if (!b && c === 'Slash' && e.shiftKey) togglePanel('help');
     else if (b === 'names') { e.preventDefault(); view.altShow = opt.namesT ? !view.altShow : true; }   // 누르는 동안 모든 몹 이름·체력 보기
     else if (b === 'map') { e.preventDefault(); toggleMap(); }   // 큰 지도 겹쳐 보기
-    else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else if (view.bigMap) toggleMap(); else togglePanel('esc'); }
+    else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (letGo()) return; else if (openL || openR) closePanels(); else if (view.bigMap) toggleMap(); else togglePanel('esc'); }
   });
   addEventListener('keyup', (e) => { keys.delete(norm(e.code)); const b = bindOf(e.code); if (b === 'names' && !opt.namesT) view.altShow = false; if (b && b.length === 1) dropHeld(b); });
   addEventListener('focus', () => setAway(true));
@@ -793,7 +793,7 @@ function renderHud(force) {
   if (!state?.runner) return;
   const R = state.runner, mh = maxHp(state, ctx), mm = maxMp(state, ctx), C = ctx.C;
   $('#lifeFill').style.height = Math.max(0, R.hp / mh * 100) + '%';
-  $('#vig').classList.toggle('low', R.hp > 0 && R.hp / mh < 0.3);
+  $('#vig').classList.toggle('low', state.mode === 'rift' && R.hp > 0 && R.hp / mh < 0.3);   // 안전한 도시에서는 다그치지 않는다
   $('#lifeNum').textContent = `${Math.max(0, Math.ceil(R.hp))} / ${Math.round(mh)}`;
   $('#manaFill').style.height = Math.max(0, (R.mp ?? mm) / mm * 100) + '%';
   $('#manaNum').textContent = `${Math.floor(R.mp ?? mm)} / ${mm}`;
@@ -1093,6 +1093,18 @@ function togglePanel(name) {
 }
 let bagShow = 'all';   // 가방에서 골라 볼 종류. 닫으면 모두로 돌아간다 — 물건이 사라진 줄 알지 않게
 const sawBag = () => { bagShow = 'all'; if (openR && state) for (const x of allItems()) seenItem.add(x.id); };   // 가방을 닫으면 새 물건 표시를 거둔다
+// 손에 든 것(끌던 물건, 집은 크롬)부터 내려놓는다. 들고 있던 것이 있었으면 true — 창은 닫지 않는다
+function letGo() {
+  if (!drag && !armedUpgrade) return false;
+  if (drag) { drag.el.remove(); drag = null; for (const b of document.querySelectorAll('.eq.drop')) b.classList.remove('drop'); } armedUpgrade = false; SFX.ui(); renderPanels(); return true;
+}
+const canUp = (it) => { const c = upgradeCost(state, ctx, it); return it.up < ctx.C['ger.max_upgrade'] && state.credit >= c.credit && Object.values(state.materials).reduce((n, v) => n + Math.floor(v), 0) >= c.mat; };
+function armUp() {   // 크롬 집기: 강화할 수 있는 것이 하나도 없으면 집지 않고 까닭을 말한다
+  if (armedUpgrade) return letGo();
+  if (state.mode !== 'field') return toast('강화는 도시에서만 할 수 있다', 'warn');
+  if (![...['arm', 'skin', 'nerve'].map((k) => state.gear[k]).filter(Boolean), ...allItems()].some(canUp)) return toast('지금 가진 크롬과 재료로 강화할 수 있는 것이 없다', 'warn');
+  armedUpgrade = true; SFX.ui(); renderPanels();
+}
 function closePanels() { sawBag(); if (openL || openR) SFX.panel(false); openL = openR = null; rebindPad = null; armedUpgrade = false; renderPanels(); hideTip(); }
 function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
@@ -1174,7 +1186,7 @@ let CELL = 38;
 let UI = 1;
 function fitUi() {
   const auto = Math.max(1, Math.min(2, innerHeight / 1000, innerWidth / 1700)), k = opt.ui ? Math.min(opt.ui / 100, Math.max(1, Math.min(innerWidth / 1000, innerHeight / 620))) : auto, root = document.documentElement;
-  UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('narrow', innerWidth / UI <= 1040);
+  UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('short', innerHeight / UI < 900); root.classList.toggle('narrow', innerWidth / UI <= 1040);
   if (view && view.ui !== UI) { view.ui = UI; view.resize(); }
   paintCursor(); hideTip(); if (state) { hidePicker(); renderPanels(); }
 }
@@ -1223,7 +1235,9 @@ function invPanel() {
   grid.style.cssText = `width:${COLS * CELL}px;height:${rows * CELL}px;background-size:${CELL}px ${CELL}px`; out.push(grid);
   // 합성(GER-09): 같은 칸·같은 등급 ger.merge_n 개가 모이면 단추가 생긴다. 강화가 높은 것부터 골라 강화를 이어받게
   const N = ctx.C['ger.merge_n'], merges = mergeSets();
-  if (merges.length) {
+  const foot = el('div', { class: 'foot' });   // 합성 단추와 재화는 한 덩어리로 창 아래에 붙는다(물건이 많아 굴려도 늘 보임)
+  if (armedUpgrade) foot.append(el('p', { class: 'armhint' }, ...rich('강화할 부품·칩을 누른다. 흐린 것은 지금 강화할 수 없다 · {back} 내려놓기')));
+  else if (merges.length) {
     const box = el('div', { class: 'merge' }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
     if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); } renderPanels(); } }, `한 번에 모두 (${sets}번)`));
     for (const g of merges) {
@@ -1234,17 +1248,16 @@ function invPanel() {
       b.addEventListener('click', () => { hideTip(); act({ t: 'merge', ids: pick.map((x) => x.id) }); renderPanels(); });
       box.append(b);
     }
-    out.push(box);
+    foot.append(box);
   }
   // 재화(크롬·속성 재료)
   const cur = el('div', { class: 'currency' });
-  const chrome = el('div', { class: 'cur' + (armedUpgrade ? ' armed' : '') }, pic(art('크롬'), ''), el('b', {}, coins(state.credit)), el('small', {}, '크롬'));
-  chrome.addEventListener('contextmenu', (e) => { e.preventDefault(); armedUpgrade = !armedUpgrade; renderPanels(); });
-  chrome.addEventListener('click', () => { armedUpgrade = !armedUpgrade; renderPanels(); });
+  const chrome = el('div', { class: 'cur' + (armedUpgrade ? ' armed' : '') }, pic(art('크롬'), ''), el('b', {}, coins(state.credit)), el('small', {}, armedUpgrade ? '집음' : '크롬'));
+  chrome.addEventListener('contextmenu', (e) => { e.preventDefault(); armUp(); }); chrome.addEventListener('click', armUp);
   chrome.addEventListener('mouseenter', () => showTip({ head: ['크롬', '강화 재화'], cls: 'r-0', rows: [['d', dev.pad ? '{ok} 로 집은 뒤 강화할 부품·칩을 누른다.' : '눌러서 집은 뒤 강화할 부품·칩을 누른다.'], ['d', '강화는 실패하지 않는다. 속성 재료도 함께 든다.']] }, chrome));
   chrome.addEventListener('mouseleave', hideTip);
   cur.append(chrome, ...ATTRS.map((a) => el('div', { class: 'cur' }, pic(matArt(a), ''), el('b', {}, coins(state.materials[a] || 0)), el('small', {}, a + ' 재료'))));
-  out.push(cur);
+  foot.append(cur); out.push(foot);
   out.push(el('p', { style: 'margin-top:14px' }, '부품은 누르거나 끌어서 끼운다. 칩은 끌어서 끼운 부품 위에 놓으면 꽂힌다 — 팔은 공격 속성, 피부·골격은 막기, 신경은 키우기. 잠근 것은 합성에 쓰이지 않는다.'));
   return out;
 }
@@ -1275,6 +1288,7 @@ function itemEl(it, kind, fitted, box) {
   const e = el('div', { class: `item g${g}${kind === 'chip' ? ' chip' : ''}`, style: `left:${box.left}px;top:${box.top}px;width:${box.w}px;height:${box.h}px` });
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
   if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`));
+  if (armedUpgrade && !canUp(it)) e.classList.add('nope');
   e.item = it; if (it.lock) e.append(pic(art('잠김'), 'lk')); if (!fitted && !seenItem.has(it.id)) e.classList.add('fresh');
   if (!fitted && kind === 'part') { const d = gearDelta(state, ctx, it); if (d > 0.05) e.append(el('span', { class: 'bt' }, '▲')); }
   e.addEventListener('mouseenter', () => { if (!fitted && !seenItem.has(it.id)) { seenItem.add(it.id); e.classList.remove('fresh'); } });
