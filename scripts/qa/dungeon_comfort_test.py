@@ -311,6 +311,14 @@ with sync_playwright() as p:
     ASK = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
     safe = js(ASK); js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); fight = js(ASK)
     check("싸우는 중에만 탭을 닫을 때 묻는다", not safe and fight, (safe, fight))
+    # 카드를 고르는 동안에는 큰 글자를 미룬다
+    js("window.__dungeon.patch(s => { s.run.time = Math.round(30 / 0.05) - 1; s.cb.mobs = []; s.acts.move = (s.acts.move || 0) + 1e5; return s; })"); got = until("document.querySelector('#center').dataset.kind === 'grow' && !document.querySelector('#center').hidden", 20); time.sleep(0.6)
+    over = js("!document.querySelector('#banner').hidden"); page.keyboard.press("1"); until("document.querySelector('#center').hidden", 20)
+    check("카드를 고르는 동안에는 큰 글자가 카드를 덮지 않고, 고른 뒤에 뜸", got and not over and until("!document.querySelector('#banner').hidden", 10), (got, over))
+    # 버틴 뒤: 줍지 않은 것의 수와 방향, 막대 치움
+    js("window.__dungeon.patch(s => { s.run.phase = 'loot'; s.run.opened = false; s.cb.mobs = []; for (const [i, x] of [1, 16].entries()) s.ground.push({ id: 'left' + i, kind: 'credit', v: 5, x: s.runner.x + x, y: s.runner.y, where: 'rift' }); return s; })"); frames(); time.sleep(0.4)
+    end = js("[document.querySelector('.objective .left')?.textContent, document.querySelectorAll('#edges .drop').length, document.querySelector('.target .tname').textContent, getComputedStyle(document.querySelector('.target .tbar')).display]")
+    check("버틴 뒤 줍지 않은 것의 수와 화면 밖 방향이 보이고 0초 막대는 사라짐", end == ["줍지 않은 것 2개", 1, "버티기 성공", "none"], end)
     js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); js("window.__dungeon.patch(st => { st.credit = 888; return st; })"); frames()
     js("window.__dungeon.view.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
     lost = until("document.querySelector('#msg').classList.contains('bad') && !document.querySelector('#msg').hidden && document.querySelector('#msg').textContent.includes('저장')", 15); time.sleep(1)

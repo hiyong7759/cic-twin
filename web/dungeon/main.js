@@ -146,7 +146,7 @@ function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
-function enterPlay() { askKeep(); loadMark(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -272,6 +272,7 @@ const doorUnderCursor = () => (state?.mode === 'field' && !mouse.overUi ? state.
 const goIn = (p) => { closePanels(); prevPos = new Map(); act({ t: 'door', place: p.id }); };
 const boxHere = () => nearBox(state, ctx);
 const boxUnderCursor = () => !mouse.overUi && isRush(state) && state.run.phase === 'loot' && !state.run.opened && Math.hypot(RUSH_ROOM.box[0] - mouse.gx, RUSH_ROOM.box[1] - mouse.gy) < 1.6;
+const leftOver = () => (isRush(state) && state.run.phase === 'loot' ? (state.ground || []).filter((d) => d.where === 'rift' && view.lootShown(state, ctx, d)) : []);   // 버티기가 끝난 뒤 아직 줍지 않은 것(이름표를 거른 것은 뺀다)
 const rushOut = () => isRush(state) && state.run.phase === 'loot' && state.run.opened && !opening;   // 상자를 연 뒤에는 언제든 나간다(RSH-05)
 const exitHere = () => state?.mode === 'rift' && !isRush(state) && !state.run.dead && state.run.phase !== 'done' && atGate(state, ctx);   // 균열 입구에 서 있다 = 나갈 수 있다(RFT-05)
 const exitUnderCursor = () => !mouse.overUi && exitHere() && Math.hypot(state.run.x - mouse.gx, state.run.y - mouse.gy) < ctx.C['rft.enter_r'];
@@ -735,20 +736,22 @@ function coachSave() { try { localStorage.setItem('dungeon.coach', JSON.stringif
 function coachReset() { coach.seen.clear(); coach.until = coach.next = 0; coachSave(); toast('처음 안내를 다시 보여 준다'); }
 function coachTick() {
   const now = performance.now(), box = $('#coach'), busy = menu.on || !$('#center').hidden || openL || openR || view.bigMap;
-  if (!box.hidden && (now > coach.until || !opt.coach)) box.hidden = true;
+  const gone = now - (coach.at || now); coach.at = now; if (!box.hidden && busy) coach.until += gone;   // 창이나 카드에 가려 못 읽는 동안은 시간이 가지 않는다
+  if (!box.hidden && (now > coach.until || !opt.coach || coach.mode !== state.mode)) { box.hidden = true; if (coach.mode !== state.mode) coach.next = now + 1500; }   // 도시 안내를 싸움터까지 들고 가지 않는다
+  box.classList.toggle('wait', !$('#center').hidden);
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
     low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
     drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0, city: !fight };
   const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
-  const [t, x] = COACH[id]; coach.seen.add(id); coachSave(); coach.until = now + 9000; coach.next = now + 14000;
+  const [t, x] = COACH[id]; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.until = now + 9000; coach.next = now + 14000;
   box.replaceChildren(el('b', {}, t), el('p', {}, ...rich(x))); box.hidden = false; SFX.ui();
 }
 function edgeMarks() {
-  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak) : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 190 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
+  const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? [...mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak), ...leftOver().sort((p, q) => far2(p) - far2(q))] : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 190 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
   for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1) continue; if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy, k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
   while (box.childElementCount > out.length) box.lastChild.remove(); while (box.childElementCount < out.length) box.append(el('i'));
-  out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.boss ? 'boss' : ''; });
+  out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.boss ? 'boss' : m.kind === 'item' || m.where ? 'drop' : ''; });
 }
 
 // ───────── 화면 위 띠 ─────────
@@ -830,7 +833,7 @@ function renderHud(force) {
   tg.classList.toggle('rush', rush);
   if (rush) {   // 90초 폭주: 위 가운데는 남은 시간(RSH-01)
     const left = rushLeft(state, ctx), run = state.run, gr = grownText();
-    tg.hidden = false; tg.classList.add('boss'); tg.querySelector('.tname').className = 'tname'; tg.querySelector('.tname').textContent = `남은 시간 ${Math.ceil(left)}초`;
+    tg.hidden = false; tg.classList.add('boss'); tg.querySelector('.tname').className = 'tname'; tg.querySelector('.tname').textContent = run.phase === 'loot' ? '버티기 성공' : `남은 시간 ${Math.ceil(left)}초`;
     tg.querySelector('.tbar i').style.width = left / C['rsh.time_s'] * 100 + '%'; tg.querySelector('.tbar b')?.remove();
     const st = tg.querySelector('.tst'); if (st?.childElementCount) { st.replaceChildren(); st.dataset.k = ''; }
     tg.querySelector('.tsub').textContent = run.phase === 'loot' ? '남은 몹을 모두 봉인했다' : rushEdge(state, ctx) && Math.max(Math.abs(R.x) - RUSH_ROOM.w / 2, Math.abs(R.y) - RUSH_ROOM.h / 2) > -rushEdge(state, ctx) ? '위험한 바닥 — 안쪽으로' : gr ? '커진 스킬: ' + gr : '문 네 곳에서 들어온다';
@@ -850,11 +853,12 @@ function renderHud(force) {
     let ts = tg.querySelector('.tst'); if (!ts) { ts = el('div', { class: 'tst' }); tg.append(ts); }
     const key = tags.map((t) => t[0]).join('|'); if (ts.dataset.k !== key) { ts.dataset.k = key; ts.replaceChildren(...tags.map(([t, c]) => el('span', { style: `border-color:${c};color:${c}` }, t))); }
   } else tg.hidden = true;
+  tg.classList.toggle('won', !!rush && state.run.phase === 'loot');
   // 위 오른쪽: 할 일
   const ob = $('#objective');
   if (rush) {
     const r = state.run, left = rushLeft(state, ctx), what = r.phase === 'loot' ? (r.opened ? '도시로 나갈 수 있다' : '버티기 성공 — 상자를 열어라') : r.phase === 'pick' ? '키울 스킬을 골라라' : left <= C['rsh.pick_s'] ? '한꺼번에 쓸어버려라' : '몰려오는 몹을 버텨라';
-    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier)}`), ...pinRows());
+    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier)}`), leftOver().length ? el('div', { class: 's left' }, `줍지 않은 것 ${leftOver().length}개`) : null, ...pinRows());
   } else if (state.mode === 'rift') {
     const r = state.run, gs = r.groups.filter((g) => !g.elite), done = gs.filter((g) => g.cleared).length, el0 = r.groups.find((g) => g.elite), way = Math.max(0, Math.round(planRift(ctx, r.x, r.y).back.at(R.x, R.y)));
     const what = r.phase === 'done' ? '봉인 완료' : r.phase === 'boss' ? '보스를 봉인하라' : !el0.cleared ? '보스 앞 엘리트를 봉인하라' : '보스 자리로 가라';
@@ -868,22 +872,27 @@ function renderHud(force) {
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = '{pick}', tap = dev.pad ? '' : '누르거나 ';
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
-  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : rushOut() ? `${pk} 도시로 나가기` : '';
+  const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : rushOut() ? `${pk} 도시로 나가기${leftOver().length ? ` · 줍지 않은 것 ${leftOver().length}개는 두고 간다` : ''}` : '';
   pr.hidden = !(near || out || ptx) || !$('#center').hidden;
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
   $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
-  edgeMarks(); coachTick();
+  edgeMarks(); coachTick(); heldBanner();
   if (view.mark && state.mode === 'field' && Math.hypot(view.mark.x - R.x, view.mark.y - R.y) < 5) { setMark(null); toast('찍은 곳에 도착'); }
   if (openL || openR) renderPanelsLive();
 }
 
 // ───────── 가운데 상자(입구·쓰러짐·보상·메뉴·시작) ─────────
 // 보스·엘리트 등장 글자(장르 관례: 화면 위쪽에 크게 이름이 떴다 사라짐)
+// 키울 스킬 카드를 고르는 동안에는 큰 글자가 카드를 덮지 않게 미뤄 두었다가 고른 뒤에 띄운다
+const waitBn = [], picking = () => !$('#center').hidden && $('#center').dataset.kind === 'grow';
+function holdBanner() { const b = $('#banner'); if (b.hidden || !banner.last) return; clearTimeout(banner.t); clearTimeout(banner.t2); b.classList.remove('on'); b.hidden = true; waitBn.push(banner.last); }
+function heldBanner() { if (waitBn.length && $('#banner').hidden && !picking() && !menu.on) banner(...waitBn.shift()); }
 function banner(title, sub, small, kind = '', icon = '') {
+  if (picking()) { waitBn.push([title, sub, small, kind, icon]); return; } banner.last = [title, sub, small, kind, icon]; clearTimeout(banner.t2);
   const b = $('#banner'); b.replaceChildren(icon && art(icon) ? pic(art(icon), 'bi') : '', el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, ...rich(sub)) : '');
   b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on');
-  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); setTimeout(() => (b.hidden = true), 600); }, small ? 1600 : 2800);
+  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); banner.t2 = setTimeout(() => (b.hidden = true), 600); }, small ? 1600 : 2800);
 }
 // 글자·표시 크기를 크게 했거나 화면이 낮으면 상자를 줄여 한 화면에 다 담는다(고를 것과 단추가 화면 밖에 있지 않게)
 function fitBox(c) {
@@ -892,7 +901,7 @@ function fitBox(c) {
   for (let k = tx, i = 0; i < 12 && tall() > room && k > 0.6; i++) { k = Math.max(0.6, k * Math.min(0.98, (1 + room / tall()) / 2)); c.style.setProperty('--tx', k); }
   c.style.maxHeight = '';
 }
-function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
+function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; if (kind === 'grow') holdBanner(); fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; show.stop(); view.focusBox = false; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
 const HOW_NOTE = { 크게: '크게', 세게: '세게', 빠르게: '빠르게' }, growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
@@ -1019,7 +1028,7 @@ function clearBox(rw) {
   const prize = wait(it ? el('div', { class: 'prize', style: `--c:${hex}` }, el('div', { class: 'pzart' }, pic(it.kind === 'chip' ? chipArt(it.attr) : partArt(it), '')), el('div', { class: 'pztxt' }, el('em', {}, `${GRADE[it.grade || 0]} 장비`), itemTipEl(it, true, true)))
     : el('p', { class: 'dim' }, rush ? `이번에는 장비가 없다 — 늦어도 ${left}판 안에 반드시 나온다` : '장비는 나오지 않았다'));
   const news = [!rush && rw.opened ? `${rw.opened}등급 균열이 열렸다` : null].filter(Boolean).map((t) => wait(el('div', { class: 'unlock' }, t)));
-  const again = rush && canQuick(), row = wait(el('div', { class: 'row' }, again ? el('button', { class: 'primary', on: () => goQuick(state.run.tier) }, '바로 한 판 더') : null, again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again ? '' : 'primary', on: leaveRun }, rush ? '도시로 나가기' : '나가기'), rush && (state.ground || []).some((d) => d.where === 'rift') ? el('button', { on: () => closeCenter() }, '떨어진 것 마저 줍기') : null));
+  const again = rush && canQuick(), row = wait(el('div', { class: 'row' }, again ? el('button', { class: 'primary', on: () => goQuick(state.run.tier) }, '바로 한 판 더') : null, again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again ? '' : 'primary', on: leaveRun }, rush ? '도시로 나가기' : '나가기'), rush && (state.ground || []).some((d) => d.where === 'rift') ? el('button', { on: () => closeCenter() }, `떨어진 것 ${leftOver().length || ''}${leftOver().length ? '개 ' : ''}마저 줍기`) : null));
   const tail = wait(el('p', { class: 'dim' }, '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.'));
   const sum = recap(state.run); if (sum) wait(sum);
   center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, rush ? sum : null, row);

@@ -117,6 +117,7 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .target .tname { font-size: 15px; font-weight: 700; text-shadow: 0 0 4px #000, 0 0 8px #000, 0 1px 0 #000; }
 .target.boss .tname { font-size: 22px; letter-spacing: .06em; }
 .target .tbar { position: relative; height: 10px; margin-top: 5px; border: 1px solid #b0405e; background: #16040c; box-shadow: 0 0 0 2px rgba(5,3,16,.85); }
+.target.won .tbar { display: none; } .target.won .tname { color: var(--gold); }
 .target.boss .tbar { height: 16px; border-color: var(--r-boss); box-shadow: 0 0 0 3px rgba(5,3,16,.9), 0 0 0 4px #7a4a24; }
 .target.boss .tbar::before, .target.boss .tbar::after { content: ""; position: absolute; top: 50%; width: 15px; height: 15px; transform: translateY(-50%) rotate(45deg); background: #1c0d10; border: 2px solid var(--r-boss); z-index: 1; }
 .target.boss .tbar::before { left: -13px; } .target.boss .tbar::after { right: -13px; }
@@ -439,7 +440,7 @@ body.photo :is(#over, #hud, #coach, #caps, #gains, #legend, #edges, #hits, #nums
 #hits i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)) scale(var(--ui)); animation: hitfade .7s ease-out forwards; }
 #hits i::before { content: ""; position: absolute; left: 74px; top: -46px; width: 26px; height: 92px; border-right: 7px solid var(--foe, #ff3355); border-radius: 0 60px 60px 0 / 0 46px 46px 0; filter: drop-shadow(0 0 5px var(--foe, #ff3355)); }
 @keyframes hitfade { 0% { opacity: 0; } 12% { opacity: .95; } 100% { opacity: 0; } }
-#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)) scale(var(--ui)); } #edges i::before { content: ""; position: absolute; left: -13px; top: -13px; border: 13px solid transparent; border-left: 22px solid var(--foe, #ff5a6e); border-right: 0; filter: drop-shadow(0 0 5px var(--foe, #ff5a6e)); } #edges i.boss::before { border-left-color: var(--foe, #ff2a4a); transform: scale(1.4); }
+#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)) scale(var(--ui)); } #edges i::before { content: ""; position: absolute; left: -13px; top: -13px; border: 13px solid transparent; border-left: 22px solid var(--foe, #ff5a6e); border-right: 0; filter: drop-shadow(0 0 5px var(--foe, #ff5a6e)); } #edges i.drop::before { border-left-color: #fff; filter: drop-shadow(0 0 4px #000); transform: scale(.75); } .objective .left { color: #fff; } #edges i.boss::before { border-left-color: var(--foe, #ff2a4a); transform: scale(1.4); }
 #toasts .n { color: #ffe66b; }
 .loglist { display: grid; gap: 2px; } .loglist > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 7px 10px; border-bottom: 1px solid #2c2058; font-size: 15px; } .loglist small { color: var(--dim); }
 #menu .mhead { margin: 16px 0 4px; padding: 0 14px 4px; font-size: 13px; font-weight: 700; color: var(--cya); border-bottom: 1px solid #2c2058; }
@@ -447,7 +448,7 @@ body.photo :is(#over, #hud, #coach, #caps, #gains, #legend, #edges, #hits, #nums
 #coach { position: fixed; left: 22px; top: 32%; z-index: 7; width: 300px; padding: 12px 16px 13px; pointer-events: none; background: linear-gradient(90deg, rgba(8,4,24,.94), rgba(8,4,24,.8)); border-left: 3px solid var(--cya); animation: coachIn .3s; } #coach b { display: block; color: var(--cya); font-size: 15px; } #coach p { margin: 5px 0 0; color: #efedff; font-size: 14px; line-height: 1.55; } #coach > * { zoom: var(--tx, 1); } @keyframes coachIn { from { opacity: 0; transform: translateX(-16px); } } body.ontitle #coach { visibility: hidden; }
 .records { display: grid; gap: 2px; font-size: 16px; } .records h3 { margin: 14px 0 4px; font-size: 14px; color: var(--cya); } .records > div { display: flex; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid #2c2058; } .records b { color: #ffe66b; }
 body.haveL #coach { left: calc(min(570px, calc(42 * var(--vw))) + 26px); top: auto; bottom: 232px; } body.haveR #gains { right: calc(min(570px, calc(42 * var(--vw))) + 26px); } body.haveL.haveR #coach { visibility: hidden; }
-body.onmenu #coach { visibility: hidden; } body.onmenu #toasts { z-index: 46; }
+body.onmenu #coach, #coach.wait { visibility: hidden; } body.onmenu #toasts { z-index: 46; }
 /* 표시 크기: 구슬·지도·창·메뉴·알림을 한 배율로 키운다. 이 안에서 vw·vh 대신 --vw·--vh 를 쓴다(배율만큼 넘치지 않게) */
 :is(#hud, .panel, .centerbox, #menu, #toasts, #coach, #gains, #legend, #banner, #saved, #lookHint, #caps, .tip, .picker, #msg, #notice, #fps) { zoom: var(--ui); }
 #caps { position: fixed; left: 22px; bottom: calc(var(--dockh) + 40px); z-index: 6; display: grid; gap: 4px; justify-items: start; pointer-events: none; } #caps > * { zoom: var(--tx, 1); }
