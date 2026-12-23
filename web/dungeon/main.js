@@ -33,10 +33,12 @@ const BIND_HEAD = { up: '움직이기', Q: '싸우기', map: '길·창' };
 const FIXED_KEYS = /^(Escape|Enter|NumpadEnter|Arrow|F\d|Meta|ContextMenu|CapsLock)/;
 const norm = (c) => c.replace(/^(Shift|Alt|Control)Right$/, '$1Left');   // 왼쪽·오른쪽 Shift 는 같은 키로 친다
 const bind = (() => { try { return { ...BIND_DEF, ...JSON.parse(localStorage.getItem('dungeon.keys') || '{}') }; } catch { return { ...BIND_DEF }; } })();
-const codeLabel = (c) => ({ ShiftLeft: 'Shift', AltLeft: 'Alt', ControlLeft: 'Ctrl', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backspace: '지우기' }[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '숫자판 '));
+const codeLabel = (c) => ({ ShiftLeft: 'Shift', AltLeft: 'Alt', ControlLeft: 'Ctrl', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backspace: '지우기', Mouse2: '휠', Mouse4: '옆1', Mouse5: '옆2' }[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '숫자판 '));
 const bindOf = (c) => Object.keys(bind).find((a) => bind[a] === norm(c));
 // 설명서(manual.js)는 처음 키로 적혀 있다 — 보여 줄 때 바꾼 키로 갈아 끼운다
 const boundLabel = (k) => { const w = /^[^( ]+/.exec(k)?.[0], a = Object.keys(BIND_DEF).find((q) => codeLabel(BIND_DEF[q]) === w); return a && (w === k || k[w.length] === '(') ? codeLabel(bind[a]) + k.slice(w.length) : k; };
+// 설명서 글 속의 키는 {pick:F} 처럼 동작과 처음 키를 같이 적는다. 여기서는 바꾼 키로, manual.md 에서는 처음 키로 나온다
+const boundText = (t) => t.replace(/\{(\w+):[^}]+\}/g, (_, a) => codeLabel(bind[a]));
 function syncKeyNames() { for (const k of ['Q', 'E', 'R', 'T']) KEY_NAME[k] = codeLabel(bind[k]); }
 syncKeyNames();
 const KB_FIXED = { esc: 'Esc', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', boost: 'Shift+클릭', ok: 'Enter', back: 'Esc', undo: 'R', lr: '← →', ud: '↑ ↓', dpad: '화살표', card0: '1', card1: '2', card2: '3' };
@@ -125,7 +127,7 @@ function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual
   const two = (a, b) => [el('span', { class: 'k1' }, a), el('span', { class: 'p1' }, b)];
   return el('div', { class: 'keys' }, '키보드·마우스와 컨트롤러(Xbox·PlayStation·Switch) 모두 됩니다 — ',
     ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p, x]) => [n + ' ', ...two(k.map((q) => kb(boundLabel(q))), padWord(p) || kb(p)), x && ' ' + x, ' · ']),
-    ...two(kb('H'), padWord('Start')), ' 전체 조작표');
+    ...two(kb(codeLabel(bind.help)), padWord('Start')), ' 전체 조작표');
 }
 const COACH_G = '처음 안내', help = { tab: '전체', q: '' };
 function helpPanel() { return [head('도움말', () => { openL = null; renderPanels(); }), ...helpBody(help.tab, true)]; }
@@ -139,8 +141,8 @@ function helpBody(tab, chips) {
 function helpCards(tab, q) {
   const kbs = (a, raw) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', kb(raw ? k : boundLabel(k))]) : '—');   // 바꾼 키가 있으면 바뀐 키로 보임
   const pads = (a) => (a.length ? a.flatMap((k, i) => [i ? ' ' : '', padWord(k) || kb(k)]) : '—'), words = q.toLowerCase().split(/\s+/).filter(Boolean), hit = (...t) => { const x = t.join(' ').toLowerCase(), y = x.replace(/\s/g, ''); return words.every((w) => x.includes(w) || y.includes(w)); };
-  const L = GROUPS.filter((g) => tab === '전체' || tab === g).map((g) => [g, MANUAL.filter((m) => m.g === g && hit(m.name, m.text, m.g, ...m.kb.map(boundLabel), ...m.pad)).map((m) => el('div', { class: 'mrow' },
-    el('b', {}, m.name), el('div', { class: 'mk' }, ...((p) => (dev.pad ? p.reverse() : p))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb, /카드 클릭|화살표|→/.test(m.kb.join(''))))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, m.text)))]);
+  const L = GROUPS.filter((g) => tab === '전체' || tab === g).map((g) => [g, MANUAL.filter((m) => m.g === g && hit(m.name, boundText(m.text), m.g, ...m.kb.map(boundLabel), ...m.pad)).map((m) => el('div', { class: 'mrow' },
+    el('b', {}, m.name), el('div', { class: 'mk' }, ...((p) => (dev.pad ? p.reverse() : p))([el('span', {}, '키보드 ', ...[].concat(kbs(m.kb, /카드 클릭|화살표|→/.test(m.kb.join(''))))), el('span', {}, '컨트롤러 ', ...[].concat(pads(m.pad)))])), el('p', {}, boundText(m.text))))]);
   if (tab === '전체' || tab === COACH_G) L.push([COACH_G, Object.values(COACH).map(([t, x, p]) => [t, (dev.pad && p) || x]).filter(([t, x]) => hit(t, x)).map(([t, x]) => el('div', { class: 'mrow' }, el('b', {}, t), el('div', { class: 'mk' }), el('p', {}, ...rich(x))))]);
   const out = L.filter(([, r]) => r.length).map(([g, r]) => el('div', { class: 'card manual' }, el('div', { class: 't' }, g), ...r)); return out.length ? out : [el('p', { class: 'dim' }, `「${q}」 이(가) 든 설명이 없다. 다른 말로 찾거나 「전체」를 고른다.`)];
 }
@@ -148,7 +150,7 @@ function firstHint() {   // 처음 안내를 꺼 둔 사람에게만: 켜져 있
   if (opt.coach) return;   // 처음 한 번만: 조작을 모르는 사람이 막히지 않게 도움말 위치를 알려 준다(manual.js 에서 문구를 만든다)
   try { if (localStorage.getItem('dungeon.hint')) return; localStorage.setItem('dungeon.hint', '1'); } catch { return; }
   const k = (n) => MANUAL.find((m) => m.name === n);
-  toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
+  toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.map(boundLabel).join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
@@ -571,7 +573,8 @@ function bindInput() {
   const BTN = { 0: 'LMB', 2: 'RMB' };
   addEventListener('pointermove', (e) => { if (e.isTrusted && (dev.pad ? (pad.jit = (pad.jit || 0) * 0.8 + Math.abs(e.movementX) + Math.abs(e.movementY)) > 12 : true)) { setDev(false); pad.jit = 0; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv || lookLocked(); if (view.bigMap && e.isTrusted) view.hoverRift = view.riftOnMap(e.clientX, e.clientY)?.id || null; if (drag) moveDrag(e); });
   addEventListener('pointerdown', (e) => { if (e.isTrusted) setDev(false); if (show.on && !early()) show.skip(e); }, true);
-  cv.addEventListener('pointerdown', (e) => {
+  cv.addEventListener('pointerdown', press);
+  function press(e) {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
     hidePicker();
@@ -587,8 +590,15 @@ function bindInput() {
     if (npc) { if (Math.hypot(npc.x - state.runner.x, npc.y - state.runner.y) <= ctx.C['fld.npc_r']) npcBox(npc); else toast(`${npc.name}에게 걸어가서 누르기`); return; }
     const door = k === 'LMB' && !gi && doorUnderCursor(); if (door) { if (atDoor(state, ctx, door)) goIn(door); else toast('불 켜진 문 앞으로 걸어가서 누르기'); return; }
     if (gate) { if (Math.hypot(gate.x - state.runner.x, gate.y - state.runner.y) <= ctx.C['rft.enter_r'] * 2) riftBox(gate); else toast('균열 입구로 걸어가서 누르기'); return; }
-    pushHeld(k); cv.setPointerCapture(e.pointerId);
-  });
+    pushHeld(k); if (e.pointerId !== undefined) cv.setPointerCapture(e.pointerId);
+  }
+  // 한 단추를 누른 채 다른 단추를 누르거나 떼면 브라우저는 pointerdown·pointerup 을 보내지 않고 mousedown·mouseup 만 보낸다.
+  // 왜: 왼쪽을 누른 채 오른쪽 스킬을 쓰면 스킬이 안 나가고, 왼쪽을 떼도 공격이 눌린 채 남았다
+  // 휠 단추·옆 단추는 키처럼 다룬다(키 바꾸기에서 고를 수 있다). 옆 단추를 눌러도 브라우저가 앞 쪽으로 돌아가지 않게 막는다
+  const SIDE = { 1: 'Mouse2', 3: 'Mouse4', 4: 'Mouse5' }, BIT = { 0: 1, 2: 2 }, asKey = (t, e) => { e.preventDefault(); dispatchEvent(new KeyboardEvent(t, { code: SIDE[e.button], cancelable: true })); };
+  addEventListener('mousedown', (e) => { if (SIDE[e.button]) return asKey('keydown', e); if (e.isTrusted && BTN[e.button] && e.buttons !== BIT[e.button] && e.target === cv && !mapDrag) press(e); });
+  addEventListener('mouseup', (e) => { if (SIDE[e.button]) return asKey('keyup', e); if (BTN[e.button]) dropHeld(BTN[e.button]); });
+  addEventListener('auxclick', (e) => { if (SIDE[e.button]) e.preventDefault(); });
   addEventListener('pointermove', (e) => {   // 큰 지도 끌어서 옮겨 보기
     const d = mapDrag; if (!d) return; if (!view.bigMap || !e.buttons) { mapDrag = null; return; }
     if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) { d.on = true; d.px = d.x; d.py = d.y; } if (d.on) { view.mapPan(e.clientX - d.px, e.clientY - d.py); d.px = e.clientX; d.py = e.clientY; }
@@ -674,7 +684,7 @@ function lookStep() {
   const hint = !(want && !lookLocked()); if ($('#lookHint').hidden !== hint) $('#lookHint').hidden = hint;
 }
 function bindLook(cv) {
-  document.body.append(el('div', { id: 'lookHint', hidden: true }, '화면을 클릭하면 마우스로 둘러볼 수 있다 · V 위에서 보기'));
+  document.body.append(el('div', { id: 'lookHint', hidden: true }, ...rich('화면을 클릭하면 마우스로 둘러볼 수 있다 · {view} 위에서 보기')));
   let px = 0, py = 0;
   addEventListener('pointermove', (e) => { if (!looking() || !e.isTrusted) return; if (lookLocked()) { if (look.skip) look.skip = false; else view.chase.turn(e.movementX * opt.sensM / 100, e.movementY * opt.sensM / 100 * (opt.invY ? -1 : 1)); } else if (e.buttons && e.target === cv && !view.bigMap) view.chase.turn(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; });   // 잡지 못하는 브라우저에서는 끌어서
   document.addEventListener('pointerlockchange', () => { if (lookLocked()) { look.skip = look.held = true; return; } if (look.held && !look.ours && lookWant()) togglePanel('esc'); look.ours = look.held = false; });   // Esc 는 브라우저가 먼저 가져가 마우스만 놓는다. 그때 메뉴를 연다
@@ -1592,7 +1602,7 @@ function finishRebind(c) {
   const a = rebinding; rebinding = null;
   if (c === 'Escape') { menu.paint(); return; }
   c = norm(c); if (FIXED_KEYS.test(c)) { toast(`${codeLabel(c)} 는 바꿀 수 없는 키다`); menu.paint(); return; }
-  const other = bindOf(c); if (other && other !== a) bind[other] = bind[a];   // 맞바꿈
+  const other = bindOf(c); if (other && other !== a) { bind[other] = bind[a]; toast(`서로 바뀌었다 — ${BIND_NAME[other]}: ${codeLabel(bind[other])}`); }   // 맞바꿈: 다른 줄이 말없이 바뀌지 않게 알린다
   bind[a] = c; try { localStorage.setItem('dungeon.keys', JSON.stringify(bind)); } catch {}
   syncKeyNames(); refreshKeys(); if (state) renderHud(true); menu.paint(); SFX.ui();
 }
@@ -1640,7 +1650,7 @@ function optRows(tab) {
     optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'),
     back];
   if (tab === '소리') return [
-    pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 M)', sfxOn, (v) => setSfx(v)),
+    pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 ' + codeLabel(bind.mute) + ')', sfxOn, (v) => setSfx(v)),
     pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
     pctRow('음악', '싸움터에서 깔리는 박자.', musVol, setMusVol), pickRow('음악 켜기', '싸우는 동안 박자를 깐다.', musicOn, (v) => setMusic(v)),
     optPick('caps', '소리 자막', '몹 무리가 들어오는 소리처럼 글 없이 소리만 나는 것을 글과 화살표로 보인다. 화살표는 소리가 난 쪽이다.'), optPick('away', '다른 창에서는 끄기', '다른 프로그램이나 탭을 보는 동안 소리를 끈다.'), optPick('mono', '양쪽에 같은 소리', '한쪽 귀로 들어도 놓치지 않게 왼쪽·오른쪽 소리를 합친다.'), back];
@@ -1653,7 +1663,7 @@ function optRows(tab) {
     optNum('rumble', '진동 세기', '맞을 때·봉인할 때·보상을 받을 때 떤다. 0% 면 떨지 않는다.', 0, 100, 10), back];
   const wait = (on, e) => (on ? '새 단추를 누르세요' : e);
   const binds = dev.pad ? Object.keys(PAD_NAME).map((a, i) => ({ head: i ? '' : '단추 바꾸기', name: PAD_NAME[a], cls: 'bind', note: '누르고 새 단추를 누른다. 다른 동작이 쓰던 단추면 서로 바뀐다.', value: wait(rebindPad === a, keyEl(a)), run: () => { rebindPad = rebindPad === a ? null : a; menu.paint(); } }))
-    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
+    : Object.keys(BIND_DEF).map((a) => ({ name: BIND_NAME[a], cls: 'bind', note: '누르고 새 키를 누른다(Esc 취소). 마우스 휠 단추와 옆 단추도 된다. 다른 동작이 쓰던 키면 서로 바뀐다. Esc·Enter·화살표는 고정이다.', head: BIND_HEAD[a], value: wait(rebinding === a, codeLabel(bind[a])), run: () => { rebinding = rebinding === a ? null : a; menu.paint(); } }));
   return [...binds, back];
 }
 // 저장 칸(DGE-10)
