@@ -410,7 +410,7 @@ function pollPad() {
     if (view.bigMap && state.mode === 'field' && i >= 12 && i <= 15) { mapPick(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? 1 : i === 13 ? -1 : 0); continue; }
     if (view.bigMap && state.mode === 'field' && (i === 2 || i === 10)) {   // 지도에서 X = 고른 문까지 길 표시, 왼쪽 스틱 누르기 = 당겨 보기
       if (i === 10) { const R = state.runner; view.mapC = [R.x, R.y]; view.mapZoom(view.mapZ > 3 ? 1 : view.mapZ * 2, -1, -1); }
-      else { const g = gatesOf(state).find((r) => r.id === view.hoverRift); setMark(g && !(view.mark && view.mark.x === g.x && view.mark.y === g.y) ? { x: g.x, y: g.y } : null); }
+      else { const had = view.mark, g = gatesOf(state).find((r) => r.id === view.hoverRift); setMark(g && !(view.mark && view.mark.x === g.x && view.mark.y === g.y) ? { x: g.x, y: g.y } : null); if (g || had) markSay(); }
       continue;
     }
     if (a === 'dodge') pendDodge = state.t;
@@ -427,10 +427,20 @@ function pollPad() {
 }
 // 창 안: A 누르기, B·메뉴 닫기, LB·RB 옆 창, 방향키 다음 칸으로 커서 옮기기, 오른쪽 스틱 굴리기
 const TABS = ['inv', 'skills', 'grow', 'job', 'know'];
+// 칸 정해 넣기(컨트롤러, SKL-09): 스킬을 가리키고 X 를 누른 뒤 칸의 단추를 누른다. 키보드는 가리킨 채 칸의 키 하나로 되지만, 컨트롤러는 LB·RB·A·B 가 창에서 다른 일을 해서 한 번 더 묻는다
+let placing = null;   // 넣을 칸을 기다리는 스킬
+function placeStart(id) { const bn = busyNote(); if (bn) { SFX.no(); return toast(bn); } placing = id; hideTip(); SFX.ui(); }
+function placePut(i) {   // 다 썼으면 true
+  const id = placing, a = Object.keys(padBind).find((k) => padBind[k] === i), si = SLOT_KEYS.indexOf(a);
+  if (si === 0) { SFX.no(); toast('기본 공격 칸은 팔 부품을 따른다'); return true; }
+  placing = null; if (si > 0) { skillPut(si, id); return true; }
+  SFX.ui(); return i === 1;
+}
 function padPanel(i) {
+  if (placing && placePut(i)) return;
   if (i === 0) { padCursorStep(0); padClick(true); }
   else if (i === 1 || i === 9) { if (!$('#picker').hidden) hidePicker(); else if (!letGo()) closePanels(); }
-  else if (i === 2 || i === 3) { padCursorStep(0); const e = document.elementFromPoint(pcur.x, pcur.y)?.closest('.item'); if (e?.item) itemKey(e.item, i === 2 ? 'lock' : 'upgrade'); }
+  else if (i === 2 || i === 3) { padCursorStep(0); const at = document.elementFromPoint(pcur.x, pcur.y), e = at?.closest('.item'), sk = i === 2 && at?.closest('.skrow.can')?.dataset.skill; if (sk) placeStart(sk); else if (e?.item) itemKey(e.item, i === 2 ? 'lock' : 'upgrade'); }
   else if (i === 4 || i === 5) { const at = TABS.indexOf(openL || 'inv'); if (at < 0) return; const t = TABS[(at + (i === 4 ? -1 : 1) + TABS.length) % TABS.length]; openL = t === 'inv' ? null : t; openR = t === 'inv' ? 'inv' : null; pcur.fresh = false; hideTip(); renderPanels(); SFX.ui(); }
   else if (i >= 12 && i <= 15) padSnap(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? -1 : i === 13 ? 1 : 0);
 }
@@ -466,7 +476,9 @@ function padBox(i) {
 function boxOk() { if (early()) return; if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
 // 아래 가운데 단추 안내(패드를 쥐고 창·상자·큰 지도를 볼 때)
 function legend() {
-  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? `{ok} 고르기${state.mode === 'field' && pcur.hover?.closest?.('.item') ? ' · {boost} 강화 · {lock} 잠그기' : ''} · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기` : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? `{dpad} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기${view.mapZ > 1 ? ' · {rs} 옮기기' : ''} · {back} 닫기` : '';
+  if (placing && !(padCursorOn() && openL === 'skills')) placing = null;
+  if (placing || document.body.classList.contains('placing')) { document.body.classList.toggle('placing', !!placing); for (const e of document.querySelectorAll('#panelL .skrow')) e.classList.toggle('pl', !!placing && e.dataset.skill === placing); }
+  const k = menu.on ? menu.legend : !dev.pad ? '' : placing ? `「${placing}」 넣을 칸의 단추를 누른다 · {back} 그만두기` : panelOpen() ? (TABS.includes(openL || 'inv') ? `{ok} 고르기${state.mode === 'field' && pcur.hover?.closest?.('.item') ? ' · {boost} 강화 · {lock} 잠그기' : ''}${pcur.hover?.closest?.('.skrow.can') && !busyNote() ? ' · {lock} 칸 정해 넣기' : ''} · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기` : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? `{dpad} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기${view.mapZ > 1 ? ' · {rs} 옮기기' : ''} · {back} 닫기` : '';
   const e = $('#legend'); if (e.dataset.t === k) return; e.dataset.t = k; e.hidden = !k; e.replaceChildren(...rich(k)); document.body.classList.toggle('lg', !!k);
 }
 // 조준 자리: 오른쪽 스틱이 있으면 그 방향 8 m, 아니면 가까운 몹(14 m 안), 없으면 가는 쪽
@@ -489,6 +501,7 @@ function padInteract() {
 }
 // 큰 지도에서 찾은 입구로 바로 이동(FLD-05): 마우스는 표시를 누르고, 패드는 방향키 ←→ 로 골라 A
 // 가고 싶은 곳 찍기(FLD-11): 빈 곳 클릭이나 오른쪽 클릭, 패드는 고른 문에 X. 이 브라우저에만 남는다
+const markSay = () => { const m = view.mark, R = state.runner, g = m && gatesOf(state).find((q) => q.x === m.x && q.y === m.y); toast(m ? `${g ? gateName(g) + '까지' : '찍은 곳까지'} ${Math.round(Math.hypot(m.x - R.x, m.y - R.y))} m — 흰 화살표를 따라간다` : '찍은 곳을 지웠다'); };   // 지도에 찍거나 지웠을 때 한마디
 function setMark(m) { view.mark = m; try { if (m) localStorage.setItem('dungeon.mark' + slotNow(), JSON.stringify(m)); else localStorage.removeItem('dungeon.mark' + slotNow()); } catch { /* 이번에만 */ } SFX.ui(); }
 // 지도에서 가 본 곳: 저장 칸마다 브라우저에 남긴다. 새로 시작한 판(씨앗이 다른 판)에는 쓰지 않는다. 담는 것은 가 본 칸뿐이고 이름·위치 정보는 없다
 function loadSeen() {
@@ -516,7 +529,7 @@ function markAt(px, py) {
   const at = view.mapAt(px, py); if (!at) return false;
   const old = view.mark, k = view.mapBox.span / view.mapBox.W, gate = view.riftOnMap(px, py), g = gate && gatesOf(state).find((r) => r.id === gate.id);
   if (old && Math.hypot(at[0] - old.x, at[1] - old.y) < 14 * k) setMark(null); else setMark(g ? { x: g.x, y: g.y } : { x: Math.round(at[0] * 10) / 10, y: Math.round(at[1] * 10) / 10 });
-  return true;
+  markSay(); return true;
 }
 const mapTravelOn = () => view.bigMap && state?.mode === 'field' && !!view.hoverRift;
 function travel(id) { if (!id) return; view.bigMap = false; view.hoverRift = null; prevPos = new Map(); act({ t: 'travel', place: id, rift: id }); }
@@ -1213,7 +1226,7 @@ const busyNote = () => (state.mode === 'rift' ? '건물 안 — 장비·스킬 �
 // 스킬(K): 모든 스킬의 생기는 조건·숙련(SKL-02~04), 칸 배치는 아래 스킬 칸을 눌러 고른다(SKL-09)
 function skillPanel() {
   const prog = emergeProgress(state, ctx), out = [head('스킬', () => { openL = null; renderPanels(); })];
-  out.push(el('p', {}, `장착 ${worn(state).length}/${skillSlots(state, ctx)} — 스킬을 누르면 빈 칸에 들어가고, 다시 누르면 빠진다. ${dev.pad ? '' : '가리킨 채 칸의 키를 누르면 그 칸에 들어간다. '}행동이 쌓이면 스킬이 생긴다.`));
+  out.push(el('p', {}, ...rich(`장착 ${worn(state).length}/${skillSlots(state, ctx)} — 스킬을 누르면 빈 칸에 들어가고, 다시 누르면 빠진다. ${dev.pad ? '{lock} 를 누르면 넣을 칸을 고른다. ' : '가리킨 채 칸의 키를 누르면 그 칸에 들어간다. '}행동이 쌓이면 스킬이 생긴다.`)));
   const bn = busyNote(); if (bn) out.push(el('p', { class: 'warn' }, bn));
   // 가진 스킬은 큰 줄(장착한 것부터), 아직 없는 것은 두 칸짜리 작은 줄 — 잠긴 줄이 화면을 다 차지하지 않게
   const icon = (id) => el('div', { class: 'slot', style: skillTint(id) }, skillIc(id));
@@ -1233,16 +1246,18 @@ function skillPanel() {
 }
 // 스킬 창에서 바로 넣고 빼기(SKL-09): 누르면 빈 칸에, 가리킨 채 칸 키를 누르면 그 칸에
 function skillToggle(id) {
-  const on = state.equipped.includes(id); if (!on && worn(state).length >= skillSlots(state, ctx)) { SFX.no(); return toast('스킬 칸이 모두 찼다 — 넣을 칸의 키를 누르거나, 아래 칸을 눌러 바꾼다'); }
+  const on = state.equipped.includes(id); if (!on && worn(state).length >= skillSlots(state, ctx)) { if (padCursorOn()) { placeStart(id); return placing && toast('스킬 칸이 모두 찼다 — 바꿀 칸의 단추를 누른다'); } SFX.no(); return toast('스킬 칸이 모두 찼다 — 넣을 칸의 키를 누르거나, 아래 칸을 눌러 바꾼다'); }
   const L = state.equipped.map((x) => (x === id ? null : x)), hole = state.equipped.indexOf(null); if (!on) { if (hole >= 0) L[hole] = id; else L.push(id); }   // 뺀 칸은 비워 두고, 넣을 때는 앞의 빈 칸부터
-  act({ t: 'equip', slots: L }); SFX.ui(); renderPanels();
+  act({ t: 'equip', slots: L }); SFX.ui(); renderPanels(); follow(id);
+}
+function follow(id) {
   const row = padCursorOn() && [...document.querySelectorAll('#panelL .skrow')].find((e) => e.dataset.skill === id); if (row) { row.scrollIntoView({ block: 'nearest' }); [pcur.x, pcur.y] = mid(row); }   // 줄이 옮겨 가면 커서도 따라간다: 그대로 두면 다음 누름이 옆 스킬에 간다
 }
 function skillPut(i, id) {   // i = 칸 번호(1부터). 이미 다른 칸에 있으면 자리를 맞바꾼다
   const to = i - 1, list = [...state.equipped], from = list.indexOf(id); if (from === to) return; if (to >= skillSlots(state, ctx)) { SFX.no(); return toast('아직 잠긴 칸이다 — 러너 격이 오르면 열린다'); }
   while (list.length <= to) list.push(null);
   if (from >= 0) list[from] = list[to]; list[to] = id;
-  act({ t: 'equip', slots: list }); SFX.ui(); renderPanels();
+  act({ t: 'equip', slots: list }); SFX.ui(); renderPanels(); follow(id);
 }
 function skillTip(id) {
   const sk = ctx.skills[id], lv = state.skills[id]?.level ?? 0;

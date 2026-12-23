@@ -112,6 +112,10 @@ with sync_playwright() as p:
     HOV = "document.elementFromPoint(...(() => { const b = document.querySelector('#padcur').style; return [parseFloat(b.left), parseFloat(b.top)]; })())?.closest('.skrow')?.dataset.skill"
     press(13, done=f"!{L}.hidden"); frames(4); press(13); press(13); on1 = page.evaluate(HOV); press(0, done="window.__dungeon.state.equipped.length === 1"); frames(4); on2 = page.evaluate(HOV)
     check("스킬을 끼우면 커서가 그 스킬을 따라감", bool(on1) and on1 == on2 and page.evaluate("window.__dungeon.state.equipped[0]") == on1, ) or print("   (본 것)", on1, on2)
+    # X 를 누른 뒤 칸의 단추를 누르면 그 칸에 들어간다. B 는 그만두기(창은 그대로), 기본 공격 칸은 받지 않는다
+    EQ = "window.__dungeon.state.equipped"; press(2); frames(3); say = page.evaluate("document.querySelector('#legend').textContent"); lit = page.evaluate("document.body.classList.contains('placing')"); press(1); frames(3); stay = page.evaluate(f"!{L}.hidden && !document.body.classList.contains('placing') && {EQ}[0]") == on1
+    press(2); press(7); frames(2); still = page.evaluate("document.body.classList.contains('placing')"); press(3, done=f"{EQ}[2] === {on1!r}"); frames(3)
+    check("컨트롤러로 X 를 누르고 칸의 단추를 누르면 그 칸에 들어감", lit and "넣을 칸" in say and stay and still and page.evaluate(f"{EQ}[2] === {on1!r} && !{EQ}[0]") and page.evaluate(HOV) == on1) or print("   (본 것)", say, lit, stay, still, page.evaluate(EQ))
     press(1, done=f"{L}.hidden"); page.evaluate("(() => { const [k, e] = JSON.parse(window.__sk); window.__dungeon.patch(s => { s.skills = k; s.equipped = e; return s; }); })()"); frames(3)
     check("방향키 ↓ 로 스킬 창, RB 로 행동 기록 → 직업 지도 → 지식, B 로 닫기", all(seen) and page.evaluate(f"{L}.hidden"))
     if not all(seen): print("   (본 것)", seen)
@@ -139,7 +143,7 @@ with sync_playwright() as p:
     page.evaluate("window.__dungeon.patch(st => { st.places.forEach((p, i) => { p.found = i === 2; }); st.runner.hp = 1e6; return st; })")
     press(8, done="window.__dungeon.view.bigMap"); until("!!window.__dungeon.view.hoverRift", 10)
     first = page.evaluate("window.__dungeon.view.hoverRift")
-    press(2, done="!!window.__dungeon.view.mark"); marked = page.evaluate("!!window.__dungeon.view.mark"); press(2, done="!window.__dungeon.view.mark")
+    press(2, done="!!window.__dungeon.view.mark"); marked = page.evaluate("!!window.__dungeon.view.mark && /까지 \\d+ m/.test(document.querySelector('#toasts').textContent)"); press(2, done="!window.__dungeon.view.mark")
     check("큰 지도에서 X 로 고른 문까지 길을 찍고 지움", marked and page.evaluate("!window.__dungeon.view.mark"))
     press(10, done="window.__dungeon.view.mapZ >= 2"); check("큰 지도에서 왼쪽 스틱 누르기로 당겨 봄", page.evaluate("window.__dungeon.view.mapZ") >= 2)
     m0 = page.evaluate("[...window.__dungeon.view.mapC, window.__dungeon.view.chase.yaw]"); page.evaluate("window.__pad.axes[2] = -1"); time.sleep(0.5); page.evaluate("window.__pad.axes[2] = 0"); m1 = page.evaluate("[...window.__dungeon.view.mapC, window.__dungeon.view.chase.yaw]")

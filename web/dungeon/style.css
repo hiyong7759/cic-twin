@@ -506,3 +506,5 @@ body.haveL #caps, body.onmenu #caps { visibility: hidden; } body:has(#coach:not(
 /* 저절로 뜬 창이 누름을 받기 시작할 때 단추가 또렷해진다(main.js GUARD) */
 .centerbox.dead.held .row { animation: held var(--hold, .7s) linear; } @keyframes held { 0%, 60% { opacity: .35; } 100% { opacity: 1; } }
 .centerbox .fleft { color: #ffb3bf; font-weight: 600; }
+/* 컨트롤러로 넣을 칸을 고르는 동안: 받을 수 있는 칸과 고른 스킬만 밝게 */
+body.placing #skillBar .slot:not(.locked):not([data-i="0"]) { border-color: var(--cya); box-shadow: 0 0 12px rgba(25,240,255,.6); } body.placing #skillBar .slot[data-i="0"], body.placing #skillBar .slot.locked { opacity: .35; } .skrow.pl { outline: 2px solid var(--cya); }
