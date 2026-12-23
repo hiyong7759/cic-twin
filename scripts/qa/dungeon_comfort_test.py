@@ -421,6 +421,11 @@ with sync_playwright() as p:
     at = js("(() => { const b = document.querySelector('#panelR .eq[data-slot=skin] .item').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()"); page.mouse.move(*at); page.wait_for_timeout(200); page.keyboard.down("Shift"); page.mouse.click(*at); page.keyboard.up("Shift"); page.wait_for_timeout(250)
     up1 = js("(() => { const t = [...document.querySelectorAll('#toasts div')].find(e => e.textContent.includes('강화 +')), b = t?.getBoundingClientRect(), P = document.querySelector('#panelR').getBoundingClientRect(); return [t?.textContent || '', !!document.querySelector('#panelR .eq .item.lit'), !!b && b.right <= P.left, +getComputedStyle(document.querySelector('#toasts')).zIndex > (+getComputedStyle(document.querySelector('#tip')).zIndex || 0)]; })()")
     check("끼우고 강화하면 달라진 값과 빛이 보이고 알림이 가리지 않음", "최대 체력 20 → 30" in worn1 and "최대 체력 30 → 33" in up1[0] and all(up1[1:]), [worn1, up1])
+    # 합성할 것이 여러 갈래여도 단추가 한 줄이라 물건 칸이 줄지 않고, 이름은 어디서나 같다
+    js("window.__dungeon.patch(s => { for (let i = 0; i < 9; i++) s.gear.bag.push({ id: 'mg' + i, slot: ['arm', 'skin', 'nerve'][i % 3], family: i % 3 ? undefined : '날', grade: 0, up: 0, chips: [] }); return s; })"); key("i"); key("i")
+    mg = js("[document.querySelector('.merge').offsetHeight, [...document.querySelectorAll('.merge button')].map(b => b.textContent)]"); page.hover(".merge button:last-of-type"); mt = js("document.querySelector('#tip').textContent")
+    js("window.__dungeon.act({ t: 'merge', ids: ['mg1', 'mg4', 'mg7'] })"); page.wait_for_timeout(100); mn = js("document.querySelector('#toasts').innerText")
+    check("합성 단추가 한 줄이고 자세한 것은 설명에 있음", mg[0] < 48 and len(mg[1]) >= 4 and "3개를 합친다" in mt and "피부·골격 부품" in mn, [mg, mt, mn])
     key("i"); page.mouse.move(700, 500); js("(() => { const [g, c, m] = JSON.parse(window.__was); window.__dungeon.patch(s => { s.gear = g; s.credit = c; s.materials = m; return s; }); })()")
     # 건물 조사: 연 상자 수가 보이고, 지식 창이 모으는 방법을 알려 준다
     if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")

@@ -1284,7 +1284,7 @@ function invPanel() {
   const SORT = [['new', '들어온 차례'], ['grade', '등급 높은 것부터'], ['kind', '종류끼리']], si = SORT.findIndex((q) => q[0] === opt.bagSort), better = betterSet();
   out.push(el('div', { class: 'bagbar' }, el('button', { on: () => { setOpt('bagSort', SORT[(si + 1) % SORT.length][0]); SFX.ui(); renderPanels(); } }, '줄 세우기: ' + (SORT[si] || SORT[0])[1]),
     el('button', { class: 'only' + (wi ? ' on' : ''), on: () => { bagShow = SHOW[(wi + 1) % SHOW.length][0]; SFX.ui(); renderPanels(); } }, '보기: ' + SHOW[wi][1]),
-    el('button', { class: 'wear' + (better.length ? ' hot' : ''), disabled: !better.length || !!bn, on: () => { for (const p of better) act({ t: 'fit', item: p.id }); toast(`더 좋은 부품 ${better.length}개를 끼웠다`); renderPanels(); } }, better.length ? `더 좋은 부품 끼우기 (${better.length})` : '가장 좋은 것을 끼고 있다')));
+    el('button', { class: 'wear' + (better.length ? ' hot' : ''), disabled: !better.length || !!bn, on: () => { for (const p of better) act({ t: 'fit', item: p.id }); renderPanels(); } }, better.length ? `더 좋은 부품 끼우기 (${better.length})` : '가장 좋은 것을 끼고 있다')));
   for (const p of bagL) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); }
   for (const c of chipL) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); }
   grid.style.cssText = `width:${COLS * CELL}px;height:${rows * CELL}px;background-size:${CELL}px ${CELL}px`; out.push(grid);
@@ -1297,9 +1297,9 @@ function invPanel() {
     if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { for (const g of merges) { const L = [...g].sort((a, b) => b.up - a.up); for (let i = 0; i + N <= L.length; i += N) act({ t: 'merge', ids: L.slice(i, i + N).map((x) => x.id) }); } renderPanels(); } }, `한 번에 모두 (${sets}번)`));
     for (const g of merges) {
       const f = g[0], name = f.slot ? `${PART_NAME[f.slot]} 부품` : `${f.attr} 칩`, pick = [...g].sort((a, b) => b.up - a.up).slice(0, N);
-      const b = el('button', { class: 'r-' + (f.grade + 1) }, `${name} ${GRADE[f.grade]} ${N}개 → ${GRADE[f.grade + 1]} (${g.length}개 있음)`);
+      const b = el('button', { class: 'r-' + (f.grade + 1) }, `${f.slot ? PART_NAME[f.slot] : f.attr + ' 칩'} → ${GRADE[f.grade + 1]} (${g.length})`);
       const best = pick[0], made = { ...best, id: '', grade: f.grade + 1, chips: [], lock: false };
-      tipOn(b, () => { const t = itemTip(made, f.slot ? 'part' : 'chip', false); t.head[1] += ' · 합성하면'; t.rows = [...t.rows.filter((r) => r && !(Array.isArray(r) && /강화 비용|강화하면|\{lock\}|끼우기$|끌어서|칩 칸/.test(r[1]))), 'sep', ['d', `쓰는 것: ${pick.map((x) => (x.family ? x.family + ' ' : '') + '+' + x.up).join(', ')}`]]; return t; });
+      tipOn(b, () => { const t = itemTip(made, f.slot ? 'part' : 'chip', false); t.head[1] += ' · 합성하면'; t.rows = [...t.rows.filter((r) => r && !(Array.isArray(r) && /강화 비용|강화하면|\{lock\}|끼우기$|끌어서|칩 칸/.test(r[1]))), 'sep', ['d', `${name} ${GRADE[f.grade]} ${N}개를 합친다 · ${g.length}개 있음`], ['d', `쓰는 것: ${pick.map((x) => (x.family ? x.family + ' ' : '') + '+' + x.up).join(', ')}`]]; return t; });
       b.addEventListener('click', () => { hideTip(); act({ t: 'merge', ids: pick.map((x) => x.id) }); renderPanels(); });
       box.append(b);
     }

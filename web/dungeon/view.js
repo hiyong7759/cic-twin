@@ -41,7 +41,7 @@ const PX_BUDGET = 2.4e6, PX_MIN = 0.9e6;   // 한 장에 그릴 점 수: 처음 
 const DOOR_COLOR = 0x19f0ff, EXIT_COLOR = 0x3dff9a;   // 들어가는 문 = 하늘색, 나가는 문 = 초록
 const FADE_S = 0.4;   // 봉인된 몹이 네모 조각으로 흩어지는 시간(초)
 const ATTR_CSS = { 전기: '#19f0ff', 물: '#4aa8ff', 열: '#ff7a3a', 바이러스: '#7dff6a' };
-const PART_KO = { arm: '팔', skin: '피부', nerve: '신경' };
+const PART_KO = { arm: '팔', skin: '피부·골격', nerve: '신경' };
 const NPC_CAST = { 공방: 'npc_miro', 쉼터: 'npc_harang', 소식: 'npc_vito' };
 const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥과 확실히 대비되는 노랑(CBT-05)
 const CAM = { h: 7, back: 14, ahead: 3.5, fov: 58 };    // 필드: 러너 뒤 낮은 곳에서 약 27° — 젤다처럼 건물 앞면·입구·지형이 보이게(사용자 2026-12-19 "건물이 죄다 높으니까 지면·입구가 인지가 안 된다". 이전: 높이 10·뒤 14·약 35°, 2026-12-16 "너무 내려다보니까")
