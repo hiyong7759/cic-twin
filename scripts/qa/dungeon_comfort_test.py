@@ -76,6 +76,8 @@ with sync_playwright() as p:
     key("Escape"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('지난 알림')).click()"); frames()
     check("멈춤 메뉴에서 지난 알림을 다시 봄", "안전지대" in js("document.querySelector('.loglist').textContent")); key("Escape"); key("Escape"); frames()
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.mode === 'rift'"); time.sleep(0.5)
+    # 폭주 30초마다 카드 창이 뜬다. 빠른 컴퓨터에서는 이 구간이 끝나기 전에 떠서 뒤의 누르기를 막으므로, 나갈 때까지 판의 시계를 앞쪽에 묶어 둔다
+    js("window.__pin = setInterval(() => { const D = window.__dungeon, r = D.state?.run; if (!r) return clearInterval(window.__pin); if (r.phase === 'fight' && r.time > 300) D.patch(s => { s.run.time = 100; return s; }); }, 500)")
     HOLD = "window.__dungeon.patch(st => { const R = st.runner; R.hp = 1e6; R.x = 0; R.y = 0; st.cb.shots = []; %s; return st; })"
     until("window.__dungeon.state.cb.mobs.length > 0")
     js(HOLD % "R.roll = 4; R.rdx = R.rdy = 0"); page.keyboard.press("Space")
