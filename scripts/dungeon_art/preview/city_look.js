@@ -37,6 +37,17 @@ export async function loadRooms(look, base = './') {
   try { const b = await new THREE.TextureLoader().loadAsync(base + 'rooms_b.webp'); b.flipY = false; b.colorSpace = THREE.NoColorSpace; look.u.uRb.value = b; look.u.uRn.value = 2; } catch { /* 뒷그림이 없으면 물건 뒤가 두 겹으로 보일 뿐이다 */ }      // 위 절반 색, 아래 절반 깊이라 색 변환은 읽는 쪽에서 한다
 }
 
+const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
+// 휴대폰: 건물 벽 그림을 반으로 줄이고(가까운 창은 계산으로 또렷하게 그린다), 올리고 남은 사본을 비운다. 이전 도시(기본 색)는 창 계산이 없어 줄이지 않고 사본만 비운다.
+// 왜: 그림만 429 MB 라 메모리가 적은 휴대폰에서는 페이지가 저절로 꺼질 수 있다. PC 에서는 아무것도 하지 않는다. 처음 그리기 전에 한 번 부른다
+export function slim(root, renderer, look) {
+  if (!LITE) return 0; const done = new Set(), all = new Set();
+  root.traverse((o) => { const m = o.isMesh && o.material; if (!m || Array.isArray(m)) return; for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap']) { const t = m[k]; if (!t || all.has(t)) continue; all.add(t); const i = t.image, big = look.theme.wear && (/^fac_/.test(m.name) && (k === 'map' || k === 'emissiveMap') || m.name === 'shop' && k === 'map'); if (!big || !i || i.width < 1024 || done.has(t.source)) continue;
+    done.add(t.source); const c = document.createElement('canvas'); c.width = i.width >> 1; c.height = i.height >> 1; const x = c.getContext('2d'); if (!x) continue; x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); t.source.data = c; t.needsUpdate = true; i.close?.(); } });
+  for (const t of all) if (t.image?.width) renderer.initTexture(t); const src = new Set([...all].map((t) => t.source)); for (const s of src) { const i = s.data; if (i?.close) i.close(); else if (i?.getContext) i.width = i.height = 0; }      // 그래픽 장치에 올린 뒤에는 쓰지 않는다
+  return all.size;
+}
+
 // 둘레 그림을 아홉 계수로: 거친 면(벽·바닥)이 받는 둘레 빛은 방향에 따라 천천히만 바뀌므로, 그림을 매번 여러 번 읽는 대신 식 하나로 낸다(한 장면의 13~20%).
 // 시작할 때 방향 26곳의 실제 값을 그려서 읽고 최소제곱으로 맞춘다. 반들거리는 면(거칠기 0.5 아래)은 그대로 그림을 읽는다
 const SHB = (x, y, z) => [1, x, y, z, x * y, y * z, z * x, x * x - z * z, 3 * y * y - 1];
@@ -67,7 +78,7 @@ const FRAME = (style) => `
     vec2 lo = pP - pW.xz, hi = pW.yw - pP, e2 = min(lo, hi); float ed = min(e2.x, e2.y), a = max(max(fwidth(vMapUv.x), fwidth(vMapUv.y)) * 1024.0 * 0.7, 0.05); pI = smoothstep(-a, a, ed) * (1.0 - step(4.0, ed) * smoothstep(0.40, 0.50, roughnessFactor));
     ${style === 0 ? `float ac = step(0.40, textureLod(roughnessMap, (pC * 128.0 + vec2(pW.x + 26.0, pW.w - 12.0)) / 1024.0, 0.0).g); vec2 b = pP - vec2(pW.x + 26.0, pW.w - 11.0), be = vec2(22.0, 15.0) - abs(b); float bd = min(be.x, be.y), ab = ac * smoothstep(-a, a, bd); pI = max(pI, smoothstep(-a, a, ed)) * (1.0 - ab) * smoothstep(-a, a, abs(pP.x - 64.0) - 2.6);` : ''}
     float fr = smoothstep(-4.5 - a, -4.5 + a, ed) * (1.0 - smoothstep(-a, a, ed)), ln = pK * (1.0 - smoothstep(1.0, 3.0, a));
-    if (ed < 7.0) diffuseColor.rgb = mix(diffuseColor.rgb, textureLod(map, (pC * 128.0 + vec2(mix(pW.x, pW.y, 0.3), mix(pW.z, pW.w, 0.3))) / 1024.0, 2.0).rgb, pI * pK);
+    if (ed < 7.0) diffuseColor.rgb = mix(diffuseColor.rgb, textureLod(map, (pC * 128.0 + vec2(mix(pW.x, pW.y, 0.3), mix(pW.z, pW.w, 0.3))) / 1024.0, ${LITE ? '1.0' : '2.0'}).rgb, pI * pK);
     roughnessFactor = mix(roughnessFactor, 0.09, pI * pK); metalnessFactor = mix(metalnessFactor, 0.88, pI * pK);
     vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, rt = dFdx(-vViewPosition); rt = normalize(rt - nonPerturbedNormal * dot(rt, nonPerturbedNormal) - up * dot(rt, up)) * sign(dFdx(vMapUv.x) + 1e-9); vec2 dr = e2.x < e2.y ? vec2(lo.x < hi.x ? 1.0 : -1.0, 0.0) : vec2(0.0, lo.y < hi.y ? -1.0 : 1.0);
     normal = normalize(mix(normal, nonPerturbedNormal + (rt * dr.x + up * dr.y) * 0.45, fr * ln)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.045, 0.065), fr * ln * 0.85); roughnessFactor = mix(roughnessFactor, 0.42, fr * ln); metalnessFactor = mix(metalnessFactor, 0.35, fr * ln);
@@ -101,7 +112,6 @@ const WALL = (kind, style = 0) => `
       }
     } }`;
 
-const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;      // 휴대폰: 정교한 모형을 더 가까이서, 더 적게
 // 가게 유리 너머를 실제 방처럼: 눈길을 방 안으로 조금씩 밀어 넣어 깊이 그림과 만나는 곳의 색을 읽는다. 방 크기·보는 자리는 build_rooms.py 의 RW·RH·RD_·EYE·EH 와 같아야 한다
 const ROOM = `
 #define RM_N ${LITE ? '30.0' : '48.0'}
@@ -148,7 +158,7 @@ bool rmIn(vec2 uv, vec3 nv, out vec3 col){      // nv = 카메라에서 잰 자�
 const WINDOW = (style) => `
   { float fk = pK; vec4 w = pW; vec2 P = pP, cell = pC, g = vMapUv * 8.0;
     if (fk > 0.0 && P.x > w.x - 9.0 && P.x < w.y + 9.0 && P.y > w.z - 9.0 && P.y < w.w + 9.0) {
-      vec3 lit = textureLod(emissiveMap, (cell * 128.0 + vec2(mix(w.x, w.y, 0.5), mix(w.z, w.w, 0.28))) / 1024.0, 3.6).rgb;
+      vec3 lit = textureLod(emissiveMap, (cell * 128.0 + vec2(mix(w.x, w.y, 0.5), mix(w.z, w.w, 0.28))) / 1024.0, ${LITE ? '2.6' : '3.6'}).rgb;
       if (max(lit.r, max(lit.g, lit.b)) > 0.012) {
         vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), N = normalize(cross(vx, vy)), V = -vViewPosition; if (dot(N, V) > 0.0) N = -N; vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, T = normalize(cross(up, N)); T *= sign(dFdx(g.x) * dot(vx, T) + dFdy(g.x) * dot(vy, T));
         vec3 id = vec3(cell, floor(vLw.y / 2.8) + floor((vLw.x + vLw.z) / 7.0) * 13.0 + step(64.0, w.x + 3.0) * 5.0); float h1 = fract(sin(dot(id, vec3(12.99, 78.23, 37.72))) * 43758.5), h2 = fract(h1 * 97.13), h3 = fract(h1 * 371.7);
