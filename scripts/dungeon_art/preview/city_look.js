@@ -230,7 +230,7 @@ export function lampCones(look, { strength = 0.10, radius = 4.6 } = {}) {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: strength }, c: { value: new THREE.Color(...look.theme.cone) } },
     vertexShader: `varying float h; varying vec3 n, v; void main(){ h = -position.y; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); n = normalize(mat3(modelMatrix * instanceMatrix) * vec3(normal.x, 0.0, normal.z)); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `varying float h; varying vec3 n, v; uniform float k; uniform vec3 c; void main(){ vec3 d = normalize(vec3(v.x, v.y * 0.25, v.z)); float e = pow(abs(dot(normalize(n), d)), 2.2); float dist = length(v); float a = k * e * pow(1.0 - h, 1.7) * smoothstep(1.0, 6.0, dist) * exp(-dist / 220.0); gl_FragColor = vec4(c * a, 1.0); }`,
+    fragmentShader: `varying float h; varying vec3 n, v; uniform float k; uniform vec3 c; void main(){ vec3 d = normalize(vec3(v.x, v.y * 0.25, v.z)); float e = pow(abs(dot(normalize(n), d)), 2.2); float dist = length(v); float a = k * e * pow(max(0.0, 1.0 - h), 1.7) * smoothstep(1.0, 6.0, dist) * exp(-dist / 220.0); gl_FragColor = vec4(c * a, 1.0); }`,
   });
   const im = new THREE.InstancedMesh(g, mat, look.lamps.length), M = new THREE.Matrix4(), q = new THREE.Quaternion();
   look.lamps.forEach(([x, y, z], i) => { const h = Math.max(3, (z > 14 ? z - (z > 20 ? 0 : 0) : z)); im.setMatrixAt(i, M.compose(new THREE.Vector3(x, z, -y), q, new THREE.Vector3(radius * h / 9, h, radius * h / 9))); });
@@ -285,9 +285,8 @@ export function splitStatic(root, cell = 270, least = 12000) {
 // 큰 면(건물 벽·기둥·지붕·가게)의 깊이만 먼저 찍는다. 그 뒤의 색 계산은 앞에 보이는 면에만 한다.
 // 왜: 뒤에 가려질 벽과 물건의 색까지 계산하느라 한 장면의 40% 가 버려지고 있었다. 휴대폰 그래픽 장치는 가려질 면을 스스로 걸러 주므로 넣지 않는다(두 번 그리는 값만 든다)
 export function depthFirst(root, pick = /^(far_)?(fac_|conc|roof|shop)/) {
-  if (LITE) return 0; const mats = {}, list = []; root.traverse((o) => { const m = o.material; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && m && !Array.isArray(m) && !m.transparent && !m.alphaTest && pick.test(m.name) && o.geometry.index?.count) list.push(o); });
-  for (const o of list) { const s = o.material.side, d = new THREE.Mesh(o.geometry, mats[s] ||= new THREE.MeshBasicMaterial({ name: 'depth', colorWrite: false, side: s, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })); d.name = 'depth'; d.renderOrder = -20; o.add(d); }
-  return list.length;
+  if (LITE) return []; const mats = {}, list = []; root.traverse((o) => { const m = o.material; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && m && !Array.isArray(m) && !m.transparent && !m.alphaTest && pick.test(m.name) && o.geometry.index?.count) list.push(o); });
+  return list.map((o) => { const s = o.material.side, d = new THREE.Mesh(o.geometry, mats[s] ||= new THREE.MeshBasicMaterial({ name: 'depth', colorWrite: false, side: s, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })); d.name = 'depth'; d.renderOrder = -20; o.add(d); return d; });
 }
 // 불투명한 것 그리는 차례: 거리 구간이 가까운 것부터, 같은 구간에서는 재질끼리 모아서. three 기본값은 재질이 먼저라 뒤 건물을 먼저 칠한다
 export function nearFirst(cam) {
@@ -309,7 +308,7 @@ export class CityProps {
       if (!o.isInstancedMesh) return; let p = o; while (p && !/^i_/.test(p.name)) p = p.parent; if (!p) return;
       const k = o.geometry.uuid; (by.get(k) || by.set(k, { name: p.name.slice(2), src: [] }).get(k)).src.push(o); gone.push(o);
     });
-    this.group = new THREE.Group(); this.group.name = 'city_props'; this.sets = []; this.thin = 1; const M = new THREE.Matrix4(), c = new THREE.Vector3(), cars = []; this.t = 0;
+    this.group = new THREE.Group(); this.group.name = 'city_props'; this.sets = []; this.thin = 1; this.deep = true; const M = new THREE.Matrix4(), c = new THREE.Vector3(), cars = []; this.t = 0;
     for (const { name, src } of by.values()) {
       const n0 = src.reduce((a, o) => a + o.count, 0), g = src[0].geometry, mesh = new THREE.InstancedMesh(g, src[0].material, n0), mat = new Float32Array(n0 * 16), pos = new Float32Array(n0 * 3), move = []; g.computeBoundingSphere(); const car = /^car_/.test(name), kit = src[0].material.name === 'kit', heart = (mid[name] ||= g.boundingSphere.center.clone()); let i = 0, rad = 0;      // 차체와 유리는 같은 자리를 기준으로 움직여야 어긋나지 않는다
       for (const o of src) for (let q = 0; q < o.count; q++) {
@@ -361,17 +360,17 @@ export class CityProps {
       for (let i = 0; i < s.n; i++) {
         const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (all && s.go?.has(i)) continue; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
         const near = d < NEAR * NEAR * this.thin; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
-        if (near) close.push([d, i]); else if (d > L2) { if (s.loPh) s.loPh.array[ln] = s.ph[i]; s.lo.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), ln++ * 16); } else far.push(i);
+        if (near) close.push([d, i]); else if (d > L2) { if (s.loPh) s.loPh.array[ln] = s.ph ? s.ph[i] : 0; s.lo.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), ln++ * 16); } else far.push(i);
       }
       close.sort((a, b) => a[0] - b[0]); let hd = 0, nd = 0; for (const [d, i] of close) {      // 가까운 것부터: 앞의 물건이 뒤의 물건을 가려 색 계산이 준다
-        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < (s.hiD || 169) && hn < (s.hiN || 8))) { if (s.hiPh) s.hiPh.array[hn] = s.ph[i]; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); if (hn === 1) hd = d; continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
+        if (!all && s.hi && (s.fine ? fine.has(s.fine + i) : d < (s.hiD || 169) && hn < (s.hiN || 8))) { if (s.hiPh) s.hiPh.array[hn] = s.ph ? s.ph[i] : 0; s.hi.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), hn++ * 16); if (hn === 1) hd = d; continue; }      // 13 m 안쪽 몇 명은 정교한 모형으로
         if (!k) nd = d; if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16);
       }
       if (!all && !s.mesh.material.transparent) { s.mesh.renderOrder = -10 + Math.min(8, Math.log2(1 + Math.sqrt(k ? nd : 1e4))); if (s.hi) s.hi.renderOrder = -10 + Math.min(8, Math.log2(1 + Math.sqrt(hd))); if (s.lo) s.lo.renderOrder = -1.5; }
       s.near = k; for (const i of far) { if (s.phase) s.phase.array[k] = s.ph[i]; out.set(s.mat.subarray(i * 16, i * 16 + 16), k++ * 16); } if (s.phase) s.phase.needsUpdate = true; s.total = s.mesh.count = k; s.mesh.visible = k > 0; if (s.hi) { s.hi.count = hn; s.hi.visible = hn > 0; s.hi.instanceMatrix.needsUpdate = true; if (s.hiPh) s.hiPh.needsUpdate = true; }
       if (s.lo) { s.lo.count = ln; s.lo.visible = ln > 0; const a = s.lo.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, ln * 16); a.needsUpdate = true; if (s.loPh) s.loPh.needsUpdate = true; }
       if (s.shade) { s.shade.count = s.near; s.shade.visible = s.near > 0; }
-      if (s.dn) { s.dn.count = s.near; s.dn.visible = s.near > 0; } if (s.dh) { s.dh.count = hn; s.dh.visible = hn > 0; }
+      if (s.dn) { s.dn.count = s.near; s.dn.visible = this.deep && s.near > 0; } if (s.dh) { s.dh.count = hn; s.dh.visible = this.deep && hn > 0; }
       const a = s.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, k * 16); a.needsUpdate = true;
     }
   }
@@ -444,6 +443,7 @@ export class CityProps {
       const d = s[k] = new THREE.InstancedMesh(o.geometry, mat, 1); d.instanceMatrix = o.instanceMatrix; d.count = 0; d.name = 'depth'; d.frustumCulled = false; d.renderOrder = -19; this.group.add(d);
     }
   }
+  deepOn(on) { if (this.deep !== on) { this.deep = on; for (const s of this.sets) for (const d of [s.dn, s.dh]) if (d) d.visible = on && d.count > 0; } }      // 물건을 잘라 그리는 동안(게임의 건물 안 등)은 깊이 먼저 찍기를 끈다
   nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.lo) s.lo.visible = !on && s.lo.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
 }
 
