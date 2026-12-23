@@ -5,6 +5,7 @@
 export const DEF = {
   coach: true,                                                   // 처음 겪는 일마다 한 번씩 뜨는 안내
   ui: 0,                                                         // 화면 표시 크기 %(0 = 화면 크기에 맞춰 저절로)
+  edge: 0,                                                       // 화면 끝에 붙는 표시를 안쪽으로 모으는 정도 %(0 = 화면 끝, 100 = 좁은 화면만큼 가운데로)
   text: 100, nums: true, calm: false, shake: false,              // 글자 크기 %, 피해 숫자, 번쩍임 줄이기, 화면 흔들림(처음은 끔: 사용자 2026-12-22 "왜 이렇게 흔들려 화면이")
   quality: 'auto', bright: 100, glow: 100, fps: false, cap: 0,           // 그림 품질, 밝기 %, 빛 번짐 %, 초당 장면 수 보기
   foe: 'red', walkT: false, namesT: false, swap: false,           // 적·위험 표시 색(red·yellow·white·sky), 걷기·이름 보기를 누를 때마다 바꾸기, 좌우 스틱 바꾸기

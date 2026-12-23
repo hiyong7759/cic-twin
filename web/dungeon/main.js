@@ -1285,9 +1285,11 @@ function hidePicker() { $('#picker').hidden = true; }
 let CELL = 38;
 // 표시 크기: 자동이면 높이 1000 px 를 1배로 보고 큰 화면일수록 키운다. 고른 값도 화면 밖으로 넘치지 않을 만큼만 쓴다
 let UI = 1;
+const room = () => Math.max(0, innerWidth / UI - Math.max(1240, innerHeight / UI * 0.8 + 620));   // 안쪽으로 모을 때 옮길 수 있는 폭. 창 둘이 나란히 서고, 큰 지도 옆에 작은 지도와 목표 글이 들어갈 너비는 늘 남긴다
 function fitUi() {
   const auto = Math.max(1, Math.min(2, innerHeight / 1000, innerWidth / 1700)), k = opt.ui ? Math.min(opt.ui / 100, Math.max(1, Math.min(innerWidth / 1000, innerHeight / 620))) : auto, root = document.documentElement;
   UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('short', innerHeight / UI < 900); root.classList.toggle('low', innerHeight / UI < 760); root.classList.toggle('narrow', innerWidth / UI <= 1040);
+  const edge = Math.round(room() / 2 * opt.edge / 100); root.style.setProperty('--edge', edge + 'px'); root.classList.toggle('inset', edge > 0);   // 양옆에 남길 폭
   if (view && view.ui !== UI) { view.ui = UI; view.resize(); }
   paintCursor(); hideTip(); if (state) { hidePicker(); renderPanels(); }
 }
@@ -1640,7 +1642,7 @@ const optPick = (k, name, note, opts) => ({ ...pickRow(name, note, () => opt[k],
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 // 갈래마다 되도록 한 화면에 다 보이게 나눈다. 키 스물여섯 줄이 조작 아래에 붙어 있을 때는 한참 내려야 나왔다
 const OPT_TABS = ['게임', '화면', '표시', '소리', '조작', '키·단추'];
-const OPT_KEYS = { 게임: ['calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'fov', 'camC', 'camT', 'glow', 'foe'], 표시: ['ui', 'text', 'nums', 'loot', 'hMap', 'mapN', 'mapW', 'hGoal', 'hWay', 'hMenu', 'fps'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'], '키·단추': [] };
+const OPT_KEYS = { 게임: ['calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'fps', 'bright', 'fov', 'camC', 'camT', 'glow', 'foe'], 표시: ['ui', 'edge', 'text', 'nums', 'loot', 'hMap', 'mapN', 'mapW', 'hGoal', 'hWay', 'hMenu'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'], '키·단추': [] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '키·단추') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1653,6 +1655,7 @@ function optRows(tab) {
     pickRow('전체 화면', '화면을 가득 채운다. 브라우저 규칙 때문에 켤 때는 마우스나 키보드가 필요하다. (Alt + Enter)', () => !!document.fullscreenElement, () => fullscreen()),
     optPick('quality', '그림 품질', '자동은 화면이 밀리면 스스로 낮춘다. 버벅이면 가볍게로 바꾼다.', [['auto', '자동'], ['low', '가볍게'], ['mid', '보통'], ['high', '선명하게']]),
     optPick('cap', '1초에 그리는 장 수', '기기가 뜨겁거나 팬 소리가 크면 줄인다. 싸움의 빠르기는 똑같다.', [[0, '화면 그대로'], [60, '60장'], [30, '30장']]),
+    optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'),
     optNum('bright', '밝기', '어두운 골목이 겨우 보일 만큼이 알맞다. 바꾸면 뒤 화면이 바로 바뀐다.', 60, 160),
     { ...optNum('fov', '시야각', '뒤따라가는 시점에서 한눈에 보이는 넓이. 어지러우면 넓히고, 러너를 크게 보려면 좁힌다. 싸움터는 그대로다.', 45, 80, 1), unit: '°' },
     optNum('camC', '카메라 거리 — 뒤따라가기', `러너 등 뒤로 떨어지는 거리. 그 시점에서 ${dev.pad ? '왼쪽 스틱을 눌러' : '마우스 휠로'} 바꿔도 여기 남는다.`, 60, 150), optNum('camT', '카메라 거리 — 위에서 보기', `싸움터와 도시를 위에서 볼 때의 높이. 그 시점에서 ${dev.pad ? '왼쪽 스틱을 눌러' : '마우스 휠로'} 바꿔도 여기 남는다.`, 60, 150),
@@ -1661,6 +1664,7 @@ function optRows(tab) {
     back];
   if (tab === '표시') return [
     optPick('ui', '화면 표시 크기', '구슬·지도·창·메뉴의 크기. 자동은 큰 화면에서 저절로 키운다. 화면 밖으로 넘칠 만큼은 커지지 않는다.', [[0, '자동'], [85, '85%'], [100, '100%'], [115, '115%'], [130, '130%'], [150, '150%'], [175, '175%'], [200, '200%']]),
+    optNum('edge', '안쪽으로 모으기', room() > 20 ? '구슬·지도·창을 화면 양 끝에서 가운데 쪽으로 옮긴다. 옆으로 긴 화면이나 텔레비전에서 눈을 덜 돌리게 한다.' : '지금 창은 폭이 좁아 옮길 자리가 없다. 창을 넓히면 구슬·지도·창이 가운데 쪽으로 모인다.', 0, 100, 10),
     optNum('text', '글자 크기', '창·알림·안내의 글자를 키운다.', 90, 130),
     optPick('nums', '피해 숫자', '때릴 때마다 뜨는 숫자. 맞은 피해와 봉인 글자는 꺼도 보인다.'),
     optPick('loot', '떨어진 장비 이름표', '거른 장비는 작은 점으로만 보이고 줍기 단추로도 줍지 않는다. 크롬·재료는 늘 보인다. {names} 를 누르는 동안은 모두 보인다.', [['all', '모두'], ['magic', '마법 이상'], ['rare', '희귀만'], ['up', '지금보다 나은 것']]),
@@ -1670,7 +1674,6 @@ function optRows(tab) {
     optPick('hGoal', '목표 글', '작은 지도 아래에 뜨는 지금 할 일과 거리.'),
     optPick('hWay', '발밑 길 화살표', '러너 발밑에서 가까운 문 쪽을 가리킨다. 「찍은 곳만」은 큰 지도에서 직접 고른 곳만 가리킨다.', [['on', '켬'], ['mark', '찍은 곳만'], ['off', '끔']]),
     optPick('hMenu', '아래 창 단추', '화면 아래 가운데의 가방·스킬 같은 단추. 꺼도 키로 열린다. 새 물건 표시도 함께 사라진다.'),
-    optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'),
     back];
   if (tab === '소리') return [
     pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 ' + codeLabel(bind.mute) + ')', sfxOn, (v) => setSfx(v)),
@@ -1784,7 +1787,7 @@ function paintCursor() {
 }
 function applyOpt(k, v) {
   const root = document.documentElement;
-  if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
+  if (k === 'ui' || k === 'edge') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
   else if (k === 'fov') view.fov = v; else if (k === 'camC' || k === 'camT') view.zooms[k] = v / 100; else if (k === 'hWay') view.wayShow = v; else if (k === 'hMap' || k === 'hGoal' || k === 'hMenu') document.body.classList.toggle('no-' + k, !v); else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') { $('#fps').hidden = !v; document.body.classList.toggle('fpson', v); }

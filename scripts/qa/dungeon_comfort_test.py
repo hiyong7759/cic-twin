@@ -511,6 +511,11 @@ with sync_playwright() as p:
     # 싸움터에서 나와 새 문이 켜질 때 멈칫하지 않게: 문 자리를 재는 데 도시 전체를 훑지 않는다(전에는 0.5초)
     door = js("(() => { const D = window.__dungeon, L = D.ctx.city.spots.map(([x, y, nx, ny, b]) => ({ x, y, nx, ny, b })), t = performance.now(), o = L.map(p => D.view.doors.proud(p)); return [Math.round(performance.now() - t), L.length, o.every(v => v >= 0 && v <= 1.6)]; })()")
     check("새 문을 세우는 계산이 화면을 멈추지 않음", door[0] < 400 and door[1] > 50 and door[2], door)
+    # 안쪽으로 모으기: 옆으로 긴 화면에서 끝까지 모아도 표시끼리, 큰 지도와 작은 지도가 겹치지 않는다. 좁은 창에서는 그대로다
+    box = "(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.right]; })"; js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('edge', 100); })()"); near = js(box + "('#lifeOrb')")[0]
+    page.set_viewport_size({"width": 2560, "height": 1080}); frames(); o1, o2, mm = js(box + "('#lifeOrb')"), js(box + "('#manaOrb')"), js(box + "('.mapbox')"); js("window.__dungeon.view.bigMap = true"); frames(); mb = js("(() => { const b = window.__dungeon.view.mapBox, u = window.__dungeon.view.ui; return b && [b.ox * u, (b.ox + b.W) * u]; })()"); js("window.__dungeon.view.bigMap = false")
+    dk = js("[document.querySelector('.dock.left').getBoundingClientRect().right, document.querySelector('.menus').getBoundingClientRect().left]"); page.set_viewport_size({"width": 1240, "height": 700}); frames(); far = js(box + "('#lifeOrb')")[0]
+    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('edge', 0); })()"); page.set_viewport_size({"width": 1440, "height": 810}); frames(); check("표시를 안쪽으로 끝까지 모아도 겹치지 않고, 좁은 창에서는 그대로", o1[0] > 300 and abs(o1[0] - (2560 - o2[1])) < 3 and bool(mb) and mm[0] >= mb[1] and dk[0] < dk[1] and far < 20, [near, o1, o2, mm, mb, dk, far])
     check("켜고 끄기에 빈 값을 넘기지 않음", not js("window.__bad"), js("window.__bad"))
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
