@@ -342,6 +342,7 @@ function pickKey() {
   const npc = state.mode === 'field' && npcNear(); if (npc) return npcBox(npc);
   const door = doorHere(); if (door) return goIn(door);
   const gate = gateHere(); if (gate) return riftBox(gate);
+  if (state.mode === 'field' && state.runner.inB >= 0) { const n = boxesOf(ctx, state.seed, state.runner.inB).length, all = (1 << n) - 1; return toast(((state.surveyed[state.runner.inB] || 0) & all) === all ? '다 조사했다 — 초록 문으로 나간다' : '상자는 가까이 가면 저절로 열린다'); }
   toast(state.mode === 'field' ? '가까이에 말 걸 사람·불 켜진 문·주울 것이 없다' : '닿는 거리에 주울 것이 없다');
 }
 function hoverMob() {
@@ -698,7 +699,7 @@ function handleFx(fx) {
       case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(); break;
       case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
-      case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${goodFor(f.trait)})`); break;
+      case 'reveal': toast(`성질 알아냄: ${f.kind} — ${goodFor(f.trait)}`); break;
       case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다', true, 'skill', skillArtName(f.id)); break;
       case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
       case 'box': { const n = boxesOf(ctx, state.seed, f.bid).length, got = state.surveyed[f.bid] || 0; let k = 0; for (let i = 0; i < n; i++) if (got & (1 << i)) k++; SFX.coin(); rumble(0.15, 0.4, 120); num(f.x, f.y, `${k} / ${n}`, '#ffd24a'); break; }   // 몇 번째 상자인지
@@ -719,7 +720,7 @@ function handleFx(fx) {
       case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
       case 'pickup': (f.kind === 'item' && f.item.grade >= 2 ? SFX.rare : f.kind === 'item' ? SFX.loot : SFX.coin)(); rumble(0, 0.35, 70); gained(f); break;
       case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(); if (f.grade >= 1) caption(f.grade >= 2 ? '귀한 장비 떨어지는 소리' : '좋은 장비 떨어지는 소리', f); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
-      case 'research': toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
+      case 'research': if (f.stage === 1 && fx.some((q) => q.k === 'reveal' && q.kind === f.kind)) break; toast(f.stage === 2 ? `연구 2단계: ${f.kind} — ${f.habit}` : `연구 ${f.stage}단계: ${f.kind}`); break;
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
@@ -964,7 +965,8 @@ function heldBanner() { if (waitBn.length && $('#banner').hidden && !picking() &
 function banner(title, sub, small, kind = '', icon = '') {
   if (picking()) { waitBn.push([title, sub, small, kind, icon]); return; } banner.last = [title, sub, small, kind, icon]; clearTimeout(banner.t2);
   const b = $('#banner'); b.replaceChildren(icon && art(icon) ? pic(art(icon), 'bi') : '', el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, ...rich(sub)) : '');
-  b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on');
+  b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on'); document.documentElement.style.setProperty('--bnb', Math.ceil(b.offsetTop + b.offsetHeight + 8) + 'px');   // 알림이 큰 글 아래에서 시작하게
+ 
   clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); banner.t2 = setTimeout(() => (b.hidden = true), 600); }, small && kind !== 'got' ? 1600 : 2800);
 }
 // 글자·표시 크기를 크게 했거나 화면이 낮으면 상자를 줄여 한 화면에 다 담는다(고를 것과 단추가 화면 밖에 있지 않게)

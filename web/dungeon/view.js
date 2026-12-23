@@ -490,9 +490,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
   }
   // 2D 판: 몹 체력 막대(다쳤거나 겨눴거나 엘리트·보스), 성질 칸(알아낸 것만 이름, 아니면 「?」), 균열 이름
   // 이름표가 그 자리에 걸리면 왼쪽으로 비켜 세운다. 제 폭보다 멀리 옮겨야 하면 두고(누구 것인지 헷갈린다) 아래 clearKeep 이 지운다
-  dodge(sx, y0, y1, w) {
+  dodge(sx, y0, y1, w, far = w) {
     let x = sx; for (const q of this.keep || []) { const [a, b, , d] = q.map((v) => v / this.ui); if (x + w / 2 > a - 6 && y1 > b && y0 < d) x = Math.min(x, a - 8 - w / 2); }
-    return sx - x > w ? sx : x;
+    return sx - x > far ? sx : x;
   }
   // 작은 지도·목표 글(keep = [[왼쪽, 위, 오른쪽, 아래]…], 화면 자리) 뒤에는 이름표를 그리지 않는다: 글자끼리 겹쳐 둘 다 못 읽는다. 왼쪽 끝은 흐려지게 지운다
   clearKeep() {
@@ -584,9 +584,11 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const tag = (x, y, h, txt, c) => { const [sx, sy, ok] = this.at(x, y, h); if (!ok) return; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; const w = g.measureText(txt).width + 18; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 23, w, 23); g.strokeStyle = c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2 + .5, sy - 22.5, w - 1, 22); g.fillStyle = c; g.fillText(txt, sx, sy - 4); };
     { const L = (this.doorTags || []).sort((p, q) => (p.q || 0) - (q.q || 0)).slice(0, this.room ? 2 : 4), x0 = 70, x1 = this.oW - 230, y0 = 90, y1 = this.oH - 170;
       L.forEach((d, i) => { let [sx, sy, ok] = this.at(d.x, d.y, 3.1); const out = !ok || sx < x0 || sx > x1 || sy < y0 || sy > y1; if (!out) return tag(d.x, d.y, 3.1, d.text, d.c); if (i > 0) return;   // 화면 밖은 가장 가까운 하나만
-        const [dx, dy] = this.chase.toView(d.x - rx, d.y - ry), k = Math.min((dx > 0 ? x1 - this.oW / 2 : this.oW / 2 - x0) / Math.max(1e-3, Math.abs(dx)), (dy > 0 ? y1 - this.oH / 2 : this.oH / 2 - y0) / Math.max(1e-3, Math.abs(dy))), a = Math.atan2(dy, dx);
-        sx = this.oW / 2 + dx * k; sy = this.oH / 2 + dy * k; const tx = `${d.text} ${Math.round(Math.hypot(dx, dy))} m`; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-        const w = g.measureText(tx).width + 18; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 12, w, 23); g.strokeStyle = d.c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2, sy - 12, w, 23); g.fillStyle = d.c; g.fillText(tx, sx, sy + 7);
+        const [dx, dy] = this.chase.toView(d.x - rx, d.y - ry), k = Math.min((dx > 0 ? x1 - this.oW / 2 : this.oW / 2 - x0) / Math.max(1e-3, Math.abs(dx)), (dy > 0 ? y1 - this.oH / 2 : this.oH / 2 - y0) / Math.max(1e-3, Math.abs(dy)));
+        // 문이 화면에 보이는데 지도나 가장자리에 걸렸을 뿐이면 바로 옆에 붙이고 그 문을 가리킨다(왜: 문이 눈앞에 있는데 이름표는 엉뚱한 위쪽을 가리켰다)
+        const seen = ok && sx > 0 && sx < this.oW && sy > 0 && sy < this.oH, qx = sx, qy = sy; if (seen) { sx = Math.max(x0, Math.min(x1, sx)); sy = Math.max(y0, Math.min(y1, sy)); } else { sx = this.oW / 2 + dx * k; sy = this.oH / 2 + dy * k; }
+ const tx = `${d.text} ${Math.round(Math.hypot(dx, dy))} m`; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+        const w = g.measureText(tx).width + 18; sx = this.dodge(sx, sy - 14, sy + 14, w + 30, 400); const a = seen ? Math.atan2(qy - sy, qx - sx) : Math.atan2(dy, dx); g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 12, w, 23); g.strokeStyle = d.c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2, sy - 12, w, 23); g.fillStyle = d.c; g.fillText(tx, sx, sy + 7); this.doorPt = [sx, sy, a, seen];
         const r = Math.abs(Math.cos(a)) * (w / 2) + Math.abs(Math.sin(a)) * 12 + 12; g.save(); g.translate(sx + Math.cos(a) * r, sy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, 7); g.lineTo(-5, -7); g.closePath(); g.fill(); g.restore(); }); }
     if (!inRift && !this.room) for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 45 * 45) { const back = this.doors.behind(p, rx, ry); tag(p.x, p.y, back ? 3.1 : 5.7, `${back ? PLACE_NAME[p.kind] + ' ' : ''}${p.tier}등급 · ${fitOf(s, ctx, p.tier)}`, '#ff8ed6'); }   // 뒤쪽에서는 간판이 안 보이니 이름까지
     if (isRush(s)) { if (s.run.phase === 'loot' && !s.run.opened) tag(RUSH_ROOM.box[0], RUSH_ROOM.box[1], 2, '보상 상자', '#ffd24a'); return; }
