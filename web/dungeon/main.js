@@ -998,11 +998,12 @@ function renderHud(force) {
 // ───────── 가운데 상자(입구·쓰러짐·보상·메뉴·시작) ─────────
 // 보스·엘리트 등장 글자(장르 관례: 화면 위쪽에 크게 이름이 떴다 사라짐)
 // 키울 스킬 카드를 고르는 동안에는 큰 글자가 카드를 덮지 않게 미뤄 두었다가 고른 뒤에 띄운다
-const waitBn = [], picking = () => !$('#center').hidden && $('#center').dataset.kind === 'grow';
-function holdBanner() { const b = $('#banner'); if (b.hidden || !banner.last) return; clearTimeout(banner.t); clearTimeout(banner.t2); b.classList.remove('on'); b.hidden = true; waitBn.push(banner.last); }
+const waitBn = [], picking = () => !$('#center').hidden && ['grow', 'dead', 'clear'].includes($('#center').dataset.kind);   // 이 창들이 떠 있는 동안 큰 글은 기다린다 — 쓰러진 순간 생긴 새 스킬이 창의 제목을 덮었다
+const keepBn = (t) => /^(새 스킬|직업 열림|러너 격|고른 러너)/.test(t) || $('#center').dataset.kind === 'grow';   // 판이 끝난 뒤에도 알릴 것만 남기고, 지나간 것(엘리트 등)은 버린다
+function holdBanner() { const b = $('#banner'); if (b.hidden || !banner.last) return; clearTimeout(banner.t); clearTimeout(banner.t2); b.classList.remove('on'); b.hidden = true; if (keepBn(banner.last[0])) waitBn.push(banner.last); }
 function heldBanner() { if (waitBn.length && $('#banner').hidden && !picking() && !menu.on) banner(...waitBn.shift()); }
 function banner(title, sub, small, kind = '', icon = '') {
-  if (picking()) { waitBn.push([title, sub, small, kind, icon]); return; } banner.last = [title, sub, small, kind, icon]; clearTimeout(banner.t2);
+  if (picking()) { if (keepBn(title)) waitBn.push([title, sub, small, kind, icon]); return; } banner.last = [title, sub, small, kind, icon]; clearTimeout(banner.t2);
   const b = $('#banner'); b.replaceChildren(icon && art(icon) ? pic(art(icon), 'bi') : '', el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, ...rich(sub)) : '');
   b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on'); document.documentElement.style.setProperty('--bnb', Math.ceil(b.offsetTop + b.offsetHeight + 8) + 'px');   // 알림이 큰 글 아래에서 시작하게
  
@@ -1023,7 +1024,7 @@ function early() {
   if (n - hold.at < h || (n - hold.last < 300 && n - hold.at < 1600)) { hold.last = n; return true; } return false;
 }
 $('#center').addEventListener('click', (e) => { if (e.isTrusted && early()) { e.stopPropagation(); e.preventDefault(); } }, true);
-function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (kind === 'grow') holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
+function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (picking()) holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; document.body.classList.remove('boxed'); show.stop(); view.focusBox = false; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
 const growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
@@ -1122,15 +1123,22 @@ function exitBox() {
 const flaskLeft = () => { const n = Math.floor(state.runner.flasks?.[0] || 0); return n > 0 ? el('p', { class: 'fleft' }, ...rich(`체력 물약이 ${n}모금 남아 있었다. 체력이 낮아지면 {flask0} 로 마신다.`)) : null; };
 // 끝난 판에서 장비 챙기러 나가기: 싸우며 주운 더 좋은 부품은 건물 밖에서만 낄 수 있는데, 「바로 다시」만 되풀이하면 가방에 있는 줄도 모르고 약한 채로 또 진다
 function gearBtn() { const n = betterSet().length; return n ? el('button', { class: 'gear', on: () => { leaveRun(); if (openR !== 'inv') togglePanel('inv'); toast(canQuick() ? '끼운 뒤 {quick} 로 바로 다시 들어간다' : '끼운 뒤 문으로 다시 들어간다'); } }, `나가서 더 좋은 부품 끼우기 (${n})`) : null; }
+// 쓰러진 까닭: 마지막 한 방이 하찮으면(감염으로 줄던 끝에 스친 것) 그것 말고 가장 크게 당한 것을 말한다. 감염이 컸으면 막는 법도 — 「무리 · 피해 1 미만」만 보고는 무엇을 고칠지 몰랐다
+function fellBy(by, r) {
+  const T = Object.entries(r.took || {}).sort((a, b) => b[1] - a[1]), sum = T.reduce((q, [, v]) => q + v, 0), [id, v] = T[0] || [], light = !by || by.src === '감염' || by.v < maxHp(state, ctx) * 0.08;
+  const say = light && id ? `가장 크게 당한 것: ${id} — 맞은 피해 ${Math.round(sum)} 가운데 ${Math.round(v)}` : by ? `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}` : '';
+  const has = state.chips.some((c) => c.attr === '바이러스'), tip = id === '감염' && v / sum >= 0.35 ? `${has ? '가방의 바이러스 칩을' : '바이러스 칩을 얻으면'} 피부·골격 부품에 꽂는다. 그러면 감염되지 않는다.` : '';
+  return [say ? el('p', { class: 'deathby' }, say) : null, tip ? el('p', { class: 'a-바이러스' }, tip) : null];
+}
 function deathBox(by = state.lastHit) {   // 「다른 등급」을 열었다 닫거나 새로 열어도 쓰러진 까닭이 남게
   const r = state.run;
   if (isRush(state)) {
     const hint = rushHint(by);
-    center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), recap(r), flaskLeft(), hint ? el('p', { class: 'a-전기' }, hint) : null,
+    center('dead', el('h2', {}, '쓰러졌다'), ...fellBy(by, r), el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), recap(r), flaskLeft(), hint ? el('p', { class: 'a-전기' }, hint) : null,
       el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), gearBtn(), canQuick() ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { on: leaveRun }, '도시로 나가기')));
     return;
   }
-  center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}`) : null, el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 정리한 무리는 다시 나오지 않는다. 나가면 바닥에 남은 것은 사라진다.'),
+  center('dead', el('h2', {}, '쓰러졌다'), ...fellBy(by, r), el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 정리한 무리는 다시 나오지 않는다. 나가면 바닥에 남은 것은 사라진다.'),
     el('div', { class: 'row' },
       r.atBoss ? el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'retryBoss' }); } }, '보스 앞에서 다시') : null,
       el('button', { class: r.atBoss ? '' : 'primary', on: () => { closeCenter(); act({ t: 'restart' }); } }, '입구에서 다시'), gearBtn(),

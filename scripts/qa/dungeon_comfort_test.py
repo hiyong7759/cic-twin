@@ -276,6 +276,12 @@ with sync_playwright() as p:
     check("물약을 남기고 쓰러지면 알려 줌", js("(window.__dungeon.state.runner.flasks[0] < 1) || document.querySelector('#center').textContent.includes('모금 남아 있었다')"))
     t = js("document.querySelector('.recap')?.textContent || ''"); check("쓰러지면 무엇으로 깎고 무엇에 맞았는지 보임", "기본 공격" in t and "감염" in t and "추격" in t and "%" in t, t)
     if os.environ.get("SHOT14"): time.sleep(0.5); page.screenshot(path=os.environ["SHOT14"])
+    # 쓰러진 까닭: 스친 한 방이면 가장 크게 당한 것을 말하고 감염은 막는 법도, 큰 한 방이면 그 한 방을 말한다. 창이 떠 있는 동안 새 스킬 큰 글은 기다린다
+    WHY = "[...document.querySelectorAll('#center .deathby, #center .a-바이러스')].map(e => e.textContent).join(' / ')"
+    js("(() => { const D = window.__dungeon; window.__lh = JSON.stringify([D.state.lastHit, D.state.run.took]); D.patch(s => { s.lastHit = { src: '무리', attr: '바이러스', v: 0 }; s.run.took = { 감염: 153, 추격: 147 }; return s; }); })()"); key("g"); js("[...document.querySelectorAll('#center[data-kind=quick] button')].find(e => e.textContent === '닫기')?.click()"); frames(); why1 = js(WHY)
+    js("window.__dungeon.patch(s => { s.lastHit = { src: '범위 공격', attr: null, v: 80 }; s.run.took = { 추격: 150, '범위 공격': 80 }; return s; })"); js("(() => { const b = document.querySelector('#banner'); b.hidden = false; b.classList.add('on'); })()"); key("g"); js("[...document.querySelectorAll('#center[data-kind=quick] button')].find(e => e.textContent === '닫기')?.click()"); frames(); why2 = js(WHY); check("쓰러진 창이 뜨면 떠 있던 큰 글이 비켜남", js("document.querySelector('#banner').hidden"))
+    check("쓰러진 까닭이 스친 한 방이 아니라 정말 크게 당한 것을 말함", "가장 크게 당한 것: 감염" in why1 and "300 가운데 153" in why1 and "바이러스 칩" in why1 and why2 == "마지막에 맞은 것: 범위 공격 — 피해 80", [why1, why2])
+    js("(() => { const [a, b] = JSON.parse(window.__lh); window.__dungeon.patch(s => { s.lastHit = a; s.run.took = b; return s; }); })()"); key("g"); js("[...document.querySelectorAll('#center[data-kind=quick] button')].find(e => e.textContent === '닫기')?.click()"); frames()
     # 「다른 등급」을 열었다 닫아도 쓰러진 까닭이 남고, 가방에 더 좋은 부품이 있으면 나가서 끼우는 단추가 나온다
     def regrade():   # 등급 창을 열었다 닫아 쓰러진 창을 다시 그린다
         key("g"); js("[...document.querySelectorAll('#center[data-kind=quick] button')].find(e => e.textContent === '닫기')?.click()"); frames()

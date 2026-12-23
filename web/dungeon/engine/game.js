@@ -1348,7 +1348,7 @@ function statusTick(s, ctx, b, isRunner) {
   if (st.inf > 0) {
     st.inf--;
     const d = st.infDps * ctx.dt;
-    if (isRunner) { tally(s, 'took', '감염', d); b.hp -= d; }
+    if (isRunner) { tally(s, 'took', '감염', d); b.hp -= d; if (b.hp <= 0) s.lastHit = { src: '감염', attr: '바이러스', v: Math.round(d) }; }
     else if (!b.weak) { tally(s, 'gave', '감염', Math.min(d, b.hp)); b.hp -= d; if (b.hp <= 0) weaken(s, ctx, b); }
     if (st.inf === 0) st.infDps = 0;
   }
