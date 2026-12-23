@@ -365,6 +365,12 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(s => { s.run.opened = true; s.ground.find(d => d.id === 'left0').x = s.runner.x + 14; return s; })"); time.sleep(0.5); say = js("document.querySelector('#prompt').textContent"); key("f"); time.sleep(0.3); stay = js("window.__dungeon.state.mode")
     js("window.__dungeon.patch(s => { window.__g = s.ground; s.ground = []; return s; })"); time.sleep(0.4); done = js("document.querySelector('#prompt').textContent"); check("줍지 않은 것이 있으면 한 번에 나가지 않음", "줍지 않은 것 2개" in say and "두 번" in say and stay == "rift" and "한 판 더" in done, [say, stay, done])
     js("window.__dungeon.patch(s => { s.ground = window.__g; return s; })"); time.sleep(3); key("f"); time.sleep(0.3); js("document.body.dataset.x = window.__dungeon.state.mode"); key("f"); time.sleep(0.5); check("이어서 두 번 누르면 두고 나감", js("[document.body.dataset.x, window.__dungeon.state.mode]") == ["rift", "field"])
+    # 상자를 열던 F 연타로 보상 창이 넘어가지 않고, 다 본 뒤에는 F 한 번에 나간다
+    js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); js("window.__dungeon.patch(s => { s.runner.hp = 100; s.run.time = 1e6; return s; })"); until("window.__dungeon.state.run?.phase === 'loot'", 10)
+    js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 1.2; s.ground = []; return s; })"); frames(); key("f"); until("document.querySelector('#center').dataset.kind === 'clear'", 10)
+    for _ in range(8): page.keyboard.press("f"); time.sleep(0.07)
+    kept = js("[document.querySelector('#center').dataset.kind, window.__dungeon.state.mode]"); until("!document.querySelector('#center .wait')", 10); time.sleep(0.6); lab = js("document.querySelector('#center .row').textContent"); key("f"); time.sleep(0.4)
+    check("상자를 열던 F 연타로 보상 창이 넘어가지 않고, 다 본 뒤 F 한 번에 나감", kept == ["clear", "rift"] and "나가기 F" in lab and js("window.__dungeon.state.mode") == "field", [kept, lab, js("window.__dungeon.state.mode")])
     js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); js("window.__dungeon.patch(st => { st.credit = 888; return st; })"); frames()
     js("window.__dungeon.view.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
     lost = until("document.querySelector('#msg').classList.contains('bad') && !document.querySelector('#msg').hidden && document.querySelector('#msg').textContent.includes('저장')", 15); time.sleep(1)

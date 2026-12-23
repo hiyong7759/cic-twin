@@ -328,6 +328,7 @@ function tryPick(d) {
 // F·패드 A: 겨눈 것이 닿으면 그것, 아니면 닿는 것 중 가장 가까운 것. 주울 것이 없으면 앞의 사람·입구에 말 걸기·들어가기·나가기
 function pickKey() {
   if (!state?.runner || state.run?.dead || state.run?.phase === 'pick') return;
+  if (boxOpen() && $('#center').dataset.kind === 'clear') { if (early() || show.skip()) return; if (!rushOut() || leftOver().length) return closeCenter(); }   // 상자를 열던 F 연타가 보상을 보기 전에 도시로 나가 버리지 않게(early). 다 본 뒤에는 한 번에 나가고, 남은 것이 있으면 창만 닫는다
   const R = state.runner, aimed = groundItemAt(true);
   if (aimed && Math.hypot(aimed.x - R.x, aimed.y - R.y) <= ctx.C['fld.pick_r']) return tryPick(aimed);
   const near = lootList()[0]; pickT = performance.now() + 350;
@@ -439,7 +440,7 @@ function padSnap(dx, dy) {
   e.scrollIntoView({ block: 'nearest' }); const p = e.closest('.panel'), top = p ? p.getBoundingClientRect().top + 56 : 0; if (p && mid(e)[1] < top) p.scrollTop -= top - mid(e)[1] + 20; [pcur.x, pcur.y] = mid(e); SFX.ui();
 }
 // 가운데 상자(등급 고르기·보상·쓰러짐 등): 스틱·방향키로 단추를 옮겨 다니고 A 로 누르고 B 로 닫는다
-const BACK = { start: showTitle, npc: closeCenter, exit: closeCenter, rift: closeCenter, quick: () => quickShut(), clear: () => { if (!show.skip()) closeCenter(); } };
+const BACK = { start: showTitle, npc: closeCenter, exit: closeCenter, rift: closeCenter, quick: () => quickShut(), clear: () => { if (!early() && !show.skip()) closeCenter(); } };
 const focusList = () => [...$('#center').querySelectorAll('button:not(:disabled), .fam')].filter((e) => !e.closest('.wait'));
 function focusOn(e) { for (const o of $('#center').querySelectorAll('.pf')) o.classList.remove('pf'); e?.classList.add('pf'); }
 function boxNav(dx, dy) {
@@ -555,7 +556,7 @@ function bindInput() {
   bindLook(cv);
   const BTN = { 0: 'LMB', 2: 'RMB' };
   addEventListener('pointermove', (e) => { if (e.isTrusted && (dev.pad ? (pad.jit = (pad.jit || 0) * 0.8 + Math.abs(e.movementX) + Math.abs(e.movementY)) > 12 : true)) { setDev(false); pad.jit = 0; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.overUi = e.target !== cv || lookLocked(); if (view.bigMap && e.isTrusted) view.hoverRift = view.riftOnMap(e.clientX, e.clientY)?.id || null; if (drag) moveDrag(e); });
-  addEventListener('pointerdown', (e) => { if (e.isTrusted) setDev(false); show.skip(e); }, true);
+  addEventListener('pointerdown', (e) => { if (e.isTrusted) setDev(false); if (show.on && !early()) show.skip(e); }, true);
   cv.addEventListener('pointerdown', (e) => {
     const k = BTN[e.button]; if (!k || !state || state.mode === 'start') return;
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
@@ -948,9 +949,9 @@ function fitBox(c) {
   for (let k = tx, i = 0; i < 12 && tall() > room && k > 0.6; i++) { k = Math.max(0.6, k * Math.min(0.98, (1 + room / tall()) / 2)); c.style.setProperty('--tx', k); }
   c.style.maxHeight = '';
 }
-// 싸우는 중에 저절로 뜨는 창(카드 고르기·쓰러짐)은 잠깐 누름을 받지 않는다. 싸우던 손이 왼쪽 단추나 1·2(물약)를 연타하고 있어, 전에는 쓰러진 까닭을 보기도 전에 「바로 다시」가 눌렸다.
+// 싸우는 중에 저절로 뜨는 창(카드 고르기·쓰러짐·보상)은 잠깐 누름을 받지 않는다. 싸우던 손이 왼쪽 단추나 1·2(물약)를 연타하고 있어, 전에는 쓰러진 까닭을 보기도 전에 「바로 다시」가 눌렸다.
 // 연타가 이어지면 손이 멎을 때까지(0.3초) 기다리되 1.6초는 넘기지 않는다
-const GUARD = { grow: 480, dead: 700 }, hold = { at: 0, last: 0 };
+const GUARD = { grow: 480, dead: 700, clear: 350 }, hold = { at: 0, last: 0 };
 function early() {
   const h = GUARD[$('#center').dataset.kind], n = performance.now(); if (!h || $('#center').hidden) return false;
   if (n - hold.at < h || (n - hold.last < 300 && n - hold.at < 1600)) { hold.last = n; return true; } return false;
@@ -1091,7 +1092,7 @@ function clearBox(rw) {
     : el('p', { class: 'dim' }, rush ? `이번에는 장비가 없다 — 늦어도 ${left}판 안에 반드시 나온다` : '장비는 나오지 않았다'));
   const news = [!rush && rw.opened ? `${rw.opened}등급 균열이 열렸다` : null].filter(Boolean).map((t) => wait(el('div', { class: 'unlock' }, t)));
   const again = rush && canQuick(), lie = leftOver().length;   // 바닥에 남은 것이 있으면 줍기를 먼저 권한다: Enter 한 번에 잃지 않게
-  const row = wait(el('div', { class: 'row' }, lie ? el('button', { class: 'primary', on: () => closeCenter() }, `떨어진 것 ${lie}개 줍기`) : null, again ? el('button', { class: lie ? '' : 'primary', on: () => goQuick(state.run.tier) }, lie ? '두고 한 판 더' : '바로 한 판 더') : null, again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again || lie ? '' : 'primary', on: leaveRun }, rush ? (lie ? '두고 도시로 나가기' : '도시로 나가기') : '나가기')));
+  const row = wait(el('div', { class: 'row' }, lie ? el('button', { class: 'primary', on: () => closeCenter() }, `떨어진 것 ${lie}개 줍기 `, keyEl('pick', 'kbonly')) : null, again ? el('button', { class: lie ? '' : 'primary', on: () => goQuick(state.run.tier) }, lie ? '두고 한 판 더' : '바로 한 판 더') : null, again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again || lie ? '' : 'primary', on: leaveRun }, rush ? (lie ? '두고 도시로 나가기' : '도시로 나가기 ') : '나가기', rush && !lie ? keyEl('pick', 'kbonly') : null)));
   const tail = wait(el('p', { class: 'dim' }, '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.'));
   const sum = recap(state.run); if (sum) wait(sum);
   center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, rush ? sum : null, row);
@@ -1102,7 +1103,7 @@ function clearBox(rw) {
   toks.forEach((e, i) => { L.push([t, (f) => { pop(e); e.go(f); if (!f) { SFX.token(i); rumble(0, 0.4, 70); } }]); t += 330; });
   t += 150; L.push([t, (f) => { pop(prize); if (it) { if (!f) { SFX.prize(it.grade || 0); rumble(0.5 + 0.25 * (it.grade || 0), 0.8, 300); } } }]); t += it ? 800 : 250;
   for (const e of news) { L.push([t, (f) => { pop(e); if (!f) SFX.stamp(); }]); t += 380; }
-  L.push([t, () => { pop(tail); if (sum) pop(sum); pop(row); focusOn(focusList().find((e) => e.matches('.primary'))); }]);
+  L.push([t, () => { pop(tail); if (sum) pop(sum); pop(row); focusOn(focusList().find((e) => e.matches('.primary'))); hold.at = performance.now(); }]);
   SFX.slam(); show.start(L);
 }
 // 주운 것: 오른쪽에 한 줄씩 밀려 들어온다. 같은 것을 이어서 주우면 수만 커진다
