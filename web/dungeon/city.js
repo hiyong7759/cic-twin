@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder_reference.js';   // 웹어셈블리를 쓰지 않는 풀기: 사이트 보안 규칙(CSP)을 느슨하게 하지 않으려고
-import { loadLook, patchLook, lampCones, WetMirror, nightEnv, CityProps, splitStatic, nearFirst, loadRooms, loadWalls, envFit } from './city_look.js';
+import { loadLook, patchLook, lampCones, WetMirror, nightEnv, CityProps, splitStatic, nearFirst, depthFirst, loadRooms, loadWalls, envFit } from './city_look.js';
 
 const ENV = 0.4;
 async function unzip(buf) { const a = new Uint8Array(buf, 0, 2); return a[0] === 31 && a[1] === 139 ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : buf; }   // 서버가 이미 풀어 보냈으면 그대로
@@ -39,6 +39,8 @@ export class City {
     this.sky.name = 'void_sky'; this.sky.frustumCulled = false; this.sky.renderOrder = -30; this.G.add(this.sky);
     return this;
   }
+  // 깊이 먼저 찍기: 벽의 앞뒤를 먼저 가려 두면 가려진 벽의 창·방 계산을 하지 않아 빨라진다. 건물 안이거나 벽을 뚫어 보는 동안은 뚫린 자리까지 가려 버리므로 끈다(on = view.js 가 정함)
+  deep(on) { if (!this.deepL) { if (!on) return; this.deepL = depthFirst(this.G.children[0]); this.props.depth(); } for (const d of this.deepL) d.visible = on; this.props.deepOn(on); }
   px(v) { for (const o of [this.props.lights, this.props.sky]) if (o) o.material.uniforms.px.value = v; }
   // 장면마다: 차를 움직이고, 보이는 것만 추리고, 젖은 길에 비칠 그림을 한 번 더 그린다. inside = 건물 안(바깥은 보이지 않는다)
   update(dt, inside) {

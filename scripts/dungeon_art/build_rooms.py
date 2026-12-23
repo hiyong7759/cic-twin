@@ -3,7 +3,7 @@
 왜: 가게 안이 흐린 그림 한 장이라 코앞에서 가장 티가 났다. 화면(preview/city_look.js)이 깊이를 읽어 보는 각도에 따라 안쪽을 따로 움직이므로 실제 공간처럼 보인다.
 칸 순서는 nv_street._shop 의 가게 종류와 짝이 맞는다: 술집·편의점·의원·오락실·자판기 방·수리점·찻집·로비·옷가게. 셔터와 창고는 그대로 둔다.
 방 크기 = 유리 5.58 × 3.30 m, 깊이 6.2 m. 보는 자리(유리 앞 4.5 m, 높이 1.6 m)를 바꾸면 city_look.js 의 ROOM 값도 같이 바꾼다.
-실행: NV_THEME=neon python build_rooms.py [--only 0,3] [--spp 160] [--depth]
+실행: NV_THEME=neon python build_rooms.py [--only 0,3] [--spp 160] [--depth] [--big] [--back]
 """
 import argparse, math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,11 +18,11 @@ from build_crowd import KINDS
 from build_walk import rig, pose_at
 from nv_folk import Folk
 
-ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--spp", type=int, default=128); ap.add_argument("--pack", action="store_true", help="다시 그리지 않고 모으기만"); ap.add_argument("--depth", action="store_true", help="색은 두고 깊이·두께만 다시 잰다"); args = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--spp", type=int, default=128); ap.add_argument("--pack", action="store_true", help="다시 그리지 않고 모으기만"); ap.add_argument("--depth", action="store_true", help="색은 두고 깊이·두께만 다시 잰다"); ap.add_argument("--big", action="store_true"); ap.add_argument("--back", action="store_true", help="가운데 물건을 치운 뒷그림(rooms_b.webp)만 굽는다"); args = ap.parse_args()
 RW, RH, RD_, EYE, EH = 5.58, 3.30, 6.2, 4.5, 1.6      # 방 폭·높이·깊이, 보는 자리까지 거리·높이
-CW, CH = 680, 402
+BIG = "--big" in sys.argv; BACK = "--back" in sys.argv; CW, CH = (1360, 804) if BIG else (510, 302) if BACK else (680, 402)      # --big = PC 용 두 배 그림(rooms_2x·rooms_z_2x). 휴대폰은 작은 것을 받는다
 THICK = 1.5      # 두께 칸의 가장 큰 값(m). city_look.js 의 ROOM 과 같아야 한다
-TMP = os.path.join(HERE, "out", "rooms"); os.makedirs(TMP, exist_ok=True)
+TMP = os.path.join(HERE, "out", "rooms_2x" if BIG else "rooms_b" if BACK else "rooms"); os.makedirs(TMP, exist_ok=True)
 sc = reset_scene(); A = PN.paint(); IM = [os.path.join(TMP, f"a_{k}.png") for k in "bem"]; [im.save(f) for im, f in zip(A.pack(), IM)]
 MATS = {}
 
@@ -53,13 +53,16 @@ def flat(name, c, rough=.8, metal=0.0, emit=0.0, tile=0.0, bump=0.0):
 class Room:
     """x = 유리를 따라 0~5.58, y = 안쪽 0~6.2, z = 위."""
     def __init__(s, wall, floor, ceil, seed, depth=RD_, tile=.6, wainscot=None):
-        s.ob = []; s.r = random.Random(seed); s.g = PN.G(A); s.d = depth; f = flat("floor", floor, .35, tile=tile); w = flat("wall", wall, .85, bump=1); c = flat("ceil", ceil, .9, bump=1)
+        s.ob = []; s.free = []; s.edge = .45; s.lf = []; s.r = random.Random(seed); s.g = PN.G(A); s.d = depth; f = flat("floor", floor, .35, tile=tile); w = flat("wall", wall, .85, bump=1); c = flat("ceil", ceil, .9, bump=1)
         s.slab(f, (0, 0, -.05), (RW, depth, 0)); s.slab(c, (0, 0, RH), (RW, depth, RH + .05)); s.slab(w, (0, depth, 0), (RW, depth + .05, RH)); s.slab(w, (-.05, 0, 0), (0, depth, RH)); s.slab(w, (RW, 0, 0), (RW + .05, depth, RH))
         if wainscot: m = flat("wains", wainscot, .6); s.slab(m, (0, depth - .03, 0), (RW, depth, 1.0)); s.slab(m, (0, 0, 0), (.03, depth, 1.0)); s.slab(m, (RW - .03, 0, 0), (RW, depth, 1.0))
+
+    def loose(s, x, y, z=0.0): return s.edge < x < RW - s.edge and y < s.d - .95 and z < 3.0      # 벽에 붙지 않은 것(탁자·의자·사람·계산대·매달린 등). 뒷그림을 구울 때 치운다
 
     def slab(s, m, a, b, bev=0.0):
         me = bpy.data.meshes.new("s"); x0, y0, z0 = a; x1, y1, z1 = b; me.from_pydata([(x, y, z) for z in (z0, z1) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))], [], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]); o = s.obj(me, m)
         if bev: md = o.modifiers.new("b", "BEVEL"); md.width = bev; md.segments = 2
+        if s.loose((x0 + x1) / 2, (y0 + y1) / 2, z0) and x1 - x0 < 5 and m.name not in ("strip", "case"): s.free.append(o)
         return o
 
     def obj(s, me, m, M=None):
@@ -78,7 +81,7 @@ class Room:
         """nv_props_near 의 물건을 옮겨 놓는다(앞 +x). fn 은 G 를 채우는 함수나 완성된 G."""
         g = fn if isinstance(fn, PN.G) else PN.G(A)
         if g is not fn: fn(g)
-        o = len(s.g.v); c, d = math.cos(rot), math.sin(rot); s.g.v += [(loc[0] + (x * c - y * d) * sc_, loc[1] + (x * d + y * c) * sc_, loc[2] + z * sc_) for x, y, z in g.v]; s.g.f += [([i + o for i in q], u) for q, u in g.f]
+        o = len(s.g.v); c, d = math.cos(rot), math.sin(rot); s.g.v += [(loc[0] + (x * c - y * d) * sc_, loc[1] + (x * d + y * c) * sc_, loc[2] + z * sc_) for x, y, z in g.v]; s.g.f += [([i + o for i in q], u) for q, u in g.f]; s.lf += [s.loose(*loc[:2], min([v[2] for v in g.v] or [0]) + loc[2])] * len(g.f)
 
     def goods(s, x0, x1, y, z, d=.3, face=-math.pi / 2, dense=.5, kinds="cbj"):
         """선반 한 칸을 물건으로 채운다. face = 물건이 보는 쪽. x0~x1 은 선반을 따라 잰 길이."""
@@ -109,10 +112,11 @@ class Room:
 
     def folk(s, nm, loc, rot):      # rot = 보는 쪽(+x 기준 각)
         for V, T, c in FOLKS(nm):
-            me = bpy.data.meshes.new("p"); me.from_pydata(V.tolist(), [], T.tolist()); me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(62)); s.obj(me, flat("k_" + c, NP.P[c][0], NP.P[c][1]), Matrix.Translation((*loc, 0)) @ Matrix.Rotation(rot + math.pi / 2, 4, "Z"))
+            me = bpy.data.meshes.new("p"); me.from_pydata(V.tolist(), [], T.tolist()); me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(62)); s.free.append(s.obj(me, flat("k_" + c, NP.P[c][0], NP.P[c][1]), Matrix.Translation((*loc, 0)) @ Matrix.Rotation(rot + math.pi / 2, 4, "Z")))
 
     def done(s, i):
         k, c = FRONT[i]; s.light(c, k, (RW / 2, .06, 2.7), (5.2, .5), (math.radians(62), 0, 0)); sc.view_settings.exposure = EXPO[i]      # 유리 쪽에서 드는 약한 빛: 앞면이 검게 묻히지 않게
+        if BACK: s.g.f = [f for f, k in zip(s.g.f, s.lf) if not k]; s.ob = [o for o in s.ob if o not in s.free]; [bpy.data.objects.remove(o) for o in s.free]
         me = bpy.data.meshes.new("g"); me.from_pydata(s.g.v, [], [f for f, _ in s.g.f]); l = me.uv_layers.new(name="u"); l.data.foreach_set("uv", [c for _, u in s.g.f for q in u for c in (q[0], 1 - q[1])]); me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(40)); s.obj(me, PROP)
         cam = bpy.data.cameras.new("c"); cam.sensor_width = 36; cam.lens = 36 * EYE / RW; cam.shift_y = (RH / 2 - EH) / RW; cam.clip_start = EYE - .02; co = bpy.data.objects.new("c", cam); co.location = (RW / 2, -EYE, EH); co.rotation_euler = (math.pi / 2, 0, 0); sc.collection.objects.link(co); sc.camera = co; s.ob.append(co)
         f = os.path.join(TMP, f"r{i}"); sc.render.filepath = f + ".png"; args.depth or bpy.ops.render.render(write_still=True)
@@ -122,12 +126,14 @@ class Room:
             for x in range(w):
                 q = Vector(((x + .5) / w * RW, 0, RH - (y + .5) / h * RH)); d = (q - e).normalized(); ok, p, n, *_ = sc.ray_cast(dg, q + d * .001, d)
                 if not ok: Z[y, x] = 1; continue
-                z0 = end = p.y; inside = n.dot(d) < 0
+                z0 = end = p.y; deep = int(n.dot(d) < 0)
                 for _k in range(24):
                     ok, p, n, *_ = sc.ray_cast(dg, p + d * .0015, d)
-                    if not ok or p.y - end > (THICK if inside and n.dot(d) > 0 else .10): break      # 들어간 뒤 나오는 면까지는 속, 그 밖에 10 cm 넘게 비면 다른 물건
-                    end = p.y; inside = n.dot(d) < 0
+                    if not ok or p.y - end > ((THICK if n.dot(d) > 0 else .45) if deep else .10): break      # 들어간 뒤 나오는 면까지는 속(속에 박힌 쇠관을 먼저 만나는 것도 45 cm 까지), 그 밖에 10 cm 넘게 비면 다른 물건
+                    end = p.y; deep = max(0, deep + (1 if n.dot(d) < 0 else -1))      # 겹쳐 박힌 것(등받이 속 쇠관)을 빠져나와도 바깥 것의 속이면 끝이 아니다
                 Z[y, x, 0] = min(1, max(0, z0 / RD_)); Z[y, x, 1] = min(1, math.ceil(math.sqrt(min(1, (end - z0) / THICK)) * 21) / 21)      # 제곱근으로 21단계: 의자 다리는 mm, 큰 가구는 10 cm 단위(85단계로 늘려도 화면은 같았다)
+        G = np.stack([np.roll(np.roll(Z[..., 1], u, 0), v, 1) for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)]); near = np.stack([np.abs(np.roll(np.roll(Z[..., 0], u, 0), v, 1) - Z[..., 0]) * RD_ < .08 for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)])      # 같은 깊이의 이웃 스물다섯 점의 가운데값: 겹친 면에서 생긴 점박이를 없앤다(가장자리가 톱니가 되고 파일도 커진다)
+        with np.errstate(all="ignore"): Z[..., 1] = np.nanmedian(np.where(near, G, np.nan), 0)
         [setattr(o, "hide_viewport", False) for o in HID]; fine = np.floor(np.clip(Z[..., 0], 0, 1) * 255 * 8).astype(int).clip(0, 2047); Image.fromarray(np.dstack([fine >> 3, np.round(Z[..., 1] * 255), fine & 7]).astype(np.uint8)).save(f + "_z.png"); print("방", i, "삼각형", len(s.g.f), "두께 가운데값", round(float(np.median(Z[..., 1])) * THICK, 3), flush=True)
         for o in s.ob: bpy.data.objects.remove(o)
 
@@ -183,13 +189,13 @@ def clinic():
 
 
 def arcade():
-    s = Room((58, 26, 92), (40, 30, 60), (26, 18, 44), 4, 6.0, .5); r = s.r
-    def cab(g, k): g.box(("plum", "navy")[k % 2], (0, 0, .5), (.62, .66, 1.0), .02); g.box("dark", (-.12, 0, 1.42), (.38, .66, .86), .02); g.box("dark", (.20, 0, 1.0), (.34, .66, .07), .015, tilt=.18); g.quad(f"scr{k % 3}", (.076, 0, 1.42), (0, .27, 0), (0, 0, .26)); g.box(("glow_p", "glow_c", "glow")[k % 3], (.09, 0, 1.80), (.03, .60, .12), .01); [g.lathe(("glow_p", "glow_c")[q % 2], (.24, -.16 + q * .09, 1.02), [(.02, 0), (.018, .014)], 8) for q in range(4)]; g.tube("chrome", [(.2, .2, 1.03), (.2, .21, 1.12)], .008, 6); g.ball("fruit0", (.2, .212, 1.13), .02, 8); [g.box("glow_p", (.312, sg * .325, .5), (.006, .008, .9), .001) for sg in (-1, 1)]
-    for i in range(6):
-        y = .75 + i * .88
-        for x, a in ((.45, 0), (RW - .45, L_)): k = r.randrange(6); s.put(lambda g: cab(g, k), (x, y, 0), a); s.light([(255, 90, 180), (110, 170, 255), (220, 190, 255)][k % 3], 9, (x + (.5 if a == 0 else -.5), y, 1.4), (.5, .5), (0, (UP if a == 0 else DN) * -1, 0))
+    s = Room((58, 26, 92), (40, 30, 60), (26, 18, 44), 4, 6.0, .5); s.edge = .55; r = s.r
+    def cab(g, k): g.box(("plum", "navy")[k % 2], (0, 0, .5), (.62, .66, 1.0), .02); g.box("dark", (-.12, 0, 1.42), (.38, .66, .86), .02); g.box("dark", (.20, 0, 1.0), (.34, .66, .07), .015, tilt=.18); g.quad(f"scr{k % 3}", (.076, 0, 1.42), (0, .27, 0), (0, 0, .26)); g.box(("glow_p", "glow_c", "glow")[k % 3], (.09, 0, 1.80), (.03, .60, .12), .01); [g.lathe(("glow_p", "glow_c")[q % 2], (.24, -.16 + q * .09, 1.02), [(.02, 0), (.018, .014)], 8) for q in range(4)]; g.tube("chrome", [(.2, .2, 1.03), (.2, .21, 1.12)], .008, 6); g.ball("fruit0", (.2, .212, 1.13), .02, 8); [g.box("glow_p", (.311, sg * .285, .5), (.006, .012, .84), .001) for sg in (-1, 1)]
+    for i in range(5):
+        y = .72 + i * 1.08      # 입구 쪽으로 비스듬히: 똑바로 마주 세우면 앞면이 그림에 거의 안 찍혀 옆에서 볼 때 늘어난다
+        for x, a in ((.48, -.62), (RW - .48, L_ + .62)): k = r.randrange(6); s.put(lambda g: cab(g, k), (x, y, 0), a); s.light([(255, 90, 180), (110, 170, 255), (220, 190, 255)][k % 3], 9, (x + (.5 if x < 1 else -.5), y, 1.4), (.5, .5), (0, (UP if x < 1 else DN) * -1, 0))
     for i in range(3): s.put(lambda g: cab(g, i + 1), (1.6 + i * 1.15, 5.6, 0), DN)
-    for a, b in (((1.0, 5.9, 2.4), (4.6, 5.93, 2.44)), ((1.0, 5.9, 2.96), (4.6, 5.93, 3.0)), ((1.0, 5.9, 2.4), (1.04, 5.93, 3.0)), ((4.56, 5.9, 2.4), (4.6, 5.93, 3.0))): s.slab(flat("neon", (255, 80, 200), .5, emit=9), a, b)
+    for a, b in (((1.0, 5.975, 2.4), (4.6, 5.995, 2.44)), ((1.0, 5.975, 2.96), (4.6, 5.995, 3.0)), ((1.0, 5.975, 2.4), (1.04, 5.995, 3.0)), ((4.56, 5.975, 2.4), (4.6, 5.995, 3.0))): s.slab(flat("neon", (255, 80, 200), .5, emit=9), a, b)
     [s.slab(flat("neon2", (110, 150, 255), .5, emit=7), (x, .3, RH - .05), (x + .035, 5.9, RH - .02)) for x in (1.35, 4.2)]; s.light((255, 90, 210), 60, (2.8, 5.6, 2.7), (3.4, .4), (-UP, 0, 0)); s.light((130, 120, 255), 70, (2.8, 2.6, 3.2), (2.6, 4)); s.folk("i", (1.35, 2.6), L_); s.folk("d", (3.3, 3.7), UP); s.folk("c", (4.3, 1.6), 0.1); return s
 
 
@@ -219,7 +225,7 @@ def repair():
 
 def cafe():
     s = Room((150, 104, 128), (88, 66, 82), (120, 92, 112), 7, 5.6, .3, (92, 58, 84))
-    s.slab(flat("ctr", (104, 74, 92), .5, bump=1), (1.4, 3.9, 0), (5.3, 4.45, 1.0), .02); s.slab(flat("top", (176, 160, 176), .2), (1.32, 3.82, 1.0), (5.38, 4.5, 1.045), .01); s.rack(1.5, 5.3, 5.40, (1.25, 1.7, 2.15), kinds="jlcj", d=.28)
+    s.slab(flat("ctr", (104, 74, 92), .5, bump=1), (1.4, 3.9, 0), (5.3, 4.45, 1.0), .02); s.edge = .3; s.slab(flat("top", (176, 160, 176), .2), (1.32, 3.82, 1.0), (5.38, 4.5, 1.045), .01); s.rack(1.5, 5.3, 5.40, (1.25, 1.7, 2.15), kinds="jlcj", d=.28)
     s.put(lambda g: (g.box("chrome", (0, 0, .25), (.5, .8, .42), .04), g.box("dark", (.2, 0, .10), (.3, .7, .05), .01), [g.tube("dark", [(.27, y, .22), (.36, y, .17)], .018, 8) for y in (-.2, .2)], [g.lathe("cream", (-.05, -.28 + q * .11, .46), [(.03, 0), (.04, .07)], 10) for q in range(6)]), (4.4, 4.15, 1.045), DN); s.put(lambda g: g.box("dark", (0, 0, 0), (.03, 2.9, .62), .01), (3.3, 5.24, 2.78), DN); s.put(lambda g: [g.quad(f"tag{q}", (.02, -1.15 + q * .46, 0), (0, .2, 0), (0, 0, .2)) for q in range(6)], (3.3, 5.24, 2.78), DN)
     for x, y in ((1.1, 1.3), (2.9, 1.9), (4.6, 1.25)): s.put(table, (x, y, 0)); s.put(chair, (x - .62, y + .1, 0), 0.0); s.put(chair, (x + .60, y, 0), L_); s.put(cup, (x - .1, y + .12, .755)); s.put(cup, (x + .12, y - .1, .755)); s.put(lambda g: pendant(g, 1.95), (x, y, 0)); s.light((255, 196, 224), 26, (x, y, 1.92), (.24, .24))
     for x in (2.0, 3.0, 4.0, 5.0): s.put(lambda g: pendant(g, 2.2), (x, 4.1, 0)); s.light((255, 200, 226), 15, (x, 4.1, 2.16), (.2, .2))
@@ -250,18 +256,23 @@ def clothes():
     s.slab(flat("mir", (200, 204, 220), .03, 1.0), (.02, 2.0, .3), (.035, 2.7, 2.1)); s.folk("d", (2.0, 1.5), UP - .4); s.folk("i", (3.7, 4.3), DN); return s
 
 
-def level(im, mean):
+def level(im, mean, ref=None):
     """방마다 밝기를 고른다: 빛 번짐이 켜진 밤거리에서 환한 가게가 하얗게 뜨지 않게 평균 밝기(선형)를 맞춘다."""
-    a = (np.asarray(im, np.float32) / 255) ** 2.2; a = a ** 1.22; a *= mean / max(1e-4, a.mean()); m = a.max(-1, keepdims=True); a *= np.where(m > .7, (.7 + .3 * (1 - np.exp(-(m - .7) / .3))) / np.maximum(m, 1e-6), 1); return Image.fromarray((np.clip(a, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
+    a = (np.asarray(im, np.float32) / 255) ** 2.2; a = a ** 1.22; a *= mean / max(1e-4, (a if ref is None else ((np.asarray(ref, np.float32) / 255) ** 2.2) ** 1.22).mean());      # ref = 밝기를 맞출 원래 그림(뒷그림이 앞그림과 같은 밝기가 되게)
+    m = a.max(-1, keepdims=True); a *= np.where(m > .7, (.7 + .3 * (1 - np.exp(-(m - .7) / .3))) / np.maximum(m, 1e-6), 1); return Image.fromarray((np.clip(a, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
 
 
 GAIN = [.060, .088, .074, .058, .066, .062, .062, .080, .072]
 ROOMS = [bar, store, clinic, arcade, vend, repair, cafe, lobby, clothes]
 if __name__ == "__main__":
     for i in [] if args.pack else [int(v) for v in args.only.split(",")] if args.only else range(9): ROOMS[i]().done(i)
+    if BACK:      # 위 절반 = 색, 아래 절반 = 깊이(6.2 m 를 255 단계). 화면은 물건에 가려 앞그림에 없는 곳만 여기서 읽는다
+        C = Image.new("RGB", (CW * 3, CH * 6))
+        for i in range(9): f = os.path.join(TMP, f"r{i}"); C.paste(level(Image.open(f + ".png").convert("RGB"), GAIN[i], Image.open(os.path.join(HERE, "out", "rooms", f"r{i}.png")).convert("RGB")), (i % 3 * CW, i // 3 * CH)); C.paste(Image.open(f + "_z.png").convert("RGB").getchannel(0).convert("RGB"), (i % 3 * CW, (i // 3 + 3) * CH))
+        C.save(os.path.join(HERE, "preview", "rooms_b.webp"), quality=76, method=6); print(os.path.getsize(os.path.join(HERE, "preview", "rooms_b.webp")) // 1024, "KB"); sys.exit()
     C, Z = Image.new("RGB", (CW * 3, CH * 3)), Image.new("RGB", (CW * 3, CH * 3))
     for i in range(9):
         f = os.path.join(TMP, f"r{i}")
         if os.path.exists(f + ".png"): C.paste(level(Image.open(f + ".png").convert("RGB"), GAIN[i]), (i % 3 * CW, i // 3 * CH))
-        if os.path.exists(f + "_z.png"): z = np.asarray(Image.open(f + "_z.png").convert("RGB")).copy(); near = np.asarray(Image.fromarray(z[..., 0]).filter(ImageFilter.MinFilter(7))); z[..., 2] = (near & 248) | (z[..., 2] & 7); Z.paste(Image.fromarray(z), (i % 3 * CW, i // 3 * CH))      # 셋째 칸: 위 5비트 = 둘레 3칸 안에서 가장 앞에 있는 깊이(가는 물건 곁만 촘촘히 훑는 데 쓴다), 아래 3비트 = 깊이의 잔눈금(2.4 cm → 3 mm)
-    args.depth or C.save(os.path.join(HERE, "preview", "rooms.webp"), quality=84, method=6); Z.save(os.path.join(HERE, "preview", "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")
+        if os.path.exists(f + "_z.png"): z = np.asarray(Image.open(f + "_z.png").convert("RGB")).copy(); near = np.asarray(Image.fromarray(z[..., 0]).filter(ImageFilter.MinFilter(13 if BIG else 7))); z[..., 2] = (near & 248) | (z[..., 2] & 7); Z.paste(Image.fromarray(z), (i % 3 * CW, i // 3 * CH))      # 셋째 칸: 위 5비트 = 둘레 3칸 안에서 가장 앞에 있는 깊이(가는 물건 곁만 촘촘히 훑는 데 쓴다), 아래 3비트 = 깊이의 잔눈금(2.4 cm → 3 mm)
+    args.depth or C.save(os.path.join(HERE, "preview", "rooms_2x.webp" if BIG else "rooms.webp"), quality=80 if BIG else 84, method=6); Z.save(os.path.join(HERE, "preview", "rooms_z_2x.webp" if BIG else "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")

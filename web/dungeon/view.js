@@ -450,7 +450,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     if (ad) { const k = this.arrowD = this.arrowD ? [this.arrowD[0] + (ad[0] - this.arrowD[0]) * Math.min(1, dt * 6), this.arrowD[1] + (ad[1] - this.arrowD[1]) * Math.min(1, dt * 6)] : ad, l = Math.hypot(k[0], k[1]) || 1; this.arrow.position.copy(V(rx + k[0] / l * (small === 1 ? 2.2 : 1), ry + k[1] / l * (small === 1 ? 2.2 : 1), flat(rx + k[0] / l * 2.8, ry + k[1] / l * 2.8, 0.8))); this.arrow.rotation.y = Math.atan2(-k[0], k[1]); }   // 화살 앞 = -Z
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
     this.drawFlashes(dt, s);
-    if (!rush) this.city.update(dt, !!b);
+    if (!rush) { this.city.deep(!b && !inRift && !(this.cut.hole.value > 0)); this.city.update(dt, !!b); }
     this.post.render(this.scene, this.cam, dt);
     this.drawOverlay(s, ctx, bars, hover, bx, by, inRift); this.clearKeep();
     this.drawMinimap(s, ctx, rx, ry, inRift, mobs);

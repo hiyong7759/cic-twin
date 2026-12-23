@@ -283,6 +283,30 @@ SHOP_COLS, SHOP_ROWS, SHOP_W, SHOP_H = 4, 6, 512, 341          # 한 칸 = 가�
 SHOP_N = SHOP_COLS * SHOP_ROWS
 
 
+def _spray(b, i):
+    """셔터에 뿌린 글자 낙서(네온시티): 통통한 글자를 겹쳐 세우고 두 겹 테두리·윗면 반짝임·흘러내린 물감·작은 서명을 얹는다. 모두 지어낸 말이다. 바깥 난수는 쓰지 않는다."""
+    rng = random.Random(900 + i); K = 2; W, H = b.width * K, b.height * K; k = {2: 0, 7: 1, 14: 2, 19: 3}[i]
+    word, top, bot, rim = [("RUN9", (255, 120, 214), (120, 66, 224), (232, 226, 250)), ("안개", (120, 196, 255), (52, 84, 214), (238, 210, 246)), ("NOCT", (206, 200, 236), (150, 92, 220), (70, 170, 250)), ("깨어나", (246, 150, 220), (196, 62, 170), (150, 214, 255))][k]
+    big = 250 if len(word) < 3 else 178 if not word.isascii() else 210; face = F_BLACK if word.isascii() else F_KR; M = Image.new("L", (W, H)); parts = []; f0 = ImageFont.truetype(face, big); step = [f0.getlength(c) * .84 for c in word]; x = W * .5 - sum(step) / 2 + step[0] / 2
+    for n, c in enumerate(word):
+        s = int(big * rng.uniform(.94, 1.14)); q = Image.new("L", (s * 2, s * 2)); ImageDraw.Draw(q).text((s, s), c, font=ImageFont.truetype(face, s), fill=255, anchor="mm", stroke_width=13 if word.isascii() else 17, stroke_fill=255); q = q.rotate(rng.uniform(-11, 11), resample=Image.BICUBIC)
+        l = Image.new("L", (W, H)); l.paste(q, (int(x - s), int(H * .52 + rng.uniform(-14, 14) - s))); parts.append(l); x += (step[n] + step[min(n + 1, len(step) - 1)]) / 2
+    grow = lambda m, r_: m.filter(ImageFilter.GaussianBlur(r_)).point(lambda v: min(255, max(0, int((v - 26) * 6))))
+    out = Image.new("RGB", (W, H)); a = Image.new("L", (W, H)); al = lambda m, c: (out.paste(c, (0, 0), m), a.paste(255, (0, 0), m)); every = Image.new("L", (W, H)); [every.paste(255, (0, 0), l) for l in parts]
+    al(every.filter(ImageFilter.GaussianBlur(26)).point(lambda v: int(v * .0)), rim); al(grow(every, 15), rim); al(ImageChops.offset(grow(every, 9), 9, 10), (14, 12, 26)); al(grow(every, 9), (14, 12, 26))
+    g_ = np.linspace(0, 1, H)[:, None]; g_ = np.clip((g_ - .28) / .48, 0, 1)[..., None]; fill = _img(np.broadcast_to(np.array(top, np.float32) * (1 - g_) + np.array(bot, np.float32) * g_, (H, W, 3)) * (1 + _noise(1024, 64, .10, i)[:H, :W, None]))
+    for l in parts: al(grow(l, 3.4), (14, 12, 26)); al(l, fill); hi = ImageChops.subtract(l, ImageChops.offset(l, 5, 7)).filter(ImageFilter.GaussianBlur(1.2)); hi = ImageChops.multiply(hi, ImageChops.offset(l, -6, -8)); al(hi.point(lambda v: int(v * .75)), (250, 246, 255))
+    d = ImageDraw.Draw(out); da = ImageDraw.Draw(a); box = every.getbbox()
+    for _ in range(9):      # 흘러내린 물감
+        x = rng.randint(box[0], box[2] - 1); col = [q for q in range(box[1], box[3]) if every.getpixel((x, q)) > 128]
+        if not col: continue
+        y, h = col[-1], rng.randint(24, 120); c = tuple(int(v) for v in fill.getpixel((x, min(H - 1, y)))); [z.line([(x, y - 4), (x, y + h)], fill=v, width=5) for z, v in ((d, c), (da, 235))]; [z.ellipse([x - 4, y + h - 5, x + 4, y + h + 5], fill=v) for z, v in ((d, c), (da, 235))]
+    for _ in range(70): x, y, q = rng.gauss(W * .5, W * .2), rng.gauss(H * .5, H * .17), rng.uniform(1, 4); [z.ellipse([x - q, y - q, x + q, y + q], fill=v) for z, v in ((d, rng.choice((rim, top))), (da, 200))]
+    f = ImageFont.truetype(F_BOLD, 40); sig = ["·k7", "mir_", "0ddity", "//v"][k]; [z.text((min(W - 170, box[2] + 8), min(H - 90, box[3] + 34)), sig, font=f, fill=v, anchor="mm") for z, v in ((d, rim), (da, 225))]
+    A = np.asarray(a.resize((b.width, b.height), Image.LANCZOS), np.float32)[..., None] / 255; A = A * np.clip(.93 + _noise(512, 32, .22, 77 + i)[:b.height, :b.width, None], .45, .97); A[:30] = 0; A[-10:] = 0; A[:, :27] = 0; A[:, -27:] = 0
+    B = np.asarray(b, np.float32); slat = np.clip(B.mean(-1, keepdims=True) / 98, .35, 1.1); b.paste(_img(B * (1 - A) + np.asarray(out.resize((b.width, b.height), Image.LANCZOS), np.float32) * .86 * slat * A))      # 셔터 골의 그늘은 물감 위에도 남는다
+
+
 def _shop(i, rng):
     """가게 한 칸(바탕, 빛). 유리 안 선반·주방·기계가 보이고, 셔터를 내린 곳·창고 문도 섞인다."""
     W, H = SHOP_W, SHOP_H
@@ -301,7 +325,8 @@ def _shop(i, rng):
         for _ in range(3):        # 낙서
             col = rng.choice([(220, 70, 90), (60, 190, 180), (240, 190, 60), (230, 230, 230)]); x, y = rng.randint(60, 300), rng.randint(110, 230); pts = []
             for _ in range(9): pts.append((x, y)); x += rng.randint(6, 34); y += rng.randint(-60, 60); y = max(60, min(H - 50, y))
-            d.line(pts, fill=col, width=10, joint="curve")
+            NEON or d.line(pts, fill=col, width=10, joint="curve")
+        if NEON: _spray(b, i)
         g.rectangle([W // 2 - 60, 22, W // 2 + 60, 27], fill=tuple(int(v * .7) for v in WARM))
         return b, e
     if kind == "garage":
@@ -372,10 +397,18 @@ def _shop(i, rng):
     e = e.filter(ImageFilter.GaussianBlur(1.0)); g = ImageDraw.Draw(e)                 # 유리 너머라 조금 흐리게
     for _ in range(rng.randint(2, 5)):                                                  # 유리에 붙은 전단·상표
         xx, yy, w_, h_ = rng.randint(x0, x1 - 50), rng.randint(y0 + 60, y1 - 70), rng.randint(20, 46), rng.randint(26, 56); c = rng.choice(goods); d.rectangle([xx, yy, xx + w_, yy + h_], fill=c); g.rectangle([xx, yy, xx + w_, yy + h_], fill=T(c, .22)); [g.line([(xx + 4, yy + h_ - 6 - q * 5), (xx + w_ - 4, yy + h_ - 6 - q * 5)], fill=T(c, .1), width=2) for q in range(3)]
+        if NEON:      # 빈 색종이로 보이지 않게 인쇄를 넣는다: 머리띠, 그림, 글줄(난수는 새로 뽑지 않는다)
+            v = (xx * 7 + yy) % 3; ink = tuple(int(q * .3 + 50) for q in c);      # 잉크는 유리(검정)로 읽히지 않을 만큼 밝게
+            pal = tuple(int(q * .45 + 140) for q in c); d.rectangle([xx, yy, xx + w_, yy + h_], fill=(pal, c, pal)[v]); g.rectangle([xx, yy, xx + w_, yy + h_], fill=T((pal, c, pal)[v], .30)); fg = (ink, (236, 232, 244), c)[v]; L = lambda b_, f_=None: b_[2] >= b_[0] and b_[3] >= b_[1] and (d.rectangle(b_, fill=f_ or fg), g.rectangle(b_, fill=T(f_ or fg, .30)))
+            m = max(2, w_ // 10); hb = max(4, h_ // 6); L([xx + m, yy + m, xx + w_ - m, yy + m + hb]); y2 = yy + m + hb + 3; y3 = yy + int(h_ * .62); cx, cy, q0 = xx + w_ // 2, (y2 + y3) // 2, max(3, min(w_ // 2 - m, (y3 - y2) // 2))
+            if v == 0: [z_.ellipse([cx - q0, cy - q0, cx + q0, cy + q0], outline=k_, width=2) for z_, k_ in ((d, fg), (g, T(fg, .3)))]; L([cx - 1, y2 + 2, cx + 1, y3 - 2])
+            elif v == 1: [L([xx + m + q * (w_ - 2 * m) // 3 + 1, y3 - (y3 - y2) * (q + 2) // 4, xx + m + (q + 1) * (w_ - 2 * m) // 3 - 1, y3]) for q in range(3)]
+            else: L([xx + m, y2, xx + w_ - m, y3]); L([cx - 3, y2 + 3, cx + 3, y2 + 9], pal); L([cx - 6, y2 + 11, cx + 6, y3], pal)
+            [L([xx + m, y3 + 4 + q * 4, xx + w_ - m - (q * 5 + v * 2) % 9, y3 + 5 + q * 4]) for q in range(max(1, (yy + h_ - m - y3 - 4) // 4))]
     a_ = np.asarray(e, np.float32); yy_ = np.linspace(0, 1, H)[:, None, None]; e = _img(a_ * (1 - .45 * np.clip(yy_ - .72, 0, 1) / .28) * (1 + _noise(512, 64, .10, i + 3)[:H, :W, None])); g = ImageDraw.Draw(e)
     for k in range(4):               # 유리 칸막이(문틀)
         x = x0 + k * (x1 - x0) // 3; d.rectangle([x - 4, y0, x + 4, y1], fill=(24, 24, 28)); g.rectangle([x - 4, y0, x + 4, y1], fill=0)
-    dx = x0 + (x1 - x0) // 3; g.rectangle([dx + 4, y1 - 130, dx + 9, y1 - 90], fill=(120, 120, 120))
+    dx = x0 + (x1 - x0) // 3; NEON or g.rectangle([dx + 4, y1 - 130, dx + 9, y1 - 90], fill=(120, 120, 120))
     return b, e
 
 
@@ -385,7 +418,7 @@ def shop_atlas(seed=61):
         x, y = (i % SHOP_COLS) * SHOP_W, (i // SHOP_COLS) * SHOP_H
         B, E = _shop(i, rng); b.paste(B, (x, y)); e.paste(E, (x, y))
     bl = e.filter(ImageFilter.GaussianBlur(5))
-    return b.resize((1024, 1024), Image.LANCZOS), _img(np.asarray(e, np.float32) + np.asarray(bl, np.float32) * .3)
+    return b if NEON else b.resize((1024, 1024), Image.LANCZOS), _img(np.asarray(e, np.float32) + np.asarray(bl, np.float32) * .3)
 
 
 def _cell_uv(c, r, w, h, W, H, pad=2):
@@ -399,6 +432,10 @@ def shop_uv(i):
 # ───────── 세로 돌출 간판(가는 네온관 글자) ─────────
 SHOP_NAMES = ["달빛국밥", "24시 수리점", "네온세탁", "칩 상가", "만복전당포", "기계눈 안과", "골목라면", "야간약국", "전뇌 부품", "BAR 심야", "만물상회", "신경외과 V", "GYM 철근", "꼬치 한잔", "중고 의수", "새벽다방",
               "MOD WORKS", "옥상여관", "충전소", "노래하는밤", "공구 백화점", "두부 한모", "ARCADE 88", "열쇠·도장", "데이터 복원", "비건정육점", "분식 하나", "드론 병원", "이발소 1호", "ROOMS", "무인창고", "소주방"]
+if NEON: SHOP_NAMES[12], SHOP_NAMES[28] = "헌옷 지하상가", "밤거리 옷방"      # 옷가게에 걸 상호가 없어 아래 가게로 있지도 않은 체육관·이발소를 바꿨다
+# 가게 그림 12칸(_shop 순서)에 어울리는 상호 번호. 네온시티는 도시를 지을 때 여기서 고른다(수리점 위에 라면집 간판이 걸리지 않게). 셔터를 내린 가게는 무엇이든 괜찮다.
+_ANY = list(range(32))
+SIGN_FOR = [[0, 6, 9, 13, 31], [3, 4, 10, 21, 25], _ANY, [5, 7, 11], [19, 22], [10, 18, 30], [1, 8, 14, 20, 23, 24], _ANY, [15, 26], [17, 24, 29], [2, 12, 28], [16, 18, 27, 30]]
 
 
 def shop_signs(seed=83):
@@ -650,6 +687,11 @@ def decal_atlas(seed=91):
         c = Image.new("RGBA", (C, C), (0, 0, 0, 0)); d = ImageDraw.Draw(c)
         for _ in range(9):
             x, y, a, w, h = rng.uniform(40, 216), rng.uniform(40, 216), rng.uniform(0, 3), rng.uniform(10, 26), rng.uniform(8, 18); q = [(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a)) for u, v in ((-w, -h), (w, -h), (w, h), (-w, h))]; g = rng.randint(90, 180); d.polygon(q, fill=(g, g, int(g * .93), 255))
+            if NEON:      # 가까이서 흰 조각으로 보이지 않게: 접힌 자국·제목·글줄·그림 칸(뽑는 난수는 위와 섞이지 않게 자리로 정한다)
+                f = lambda u, v: (x + u * w * math.cos(a) - v * h * math.sin(a), y + u * w * math.sin(a) + v * h * math.cos(a)); ink = (int(g * .28), int(g * .26), int(g * .36), 255); k = int(x * 7 + y * 3) % 3; d.line([f(-1, .02), f(1, .02)], fill=(int(g * .78),) * 3 + (255,), width=1)
+                d.polygon([f(-.8, -.82), f((-.05, .8, .3)[k], -.82), f((-.05, .8, .3)[k], -.52), f(-.8, -.52)], fill=((ink, (int(g * .62), int(g * .22), int(g * .55), 255), (int(g * .28), int(g * .36), int(g * .72), 255))[k]))
+                for m in range(5): d.line([f(-.8, -.32 + m * .24), f((.78, .62, .74, .35, .70)[(m + k) % 5], -.32 + m * .24)], fill=ink, width=1)
+                if k == 0: d.polygon([f(.15, -.82), f(.8, -.82), f(.8, -.42), f(.15, -.42)], fill=(int(g * .5), int(g * .5), int(g * .62), 255))
         put(i, c)
     return im
 

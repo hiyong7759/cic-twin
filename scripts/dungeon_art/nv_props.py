@@ -287,6 +287,11 @@ def bollard():
     s = Shape(); s.tube("dkmetal", (0, 0, 0), (0, 0, .82), .085, 10); s.tube("paint_yel", (0, 0, .62), (0, 0, .72), .09, 10); s.tube("dkmetal", (0, 0, .82), (0, 0, .88), .085, 10, .05); return s
 
 
+def post():
+    """가로등·신호등 기둥의 아래 3 m: 받침 통과 관. 위쪽은 도시에 붙은 막대가 잇는다(네온시티만)."""
+    s = Shape(); s.tube("dkmetal", (0, 0, 0), (0, 0, 1.10), .175, 8); s.tube("dkmetal", (0, 0, 1.10), (0, 0, 3.1), .128, 8); return s
+
+
 def acunit():
     """벽 실외기. 벽 = -x 쪽."""
     s = Shape(); s.box("cream", (.32, 0, .35), (.42, .92, .62)); n = 14
@@ -370,6 +375,7 @@ def stall(kind):
 
 def props():
     d = {"stall_food": stall("food"), "stall_parts": stall("parts"), "stall_wear": stall("wear"), "moto": moto(), "bags1": bags(1), "bags2": bags(2), "bags3": bags(5), "dumpster": dumpster(), "barrier": barrier(), "cone": cone(), "kiosk": kiosk(), "vending": vending(), "hydrant": hydrant(), "bench": bench(), "powerbox": powerbox(), "bollard": bollard(), "acunit": acunit(), "escape": escape(), "rooftank": rooftank(), "roofac": roofac(), "dish": dish()}
+    if NEON: d["post"] = post()
     d.update(people())
     for k, p in FLEET: d[f"car_{k}_{p[6:]}"] = car(k, p)
     for k, p in FLEET[::3]: d[f"off_{k}_{p[6:]}"] = car(k, p, lit=False)      # 세워 둔 차(등 끔)
