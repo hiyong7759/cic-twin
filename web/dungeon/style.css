@@ -71,6 +71,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .xp i { display: block; height: 100%; background: linear-gradient(90deg, #7a4bff, var(--mag)); box-shadow: 0 0 8px rgba(255,43,214,.6); }
 .xp::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), #0b0620 calc(5% - 1.5px) 5%); }
 .menus { display: flex; gap: 5px; }
+body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu .menus { visibility: hidden; } body.no-hMap .objective { margin-top: 26px; }   /* 설정 → 화면 → 화면에 보일 것 */
 .menus button { position: relative; width: 38px; height: 36px; padding: 0; display: grid; place-items: center; background: linear-gradient(#22175092, #0d0826e0); border-color: #4a3a8a; }
 .menus button svg { width: 19px; height: 19px; margin-top: -7px; opacity: .85; }
 .menus button .mk { position: absolute; left: 0; right: 0; bottom: 2px; min-width: 0; margin: 0; padding: 0; border: 0; background: none; font-size: 10px; line-height: 1; color: var(--dim); }

@@ -177,6 +177,12 @@ with sync_playwright() as p:
     r1 = js(f"[({ROW % '빛 번짐'}).classList.contains('off'), document.querySelector('.mnote').textContent]"); key("r"); r2 = js(f"[({ROW % '빛 번짐'}).classList.contains('off'), document.querySelector('.mnote').textContent, JSON.parse(localStorage.getItem('dungeon.opt')).glow]"); leave()
     check("설정에서 바꾼 줄에 점이 붙고, 그 줄만 처음 값으로 되돌림", r0 is False and r1[0] and "처음 값: 100%" in r1[1] and not r2[0] and "처음 값" not in r2[1] and r2[2] == 100, (r0, r1, r2))
 
+    # ── 화면에 보일 것 고르기 ──
+    SEE = "(() => { const v = (q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e).visibility !== 'hidden'; }; return [v('.mapring'), v('#objective'), v('.menus button'), window.__dungeon.view.arrow.visible]; })()"
+    SET = "(async () => { const o = await import('/dungeon/options.js'); for (const [k, v] of Object.entries(%s)) o.setOpt(k, v); })()"
+    s0 = js(SEE); js(SET % "{ hMap: false, hGoal: false, hMenu: false, hWay: 'mark' }"); frames(); page.wait_for_timeout(200); s1 = js(SEE); js(SET % "{ hMap: true, hGoal: true, hMenu: true, hWay: 'on' }"); frames(); page.wait_for_timeout(200)
+    check("작은 지도·목표 글·창 단추·길 화살표를 따로 끄고 켤 수 있음", all(s0) and not any(s1) and js(SEE) == s0, (s0, s1))
+
     # ── 마우스 표시 ──
     CUR = "(() => { const c = getComputedStyle(document.querySelector('#view')).cursor, m = c.match(/width%3D%22(\\d+)%22/); return [c.split(',').pop().trim(), m ? +m[1] : 0]; })()"; c0 = js(CUR)
     js("window.__o = import('/dungeon/options.js')"); js("(async () => (await window.__o).setOpt('cur', 'huge'))()"); c1 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'sys'))()"); c2 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'mid'))()")

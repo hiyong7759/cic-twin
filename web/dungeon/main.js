@@ -1399,7 +1399,7 @@ const numRow = (name, note, get, set, min, max, step = 5) => ({ name, note, get,
 const optPick = (k, name, note, opts) => ({ ...pickRow(name, note, () => opt[k], (v) => setOpt(k, v), opts), def: DEF[k] }), optNum = (k, name, note, ...r) => ({ ...numRow(name, note, () => opt[k], (v) => setOpt(k, v), ...r), def: DEF[k] });
 const pctRow = (name, note, get, set) => numRow(name, note, () => Math.round(get() * 100), (v) => set(v / 100), 0, 100);
 const OPT_TABS = ['게임', '화면', '소리', '조작'];
-const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
+const OPT_KEYS = { 게임: ['ui', 'loot', 'mapN', 'mapW', 'text', 'nums', 'calm', 'shake', 'coach'], 화면: ['quality', 'cap', 'bright', 'glow', 'foe', 'fps', 'hMap', 'hGoal', 'hMenu', 'hWay'], 소리: ['caps', 'mono', 'away'], 조작: ['cur', 'sensM', 'sensP', 'invY', 'walkT', 'namesT', 'swap', 'dead', 'rumble'] };
 function optRows(tab) {
   const back = { name: '이 갈래를 처음 값으로', cls: 'quiet', note: `${tab} 설정만 처음 값으로 되돌린다. 진행은 그대로다.`, run: () => { for (const k of OPT_KEYS[tab]) setOpt(k, DEF[k]); if (tab === '소리') { setSfx(true); setMusic(true); setVol(1); setMusVol(1); setFxVol(1); } if (tab === '조작') { setPadBind(); Object.assign(bind, BIND_DEF); try { localStorage.removeItem('dungeon.keys'); } catch {} syncKeyNames(); refreshKeys(); if (state) renderHud(true); } menu.paint(); } };
   if (tab === '게임') return [
@@ -1421,7 +1421,10 @@ function optRows(tab) {
     optNum('bright', '밝기', '어두운 골목이 겨우 보일 만큼이 알맞다. 바꾸면 뒤 화면이 바로 바뀐다.', 60, 160),
     optNum('glow', '빛 번짐', '네온과 스킬의 번지는 빛.', 0, 150, 10),
     optPick('foe', '적·위험 표시 색', '적의 윤곽, 날아오는 탄, 위험한 바닥의 색. 빨강이 바닥과 잘 안 갈리면 바꾼다.', [['red', '빨강'], ['yellow', '노랑'], ['white', '하양'], ['sky', '하늘']]),
-    optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'), back];
+    optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'),
+    { ...optPick('hMap', '작은 지도', '오른쪽 위 둥근 지도. 꺼도 큰 지도{map}는 열린다.'), head: '화면에 보일 것' },
+    optPick('hGoal', '목표 글', '작은 지도 아래에 뜨는 지금 할 일과 거리.'), optPick('hMenu', '아래 창 단추', '화면 아래 가운데의 가방·스킬 같은 단추. 꺼도 키로 열린다. 새 물건 표시도 함께 사라진다.'),
+    optPick('hWay', '발밑 길 화살표', '러너 발밑에서 가까운 문 쪽을 가리킨다. 「찍은 곳만」은 큰 지도에서 직접 고른 곳만 가리킨다.', [['on', '켬'], ['mark', '찍은 곳만'], ['off', '끔']]), back];
   if (tab === '소리') return [
     pickRow('소리', '모든 소리를 한 번에 끄고 켠다. (키보드 M)', sfxOn, (v) => setSfx(v)),
     pctRow('전체 크기', '모든 소리의 크기.', sfxVol, setVol), pctRow('효과음', '때리고 맞는 소리, 단추 소리, 보상 소리.', fxVol, setFxVol),
@@ -1534,7 +1537,7 @@ function applyOpt(k, v) {
   const root = document.documentElement;
   if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
-  else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
+  else if (k === 'hWay') view.wayShow = v; else if (k === 'hMap' || k === 'hGoal' || k === 'hMenu') document.body.classList.toggle('no-' + k, !v); else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') $('#fps').hidden = !v;
 }
 
