@@ -73,7 +73,7 @@ npm install
 ## 구조
 
 ```
-web/            뷰어 (index.html·style.css, main.js 연결·루프, terrain·building-*·tiles·sky 장면, infopanel·search·filters·pins 화면 표시, traffic.js 차량·보행자 움직임, cars.js 차 모양, trees.js, floorguide.js 층별 안내)
+web/            뷰어 (index.html·style.css, main.js 연결·루프, terrain·building-*·tiles·sky 장면, infopanel·search·filters·pins 화면 표시, traffic.js 차량·보행자 움직임, cars.js 차 모양, people.js 행인 모양(몸 자료 people-body.js 는 scripts/build_people_body.py 가 만듦), trees.js, floorguide.js 층별 안내)
 scripts/scene/  build_scene.py 의 단계별 모듈 (지형·건물·업장·대장·인허가·실거래·시설·버스·공사 필지·보안등)
 web/vendor/     three.js r170 (CDN 없이 동작)
 scripts/        데이터 파이프라인 (common.py 영역 설정, geo.py 좌표계)
@@ -94,4 +94,4 @@ data/raw|cache  수집 원본·중간 결과 (git 제외)
 
 ## 라이선스
 
-코드와 문서는 [MIT](LICENSE). `web/vendor` 의 three.js 는 자체 MIT 라이선스를 따른다. 공공 자료는 각 기관의 이용조건을 따른다([docs/data-sources.md](docs/data-sources.md) D2). 지도에는 국토교통부 V-World, 공공데이터포털, © OpenStreetMap contributors 자료가 쓰인다.
+코드와 문서는 [MIT](LICENSE). `web/vendor` 의 three.js 는 자체 MIT 라이선스를 따른다. 행인의 몸은 Quaternius 'Universal Base Characters'(CC0)를 고쳐 만들었다. 공공 자료는 각 기관의 이용조건을 따른다([docs/data-sources.md](docs/data-sources.md) D2). 지도에는 국토교통부 V-World, 공공데이터포털, © OpenStreetMap contributors 자료가 쓰인다.

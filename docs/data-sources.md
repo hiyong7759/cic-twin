@@ -145,6 +145,7 @@ API가 없어 웹에서 직접 조사하는 정보(시간표·건물 안 시설 
 | OpenStreetMap 건물(높이 보조) | ODbL | 지도가 보이는 곳에 "© OpenStreetMap contributors" + 라이선스 링크 상시 표기. OSM 에서 파생한 자료를 그대로 배포하면 공유조건이 걸릴 수 있음(높이 보조만 쓰는 것은 해석 필요) | 확인(위키 요약) |
 | V-World(WFS·장소검색·NED·주소) | 이용약관(vworld.kr/v4po_prcint_a001.do) 2026-12-02 원문 확인: 오픈API 로 만든 웹서비스 배포·영리 이용 가능(인증키는 본인만, 도메인 등록). 단 제19조 "제공되는 데이터는 무단으로 저장하지 못합니다"·"사전 승낙 없이 복사·복제·변경…타인에게 제공할 수 없습니다". 저작권정책(a006)은 공공누리 제1유형이라고 하나 API 데이터에도 적용되는지 불명 | 결과물과 캡처에 "오픈플랫폼을 이용하여 만든 것"임을 표기(정해진 문구는 확인 못 함) | **미리 받아 가공·저장해 공개 지도로 내보내는 방식이 '무단 저장'에 걸리는지 확인 못 함** → 공개 배포 전 V-World(1661-0115, vworld@spacen.or.kr)에 서면 확인. 그때까지 받은 데이터는 공개 저장소에 넣지 않음 |
 | 행안부 업종별 인허가·국립중앙의료원 영업시간·표준데이터(학교·도서관·공원·카메라·보안등)·체육진흥공단·고용정보원·TAGO 노선·위치·실거래 나머지 4종·AWS Terrain Tiles | — | — | **확인 못 함** |
+| 행인 몸 모형: Quaternius 'Universal Base Characters'(저장소의 `scripts/dungeon_art/preview/runner.glb` 를 읽어 `scripts/build_people_body.py` 가 `web/people-body.js` 로 만듦) | CC0 | 의무 없음(README 에 적음) | `scripts/dungeon_art/README.md` 의 기록을 따름 |
 화면 표기 시안: `docs/source-notice-sian.html`(승인 전).
 
 ---

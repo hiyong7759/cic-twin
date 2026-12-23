@@ -103,7 +103,7 @@ renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - 
 // ---------- 차량 · 보행자 ----------
 // 도로·보도 경로는 조각에 들어 있다. 첫 화면 때 불러온 조각들의 경로로 한 번 만든다 (② 에서 조각이 많아지면 가까운 조각 것만 쓰도록 바꿀 곳)
 let cars = null, people = null, trafficAt = null;
-const carView = new THREE.Frustum(), carM = new THREE.Matrix4();      // 화면에 드는 차만 그리려고 매 프레임 다시 잡는 시야
+const carView = new THREE.Frustum(), carM = new THREE.Matrix4();      // 화면에 드는 차·사람만 그리려고 매 프레임 다시 잡는 시야
 const TRAFFIC_R = 2500, TRAFFIC_MOVE = 1200;       // 주시점에서 이 안의 조각 도로로 만들고, 주시점이 이만큼 움직이면 다시 만든다
 function disposeTraffic() {
   // 형상·재질에 더해 InstancedMesh 의 개체별 위치·색 버퍼도 풀어야 다시 만들 때마다 그래픽 메모리가 쌓이지 않는다
@@ -117,7 +117,7 @@ function startTraffic() {
   const nc = makeCars(scene, roads, minH, 1800, roadSheet.ground);
   if (!nc) return;                                 // 30m 넘는 길이 아직 없으면 다음 기회에
   disposeTraffic();
-  cars = nc; people = makePeople(scene, walks, minH, 1500);
+  cars = nc; people = makePeople(scene, walks, minH, 1500, roadSheet.ground);
   cars.group.visible = $("tCar").checked; people.group.visible = $("tPpl").checked;
   for (const t of [cars, people]) t.group.traverse((o) => o.isMesh && litByStreet(o.material, 0.7));
   lamps.bake(roads, got.flatMap((T) => [...T.bg.idxs, ...T.bgL.idxs]).flatMap((i) => (B[i]?.sg ? B[i].sg.runs.filter((r) => r.L > 5).map((r) => { const a = r.pts[0], b = r.pts[r.pts.length - 1]; return { x: (a[0] + b[0]) / 2 + r.nx * 2.5, z: -((a[1] + b[1]) / 2 + r.nn * 2.5) }; }) : [])), c);
@@ -236,7 +236,7 @@ let tickT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   camera.updateMatrixWorld(); carView.setFromProjectionMatrix(carM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  cars?.update(dt, camera.position, carView); people?.update(dt, camera.position);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
+  cars?.update(dt, camera.position, carView); people?.update(dt, camera.position, carView);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
   forest.update(camera.position); tiles.frame();
   if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); roadSheet.tick(controls.target); sortByDepth(); signs.tick(controls.target, bgroup.visible && !paint.filterGroup && !paint.filterFx && !paint.colorMode && camera.position.distanceTo(controls.target) < 1500); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
 
@@ -248,6 +248,7 @@ renderer.setAnimationLoop(() => {
   if (Math.abs(shCam.right - ext) > ext * 0.1) {
     Object.assign(shCam, { left: -ext, right: ext, top: ext, bottom: -ext }); shCam.updateProjectionMatrix();
     sun.shadow.normalBias = Math.max(0.15, ext / 1900 * 1.5);
+    sun.shadow.bias = -0.0004 * Math.min(1, ext / 1900 * (LITE ? 2 : 1));      // 늘 0.0004(약 2.4m)로 두면 가까이에서 사람·차의 그림자가 통째로 사라진다. 그림자 한 칸이 작아지는 만큼 줄인다
   }
   perf(dt); fx?.update(dt); sky.tick(dt); renderer.info.reset(); weather.update(dt);
   waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;

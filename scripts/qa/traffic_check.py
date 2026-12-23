@@ -23,8 +23,8 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     pg = b.new_page(); pg.goto("http://localhost:8000/"); pg.wait_for_function("window.__ready===true", timeout=120000)
     pg.wait_for_timeout(2000)   # 화면 밖 차도 재려고 시야 없이 한 번 담는다. 숨겨진(거리 LOD, 크기 0) 인스턴스는 제외하고 측정
-    pos = pg.evaluate("""()=>{const {cars,people,camera}=window.__v; cars.update(0,camera.position); const f=(m,n)=>{const a=m.instanceMatrix.array,o=[];for(let i=0;i<n;i++){if(Math.abs(a[i*16])+Math.abs(a[i*16+2])+Math.abs(a[i*16+5])<1e-6)continue;o.push([a[i*16+12],a[i*16+14]]);}return o};
-      return {cars:cars.meshes.flatMap(m=>f(m,m.count)), people:f(people.group.children[0],people.group.children[0].count)}}""")
+    pos = pg.evaluate("""()=>{const {cars,people,camera}=window.__v; cars.update(0,camera.position); people.update(0,camera.position); const f=(m,n)=>{const a=m.instanceMatrix.array,o=[];for(let i=0;i<n;i++){if(Math.abs(a[i*16])+Math.abs(a[i*16+2])+Math.abs(a[i*16+5])<1e-6)continue;o.push([a[i*16+12],a[i*16+14]]);}return o};
+      return {cars:cars.meshes.flatMap(m=>f(m,m.count)), people:people.meshes.flatMap(m=>f(m,m.count))}}""")
     b.close()
 def cls(x, z):
     c = at(x, z)

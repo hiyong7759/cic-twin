@@ -1,6 +1,7 @@
-// 차량(도로 중심선 그래프 주행)과 보행자(보도 순환) — 모두 InstancedMesh 로 그린다. 차 모양은 cars.js.
+// 차량(도로 중심선 그래프 주행)과 보행자(보도 순환) — 모두 InstancedMesh 로 그린다. 차 모양은 cars.js, 사람 모양은 people.js.
 import * as THREE from "three";
 import { createCarMeshes, NEAR, MID } from "./cars.js";
+import { createPeopleMeshes, KINDS, P_NEAR, P_MID, STRIDE } from "./people.js";
 
 const rand = (() => { let s = 12345; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();   // 결정적 난수
 const pick = (a) => a[Math.floor(rand() * a.length)];
@@ -109,74 +110,45 @@ export function makeCars(scene, roadsData, minH, count = 600, ground = null) {
 }
 
 // ---------- 보행자 ----------
-const SHIRTS = [0xd94b4b, 0x3f6fd8, 0xf2f2f2, 0x222222, 0x3f9b5b, 0xf2c14e, 0x8e5cc4, 0xe68a3c, 0x6c7a89, 0xf08fb0, 0x2bb0b0];
-const PANTS = [0x2b3445, 0x1d1d1d, 0x5a6b82, 0x8a7b62, 0xc9c2b2, 0x3a4a6b];
-const SKIN = [0xf1d0b5, 0xe3b896, 0xc99a74, 0x9d7050];
-const HAIR = [0x1a1a1a, 0x2f2018, 0x5a3a22, 0x8c8c8c, 0xb08850];
-export function makePeople(scene, walksData, minH, count = 1500) {
+/** 보도를 걷는 사람들. ground(x, z) = 땅 높이. 주면 가까운 사람의 발을 땅에 붙인다(다리처럼 1.5m 넘게 다르면 경로 높이) */
+export function makePeople(scene, walksData, minH, count = 1500, ground = null) {
   const paths = walksData.map((w) => makePath(w, minH));
   if (!paths.length) count = 0;                             // 불러온 조각에 보도가 없으면 사람 없이 둔다
-  const box = (w, h, d, y) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, y, 0); return g; };
-  const G = {
-    torso: box(0.42, 0.58, 0.24, 0), head: new THREE.SphereGeometry(0.12, 8, 6), hair: (() => { const g = new THREE.SphereGeometry(0.13, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2); return g; })(),
-    leg: box(0.15, 0.8, 0.16, -0.4), arm: box(0.11, 0.6, 0.12, -0.3),
-  };
-  const mk = (g, n = count) => { const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial(), n); return m; };
-  const M = { torso: mk(G.torso), head: mk(G.head), hair: mk(G.hair), legL: mk(G.leg), legR: mk(G.leg), armL: mk(G.arm), armR: mk(G.arm) };
-  const people = [];
-  const c = new THREE.Color();
+  const people = [], counts = Object.fromEntries(Object.keys(KINDS).map((k) => [k, 0])), adults = Object.keys(KINDS).filter((k) => k !== "child"), wsum = adults.reduce((a, k) => a + KINDS[k], 0);
   for (let i = 0; i < count; i++) {
     const pi = Math.floor(rand() * paths.length);
-    const child = rand() < 0.15;
+    const child = rand() < KINDS.child / (wsum + KINDS.child);
     const p = { path: pi, s: rand() * paths[pi].len, seg: 0, dir: rand() < 0.5 ? 1 : -1, side: (rand() - 0.5) * 1.4,
-      v: (child ? 0.9 : 1.1) + rand() * 0.5, k: child ? 0.68 + rand() * 0.1 : 0.92 + rand() * 0.16, ph: rand() * 6.28,
+      v: (child ? 0.9 : 1.1) + rand() * 0.5, k: rand(), ph: rand(),
       stop: rand() < 0.12 };                                   // 일부는 서 있음
-    p.cols = { shirt: new THREE.Color(pick(SHIRTS)), pants: new THREE.Color(pick(PANTS)), skin: new THREE.Color(pick(SKIN)), hair: new THREE.Color(pick(HAIR)) };
+    let r = rand() * wsum; p.kind = child ? "child" : adults.find((k) => (r -= KINDS[k]) < 0) ?? "man";
+    p.k = child ? 0.64 + p.k * 0.16 : (p.kind === "man" || p.kind === "padding" ? 0.96 : 0.89) + p.k * 0.07;      // 몸 자료의 키 1.78m 에 곱하는 배율
+    p.row = Math.floor(rand() * 1e6); p.yaw = rand() * 6.28; p.sway = 0.12 + rand() * 0.08; counts[p.kind]++;
     people.push(p);
-    for (const m of Object.values(M)) m.setColorAt(i, c.set(0xffffff));
   }
-  const group = new THREE.Group(); Object.values(M).forEach((m) => { m.frustumCulled = false; group.add(m); }); scene.add(group);
-  const owner = new Int32Array(count).fill(-1);
-  const PART_COL = { torso: "shirt", armL: "shirt", armR: "shirt", legL: "pants", legR: "pants", head: "skin", hair: "hair" };
-  const rq = new THREE.Quaternion(), swing = new THREE.Quaternion(), X = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3(), side = new THREE.Vector3();
-  let t = 0;
-  const q2 = new THREE.Quaternion();
-  let curK = 1;
-  function put(mesh, i, x, y, z, sw) {          // 로컬 (x 앞, y 위, z 옆) 위치에 부위 배치, sw = 앞뒤 흔들림 각
-    V.set(x, y, z).applyQuaternion(rq).add(P);
-    swing.setFromAxisAngle(X, sw);
-    m4.compose(V, q2.copy(rq).multiply(swing), sc.setScalar(curK)); mesh.setMatrixAt(i, m4);
-  }
-  const FAR2 = 600 * 600;
-  let frame = 0, colorsDirty = false;
-  function update(dt, cam) {
+  const mesh = createPeopleMeshes(counts), { group } = mesh; scene.add(group);
+  const side = new THREE.Vector3(), ball = new THREE.Sphere(new THREE.Vector3(), 2), FAR2 = 600 * 600, FLOOR2 = P_MID * P_MID;
+  let frame = 0;
+  /** view = 카메라 시야(THREE.Frustum). 주면 화면 밖 사람은 담지 않는다(움직임은 계속된다) */
+  function update(dt, cam, view) {
     if (!group.visible) return;
-    t += dt; frame++;
-    let j = 0;
+    frame++; mesh.begin();
     people.forEach((p, i) => {
       const path = paths[p.path];
-      if (!p.stop) { p.s = (p.s + p.v * dt * p.dir + path.len) % path.len; }
+      if (!p.stop) { p.s = (p.s + p.v * dt * p.dir + path.len) % path.len; p.ph = (p.ph + p.v * dt / (STRIDE * p.k)) % 1; } else p.ph = (p.ph + dt * p.sway) % 1;      // 나아간 거리만큼 걸음이 돌아 발이 미끄러지지 않는다
       if (p.far && (frame + i) % 30) return;                 // 먼 보행자: 이동만
       p.seg = sample(path, p.s, p.seg, P, Dv);
       p.far = !!cam && (P.x - cam.x) ** 2 + (P.z - cam.z) ** 2 > FAR2;
       if (p.far) return;
-      const slot = j++;
-      if (owner[slot] !== i) { owner[slot] = i; for (const [k, m] of Object.entries(M)) m.setColorAt(slot, p.cols[PART_COL[k]]); colorsDirty = true; }
       if (p.dir < 0) Dv.negate();
       side.set(-Dv.z, 0, Dv.x).normalize(); P.addScaledVector(side, p.side);
-      rq.setFromAxisAngle(UP, Math.atan2(-Dv.z, Dv.x));
-      curK = p.k;
-      const k = p.k, a = p.stop ? 0 : Math.sin(t * p.v * 5.5 + p.ph) * 0.5;
-      put(M.legL, slot, 0, 0.8 * k, 0.09 * k, a);
-      put(M.legR, slot, 0, 0.8 * k, -0.09 * k, -a);
-      put(M.torso, slot, 0, 1.1 * k, 0, 0);
-      put(M.armL, slot, 0, 1.36 * k, 0.27 * k, -a * 0.8);
-      put(M.armR, slot, 0, 1.36 * k, -0.27 * k, a * 0.8);
-      put(M.head, slot, 0, 1.55 * k, 0, 0);
-      put(M.hair, slot, 0, 1.57 * k, 0, 0);
+      const d2 = cam ? (P.x - cam.x) ** 2 + (P.y - cam.y) ** 2 + (P.z - cam.z) ** 2 : 0;
+      ball.center.copy(P); if (view && d2 > 400 && !view.intersectsSphere(ball)) return;       // 20m 안은 화면 밖이어도 그림자가 들어올 수 있어 그린다
+      if (ground && d2 < FLOOR2) { const y = ground(P.x, P.z); if (y !== null && Math.abs(y - P.y) < 1.5) P.y = y + 0.01; }
+      m4.compose(P, q.setFromAxisAngle(UP, p.stop ? p.yaw : Math.atan2(-Dv.z, Dv.x)), sc.setScalar(p.k));
+      mesh.put(p.kind, d2 < P_NEAR * P_NEAR ? 0 : d2 < P_MID * P_MID ? 1 : 2, m4, p.ph, p.row % mesh.rows, !p.stop);
     });
-    Object.values(M).forEach((m) => { m.count = j; m.instanceMatrix.needsUpdate = true; if (colorsDirty) m.instanceColor.needsUpdate = true; });
-    colorsDirty = false;
+    mesh.end();
   }
-  return { group, update, count, get drawn() { return M.torso.count; } };
+  return { group, update, count, meshes: mesh.all, get drawn() { return mesh.drawn; } };
 }
