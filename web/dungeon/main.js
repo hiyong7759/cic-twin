@@ -783,9 +783,17 @@ function coachTick() {
   const [t, x] = COACH[id]; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.until = now + 9000; coach.next = now + 14000;
   box.replaceChildren(el('b', {}, t), el('p', {}, ...rich(x))); box.hidden = false; SFX.ui();
 }
+// 작은 지도와 목표 글이 놓인 자리. 이름표와 화면 끝 화살표가 이 자리를 비킨다. 자리는 드물게 바뀌므로 반 초에 한 번만 잰다
+let keepAt = 0;
+function keepOut(now) {
+  if (now < keepAt) return; keepAt = now + 500;
+  view.keep = ['.mapring', '#objective'].map((q) => $(q).getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left - 10, r.top - 8, innerWidth, r.bottom + 10]);
+}
+const inKeep = (x, y) => (view.keep || []).find((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]);
 function edgeMarks() {
   const box = $('#edges'), L = state.mode === 'rift' && !view.bigMap ? [...mobsOf(state).filter((m) => (m.elite || m.boss) && !m.sealed && !m.weak), ...leftOver().sort((p, q) => far2(p) - far2(q))] : [], x0 = 70, x1 = innerWidth - 70, y0 = 110 * UI, y1 = innerHeight - 190 * UI, cx = innerWidth / 2, cy = (y0 + y1) / 2, out = [];
-  for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1) continue; if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy, k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
+  for (const m of L) { const R = state.runner; if (Math.hypot(m.x - R.x, m.y - R.y) > 45) continue; let [x, y, ok] = view.toScreen(m.x, m.y, 1); if (ok && x > x0 && x < x1 && y > y0 && y < y1 && !inKeep(x, y)) continue; if (view.labelRects?.some((q) => q.id === m.id && q.x0 >= 0 && q.x1 <= view.oW && !inKeep((q.x0 + q.x1) / 2 * UI, (q.y0 + q.y1) / 2 * UI))) continue;   // 이름표가 다 보이면 화살표는 군더더기
+    if (!ok) { x = 2 * cx - x; y = innerHeight * 2; } const dx = x - cx, dy = y - cy; let k = Math.min((dx > 0 ? x1 - cx : cx - x0) / Math.max(1, Math.abs(dx)), (dy > 0 ? y1 - cy : cy - y0) / Math.max(1, Math.abs(dy))); for (let n = 0; n < 2; n++) { const q = inKeep(cx + dx * k, cy + dy * k); if (q && dx > 0) k = Math.min(k, (q[0] - 22 * UI - cx) / dx); } out.push([cx + dx * k, cy + dy * k, Math.atan2(dy, dx), m]); if (out.length > 2) break; }
   while (box.childElementCount > out.length) box.lastChild.remove(); while (box.childElementCount < out.length) box.append(el('i'));
   out.forEach(([x, y, a, m], i) => { const e = box.children[i]; e.style.cssText = `left:${x}px;top:${y}px;--a:${a * 57.2958}deg`; e.className = m.boss ? 'boss' : m.kind === 'item' || m.where ? 'drop' : ''; });
 }
@@ -916,7 +924,7 @@ function renderHud(force) {
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
   $('#view').style.cursor = mapDrag?.on ? 'grabbing' : riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
-  edgeMarks(); coachTick(); heldBanner();
+  keepOut(performance.now()); edgeMarks(); coachTick(); heldBanner();
   if (view.mark && state.mode === 'field' && Math.hypot(view.mark.x - R.x, view.mark.y - R.y) < 5) { setMark(null); toast('찍은 곳에 도착'); }
   if (openL || openR) renderPanelsLive();
 }
@@ -1198,7 +1206,7 @@ let CELL = 38;
 let UI = 1;
 function fitUi() {
   const auto = Math.max(1, Math.min(2, innerHeight / 1000, innerWidth / 1700)), k = opt.ui ? Math.min(opt.ui / 100, Math.max(1, Math.min(innerWidth / 1000, innerHeight / 620))) : auto, root = document.documentElement;
-  UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('short', innerHeight / UI < 900); root.classList.toggle('narrow', innerWidth / UI <= 1040);
+  UI = Math.round(k * 100) / 100; root.style.setProperty('--ui', UI); root.classList.toggle('compact', innerWidth / UI <= 1240); root.classList.toggle('short', innerHeight / UI < 900); root.classList.toggle('low', innerHeight / UI < 760); root.classList.toggle('narrow', innerWidth / UI <= 1040);
   if (view && view.ui !== UI) { view.ui = UI; view.resize(); }
   paintCursor(); hideTip(); if (state) { hidePicker(); renderPanels(); }
 }

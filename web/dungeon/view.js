@@ -441,7 +441,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.drawFlashes(dt, s);
     if (!rush) this.city.update(dt, !!b);
     this.post.render(this.scene, this.cam, dt);
-    this.drawOverlay(s, ctx, bars, hover, bx, by, inRift);
+    this.drawOverlay(s, ctx, bars, hover, bx, by, inRift); this.clearKeep();
     this.drawMinimap(s, ctx, rx, ry, inRift, mobs);
     // Tab 큰 지도(장르 관례: 게임 위에 반투명으로 겹쳐 보며 걷는다). 도시·균열 전체를 보여 주고, 찾은 입구를 누르면 바로 이동한다(FLD-05)
     this.mapRifts = []; if (mk) this.drawMark(mk, rx, ry); if (!this.bigMap) { this.mapZ = 1; this.mapC = [0, 0]; }
@@ -481,6 +481,17 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'top'; g.lineWidth = 4; g.strokeText(`${Math.round(d)} m`, x, y + 14); g.fillText(`${Math.round(d)} m`, x, y + 14);
   }
   // 2D 판: 몹 체력 막대(다쳤거나 겨눴거나 엘리트·보스), 성질 칸(알아낸 것만 이름, 아니면 「?」), 균열 이름
+  // 이름표가 그 자리에 걸리면 왼쪽으로 비켜 세운다. 제 폭보다 멀리 옮겨야 하면 두고(누구 것인지 헷갈린다) 아래 clearKeep 이 지운다
+  dodge(sx, y0, y1, w) {
+    let x = sx; for (const q of this.keep || []) { const [a, b, , d] = q.map((v) => v / this.ui); if (x + w / 2 > a - 6 && y1 > b && y0 < d) x = Math.min(x, a - 8 - w / 2); }
+    return sx - x > w ? sx : x;
+  }
+  // 작은 지도·목표 글(keep = [[왼쪽, 위, 오른쪽, 아래]…], 화면 자리) 뒤에는 이름표를 그리지 않는다: 글자끼리 겹쳐 둘 다 못 읽는다. 왼쪽 끝은 흐려지게 지운다
+  clearKeep() {
+    if (!this.keep?.length) return; const g = this.og, u = this.ui; g.save(); g.globalCompositeOperation = 'destination-out';
+    for (const q of this.keep) { const [x0, y0, x1, y1] = q.map((v) => v / u), k = g.createLinearGradient(x0 - 26, 0, x0 + 6, 0); k.addColorStop(0, 'rgba(0,0,0,0)'); k.addColorStop(1, '#000'); g.fillStyle = k; g.fillRect(x0 - 26, y0, x1 - x0 + 26, y1 - y0); }
+    g.restore();
+  }
   drawOverlay(s, ctx, bars, hover, rx, ry, inRift) {
     const g = this.og;
     g.font = '600 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
@@ -524,13 +535,13 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
         g.globalAlpha = 0.35 + 0.25 * pulse; g.fillStyle = gr; g.fillRect(sx - 3, sy - 120, 6, 120); g.globalAlpha = 1;
       }
       g.font = `700 ${big ? 16 : 14}px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
-      const w = g.measureText(text).width + 18, h = big ? 25 : 22, foot = sy;
+      const w = g.measureText(text).width + 18, h = big ? 25 : 22, foot = sy, fx = sx; sx = this.dodge(sx, sy - h - 6, sy - 6, w);
       { let y = sy; for (let i = 0; i < 9; i++) { const o = this.labelRects.find((q) => q.x0 < sx + w / 2 && q.x1 > sx - w / 2 && q.t0 < y - 6 && q.t1 > y - h - 6); if (!o) break; y = o.t0 + 4; } sy = y; }   // 이름표끼리 겹치면 위로 쌓는다
       g.globalAlpha = hov ? 1 : (reach ? 0.95 : 0.7) * (want === 0 ? 0.5 : 1);
       g.fillStyle = hov ? 'rgba(40,36,70,.95)' : 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - h - 6, w, h);
       g.strokeStyle = want === 2 ? '#6bff9a' : c; g.lineWidth = (big ? 2 : 1) + (hov ? 2 : pulse * (reach ? 1 : 0.4)); g.strokeRect(sx - w / 2 + .5, sy - h - 5.5, w - 1, h - 1);
       g.fillStyle = c; g.fillText(text, sx, sy - (big ? 12 : 11));
-      g.strokeStyle = c; g.globalAlpha = (reach ? 0.8 : 0.3) * pulse; g.beginPath(); g.ellipse(sx, foot, 16, 8, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      g.strokeStyle = c; g.globalAlpha = (reach ? 0.8 : 0.3) * pulse; g.beginPath(); g.ellipse(fx, foot, 16, 8, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
       this.labelRects.push({ id: d.id, x0: sx - w / 2 - 3, x1: sx + w / 2 + 3, y0: sy - h - 9, y1: sy === foot ? sy + 8 : sy - 4, t0: sy - h - 9, t1: sy - 4 });
     }
     this.loot = this.loot.filter((l) => {
@@ -548,9 +559,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     if (!inRift && this.npcs) for (const n of this.npcs) {   // 동네 사람 이름(머리 위, 장르 관례)
       if (this.room && Math.hypot(n.x - this.room.x, n.y - this.room.y) > this.room.r) continue;
       if (len2(n.x - rx, n.y - ry) > 40 * 40) continue;
-      const [sx, sy, ok] = this.at(n.x, n.y, 2.2); if (!ok) continue;
+      let [sx, sy, ok] = this.at(n.x, n.y, 2.2); if (!ok) continue;
       g.font = '700 13px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-      const txt = n.name, w = g.measureText(txt).width + 14;
+      const txt = n.name, w = g.measureText(txt).width + 14; sx = this.dodge(sx, sy - 34, sy + 1, w);
       g.fillStyle = 'rgba(6,3,16,.8)'; g.fillRect(sx - w / 2, sy - 19, w, 20);
       g.fillStyle = '#ffffff'; g.fillText(txt, sx, sy - 3);
       g.font = '600 11px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.fillStyle = '#9a94c8'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.role, sx, sy - 21); g.fillText(n.role, sx, sy - 21);
