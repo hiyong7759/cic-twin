@@ -9,7 +9,7 @@ export const THEMES = {
     day: { fog: 0xe6dbc7, sky: 0x5c9edb, env: [0x5c9edb, 0xe6dbc7, 0x6e6a62], sun: 0xffd294, power: 5.2, hemi: [0xc4dcf0, 0x6e6354, 0.7], from: [-330, 400, 330], envK: 1.0, exposure: 1.2 },
     fog: 0x1b2c2f, sky: 0x030612, hemi: [0x9cc8c4, 0x2a2622], dir: 0xbfe6e0, wet: 2.2 },
   neon: { env: [[0.07, 0.08, 0.17], [0.008, 0.012, 0.040], [0.022, 0.024, 0.036]], panels: [0xff60d0, 0x60b0ff, 0xb080ff, 0xe8e0ff, 0x50a0ff], bar: 0xe4e8ff, cone: [0.84, 0.86, 1.0], sh: [0.94, 0.95, 1.10], hi: [1.03, 0.985, 1.02], lift: [-0.022, -0.022, -0.012], sat: 1.30,
-    day: { fog: 0xcfa6ea, sky: 0x2f4cc4, env: [0x4a68d0, 0xd8b4e4, 0x4c4858], sun: 0xffd9b8, power: 9.0, hemi: [0xb8c4f0, 0x54505e, 0.35], from: [-470, 395, -30], envK: 0.55, exposure: 1.15 },      // 라일락 하늘에 낮게 비치는 해(렌더와 같은 방향)
+    day: { fog: 0xcfa6ea, sky: 0x2f4cc4, env: [0x4a68d0, 0xd8b4e4, 0x4c4858], sun: 0xffd9b8, power: 9.0, hemi: [0xb8c4f0, 0x6a6070, 1.7], from: [-470, 395, -30], envK: 0.85, exposure: 1.15 },      // 라일락 하늘에 낮게 비치는 해(렌더와 같은 방향)
     fill: [[0xd838ff, [0.806, 0.407, -0.429]], [0x2f7dff, [-0.806, 0.407, 0.429]]],      // 벽 한쪽은 분홍, 반대쪽은 파랑으로 물드는 도시 빛(렌더의 nv_film sunmag·suncya)
     fog: 0x12162e, sky: 0x03040f, hemi: [0x8890c8, 0x1a1a24], dir: 0xc4c8ff, wet: 1.6, wear: true, air: 0.13, live: true, gloss: 1.0 },
 };
@@ -183,7 +183,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
   const shiny = !!look.theme.gloss && /^(kit|glass|hull|shop|fac_.*)$/.test(m.name || '');      // 차체·유리·매끈한 물건: 둘레 거리 불빛이 비친다
   const worn = !!look.theme.wear && /^(ground|walk|mark_|curb)/.test(m.name || ''), air = !!look.theme.air;
   const wall = !look.theme.wear ? '' : /^fac_/.test(m.name || '') ? 'fac' : m.name === 'shop' ? 'shop' : /^(trim_|conc|metal(_d)?$|skel)/.test(m.name || '') ? 'full' : '';
-  const fit = !!look.u.uSh;
+  const fit = !!look.u.uSh, roof = !!look.theme.wear && m.name === 'roof';
   const film = !!look.theme.wear && m.name === 'decal'; if (film) { m.transparent = true; m.alphaTest = 0.03; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1; }      // 벽보·낙서 가장자리를 부드럽게. 바닥의 기름·땜질은 아래에서 얇은 막으로(바닥의 젖은 반사가 비치게)
   const prev = m.onBeforeCompile, wet = reflect && /^(ground|walk|mark_)/.test(m.name || ''), key = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
@@ -207,7 +207,7 @@ export function patchLook(m, look, { reflect = false } = {}) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 ${bare && !cheap ? `float lkH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float lkN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(lkH(i), lkH(i + vec3(1,0,0)), f.x), mix(lkH(i + vec3(0,1,0)), lkH(i + vec3(1,1,0)), f.x), f.y), mix(mix(lkH(i + vec3(0,0,1)), lkH(i + vec3(1,0,1)), f.x), mix(lkH(i + vec3(0,1,1)), lkH(i + vec3(1,1,1)), f.x), f.y), f.z); }` : ''}
-varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }\nvec3 crisp(sampler2D t, vec2 uv){ vec2 z = vec2(textureSize(t, 0)), p = uv * z, w = fwidth(p); vec3 c = texture2D(t, uv).rgb; if (max(w.x, w.y) > 0.7) return c; vec2 q = p - 0.5, f = fract(q); f = clamp((f - 0.5) / max(w, vec2(0.30)) + 0.5, 0.0, 1.0); return textureLod(t, (floor(q) + 0.5 + f) / z, 0.0).rgb; }' : ''} ${worn || cheap || live === 3 ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${live === 3 ? ROOM : ''} ${wall ? 'uniform sampler2D uWd; uniform float uWn;' : ''} ${wall === 'fac' ? `const vec2 PANE_FAR = vec2(${LITE ? '10.0, 16.0' : '24.0, 36.0'}); vec4 pW; vec2 pC, pP; float pK = 0.0, pI = 0.0;` : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
+varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'uniform float uT; float lvH(float n){ return fract(sin(n * 91.7) * 43758.5453); }\nvec3 crisp(sampler2D t, vec2 uv){ vec2 z = vec2(textureSize(t, 0)), p = uv * z, w = fwidth(p); vec3 c = texture2D(t, uv).rgb; if (max(w.x, w.y) > 0.7) return c; vec2 q = p - 0.5, f = fract(q); f = clamp((f - 0.5) / max(w, vec2(0.30)) + 0.5, 0.0, 1.0); return textureLod(t, (floor(q) + 0.5 + f) / z, 0.0).rgb; }' : ''} ${worn || cheap || roof || live === 3 ? 'uniform sampler2D uWe;' : ''} varying vec3 vLp; ${air ? 'uniform float uAir;' : ''} ${live === 3 ? ROOM : ''} ${wall ? 'uniform sampler2D uWd; uniform float uWn;' : ''} ${wall === 'fac' ? `const vec2 PANE_FAR = vec2(${LITE ? '10.0, 16.0' : '24.0, 36.0'}); vec4 pW; vec2 pC, pP; float pK = 0.0, pI = 0.0;` : ''} ${wet ? 'uniform sampler2D uRt; uniform mat4 uRm; uniform float uRk, uRl;' : ''}`)
       .replace('#include <alphatest_fragment>', (film ? `{ vec2 c = floor(vMapUv * 5.0); float k = c.x + c.y * 5.0; if (abs(k - 17.0) < 1.5 && k > 16.5) diffuseColor.a = smoothstep(0.0, 1.0, diffuseColor.a) * 0.62; else if (abs(k - 24.0) < 0.5) diffuseColor.a *= 0.70; }
 ` : '') + '#include <alphatest_fragment>')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (cheap ? `
@@ -218,7 +218,11 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
   { float n = lkN(vLw * 1.7) * 0.5 + lkN(vLw * 4.3) * 0.3 + lkN(vLw * 11.0) * 0.2; diffuseColor.rgb *= mix(0.45, 1.08, smoothstep(0.30, 0.66, n)); roughnessFactor = clamp(roughnessFactor + mix(0.28, -0.02, smoothstep(0.38, 0.68, n)), 0.05, 1.0); }` : ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (worn ? `
   { vec3 a = texture2D(uWe, vLw.xz / 21.0).rgb, b = texture2D(uWe, vLw.zx / 7.3 + 0.37).rgb; float ck = max(a.r, b.r * a.g), st = a.g * 0.62;      // 큰 무늬와 작은 무늬를 겹쳐 되풀이가 안 보이게
-    diffuseColor.rgb *= (1.0 - st) * (1.0 - 0.7 * ck) * mix(1.0, 0.72, b.b); roughnessFactor = clamp(roughnessFactor + ck * 0.5 + (b.g - 0.4) * 0.22, 0.05, 1.0); }` : '') + (wall ? WALL(wall, PANE[m.name.slice(4)] ?? 0) : ''))
+    diffuseColor.rgb *= (1.0 - st) * (1.0 - 0.7 * ck) * mix(1.0, 0.72, b.b); roughnessFactor = clamp(roughnessFactor + ck * 0.5 + (b.g - 0.4) * 0.22, 0.05, 1.0); }` : '') + (roof ? `
+  if (length(vViewPosition) < 70.0) {      // 옥상: 방수천 이음매(폭 1.1 m), 자갈결, 물때, 덧댄 자리, 고인 물. 좌표축은 길 방향에 맞춘다
+    vec2 g = vec2(dot(vLw.xz, vec2(0.848, 0.530)), dot(vLw.xz, vec2(-0.530, 0.848))), fw = fwidth(g); vec3 a = texture2D(uWe, g / 17.0).rgb, b = texture2D(uWe, g.yx / 3.1 + 0.31).rgb, c = texture2D(uWe, g / 0.9).rgb; float nr = 1.0 - smoothstep(0.02, 0.09, max(fw.x, fw.y)), up = step(0.6, inverseTransformDirection(normalize(normal), viewMatrix).y);
+    float s = abs(fract(g.x / 1.1) - 0.5) * 1.1, seam = (1.0 - smoothstep(0.035, 0.05, 0.55 - s)) * nr, lap = (1.0 - smoothstep(0.0, 0.03, abs(0.55 - s - 0.05))) * nr; vec2 pc = floor(g / vec2(5.5, 4.0)), pf = abs(fract(g / vec2(5.5, 4.0)) - 0.5) * vec2(5.5, 4.0); float h = fract(sin(dot(pc, vec2(127.1, 311.7))) * 43758.5), patch_ = step(h, 0.16) * step(pf.x, 0.8 + h * 4.0) * step(pf.y, 0.6 + h * 3.0), st = clamp(a.g * 0.8 + b.g * 0.5, 0.0, 1.0), wet = smoothstep(0.50, 0.66, a.b * 0.7 + a.g * 0.5 - b.b * 0.15) * up;
+    diffuseColor.rgb *= mix(1.0, (1.25 - 0.85 * st) * (0.80 + 0.45 * c.b) * (1.0 - 0.45 * lap) * (1.0 + 0.20 * seam) * (1.0 - 0.45 * patch_) * (1.0 - 0.5 * wet), up); roughnessFactor = mix(clamp(0.78 + 0.2 * st - 0.25 * patch_, 0.05, 1.0), 0.10, wet * 0.9); }` : '') + (wall ? WALL(wall, PANE[m.name.slice(4)] ?? 0) : ''))
       .replace('#include <emissivemap_fragment>', (live === 1 ? `
   { float id = floor(vLw.x / 14.0) * 7.0 + floor(vLw.z / 14.0) * 31.0, tk = floor(uT * 11.0), on = step(0.985, lvH(floor(uT * 0.7) + id)), band = floor(vLw.y * 2.2);
     vec2 lu = vEmissiveMapUv + vec2((lvH(band + tk) - 0.5) * 0.02 * on * step(0.6, lvH(band * 1.7 + tk)), 0.0);
@@ -230,8 +234,8 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
       vec3 b = pow(texture2D(uLm, q).rgb, vec3(2.2)) * 3.0; vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
       float f = exp(-max(vLw.y - 1.5, 0.0) / 6.5) * (0.42 + 0.58 * max(dot(normalize(normal), up), 0.0));
-      totalEmissiveRadiance += diffuseColor.rgb * b * f * uLk;${wall ? `
-      if (vLw.y < 24.0) { vec3 n = inverseTransformDirection(normalize(normal), viewMatrix); vec3 a = pow(textureLod(uLm, q, 5.5).rgb, vec3(1.6)); totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.16, 0.14, 0.30) + a * 1.6) * (0.72 + 0.28 * n.y + 0.22 * dot(n.xz, vec2(0.8, 0.6))) * exp(-max(vLw.y - 2.0, 0.0) / 7.0)${wall === 'fac' ? ' * mix(0.10, 1.0, smoothstep(0.20, 0.42, roughnessFactor))' : ''} * uLk; }      // 등이 없는 골목도 벽의 결이 보이게: 둘레 거리에서 튀어 든 빛` : ''}
+      totalEmissiveRadiance += diffuseColor.rgb * b * f * uLk;${wall || worn || roof ? `
+      if (vLw.y < 24.0) { vec3 n = inverseTransformDirection(normalize(normal), viewMatrix); vec3 a = pow(textureLod(uLm, q, 5.5).rgb, vec3(1.6)); totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.16, 0.14, 0.30) + a * 1.6)${worn ? ' * 0.55' : ''} * (0.72 + 0.28 * n.y + 0.22 * dot(n.xz, vec2(0.8, 0.6))) * exp(-max(vLw.y - 2.0, 0.0) / ${roof ? '14.0' : '7.0'})${wall === 'fac' ? ' * mix(0.10, 1.0, smoothstep(0.20, 0.42, roughnessFactor))' : ''} * uLk; }      // 등이 없는 골목도 벽의 결이 보이게: 둘레 거리에서 튀어 든 빛` : ''}
     } }`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>` + (air ? `
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - q);      // 거리 불빛이 공기에 번진 빛: 그 동네 불빛의 평균색을 거리만큼 더한다
@@ -268,7 +272,7 @@ ${shiny ? `  ${wall === 'fac' ? 'if (pI * pK > 0.0) ' : ''}{ vec3 V = normalize(
   if (any(isnan(outgoingLight)) || !(outgoingLight.r + outgoingLight.g + outgoingLight.b < 1.0e5)) outgoingLight = vec3(0.0);   // 아주 가는 면은 법선 계산이 깨질 수 있다. 한 점이라도 새면 빛 번짐이 화면 절반을 검게 만든다
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '') + (shiny ? 's' : '') + (live || '') + wall + (wall === 'fac' ? PANE[m.name.slice(4)] : '') + (fit ? 'f' : '') + (film ? 'd' : '');
+  m.customProgramCacheKey = () => (key ? key() : '') + '|look' + (wet ? 'w' : '') + (!m.map ? 'b' : '') + (m.name === 'kit' ? 'k' : '') + (worn ? 'o' : '') + (air ? 'a' : '') + (shiny ? 's' : '') + (live || '') + wall + (wall === 'fac' ? PANE[m.name.slice(4)] : '') + (fit ? 'f' : '') + (film ? 'd' : '') + (roof ? 'r' : '');
   m.needsUpdate = true;
 }
 
