@@ -66,7 +66,7 @@ export function rushPlan(ctx) {
 export function startRush(s, ctx, p) {
   const [fx, fy] = doorFront(p, 3);
   s.runner.fieldX = fx; s.runner.fieldY = fy;
-  s.run = { kind: 'rush', rift: p.id, place: p.id, x: 0, y: 0, tier: p.tier, attr: p.attr, trait: p.trait, type: '90초 폭주', groups: [], dead: false, deaths: 0, reward: null };
+  s.run = { kind: 'rush', rift: p.id, place: p.id, x: 0, y: 0, tier: p.tier, attr: p.attr, trait: p.trait, type: '90초 폭주', groups: [], dead: false, deaths: 0, reward: null, out: [p.nx, p.ny] };   // out: 나올 때 보는 쪽(문을 등지고 길 쪽)
   s.quick = p.tier;   // 등급 고르는 창이 마지막에 한 등급을 골라 둔 채 뜨게(CTY-09)
   s.mode = 'rift'; restartRush(s, ctx);
   note(s, 'rushStart', { tier: p.tier });
@@ -187,7 +187,7 @@ export function openRushBox(s, ctx) {
   s.zones.z0.purify = Math.min(100, s.zones.z0.purify + C['rsh.purify']);
   s.best = Math.max(s.best || 0, run.seals); s.bests = { ...s.bests, [run.tier]: Math.max(s.bests?.[run.tier] || 0, run.seals) };
   if (run.tier >= s.openTier && s.openTier < C['cty.tiers']) s.openTier = run.tier + 1;
-  s.places = s.places.filter((q) => q !== p); lightDoors(s, ctx, p.b); fillRoad(s, ctx);
+  s.places = s.places.filter((q) => q !== p); lightDoors(s, ctx, p.b); rw.relit = s.places.some((q) => q.b === p.b); fillRoad(s, ctx);   // relit: 남은 건물이 없어 같은 건물에 다시 켜졌는지(CTY-08)
   run.opened = true; run.reward = rw; note(s, 'rushBox', rw);
 }
 

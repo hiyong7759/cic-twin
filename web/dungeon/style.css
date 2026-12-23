@@ -268,6 +268,7 @@ button.tier:disabled { opacity: .6; border-color: #4a3a8a; background: #0f0926; 
 .centerbox.grow .fam.on { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
 .target.rush .tname { color: #ff8ed6; } .target.rush.won .tname { color: var(--gold); }
 .target.rush::before { content: ""; position: absolute; z-index: -1; inset: -40px -90px -16px; background: radial-gradient(closest-side, rgba(5,3,16,.82) 35%, rgba(5,3,16,.5) 70%, transparent); pointer-events: none; }   /* 벽 간판의 네온이 글 뒤에 와도 읽히게 */
+body:has(#center:not([hidden])) .target.rush.won { visibility: hidden; }   /* 보상 창이 같은 제목을 크게 보인다 */
 .target.picking .tsub { visibility: hidden; }   /* 카드 제목이 그 자리에 온다 — 겹쳐서 둘 다 못 읽었다 */ .target.rush .tbar { border-color: #ff9a3c; } .target.rush .tbar i { background: linear-gradient(#ff9ad8, #e23f9c 45%, #7a1450); }
 .keys { margin-top: calc(4 * var(--vh)); font-size: 13px; color: var(--dim); line-height: 2; } .card .keys { margin-top: 4px; }
 kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box-sizing: border-box; text-align: center; border: 1px solid #6a56b8; border-bottom-width: 2px; border-radius: 3px; background: #0b0620; color: var(--fg); font: inherit; font-size: 12px; line-height: 1.5; }

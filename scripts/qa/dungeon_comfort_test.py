@@ -410,7 +410,8 @@ with sync_playwright() as p:
     js("window.__dungeon.view.zoomT = window.__zm"); check("상자가 멀거나 화면 밖이어도 어디로 가서 무엇을 누를지 보임", far and inb and not say[0] and "가까이 가서" in say[1] and say[2] and not say[3], [far, inb, say])
     js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 1.2; s.ground = []; return s; })"); frames(); key("f"); until("document.querySelector('#center').dataset.kind === 'clear'", 10)
     for _ in range(8): page.keyboard.press("f"); time.sleep(0.07)
-    kept = js("[document.querySelector('#center').dataset.kind, window.__dungeon.state.mode]"); until("!document.querySelector('#center .wait')", 10); time.sleep(0.6); lab = js("document.querySelector('#center .row').textContent"); key("f"); time.sleep(0.4)
+    kept = js("[document.querySelector('#center').dataset.kind, window.__dungeon.state.mode]"); until("!document.querySelector('#center .wait')", 10); time.sleep(0.6); lab = js("document.querySelector('#center .row').textContent"); twice = [js("getComputedStyle(document.querySelector('#target')).visibility")]; key("f"); time.sleep(0.4)
+    check("보상 창이 떠 있는 동안 위쪽의 같은 제목은 숨음", twice == ["hidden"], twice)
     check("상자를 열던 F 연타로 보상 창이 넘어가지 않고, 다 본 뒤 F 한 번에 나감", kept == ["clear", "rift"] and "나가기 F" in lab and js("window.__dungeon.state.mode") == "field", [kept, lab, js("window.__dungeon.state.mode")])
     js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'")
     # 시야각은 뒤따라가는 시점에서만 바뀌고, 카메라 거리는 시점마다 따로 기억해 설정에 남는다

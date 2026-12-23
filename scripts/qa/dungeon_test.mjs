@@ -79,7 +79,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   ok(walk === s.places.length * 3 && !side, `문으로 걸으면 들어가고 지나가기만 하면 들어가지 않음 ${walk}/${s.places.length * 3}`);
   // 바로 입장(CTY-09, 테스트 기간)
   { const at = [s.runner.x, s.runner.y], q = step(s, { t: 'quick', tier: 3 }, ctx); ok(q.mode === 'rift' && q.run.tier === 3 && q.run.phase === 'fight' && step(q, { t: 'quick', tier: 1 }, ctx).run.tier === 3, '어디서나 등급을 골라 들어가고, 싸우는 도중에는 바꿀 수 없음');
-    const o = step(q, { t: 'leave' }, ctx); ok(o.runner.x === at[0] && o.runner.y === at[1], '바로 입장한 판에서 나오면 있던 자리'); const d = structuredClone(q); d.run.dead = true; const r = step(d, { t: 'quick', tier: 1 }, ctx); ok(r.run.tier === 1 && !r.run.dead && r.run.time === 0 && r.runner.fieldX === at[0], '쓰러진 자리에서 다른 등급으로 바로 이어 함');
+    const o = step(q, { t: 'leave' }, ctx); ok(o.runner.x === at[0] && o.runner.y === at[1] && o.runner.fx === s.runner.fx && o.runner.fy === s.runner.fy, '바로 입장한 판에서 나오면 있던 자리에서 보던 쪽'); const d = structuredClone(q); d.run.dead = true; const r = step(d, { t: 'quick', tier: 1 }, ctx); ok(r.run.tier === 1 && !r.run.dead && r.run.time === 0 && r.runner.fieldX === at[0], '쓰러진 자리에서 다른 등급으로 바로 이어 함');
     ok(s.places.every((p) => p.found), '테스트 기간에는 모든 문이 지도에 보임'); }
   ctx.C['rsh.test_open'] = 0; s = begin('qa-rush'); ok(step(s, { t: 'quick', tier: 1 }, ctx).mode === 'field', '테스트 기간이 끝나면 바로 입장이 없음');   // 여기부터는 테스트 기간이 아닌 규칙으로
   no = step(s, { t: 'travel', place: p1.id }, ctx); ok(no.runner.x === s.runner.x, '찾지 못한 문으로는 바로 갈 수 없음');
@@ -98,8 +98,8 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   { const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0); ok(sum(q.run.gave) > 0 && Object.keys(q.run.gave).every((k) => k && k !== 'null') && Object.values(q.run.gave).every((v) => v > 0 && Number.isFinite(v)), `이번 판 요약: 깎은 피해를 스킬마다 셈(${Object.entries(q.run.gave || {}).map(([k, v]) => k + ' ' + Math.round(v)).join(', ')})`); }
   ok(step({ ...structuredClone(q), runner: { ...q.runner, x: 15, y: 0 } }, { t: 'box' }, ctx).run.opened === false, '멀리서는 상자를 열 수 없음');
   const z = structuredClone(q); [z.runner.x, z.runner.y] = RUSH_ROOM.box; const o = step(z, { t: 'box' }, ctx), np = o.places.find((p) => p.tier === 1);
-  ok(o.run.opened && o.credit > z.credit && o.places.length === s.places.length && !o.places.some((p) => p.id === p1.id) && np && step(o, { t: 'box' }, ctx).credit === o.credit, '상자를 열면 보상을 한 번 받고, 같은 등급의 문이 새로 켜짐');
-  const out = step(o, { t: 'leave' }, ctx); ok(out.mode === 'field' && Math.hypot(out.runner.x - p1.x, out.runner.y - p1.y) < 5 && !out.run, '나오면 들어간 문 앞');
+  ok(o.run.opened && o.credit > z.credit && o.places.length === s.places.length && !o.places.some((p) => p.id === p1.id) && np && step(o, { t: 'box' }, ctx).credit === o.credit, '상자를 열면 보상을 한 번 받고, 같은 등급의 문이 새로 켜짐'); ok(o.run.reward.relit === o.places.some((p) => p.b === p1.b), '같은 건물에 다시 켜졌는지 보상 창에 알림');
+  const out = step(o, { t: 'leave' }, ctx); ok(out.mode === 'field' && Math.hypot(out.runner.x - p1.x, out.runner.y - p1.y) < 5 && !out.run, '나오면 들어간 문 앞'); { const w = structuredClone(o); w.runner.fx = -p1.nx; w.runner.fy = -p1.ny; const g = step(w, { t: 'leave' }, ctx).runner; ok(g.fx * p1.nx + g.fy * p1.ny > 0.99, '어디를 겨누다 나와도 문을 등지고 길을 봄'); }
   ok(wide(enter(out, 2)) === r0, '나가면 키운 스킬은 원래대로');
   // 쓰러짐: 상자만 없고 바로 다시
   let d = enter(begin('qa-rush'), 3); while (!d.run.dead) d = d.run.phase === 'pick' ? step(d, { t: 'grow', i: 0 }, ctx) : advance(d, still(1), ctx);

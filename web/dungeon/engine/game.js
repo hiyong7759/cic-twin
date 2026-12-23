@@ -364,7 +364,7 @@ export function step(state, action, ctx) {
       if (!ok(C['rsh.test_open'] && (s.mode === 'field' || (isRush(s) && (s.run.dead || s.run.opened))), '지금은 들어갈 수 없음')) break;
       const L = s.places.filter((x) => x.tier === a.tier), p = L.find((x) => x.id === s.run?.place) || L[0]; if (!ok(p, '그 등급의 문이 없음')) break;
       if (s.mode === 'rift') leaveRun(s, ctx);
-      const at = [s.runner.x, s.runner.y]; startRush(s, ctx, p); [s.runner.fieldX, s.runner.fieldY] = at;
+      const at = [s.runner.x, s.runner.y], face = [s.runner.fx, s.runner.fy]; startRush(s, ctx, p); [s.runner.fieldX, s.runner.fieldY] = at; s.run.out = face;
       break;
     }
     case 'grow': {                                                      // 90초 폭주: 이 안에서만 키울 스킬 고르기(RSH-03)
@@ -610,7 +610,7 @@ function leaveRun(s, ctx) {
   if (s.ground) { for (const d of s.ground) if (d.where === 'rift' && s.run?.phase === 'done') takeDrop(s, d); s.ground = s.ground.filter((d) => d.where !== 'rift'); }
   s.mode = 'field';
   s.cb = { mobs: [], shots: [], tele: [], areas: [], seq: s.cb.seq };
-  s.runner.x = s.runner.fieldX; s.runner.y = s.runner.fieldY;
+  s.runner.x = s.runner.fieldX; s.runner.y = s.runner.fieldY; if (s.run?.out) [s.runner.fx, s.runner.fy] = s.run.out;   // 싸움터에서 마지막으로 겨눈 쪽을 그대로 보면, 나오자마자 벽 앞이었다
   s.runner.hp = maxHp(s, ctx); s.runner.st = noSt(); refill(s, ctx);
   s.run = null;
   note(s, 'leave');
