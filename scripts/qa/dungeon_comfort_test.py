@@ -142,10 +142,11 @@ with sync_playwright() as p:
     tip = js("(() => { const a = document.querySelector('#tip'), b = document.querySelector('#tip2'), r = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return [a.hidden, b.hidden, b.textContent.startsWith('지금 낀 것'), q.right <= r.left || r.right <= q.left]; })()")
     check("가방 부품을 가리키면 지금 낀 것이 옆에 나란히 뜸", tip == [False, False, True, True], tip)
     check("설명 속 낱말의 뜻이 아래에 붙음", js("[...document.querySelectorAll('#tip .words dt')].some(e => e.textContent === '강도') && !document.querySelector('#tip2 .words')"), js("document.querySelector('#tip').textContent"))
+    check("강화하면 될 값을 미리 보임", "강화하면 강도" in js("document.querySelector('#tip').textContent") and "→" in js("document.querySelector('#tip').textContent"), js("document.querySelector('#tip').textContent"))
     check("강화 안내의 키가 이동 키로 잘못 보이지 않음", js("[...document.querySelectorAll('#tip .bd div')].some(e => e.textContent.startsWith('Shift+클릭 강화'))"), js("document.querySelector('#tip').textContent"))
     over = js("(() => { const a = document.querySelector('#gains').getBoundingClientRect(), b = document.querySelector('#panelR').getBoundingClientRect(); return a.width > 0 && a.right > b.left; })()"); check("주운 물건 알림이 가방을 가리지 않음", not over)
     if os.environ.get("SHOT11"): page.screenshot(path=os.environ["SHOT11"])
-    low = js("(() => { const p = document.querySelector('#panelR'), b = document.querySelector('#panelR .currency').getBoundingClientRect(), g = document.querySelector('#panelR .grid').getBoundingClientRect(); return [b.bottom - p.getBoundingClientRect().bottom, document.querySelector('#panelR .merge')?.offsetHeight || 0, g.height]; })()"); check("가방 재화 줄이 창 안에 다 보임", low[0] - low[1] - 20 <= 0, low)
+    low = js("(() => { const p = document.querySelector('#panelR'), b = document.querySelector('#panelR .currency').getBoundingClientRect(), g = document.querySelector('#panelR .grid').getBoundingClientRect(); return [b.bottom - p.getBoundingClientRect().bottom, document.querySelector('#panelR .merge')?.offsetHeight || 0, g.height]; })()"); check("가방 재화 줄이 창 안에 다 보임", low[0] <= 0, low)
     js("window.__dungeon.act({ t: 'fit', item: 'zz' })"); js(SET % 1); js(SET % 0); a = js("window.__dungeon.state.gear.arm.id"); js(SET % 1); b2 = js("window.__dungeon.state.gear.arm.id")
     check("세트에 담고 한 번에 갈아입음", a == A and b2 == 'zz' and js("document.querySelectorAll('.sets button')[1].classList.contains('on')"), (A, a, b2))
     key("i"); key("k"); SK = "[...document.querySelectorAll('.skrow.can')]"
@@ -154,6 +155,22 @@ with sync_playwright() as p:
     page.hover(f'.skrow[data-skill="{ids[1]}"]'); key("q"); check("스킬을 가리키고 Q 를 누르면 들어감", js("window.__dungeon.state.equipped").count(ids[1]) == 1); page.mouse.move(700, 300)
     if os.environ.get("SHOT12"): page.screenshot(path=os.environ["SHOT12"])
     key("k")
+
+    # ── 합성 미리 보기·도움말 찾기 ──
+    js("window.__dungeon.patch(st => { st.gear.bag.push(...[0, 3, 1].map((up, i) => ({ id: 'mm' + i, slot: 'nerve', family: null, grade: 0, up, chips: [] }))); return st; })"); key("i")
+    js("[...document.querySelectorAll('.merge button')].find(b => b.textContent.startsWith('신경')).dispatchEvent(new MouseEvent('mouseenter'))"); tip = js("document.querySelector('#tip').textContent")
+    check("합성 단추를 가리키면 나올 물건이 보임", "합성하면" in tip and "강화 +3" in tip and "쓰는 것" in tip, tip); low = js("document.querySelector('#panelR .currency').getBoundingClientRect().bottom - document.querySelector('#panelR').getBoundingClientRect().bottom"); js("document.querySelector('#panelR').scrollTop = 9999"); lap = js("document.querySelector('.merge').getBoundingClientRect().bottom - document.querySelector('#panelR .cur').getBoundingClientRect().top"); check("합성 줄이 있어도 재화 줄이 다 보이고 서로 덮지 않음", low <= 14 and lap <= 0, (low, lap)); key("i")
+    key("h"); at0 = js("[window.__dungeon.state.runner.x, window.__dungeon.state.runner.y]"); page.click(".hq"); page.keyboard.type("wasd"); frames(); hit = js("[...document.querySelectorAll('.helplist .mrow b')].map(e => e.textContent)"); page.fill(".hq", "차림세트"); frames(); hit2 = js("[...document.querySelectorAll('.helplist .mrow b')].map(e => e.textContent)")
+    check("도움말에서 낱말로 찾고, 쓰는 동안 러너가 움직이지 않음", len(hit) < 10 and hit2 == ["차림 세트"] and at0 == js("[window.__dungeon.state.runner.x, window.__dungeon.state.runner.y]"), (hit, hit2))
+    key("Escape"); wiped = js("[document.querySelector('.hq').value, document.activeElement.className]"); key("Escape"); js("[...document.querySelectorAll('.hbar button')].find(b => b.textContent === '싸우기').click()"); g1 = js("[...document.querySelectorAll('.helplist .t')].map(e => e.textContent)"); js("document.querySelector('.hbar button').click()")
+    check("Esc 는 글자를 먼저 지우고, 갈래를 고르면 그것만 보임", wiped == ["", "hq"] and g1 == ["싸우기"], (wiped, g1)); key("Escape")
+
+    # ── 물건이 많을 때 ──
+    js("window.__dungeon.patch(st => { window.__few = st.gear.bag; st.gear.bag = [...st.gear.bag, ...Array.from({ length: 30 }, (_, i) => ({ id: 'q' + i, slot: 'skin', family: null, grade: i % 3, up: i % 4, chips: [], lock: true }))]; return st; })"); key("i"); far = js("(() => { const p = document.querySelector('#panelR'), c = document.querySelector('#panelR .currency'), g = () => c.getBoundingClientRect().bottom - p.getBoundingClientRect().bottom, a = g(); p.scrollTop = 9999; return [p.scrollHeight > p.clientHeight, a, g()]; })()")
+    if os.environ.get("SHOT16"): page.screenshot(path=os.environ["SHOT16"])
+    check("물건이 많아 굴려도 재화 줄이 늘 보임", far[0] and far[1] <= 0 and far[2] <= 0, far)
+    n0 = js("document.querySelectorAll('#panelR .grid .item').length"); js("document.querySelector('.bagbar .only').click()"); arms = js("[...document.querySelectorAll('#panelR .grid .item')].map(e => e.item.slot)"); key("i"); key("i")
+    check("가방에서 한 종류만 골라 보고, 닫으면 모두로 돌아감", 0 < len(arms) < n0 and set(arms) == {"arm"} and js("document.querySelectorAll('#panelR .grid .item').length") == n0, (n0, arms)); key("i"); js("window.__dungeon.patch(st => { st.gear.bag = window.__few; return st; })")
 
     # ── 큰 화면에서 함께 커지고 누르는 자리도 맞는지 ──
     page.set_viewport_size({"width": 2560, "height": 1440}); frames(); frames(); ui = js(f"{V}.ui"); orb = js("document.querySelector('#lifeOrb').getBoundingClientRect().width / innerHeight")

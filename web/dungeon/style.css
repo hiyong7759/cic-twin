@@ -166,13 +166,13 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .item .sockets { position: absolute; bottom: 4px; display: flex; gap: 3px; }
 .item .sockets s { width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid #b3a6ee; background: #120a28; }
 .grid { position: relative; margin: 0 auto; background-image: linear-gradient(#3a2c74 1px, transparent 1px), linear-gradient(90deg, #3a2c74 1px, transparent 1px); background-color: #070414; box-shadow: 0 0 0 1px #6a56b8, 0 0 0 4px #150d34, 0 0 0 5px #3a2c74; }
-.currency { display: flex; gap: 8px; justify-content: center; margin-top: 18px; }
+.currency { display: flex; gap: 8px; justify-content: center; margin-top: 4px; padding: 8px 0; position: sticky; bottom: -14px; z-index: 2; background: linear-gradient(transparent, #0b071f 10px); }   /* 물건이 많아 굴려도 가진 재료는 늘 보인다 */
 .cur { position: relative; width: 74px; height: 58px; border: 1px solid #4a3a8a; border-radius: 3px; background: radial-gradient(circle at 50% 40%, #1f1548, #0a0620 85%); display: grid; justify-items: center; align-content: end; padding-bottom: 3px; box-sizing: border-box; font-size: 11px; color: #c9c3ec; cursor: pointer; }
 .cur svg { width: 30px; height: 30px; margin-left: 20px; }
 .cur b { position: absolute; left: 4px; top: 1px; font-size: 14px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .cur:hover { border-color: #b9a8ff; }
 .cur.armed { border-color: var(--ylw); box-shadow: 0 0 12px rgba(255,210,31,.6); }
-.merge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 14px; font-size: 13px; }
+.merge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 13px; }
 .merge b { color: #c9c4ee; margin-right: 4px; }
 .merge button { border-color: currentColor; padding: 5px 9px; }
 
@@ -322,11 +322,11 @@ body.calm #vig, body.calm #vig.low, body.calm .rays, body.calm .centerbox.grow .
 @keyframes vigpulse { 50% { box-shadow: inset 0 0 220px 70px rgba(220,0,30,.6); } }
 
 /* 도움말 표 */
-.manual .mrow { padding: 9px 0; border-top: 1px solid #3a2c74; }
+.manual .mrow { display: grid; grid-template-columns: 8.5em 1fr; gap: 4px 14px; align-items: center; min-height: 0; padding: 10px 0; border: 0; border-top: 1px solid #3a2c74; font-size: 13px; cursor: default; }
 .manual .mrow:first-of-type { border-top: 0; }
 .manual .mrow b { font-size: 14px; }
-.manual .mk { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 5px 0; font-size: 12px; color: var(--dim); }
-.manual .mrow p { margin: 0; font-size: 13px; line-height: 1.6; color: #d6d0f4; }
+.manual .mk { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 12px; color: var(--dim); }
+.manual .mrow p { grid-column: 1 / -1; margin: 0; font-weight: 500; font-size: 13px; line-height: 1.6; color: #d6d0f4; }
 
 /* 행동 기록 창(SKL-15): 팔각형 그래프, 행동마다 단계·보상, 고른 러너 켜짐. 직업 지도 등급 줄 */
 .radar { margin: 4px 0 6px; } .radar.small { width: min(340px, 100%); margin-inline: auto; }
@@ -417,7 +417,7 @@ body.pad .centerbox .pf, .centerbox.kbnav .pf { outline: 3px solid #fff; outline
 body.photo :is(#over, #hud, #coach, #gains, #legend, #edges, #hits, #nums, #vig, #saved, #fps, #lookHint) { visibility: hidden !important; } body.photo #hud * { visibility: hidden !important; }
 .sets { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; } .sets b { font-size: 13px; color: var(--dim); } .sets button { padding: 5px 13px; font-size: 13px; } .sets button.none { opacity: .55; border-style: dashed; } .sets button.on { border-color: #19f0ff; color: #19f0ff; opacity: 1; } .sets .put { margin-left: auto; }
 .tip.cmp { opacity: .96; border-color: #4a3f78; } .tip.cmp em { display: block; font-style: normal; font-size: 12px; font-weight: 700; padding: 4px; color: #fff; background: #3a2f6a; }
-.bagbar { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 8px; } .bagbar button { padding: 5px 10px; font-size: 13px; } .bagbar .hot { border-color: #7dffb2; color: #7dffb2; } .bagbar button:disabled { opacity: .5; }
+.bagbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; } .bagbar button { padding: 5px 10px; font-size: 13px; } .bagbar .wear { margin-left: auto; } .bagbar .only.on { border-color: var(--cya); color: #fff; } .bagbar .hot { border-color: #7dffb2; color: #7dffb2; } .bagbar button:disabled { opacity: .5; }
 .merge .all { color: #7dffb2; }
 .menus button.new::after { content: attr(data-n); position: absolute; right: -5px; top: -6px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #ffe66b; color: #1a1030; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
 
@@ -446,3 +446,7 @@ body.onmenu #coach { visibility: hidden; } body.onmenu #toasts { z-index: 46; }
 .shades { display: flex; gap: 14px; margin: 0 16px 14px; padding: 16px 18px 12px; background: #000; border: 1px solid #3a2c74; }
 .shades span { display: grid; justify-items: center; gap: 12px; width: 96px; font-size: 13px; color: #a79fd6; } .shades i { width: 34px; height: 34px; transform: rotate(45deg); }
 .tip .words { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding: 8px 16px 10px; border-top: 1px solid #2c2058; background: rgba(25,16,62,.55); font-size: 12px; text-align: left; } .tip .words dt { color: var(--cya); font-weight: 700; } .tip .words dd { margin: 0; color: #a59dd0; }
+/* 도움말 찾기 */
+.hbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; } .hbar button { padding: 5px 12px; font-size: 13px; } .hbar button.on { color: #fff; border-color: var(--cya); background: rgba(25,240,255,.18); }
+.hq { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 9px 12px; font: 600 14px/1.3 inherit; font-family: inherit; color: #fff; background: #0a0620; border: 1px solid #6a56b8; border-radius: 2px; } .hq::placeholder { color: #8f86c0; } .hq:focus { outline: 2px solid var(--cya); outline-offset: 1px; }
+.fam .step { font-size: 13px; color: #cfc8f2; } .fam .step b { display: inline; margin: 0; font-size: 15px; color: #6bff9a; }
