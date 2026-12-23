@@ -470,6 +470,12 @@ with sync_playwright() as p:
     ov = js("(() => { cancelAnimationFrame(window.__hb); const t = [...document.querySelectorAll('#toasts div')].at(-1), a = t?.getBoundingClientRect(), b = document.querySelector('#banner').getBoundingClientRect(); return [t?.textContent, a?.top, b.bottom]; })()"); check("건물 안에서 줍기를 누르면 할 일을 말하고, 알림이 큰 글과 겹치지 않음", bool(ov[0]) and "다 조사했다" in ov[0] and ov[1] >= ov[2], ov)
     check("건물 안에서 연 상자 수가 보임", "건물 조사" in first and "연 상자 0" in first and "연 상자 1" in one and "다 조사했다" in full, [first, one, full])
     key("l"); how = js("document.querySelector('#panelL').textContent"); check("지식 창에 모으는 방법과 나오는 건물이 보임", "상자를 모두 열면" in how and "상가 건물에서 나온다" in how and "업무·공공·교육 건물에서 나온다" in how, how[:200]); key("l")
+    # 큰 지도: 안 가 본 곳도 길이 흐리게 보이고, 가 본 곳은 다시 켜도 남는다
+    BITS = "[...window.__dungeon.view.seenBits].reduce((n, v) => n + v.toString(2).split('1').length - 1, 0)"
+    if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})"); frames()
+    n0 = js(BITS); far = js("(() => { const v = window.__dungeon.view, g = v.seen.getContext('2d').getImageData(0, 0, v.seen.width, v.seen.height).data, S = new Set(); for (let i = 0; i < g.length; i += 4 * 97) S.add(g[i] + ',' + g[i + 1]); return S.size; })()")
+    key("Escape"); time.sleep(1); page.reload(); page.wait_for_function("window.__dungeon && document.querySelector('#msg').hidden"); until("document.querySelector('#menu .mrow')"); time.sleep(0.5); page.keyboard.press("Enter"); until("window.__dungeon.state?.mode === 'field'", 15); frames(); n1 = js(BITS)
+    check("안 가 본 곳도 지도에 길이 흐리게 보이고, 가 본 곳은 다시 켜도 남음", n0 >= 2 and n1 >= n0 and far >= 4, [n0, n1, far])
     check("켜고 끄기에 빈 값을 넘기지 않음", not js("window.__bad"), js("window.__bad"))
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()

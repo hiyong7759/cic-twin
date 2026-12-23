@@ -30,6 +30,7 @@ import { patchLook } from './city_look.js';
 // 게임 좌표(x 동, y 북) → three(x, 높이, -y)
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const ATTR_COLOR = { 전기: 0x5fd8ff, 물: 0x3c7bff, 열: 0xff6a2a, 바이러스: 0x6bff6b, null: 0xe6e4ff };
+const SEEN_R = 34;   // 걸으면 지도에 드러나는 둘레(m)
 const TRAIT_COLOR = { '쇠 몸': 0x9aa7c7, '드러난 회로': 0x19f0ff, '냉각 약함': 0xff7a3a, '연결됨': 0x7dff6a, null: 0xd06bff };
 // 몹·동네 사람 모델(assets/cast/, 만드는 법은 scripts/dungeon_art/README.md 「적과 동네 사람」). 크기는 이미 게임 미터라 그대로 쓴다. 게임 판정 크기(반경)는 계수 표 값 그대로
 const CAST_OF = { 무리: 'mob_glyph', 추격: 'mob_lantern', 원거리: 'mob_lotus', 돌진: 'mob_rush', 엘리트: 'mob_giant', 보스: 'mob_dragon' };
@@ -456,7 +457,8 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     if (this.bigMap) {
       const W = Math.min(this.oW, this.oH) * 0.8, ox = (this.oW - W) / 2, oy = (this.oH - W) / 2 - 20;
       const span = inRift ? this.plan.w * 2 + 6 : ctx.city.n / this.mapZ, mid = inRift ? [this.plan.cx, this.plan.cy] : this.mapC; this.mapBox = inRift ? null : { ox, oy, W, span, mid, half: ctx.city.half };
-      this.mapInto(this.og, ox, oy, W, W, span, s, ctx, rx, ry, inRift, mobs, 0.8, mid); if (!inRift && ox > 236) this.mapKey(ox - 222, oy);
+      if (!inRift) { const g = this.og; g.fillStyle = 'rgba(5,3,14,.66)'; g.fillRect(0, 0, this.oW, this.oH); }   // 도시에서는 뒤를 어둡게: 러너와 간판이 비쳐 지도를 읽기 어려웠다. 싸우는 중에는 몹이 보여야 하므로 그대로 비친다
+      this.mapInto(this.og, ox, oy, W, W, span, s, ctx, rx, ry, inRift, mobs, inRift ? 0.8 : 0.97, mid); if (!inRift && ox > 236) this.mapKey(ox - 222, oy);
       const g = this.og, tx = rush ? PLACE_NAME.rush : inRift ? '변형된 거리' : document.body.classList.contains('pad') ? 'NEON-V 구역' : `NEON-V 구역 — ${this.mapRifts.length ? '문을 누르면 바로 이동, 빈 곳을 누르면 길 표시' : '누르면 길 표시'}, 휠로 당겨 보기${this.mapZ > 1 ? ', 끌어서 옮기기' : ''}`;   // 컨트롤러를 쥐면 쓰는 법은 아래 단추 안내가 맡는다
       g.strokeStyle = '#6a56b8'; g.lineWidth = 1.5; g.strokeRect(ox, oy, W, W); g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 4; g.strokeText(tx, this.oW / 2, oy - 8); g.fillStyle = '#ffd6f6'; g.fillText(tx, this.oW / 2, oy - 8);
     }
@@ -476,9 +478,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
   mapShow(x, y) { const b = this.mapBox; if (!b) return; const r = b.half / this.mapZ * 0.86; if (Math.abs(x - this.mapC[0]) > r || Math.abs(y - this.mapC[1]) > r) { this.mapC = [x, y]; this.mapPan(0, 0); } }
   // 큰 지도 옆의 기호 풀이
   mapKey(x, y) {
-    const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문(90초 폭주)'], ['ring', '지금은 벅찬 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물']];
+    const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문(90초 폭주)'], ['ring', '지금은 벅찬 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물'], ['dim', '흐린 곳은 안 가 본 곳']];
     g.fillStyle = 'rgba(8,4,24,.86)'; g.fillRect(x, y, 206, L.length * 24 + 18); g.strokeStyle = '#4a3a90'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, 205, L.length * 24 + 17); g.font = `600 13px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    L.forEach(([c, t], i) => { const cy = y + 21 + i * 24; if (c === 'way') { g.strokeStyle = '#ff8ef0'; g.lineWidth = 3; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(x + 10, cy); g.lineTo(x + 30, cy); g.stroke(); g.setLineDash([]); } else if (c === 'ring') { g.strokeStyle = '#8f7fc8'; g.lineWidth = 1.5; g.beginPath(); g.arc(x + 20, cy, 5.5, 0, 7); g.stroke(); } else { g.fillStyle = c; g.beginPath(); g.arc(x + 20, cy, 5, 0, 7); g.fill(); } g.fillStyle = '#e6e4ff'; g.fillText(t, x + 40, cy); });
+    L.forEach(([c, t], i) => { const cy = y + 21 + i * 24; if (c === 'way') { g.strokeStyle = '#ff8ef0'; g.lineWidth = 3; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(x + 10, cy); g.lineTo(x + 30, cy); g.stroke(); g.setLineDash([]); } else if (c === 'dim') { g.fillStyle = 'rgb(44,38,76)'; g.fillRect(x + 11, cy - 6, 18, 12); g.strokeStyle = '#6a5f9e'; g.lineWidth = 1; g.strokeRect(x + 11.5, cy - 5.5, 17, 11); } else if (c === 'ring') { g.strokeStyle = '#8f7fc8'; g.lineWidth = 1.5; g.beginPath(); g.arc(x + 20, cy, 5.5, 0, 7); g.stroke(); } else { g.fillStyle = c; g.beginPath(); g.arc(x + 20, cy, 5, 0, 7); g.fill(); } g.fillStyle = '#e6e4ff'; g.fillText(t, x + 40, cy); });
     g.textAlign = 'center';
   }
   // 찍은 곳: 도시 위에 흰 마름모와 남은 거리를 띄운다
@@ -612,9 +614,15 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     }
     g.putImageData(img, 0, 0); this.mapImg = cv;
     this.way = new Way(c); this.mapZ = 1; this.mapC = [0, 0];   // 걸어갈 길(way.js), 큰 지도를 얼마나 당겨 보는지와 그 가운데
-    // 걸어 본 곳만 지도에 드러난다(장르 관례: 안개 걷기). 화면 전용, 새로 열면 다시 가려짐
-    this.seen = document.createElement('canvas'); this.seen.width = cv.width; this.seen.height = cv.height;
-    const sg = this.seen.getContext('2d'); sg.fillStyle = 'rgba(20,14,44,1)'; sg.fillRect(0, 0, cv.width, cv.height);
+    // 걸어 본 곳은 또렷하게, 안 가 본 곳은 길과 건물 자리만 흐리게(왜: 지도가 텅 비어 어느 길로 가야 하는지 볼 수 없었다. 할 일은 여전히 깔지 않는다 — FLD-05)
+    this.seen = document.createElement('canvas'); this.seen.width = cv.width; this.seen.height = cv.height; this.paintSeen();
+  }
+  // 가 본 곳을 10 m 칸으로 기억한다(80×80). 브라우저에 남겨 다시 켜도 지도가 도로 가려지지 않게 한다(main.js loadSeen)
+  setSeen(bits) { this.seenBits = bits || new Uint8Array(800); if (this.seen) this.paintSeen(); }
+  paintSeen() {
+    const g = this.seen.getContext('2d'), n = this.seen.width, q = n / 80; g.fillStyle = 'rgb(20,14,44)'; g.fillRect(0, 0, n, n); g.globalAlpha = 0.38; g.drawImage(this.mapImg, 0, 0); g.globalAlpha = 1;
+    this.seenBits ||= new Uint8Array(800); g.save(); g.beginPath(); for (let i = 0; i < 6400; i++) if (this.seenBits[i >> 3] & (1 << (i & 7))) { const x = (i % 80 + 0.5) * q, y = (Math.floor(i / 80) + 0.5) * q; g.moveTo(x + SEEN_R, y); g.arc(x, y, SEEN_R, 0, 7); }
+    g.clip(); g.drawImage(this.mapImg, 0, 0); g.restore();
   }
   drawMinimap(s, ctx, rx, ry, inRift, mobs) {
     this.mg.clearRect(0, 0, MM, MM);
@@ -628,7 +636,8 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const P = (x, y) => [W / 2 + (x - mid[0]) * k, H / 2 - (y - mid[1]) * k];
     if (!inRift) {
       g.imageSmoothingEnabled = false;
-      { const sg = this.seen.getContext('2d'), px = rx + c.half, py = c.n - (ry + c.half), RR = 34;
+      { const sg = this.seen.getContext('2d'), px = rx + c.half, py = c.n - (ry + c.half), RR = SEEN_R, q = c.n / 80, ci = Math.floor(py / q) * 80 + Math.floor(px / q);
+        if (ci >= 0 && ci < 6400 && !(this.seenBits[ci >> 3] & (1 << (ci & 7)))) { this.seenBits[ci >> 3] |= 1 << (ci & 7); this.onSeen?.(this.seenBits); }
         if (alpha === 1) { sg.save(); sg.beginPath(); sg.arc(px, py, RR, 0, 7); sg.clip(); sg.drawImage(this.mapImg, px - RR, py - RR, RR * 2, RR * 2, px - RR, py - RR, RR * 2, RR * 2); sg.restore(); } }
       g.drawImage(this.seen, mid[0] + c.half - span / 2, c.n - (mid[1] + c.half) - span / 2, span, span, 0, 0, W, H);
       // 찾은 입구와, 아직이면 탐지로 잡힌 가장 가까운 것만(FLD-05)

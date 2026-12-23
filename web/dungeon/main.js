@@ -152,7 +152,7 @@ function firstHint() {   // 처음 안내를 꺼 둔 사람에게만: 켜져 있
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
-function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -488,6 +488,12 @@ function padInteract() {
 // 큰 지도에서 찾은 입구로 바로 이동(FLD-05): 마우스는 표시를 누르고, 패드는 방향키 ←→ 로 골라 A
 // 가고 싶은 곳 찍기(FLD-11): 빈 곳 클릭이나 오른쪽 클릭, 패드는 고른 문에 X. 이 브라우저에만 남는다
 function setMark(m) { view.mark = m; try { if (m) localStorage.setItem('dungeon.mark' + slotNow(), JSON.stringify(m)); else localStorage.removeItem('dungeon.mark' + slotNow()); } catch { /* 이번에만 */ } SFX.ui(); }
+// 지도에서 가 본 곳: 저장 칸마다 브라우저에 남긴다. 새로 시작한 판(씨앗이 다른 판)에는 쓰지 않는다. 담는 것은 가 본 칸뿐이고 이름·위치 정보는 없다
+function loadSeen() {
+  let b = null; const key = 'dungeon.seen' + slotNow(), seed = state.seed;
+  try { const q = JSON.parse(localStorage.getItem(key) || 'null'); if (q && q.s === seed && typeof q.b === 'string' && q.b.length < 1200) { const t = atob(q.b); if (t.length === 800) b = Uint8Array.from(t, (c) => c.charCodeAt(0)); } } catch { /* 처음부터 */ }
+  view.setSeen(b); view.onSeen = (a) => { try { localStorage.setItem(key, JSON.stringify({ s: seed, b: btoa(String.fromCharCode(...a)) })); } catch { /* 이번에만 */ } };
+}
 function loadMark() { try { const m = JSON.parse(localStorage.getItem('dungeon.mark' + slotNow()) || 'null'); view.mark = m && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) <= ctx.city.half && Math.abs(m.y) <= ctx.city.half ? { x: m.x, y: m.y } : null; } catch { view.mark = null; } }
 // 목표 고정: 스킬(K)이나 직업 지도(J)에서 고른 하나의 조건과 진행을 목표 글 아래에 늘 보인다. 창을 열어 보지 않아도 얼마나 남았는지 안다.
 // 고른 것만 보이고 게임이 먼저 시키지 않는다(DG-03: 되풀이를 시키지 않는다). 이루면 저절로 풀린다. 저장 칸마다 따로 이 브라우저에 둔다
