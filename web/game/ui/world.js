@@ -95,7 +95,7 @@ export function createWorld(map, data, { fx, onChance }) {
 
   // ---------- 지도와 상태 맞추기 ----------
   const drawn = new Map(), hidden = new Set(); let sites = [], vacant = new Set();
-  const tween = (ms, f, done) => { const t0 = performance.now(); (function g() { const t = Math.min(1, (performance.now() - t0) / ms); f(t); t < 1 ? requestAnimationFrame(g) : done?.(); })(); };
+  const tween = (ms, f, done) => { map.touch(ms + 60); const t0 = performance.now(); (function g() { const t = Math.min(1, (performance.now() - t0) / ms); f(t); if (t < 1) requestAnimationFrame(g); else { done?.(); map.touch(0, true); } })(); };
   function sync(state, anim = false) {
     const risen = [];
     for (const [bid, o] of drawn) if (!state.buildings[bid]) { root.remove(o.g); drawn.delete(bid); }
@@ -107,7 +107,8 @@ export function createWorld(map, data, { fx, onChance }) {
       root.add(g); const fresh = !o; o = { g, vac: !!b.vacant, s, top: g.userData.top }; drawn.set(bid, o);
       if (fresh) { risen.push([bid, { ...s, h: o.top }]); if (anim && !calm()) tween(750, (t) => { const e = 1 + Math.sin(t * Math.PI * 2.6) * (1 - t) * 0.35; g.scale.set(s.half * (2 - e), s.half * Math.max(0.02, Math.min(1, t * 3) * e), s.half * (2 - e)); }, () => g.scale.setScalar(s.half)); }
     }
-    for (const m of [...siteG.children]) siteG.remove(m);
+    for (const m of [...siteG.children]) { siteG.remove(m); if (m.isLineSegments) m.material.dispose(); }
+    map.touch(anim ? 900 : 0, true);
     sites = [];
     for (const p of state.projects) {
       if (p.done || p.cancelled || p.kind === "demolish") continue;
@@ -119,7 +120,7 @@ export function createWorld(map, data, { fx, onChance }) {
       const dx = Math.cos(s.rot) * s.half * 0.95, dz = -Math.sin(s.rot) * s.half * 0.95;
       mast.position.set(g.position.x + dx, g.position.y, g.position.z + dz); mast.scale.set(s.half, hh, s.half);
       jib.position.set(mast.position.x, g.position.y + hh, mast.position.z); jib.scale.setScalar(s.half); jib.userData.spin = p.stall ? 0 : 1; jib.rotation.y = s.cx;
-      mast.castShadow = jib.castShadow = true; siteG.add(mast, jib);
+      mast.castShadow = true; siteG.add(mast, jib);
       sites.push({ p, s, top: Math.max(top, hh) });
     }
     vacant = new Set(state.vacantExisting ?? []);
@@ -132,6 +133,7 @@ export function createWorld(map, data, { fx, onChance }) {
   let ghost = null;
   const pulse = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.32, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffb01f", transparent: true, opacity: 0.8, depthTest: false }));
   function showGhost(a) {
+    map.touch();
     if (ghost) { ghostG.remove(ghost.g); ghost = null; } ghostG.remove(pulse);
     if (!a) return null;
     const s = place(a), g = put(s, a.cardId, { count: a.count ?? 1, material: ghostMat });
@@ -144,15 +146,16 @@ export function createWorld(map, data, { fx, onChance }) {
   const FILM = { house: ["#fff1e2", "#ffa06b"], apt: ["#fff8ef", "#ff9d72"], shop: ["#fff0f8", "#ff93cf"], factory: ["#eef5ff", "#74abfa"], school: ["#fff8e2", "#ffd15c"], office: ["#f5f0ff", "#ab84f7"] };
   const film = Object.fromEntries(Object.entries(FILM).map(([k, [w, r]]) => [k, [C(w), C(r)]])), DIM = C("#e3e7ef"), GRAY = C("#9da3b0"), WHITE = C("#ffffff");
   const secC = Object.fromEntries(ORDER.map((s) => [s, C(COL[s])]));
-  let lens = null, share = null;
+  let lens = null, share = null; const tints = new Map();
   map.bld.paint.fn = (o, role) => {
     if (role === "detail") return null;
     if (vacant.has(o.b.id)) return GRAY;
     if (lens) {
       if (!share) return role === "roof" ? DIM : WHITE;
       o.blk ??= map.blockOfPoint(o.b.c[0], o.b.c[1])?.id ?? "";
-      const v = share.get(o.blk) ?? 0, col = secC[lens] ?? C("#3d8bfd");
-      return DIM.clone().lerp(role === "roof" ? col : col.clone().lerp(WHITE, 0.45), v ? Math.min(1, 0.25 + v) : 0);
+      let two = tints.get(o.blk); // 같은 블록은 색이 같다 — 건물마다 다시 섞지 않는다
+      if (!two) { const v = share.get(o.blk) ?? 0, col = secC[lens] ?? C("#3d8bfd"), k = v ? Math.min(1, 0.25 + v) : 0; tints.set(o.blk, (two = [DIM.clone().lerp(col, k), DIM.clone().lerp(col.clone().lerp(WHITE, 0.45), k)])); }
+      return two[role === "roof" ? 0 : 1];
     }
     const f = film[o.kind] ?? film.house; return role === "roof" ? f[1] : f[0];
   };
@@ -165,7 +168,7 @@ export function createWorld(map, data, { fx, onChance }) {
     const mx = Math.max(1, ...m.values()); for (const [k, v] of m) m.set(k, Math.sqrt(v / mx));
     return m;
   }
-  function setLens(k, state) { const was = lens; lens = k && k !== "money" && k !== "agg" ? k : null; share = lens ? blockShare(state, lens) : null; if (was !== lens || lens) map.bld.repaintAll(); }
+  function setLens(k, state) { const was = lens; lens = k && k !== "money" && k !== "agg" ? k : null; share = lens ? blockShare(state, lens) : null; tints.clear(); if (was !== lens || lens) { map.bld.repaintAll(); map.touch(); } }
 
   // ---------- 블록 바닥 칠: 그때 필요한 것만(SCN-06) ----------
   const rgb = (x) => { const c = C(x); return [c.r, c.g, c.b]; };
@@ -174,7 +177,7 @@ export function createWorld(map, data, { fx, onChance }) {
     const works = new Set((state?.projects ?? []).filter((p) => !p.done && p.blockId).map((p) => p.blockId));
     map.paintBlocks((b) => {
       if (sel === b.id) return [...rgb("#ffffff"), 0.35, ...rgb("#ff7a1a"), 1];
-      if (heat) { if (!heat.has(b.id)) return [0.08, 0.1, 0.2, 0.2, 0, 0, 0, 0]; const m = heat.get(b.id), c = rgb(HEAT(m)); return m > 1.02 || m < 0.98 ? [...c, 0.55, ...c, 1] : [...c, 0.16, ...c, 0.75]; }
+      if (heat) { if (!heat.has(b.id)) return [0.08, 0.1, 0.2, 0.46, 0, 0, 0, 0]; const m = heat.get(b.id), c = rgb(HEAT(m)); return m > 1.02 || m < 0.98 ? [...c, 0.62, ...c, 1] : [...c, 0.38, ...rgb("#ffffff"), 1]; } // 못 짓는 땅은 어둡게, 지을 수 있는 땅은 밝게 — 어디를 누를지 색으로 바로 보인다
       if (zones?.has(b.id)) { const c = rgb(zones.get(b.id)); return [...c, 0.45, ...c, 1]; }
       if (share) { const v = share.get(b.id) ?? 0, c = rgb(COL[lens] ?? "#3d8bfd"); return v > 0 ? [...c, 0.12 + 0.45 * v, ...c, 0.5] : null; }
       if (works.has(b.id)) return [...rgb("#ffb01f"), 0.22, ...rgb("#ffb01f"), 0.6];
@@ -187,7 +190,7 @@ export function createWorld(map, data, { fx, onChance }) {
   const layer = h(`<div class="marks"></div>`); document.getElementById("ui").prepend(layer);
   let marks = [], tags = [];
   const mark = (list, html, x, n, up, cls = "", on = null) => { const el = h(`<div class="mk ${cls}">${html}</div>`); if (on) { el.classList.add("tap"); el.onclick = (e) => { e.stopPropagation(); on(); }; } layer.append(el); list.push({ el, x, n, up }); return el; };
-  const clear = (list) => { for (const m of list) m.el.remove(); list.length = 0; };
+  const clear = (list) => { map.touch(); for (const m of list) m.el.remove(); list.length = 0; };
   function buildMarks(state, { fresh = () => false } = {}) {
     clear(marks); if (!state) return;
     for (const { p, s, top } of sites) mark(marks, `<span class="wk ${p.stall ? "stall" : ""}" style="--p:${Math.round((p.elapsed / p.months) * 100)}%">${ic(p.stall ? "warn" : "build")}<b class="num">${p.months - p.elapsed}</b></span>`, s.cx, s.cn, top + 4);
@@ -198,6 +201,7 @@ export function createWorld(map, data, { fx, onChance }) {
   /** 카드를 집었을 때 좋은 자리 몇 곳의 입지 배율 */
   function buildTags(list) { clear(tags); for (const t of list) { const b = blockMap.get(t.blockId); mark(tags, t.html, b.centroid[0], b.centroid[1], t.up ?? 24, "tag " + (t.cls ?? "")); } }
   let showMarks = true;
+  map.app.live = () => !!ghost;                                             // 놓기 전 모형이 떠 있는 동안은 계속 그린다
   map.app.frame = (t) => {
     for (const m of [...marks, ...tags]) { const p = showMarks ? map.screenOf(m.x, m.n, m.up) : null, on = p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0 && p[1] < innerHeight + 40; m.el.style.display = on ? "" : "none"; if (on) m.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
     for (const m of siteG.children) if (m.userData.spin) m.rotation.y = m.position.x + Math.sin(t / 1900 + m.position.z) * 1.3;
@@ -218,5 +222,5 @@ export function createWorld(map, data, { fx, onChance }) {
     return b.parcels.filter((p) => p.area >= min && E.parcelState(st, ctx, p.id) === "empty").sort((x, y) => y.road - x.road || y.area - x.area);
   }
   return { sync, showGhost, setLens, blockShare, paint, buildMarks, buildTags, clearTags: () => clear(tags), empties, near, place, buildingScreen, blockMap, exist, parcelMap,
-    set marksOn(v) { showMarks = v; }, get sites() { return sites.length; }, get mine() { return drawn.size; }, get marks() { return marks.length; }, get hiddenN() { return hidden.size; }, get ghost() { return ghost?.k ?? null; }, clearAll() { for (const [, o] of drawn) root.remove(o.g); drawn.clear(); showGhost(null); clear(marks); clear(tags); } };
+    set marksOn(v) { showMarks = v; map.touch(); }, get sites() { return sites.length; }, get mine() { return drawn.size; }, get marks() { return marks.length; }, get hiddenN() { return hidden.size; }, get ghost() { return ghost?.k ?? null; }, clearAll() { for (const [, o] of drawn) root.remove(o.g); drawn.clear(); showGhost(null); clear(marks); clear(tags); } };
 }

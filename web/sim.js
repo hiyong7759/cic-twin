@@ -14,12 +14,18 @@ import { createApp } from "./game/ui/app.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
-const lite = navigator.hardwareConcurrency <= 4 || matchMedia("(max-width:700px)").matches;   // 느린 기기: 흐림·그림자 끔(SCN-11)
-if (lite) document.body.classList.add("lite");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = !lite;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const phone = matchMedia("(max-width:700px)").matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: phone || devicePixelRatio < 2, powerPreference: "high-performance" });
+// ---------- 화질 세 단계(SCN-11). 왜: 느린 기기에서 도시 전체를 고해상도로 매 순간 다시 그려 조작이 밀렸다(2026-12-23 사용자 "플레이가 너무 느리다") ----------
+// 움직이는 동안은 낮은 해상도(move), 멈추면 한 장만 또렷하게(rest). 자동이면 움직일 때 걸린 시간을 재서 느리면 한 단계 내리고 그 값을 기억한다. 숫자는 보고 정함(근거 없음)
+const LEVELS = [{ move: 0.8, rest: 1.25, shadow: false, blur: false }, { move: 1.1, rest: 1.75, shadow: true, blur: false }, { move: 1.6, rest: 2, shadow: true, blur: true }];
+const QK = "cic-sim-quality", store = { get: () => { try { return JSON.parse(localStorage.getItem(QK)) ?? {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem(QK, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } } };
+const gpuName = () => { try { const g = renderer.getContext(), x = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ""; } };
+const guess = () => { const g = gpuName(); if (/SwiftShader|llvmpipe|Basic Render/i.test(g) || navigator.hardwareConcurrency <= 2) return 0; return !phone && /NVIDIA|GeForce|RTX|GTX|Radeon (RX|Pro)|Apple M\d/i.test(g) ? 2 : 1; };
+const quality = { mode: store.get().mode ?? "auto", level: 0 };          // mode: auto | 0 | 1 | 2
+quality.level = quality.mode === "auto" ? (store.get().auto ?? guess()) : quality.mode;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;                                   // 해가 움직이지 않으므로 건물이 바뀔 때만 다시 만든다
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ec3e6);
 scene.fog = new THREE.Fog(0xbfe3ff, 5000, 12000);
@@ -27,7 +33,6 @@ scene.fog = new THREE.Fog(0xbfe3ff, 5000, 12000);
 const camera = new THREE.PerspectiveCamera(30, 1, 10, 30000);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x6d7a5a, 1.05);
 const sun = new THREE.DirectionalLight(0xffffff, 1.7);
-sun.castShadow = !lite;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -2200, right: 2200, top: 2200, bottom: -2200, near: 100, far: 8000 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
@@ -53,7 +58,8 @@ await addOuterTerrain({ scene, Y, minH });
 const bld = createBuildings({ scene, Y, widen: 1.25 });
 const noForest = { addTile() {}, removeTile() {}, nearCount: 0 };   // 나무 끔(SCN-06·11)
 const app = { onTile: null };
-const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, onData: (T) => app.onTile?.(T) });
+const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, onData: (T) => { app.onTile?.(T); touch(0, true); } });
+const busy = () => tiles.all.some((T) => T.gLoading || T.data === 1);
 
 // ---------- 카메라: 비스듬히 내려다보는 고정 시점, 돌리기·확대는 범위 안에서만(SCN-06) ----------
 const controls = new OrbitControls(camera, canvas);
@@ -62,10 +68,10 @@ camera.position.set(-700, 1500, 2300);
 Object.assign(controls, { minDistance: 420, maxDistance: 5200, minPolarAngle: 0.35, maxPolarAngle: 1.16, autoRotateSpeed: 0.35, enableDamping: true, dampingFactor: 0.12, screenSpacePanning: false });
 controls.update();
 // ---------- 틸트시프트: 화면 위아래 흐림, 후처리 한 번(SCN-06). 느린 기기는 끔(SCN-11) ----------
-const rt = lite ? null : new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+let rt = null;
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const postMat = new THREE.ShaderMaterial({
-  uniforms: { tex: { value: rt?.texture }, px: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tex: { value: null }, px: { value: new THREE.Vector2(1, 1) } },
   vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
   // 가운데 띠(화면 높이 40~66%)는 선명, 위아래로 갈수록 흐림. 13점 원판 흐림(반지름 최대 4px)
   fragmentShader: `uniform sampler2D tex; uniform vec2 px; varying vec2 vUv;
@@ -80,11 +86,28 @@ const postMat = new THREE.ShaderMaterial({
 });
 const postScene = new THREE.Scene();
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
-function resize() {
-  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  if (rt) { const pr = renderer.getPixelRatio(); rt.setSize(innerWidth * pr, innerHeight * pr); postMat.uniforms.px.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr)); }
+// ---------- 그릴 때만 그린다(SCN-11): 카메라가 움직이거나 누가 touch() 로 「바뀌었다」고 알린 동안만 ----------
+let liveUntil = 0, still = false, dprNow = 0;
+/** 장면이 바뀌었다. ms = 그 뒤로도 계속 움직일 시간(솟는 연출 등) · shadow = 그림자도 다시 */
+function touch(ms = 0, shadow = false) { liveUntil = Math.max(liveUntil, performance.now() + ms); still = false; if (shadow) renderer.shadowMap.needsUpdate = true; }
+function setDpr(v) { v = Math.min(devicePixelRatio, v); if (v === dprNow) return; dprNow = v; renderer.setPixelRatio(v); renderer.setSize(innerWidth, innerHeight, false); if (rt) { rt.setSize(innerWidth * v, innerHeight * v); postMat.uniforms.px.value.set(1 / (innerWidth * v), 1 / (innerHeight * v)); } }
+function applyQuality() {
+  const q = LEVELS[quality.level]; sun.castShadow = q.shadow;
+  if (q.blur && !rt) { rt = new THREE.WebGLRenderTarget(1, 1, { samples: 4 }); postMat.uniforms.tex.value = rt.texture; }
+  if (!q.blur && rt) { rt.dispose(); rt = null; }
+  dprNow = 0; setDpr(q.rest); touch(0, true);
 }
-addEventListener("resize", resize); resize();
+/** 설정에서 고른 화질: auto | 0 낮음 | 1 보통 | 2 높음 */
+function setQuality(mode) { quality.mode = mode; quality.level = mode === "auto" ? guess() : mode; store.set(mode === "auto" ? { mode } : { ...store.get(), mode }); applyQuality(); }
+let slow = 0, seenF = 0;
+function measure(dt) {                                                   // 움직이는 장마다 부른다. 30장 평균이 30ms(초당 33장)를 넘으면 한 단계 내린다
+  if (quality.mode !== "auto" || quality.level === 0 || dt > 400) return;
+  slow += dt; if (++seenF < 30) return;
+  if (slow / seenF > 30) { quality.level--; store.set({ ...store.get(), mode: "auto", auto: quality.level }); applyQuality(); }
+  slow = seenF = 0;
+}
+function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dprNow = 0; setDpr(LEVELS[quality.level].rest); touch(); }
+addEventListener("resize", resize); applyQuality(); resize();
 
 // ---------- 땅 높이: 조각의 고도 격자(h_*.bin)를 직접 읽는다(빛 쏘기보다 싸다) ----------
 function heightAt(x, n) {
@@ -99,18 +122,27 @@ function heightAt(x, n) {
   return minH + 40;
 }
 
-// 첫 화면: 게임 판(혁신도시 조각 범위) 전체의 바닥·건물을 기다린다
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// (뷰어의 기본 거리로 tick 을 부르면 멀리서 내려다보는 이 시점에서는 조각을 내려 버리므로 늘 넓은 거리로 부른다)
-const busy = () => tiles.all.some((T) => T.gLoading || T.data === 1);
-for (;;) { const n = tiles.tick(9000, 6500, false); if (!n && !busy()) break; await sleep(30); }
-
-// ---------- 블록 바닥(SCN-06): 블록 다각형을 반투명 판으로. 칠하는 색은 화면이 정한다 ----------
 const gameData = await createApp.loadData();
 const blocks = gameData.blocks;
+// 첫 화면: 블록이 있는 조각의 바닥·건물만 기다리고, 먼 배경은 시작한 뒤 이어서 받는다(전부 기다리면 35MB)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+{
+  const xs = blocks.flatMap((b) => b.poly.map((p) => p[0])), zs = blocks.flatMap((b) => b.poly.map((p) => -p[1]));
+  const X0 = Math.min(...xs), X1 = Math.max(...xs), Z0 = Math.min(...zs), Z1 = Math.max(...zs);
+  const need = tiles.all.filter((T) => T.x1 > X0 && T.x0 < X1 && T.z1 > Z0 && T.z0 < Z1), bar = $("boot").querySelector("[data-bar]");
+  const fails = new Map(), okay = (T) => T.hb && T.data === 2;
+  camera.position.set(0, 1500, 1); controls.target.set(0, 30, 0); controls.update();
+  for (;;) {
+    const done = need.filter(okay).length; if (bar) bar.style.width = `${Math.round((done / need.length) * 100)}%`;
+    if (done === need.length || need.every((T) => okay(T) || (fails.get(T) ?? 0) > 200)) break;   // 끝내 못 받은 조각은 비워 두고 시작한다
+    tiles.tick(3000, 3000, false); for (const T of need) if (!okay(T)) fails.set(T, (fails.get(T) ?? 0) + (T.gLoading || T.data === 1 ? 0 : 1));
+    await sleep(30);
+  }
+}
+
+// ---------- 블록 바닥(SCN-06): 블록 다각형을 반투명 판으로. 칠하는 색은 화면이 정한다 ----------
 const blockIx = new Map(blocks.map((b, i) => [b.id, i]));
 const fillGeo = new THREE.BufferGeometry(), lineGeo = new THREE.BufferGeometry();
-const triBlock = [];                    // 삼각형 번호 → 블록 번호
 const vRange = [], lRange = [];         // 블록 번호 → [시작 꼭짓점, 개수]
 {
   const P = [], L = [];
@@ -119,7 +151,7 @@ const vRange = [], lRange = [];         // 블록 번호 → [시작 꼭짓점, 
     const tris = THREE.ShapeUtils.triangulateShape(ring, []);
     const v0 = P.length / 3;
     const hy = (x, n) => Y(heightAt(x, n)) + 2.5;
-    for (const t of tris) { for (const k of t) { const [x, n] = b.poly[k]; P.push(x, hy(x, n), -n); } triBlock.push(bi); }
+    for (const t of tris) { for (const k of t) { const [x, n] = b.poly[k]; P.push(x, hy(x, n), -n); } }
     vRange[bi] = [v0, P.length / 3 - v0];
     const l0 = L.length / 3;
     for (let k = 0; k < b.poly.length; k++) {
@@ -135,19 +167,21 @@ const vRange = [], lRange = [];         // 블록 번호 → [시작 꼭짓점, 
 }
 const fillMesh = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false }));
 const lineMesh = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false }));
-fillMesh.renderOrder = 2; lineMesh.renderOrder = 3;
+fillMesh.frustumCulled = lineMesh.frustumCulled = false; fillMesh.renderOrder = 2; lineMesh.renderOrder = 3;
 scene.add(fillMesh, lineMesh);
 
 /** 블록 칠: fn(블록) → [r,g,b,a 채움, r,g,b,a 테두리] | null(안 칠함). 달이 바뀌거나 고를 때만 부른다(SCN-06) */
 function paintBlocks(fn) {
+  let any = false;
   const fc = fillGeo.attributes.color, lc = lineGeo.attributes.color;
   blocks.forEach((b, bi) => {
-    const r = fn(b) || [0, 0, 0, 0, 0, 0, 0, 0];
+    const c = fn(b), r = c || [0, 0, 0, 0, 0, 0, 0, 0]; if (c) any = true;
     const [v0, vn] = vRange[bi], [l0, ln] = lRange[bi];
     for (let v = v0; v < v0 + vn; v++) fc.setXYZW(v, r[0], r[1], r[2], r[3]);
     for (let v = l0; v < l0 + ln; v++) lc.setXYZW(v, r[4], r[5], r[6], r[7]);
   });
   fc.needsUpdate = lc.needsUpdate = true;
+  fillMesh.visible = lineMesh.visible = any; touch();                     // 칠한 블록이 없으면 투명한 판을 그리지 않는다
 }
 paintBlocks(() => null);
 
@@ -168,13 +202,15 @@ function blockOfPoint(x, n) {
   return null;
 }
 
-// ---------- 고르기: 화면 좌표 → 블록 ----------
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+// ---------- 고르기: 화면 좌표 → 블록. 시선이 땅 높이와 만나는 점을 몇 번 다듬어 찾는다(삼각형 8만 개를 다 재 보는 것보다 훨씬 싸다) ----------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
 function blockAt(sx, sy) {
   ndc.set((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const h = ray.intersectObject(fillMesh, false)[0];
-  return h ? blocks[triBlock[h.faceIndex]] : null;
+  const { origin: o, direction: d } = ray.ray; if (d.y >= -0.01) return null;
+  let y = controls.target.y;
+  for (let k = 0; k < 6; k++) { hit.copy(d).multiplyScalar((y - o.y) / d.y).add(o); const g = Y(heightAt(hit.x, -hit.z)) + 2.5; if (Math.abs(g - y) < 0.3) break; y = g; }
+  return blockOfPoint(hit.x, -hit.z);
 }
 const v3 = new THREE.Vector3();
 /** 지도 위 점(x, 북쪽 n, 땅 위 높이 m) → 화면 좌표. 카메라 뒤면 null */
@@ -205,22 +241,31 @@ controls.target.set(home[0], Y(heightAt(...home)), -home[1]); camera.position.se
 // 건물 벽 바탕 무늬가 어두워 게임 색이 칙칙해진다 → 이 화면의 건물 재질만 밝힌다(지도 화면은 그대로)
 const bright = () => { for (const g of bld.bgroup.children) for (const m of g.children ?? []) if (!m.material.userData.sim) { m.material.userData.sim = true; m.material.color.setScalar(1.22); } };
 // ---------- 매 프레임 ----------
-let pulse = 0;
+const orbiting = () => controls.autoRotate;
+let tickN = 0, last = 0, lastDraw = 0, anim = 0, restAt = 0;
+const sunAt = new THREE.Vector3(1e9, 0, 0);
+function draw() { if (rt) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); } else renderer.render(scene, camera); }
 renderer.setAnimationLoop((t) => {
-  tiles.frame();
-  if ((pulse += 1) % 12 === 0) { tiles.tick(9000, 6500, false); bright(); }
-  lineMesh.material.opacity = 0.75 + 0.25 * Math.sin(t / 180);           // 놓을 수 있는 블록 테두리가 반짝임(SCN-03 ⓒ)
+  const dt = t - last; last = t;
+  if (++tickN % 12 === 0) { if (tiles.tick(9000, 5200, false) || busy()) touch(400); bright(); }
   const c = controls.target;                                                // 판 밖으로 너무 나가지 않게
   c.x = Math.max(-W * 0.6, Math.min(W * 0.6, c.x)); c.z = Math.max(-D * 0.6, Math.min(D * 0.6, c.z));
-  sun.target.position.copy(c); sun.position.copy(c).add(sky.sunOff); sun.target.updateMatrixWorld();
+  const moved = controls.update(), live = moved || t < liveUntil || app.live?.();
+  if (!live && still) return;                                              // 바뀐 것이 없으면 그리지 않는다
+  if (orbiting() && t - lastDraw < 30) return;                             // 첫 화면에서 도는 동안은 초당 30장이면 된다
+  const q = LEVELS[quality.level];
+  if (moved) restAt = t + 140;
+  if (live && (moved || t < restAt)) { setDpr(q.move); if (moved && !orbiting()) measure(dt); } else setDpr(q.rest);
+  still = !live && t >= restAt; anim += Math.min(50, t - lastDraw); lastDraw = t;
+  tiles.frame();
+  const gx = Math.round(c.x / 600) * 600, gz = Math.round(c.z / 600) * 600;  // 그림자 범위는 600m 씩만 따라온다
+  if (sunAt.x !== gx || sunAt.z !== gz) { sunAt.set(gx, c.y, gz); sun.target.position.copy(sunAt); sun.position.copy(sunAt).add(sky.sunOff); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; }
   sky.skyDome.position.copy(camera.position);
-  controls.update();
-  if (rt) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
-  else renderer.render(scene, camera);
-  app.frame?.(t);
+  app.frame?.(anim);
+  draw();
 });
 
 initCredits(); bright();
 $("boot").remove();
-const map = { THREE, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, blockAt, screenOf, flyTo, orbit, home, homeDist: 1650, app };
+const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, blockAt, screenOf, flyTo, orbit, home, homeDist: 1650, app };
 await createApp(map, gameData);

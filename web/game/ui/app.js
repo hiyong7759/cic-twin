@@ -2,7 +2,7 @@
 // 왜: 화면은 보여주고 행동을 받기만 한다. 계산은 엔진(game/engine)이 하고 화면은 game/index.js 로만 부른다(SCN 「구현」).
 // 규칙: SCN-02(판 시작 순서) · SCN-03(한 달 화면) · SCN-04(놓기·확정·예산선) · SCN-05(진행) · SCN-08(결산) · SCN-12(처음 보는 것만 반짝임) · SCN-13
 //       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
-// 나눠 둔 것: world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
+// 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
 import { loadData, createRun, step, advanceMonths, replay, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
 import { h, ic, fmt, sgn, pct, ym, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
@@ -12,6 +12,7 @@ import { createWorld } from "./world.js";
 import { createScreens, closeWin, win } from "./screens.js";
 import { playPinball } from "./pinball.js";
 import { playDice, playPuzzle } from "./minis.js";
+import { createCoach } from "./coach.js";
 
 const SPEEDS = [1, 2, 4]; // 배속은 애니메이션 속도만(SCN-05)
 const PART = { base: "기본", plan: "계획 배분", band: "부족한 만큼", synergy: "입지", stage: "도시 단계", policy: "제도", env: "여건" };
@@ -33,11 +34,17 @@ export async function createApp(map, data) {
   // 도감에 적는다(RUN-16). 새 카드가 열리면 알린다
   function met(...keys) { const ks = keys.filter(fresh); if (!ks.length) return; const open = meet(data, profile, ks); saveProfile(profile); for (const id of open) { toast(`새 카드 · ${card(id).name}`, "gift"); audio.play("good"); } }
 
+  const coach = createCoach({ ui, map, world, audio, coef, card, S, F, goalView: (g, st) => goalView(g, st), goals: () => scr.taskOf(S().taskId).goals, profile: () => profile, save: () => saveProfile(profile),
+    staged: () => staged, stagedState: () => stagedState, pick: () => pick, sel: () => sel, busy: () => busy || telling, usable: () => usable(), bubbles: () => bubbles(), bestBlock: (n) => bestBlock(n),
+    pickCard: (id) => pickCard(id), choose: (b, n) => choose(b, n), cancel: () => cancelPick(), commit: () => commit(), advance: (how) => advance(how), setLens: (k) => setLens(k) });
+  // 설정 창의 화질·도움말(SCN-11·12)
+  const SET = { quality: map.quality, onQuality: (m) => map.setQuality(m), help: () => profile.help !== false, onHelp: (v) => { profile.help = v; saveProfile(profile); }, onReplay: () => { coach.reset(); toast("첫 과제를 시작하면 따라 하기가 나온다", "bulb"); } };
+
   // ================= 판 시작(SCN-02) =================
   async function home() {
-    showHud(false); world.marksOn = false; audio.mood(1); profile = await loadProfile();
+    showHud(false); world.marksOn = false; coach.stop(); audio.mood(1); profile = await loadProfile();
     const saved = await loadRun();
-    scr.title({ saved, onStart: () => ladder(), onResume: () => resume(saved), onCodex: () => scr.codex({ onBack: home }), onSet: () => scr.settings({ onBack: home }) });
+    scr.title({ saved, onStart: () => ladder(), onResume: () => resume(saved), onCodex: () => scr.codex({ onBack: home }), onSet: () => scr.settings({ ...SET, onBack: home }) });
   }
   const ladder = (focus) => { if (dirty()) return reopen("ladder"); showHud(false); scr.ladder({ focus, onBack: home, onPick: (id) => brief(id), onSkip: async () => { profile.skip = true; await saveProfile(profile); ladder("std"); } }); };
   const newSeed = () => 1 + Math.floor(Math.random() * 99999);
@@ -45,22 +52,24 @@ export async function createApp(map, data) {
   const dirty = () => world.hiddenN > 0;
   function reopen(hash) { location.hash = hash; location.reload(); }
   function brief(taskId, seed = newSeed()) {
+    coach.stop();
     if (dirty()) return reopen(`task=${taskId}&seed=${seed}`);
     world.clearAll(); map.orbit(true); audio.mood(1);
     run = createRun(data, { seed, taskId, unlocked: profile.unlocked }); staged = []; stagedState = run.state; lastStops = [];
+    if (scr.taskOf(taskId).features.era) setTimeout(() => coach.hint("era"), 300);
     scr.brief({ taskId, seed, run, onBack: () => { run = null; ladder(taskId); }, onReroll: () => brief(taskId), onGo: () => { fx.sparkle(innerWidth / 2, innerHeight * 0.7, "#ffcf4a", 26); planning(); } });
   }
   function planning() {
     const t = scr.taskOf(run.taskId), st = scr.stepsOf(t);
     const go = (P) => { step(run, { t: "plan", plan: P }); saveRun(run); decking(); };
     if (!t.features.plan) return go(E.evenPlan(ORDER.filter((s) => S().sectorsOn.includes(s))));
-    scr.plan({ st: S(), steps: { list: st, at: 1 }, onGo: go });
+    scr.plan({ st: S(), steps: { list: st, at: 1 }, onGo: go }); coach.hint("plan");
   }
   function decking() {
     if (S().phase === "run") return enter(true); // 연임은 덱이 이어진다
     const t = scr.taskOf(run.taskId), go = (ids) => { step(run, { t: "deck", ids }); saveRun(run); enter(true); };
     if (!t.features.deckPick) return go(null);
-    scr.deck({ st: S(), steps: { list: scr.stepsOf(t), at: 2 }, onGo: go });
+    scr.deck({ st: S(), steps: { list: scr.stepsOf(t), at: 2 }, onGo: go }); coach.hint("deck");
   }
   function resume(saved) {
     try { run = replay(data, saved); if (E.stateHash(run.state) !== E.stateHash(saved.state)) throw new Error("저장한 판과 지금 규칙이 다르다"); }
@@ -73,9 +82,9 @@ export async function createApp(map, data) {
   }
   function enter(intro) {
     closeWin(); map.orbit(false); audio.mood(0); world.marksOn = true; staged = []; stagedState = S(); pick = sel = null; lens = null;
-    world.sync(S()); buildHud(); if (intro) { map.flyTo(...map.home, map.homeDist, 1500); audio.play("commit"); }
+    world.sync(S()); buildHud(); if (intro) { map.flyTo(...map.home, map.homeDist, 900); audio.play("commit"); }
     for (const [k, on] of [["fn:lens", F("lens")], ["fn:borrow", F("borrow")], ["fn:agg", F("agg")], ["fn:recruit", F("recruit")], ["fn:main", F("main")], ["fn:replan", F("replan")]]) if (on) seen.add(k);
-    render();
+    render(); setTimeout(() => S()?.phase === "run" && coach.entered(), intro ? 950 : 300);
   }
 
   // ================= 한 달 화면(SCN-03) =================
@@ -83,11 +92,11 @@ export async function createApp(map, data) {
   function buildHud() {
     showHud(true);
     hud = h(`<div data-hud><div class="hud" data-k="res"></div><div class="lens" data-k="lens"></div><div class="lenspanel hidden" data-k="lp"></div>
-      <div class="feed" data-k="feed"></div><div class="hint hidden" data-k="hint"></div><div class="vp hidden" data-k="vp"></div><div class="hand" data-k="hand"></div>
+      <div class="feed" data-k="feed"></div><div class="hint hidden" data-k="hint"></div><div class="vp hidden" data-k="vp"></div><div class="hand" data-k="hand"></div><div class="guide hidden" data-k="guide"></div>
       <div class="act"><div class="stagebox hidden" data-k="stage"></div><div class="actrow"><button class="gbtn white hidden" data-k="undo" title="빼기 (Z)">${ic("undo")}</button><button class="gbtn green hidden" data-k="commit">${ic("check")}확정</button></div>
         <div class="actrow"><div class="advbox"><button class="gbtn blue adv" data-k="adv" title="Space">${ic("play")}<span>진행<small>1개월</small></span></button><button class="gbtn blue advmore" data-k="more" aria-label="진행 고르기">${ic("up")}</button>
         <div class="menu hidden" data-k="menu"><button data-m="1">1개월</button><button data-m="3">3개월</button><button data-m="complete">완공까지</button><button data-m="event">다음 사건까지</button></div></div></div></div>
-      <div class="corner"><button class="rbtn" data-k="speed" title="애니메이션 속도">×1</button><button class="rbtn" data-k="snd" title="소리"></button><button class="rbtn" data-k="codex" title="도감">${ic("book")}</button><button class="rbtn" data-k="set" title="설정">${ic("gear")}</button></div></div>`);
+      <div class="corner"><button class="rbtn" data-k="speed" title="애니메이션 속도">×1</button><button class="rbtn" data-k="snd" title="소리"></button><button class="rbtn" data-k="help" title="하는 법">?</button><button class="rbtn" data-k="codex" title="도감">${ic("book")}</button><button class="rbtn" data-k="set" title="설정">${ic("gear")}</button></div></div>`);
     ui.append(hud);
     const snd = () => (Q("snd").innerHTML = ic(audio.set.mute ? "mute" : "sound")); snd();
     Q("adv").onclick = () => advance(1); Q("more").onclick = (e) => { e.stopPropagation(); Q("menu").classList.toggle("hidden"); };
@@ -95,18 +104,19 @@ export async function createApp(map, data) {
     Q("commit").onclick = commit; Q("undo").onclick = undo;
     Q("speed").onclick = () => { speed = (speed + 1) % SPEEDS.length; Q("speed").textContent = `×${SPEEDS[speed]}`; }; Q("speed").textContent = `×${SPEEDS[speed]}`;
     Q("snd").onclick = () => { audio.change({ mute: !audio.set.mute }); snd(); };
+    Q("help").onclick = () => { audio.play("click"); scr.help({ features: S().features, onBack: closeWin }); };
     Q("codex").onclick = () => scr.codex({ onBack: closeWin });
-    Q("set").onclick = () => scr.settings({ run, onBack: snd, onHome: () => { pick = sel = null; home(); }, onQuit: async () => { await clearRun(); run = null; dirty() ? reopen("home") : (world.clearAll(), home()); } });
+    Q("set").onclick = () => scr.settings({ ...SET, run, onBack: () => { snd(); render(); coach.entered(); }, onHome: () => { pick = sel = null; home(); }, onQuit: async () => { await clearRun(); run = null; dirty() ? reopen("home") : (world.clearAll(), home()); } });
   }
   function restage() { // 이번 계획을 다시 적용해 본다. 안 되는 것부터 뒤는 뺀다
     const r = staged.length ? E.commit(S(), staged) : { state: S(), results: [] }, bad = r.results.findIndex((x) => !x.ok);
     if (bad >= 0) { staged = staged.slice(0, bad); return restage(); }
     stagedState = r.state;
   }
-  function render() { if (!hud) return; renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.buildMarks(S(), { fresh }); }
+  function render() { if (!hud) return; renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.buildMarks(S(), { fresh }); coach.refresh(); coach.noticeNew(); }
 
-  function goalView(g) {
-    const st = S(), v = E.taskNum(coef, g.v);
+  function goalView(g, st = S()) {
+    const v = E.taskNum(coef, g.v);
     if (g.t === "fill") return [st.sector[g.s].fill / v, `${pct(st.sector[g.s].fill)}/${pct(v)}`];
     if (g.t === "pop") return [Math.max(0, (st.pop.night / st.pop0.night - 1) / (v - 1)), `${sgn(st.pop.night - st.pop0.night)}/${sgn(st.pop0.night * (v - 1))}`];
     if (g.t === "all") { const n = st.sectorsOn.filter((s) => st.sector[s].fill >= v).length; return [n / st.sectorsOn.length, `${n}/${st.sectorsOn.length}`]; }
@@ -216,7 +226,7 @@ export async function createApp(map, data) {
   function renderFeed() {
     const el = Q("feed"); el.innerHTML = ""; if (lens || pick || sel || !Q("vp").classList.contains("hidden")) return;
     const list = bubbles(), n = feedAll ? list.length : 4;
-    for (const b of list.slice(0, n)) { const e = h(`<button class="bubble p${b.p} ${b.on ? "" : "flat"} ${b.key && fresh(b.key) ? "fresh" : ""}"><span class="bic" style="--c:${b.col}">${ic(b.icon)}</span><span><b>${b.t}</b>${b.s ? `<small>${b.s}</small>` : ""}</span></button>`); e.onclick = () => { if (b.key) met(b.key); if (b.on) { audio.play("click"); b.on(); } else render(); }; el.append(e); }
+    for (const b of list.slice(0, n)) { const e = h(`<button class="bubble p${b.p} ${b.on ? "" : "flat"} ${b.key && fresh(b.key) ? "fresh" : ""}" data-key="${b.key ?? ""}"><span class="bic" style="--c:${b.col}">${ic(b.icon)}</span><span><b>${b.t}</b>${b.s ? `<small>${b.s}</small>` : ""}</span></button>`); e.onclick = () => { if (b.key) met(b.key); if (b.on) { audio.play("click"); b.on(); } else render(); }; el.append(e); }
     if (list.length > 4) { const e = h(`<button class="morefeed">${feedAll ? "접기" : `+${list.length - 4}`}</button>`); e.onclick = () => { feedAll = !feedAll; renderFeed(); }; el.append(e); }
   }
   // 그 부문에 맞는 손패 카드를 띄워 준다(고르지는 않는다)
@@ -261,8 +271,14 @@ export async function createApp(map, data) {
     heat = new Map(); const c = card(pick.id), ctx = E.ctxOf(stagedState), list = [];
     for (const b of data.blocks) { const a = actionAt(b); if (!a) continue; const p = E.preview(stagedState, a), m = p.scoreParts?.synergy ?? 1; heat.set(b.id, m); list.push([m, p.score ?? 0, b]); }
     const best = list.filter((x) => x[0] > 1.02).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, 5);
-    world.buildTags(best.map(([m, , b]) => ({ blockId: b.id, html: `${ic("star")}×${m.toFixed(1)}`, cls: "good" })));
-    const hint = Q("hint"); hint.innerHTML = heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.remove("hidden");
+    const top = bestBlock(); if (top && !best.some((x) => x[2] === top)) best.push([heat.get(top.id), 0, top]);
+    world.buildTags(best.map(([m, , b]) => ({ blockId: b.id, html: `${ic("star")}${b === top ? "추천 " : ""}${m > 1.02 ? `×${m.toFixed(1)}` : ""}`, cls: b === top ? "good top" : "good" })));
+    const hint = Q("hint"); hint.innerHTML = heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.toggle("hidden", profile.help !== false && heat.size > 0); // 도우미가 같은 말을 하면 겹치지 않게 뺀다
+  }
+  /** 고른 카드를 놓기 가장 좋은 블록: 입지 배율이 높은 곳, 같으면 도시 한가운데에 가까운 곳. count 동이 실제로 들어가는 곳만 */
+  function bestBlock(count = 1) {
+    if (!heat?.size) return null; const far = (b) => Math.hypot(b.centroid[0] - map.home[0], b.centroid[1] - map.home[1]);
+    return [...heat].map(([id, m]) => [m, world.blockMap.get(id)]).sort((a, b) => b[0] - a[0] || far(a[1]) - far(b[1])).slice(0, 80).find(([, b]) => { const a = actionAt(b); return a && E.preview(stagedState, a.type === "build" ? { ...a, count } : a).ok; })?.[1] ?? null;
   }
   function paint() {
     let zones = null, hint = null;
@@ -282,11 +298,13 @@ export async function createApp(map, data) {
   let down = null, hover = null;
   const usable = () => hud && !busy && !telling && run?.state.phase === "run" && !ui.querySelector("[data-win]");
   map.canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
-  map.canvas.addEventListener("pointermove", (e) => {
+  let moveE = null;                                                       // 마우스가 1초에 수백 번 움직여도 화면 한 장에 한 번만 계산한다
+  map.canvas.addEventListener("pointermove", (e) => { if (!moveE) requestAnimationFrame(() => { const x = moveE; moveE = null; hoverAt(x); }); moveE = e; });
+  function hoverAt(e) {
     if (e.pointerType === "touch" || down || !usable() || !pick || !heat || sel) return;
     const b = map.blockAt(e.clientX, e.clientY), id = b && heat.has(b.id) ? b.id : null; if (id === hover) return; hover = id;
     if (!id) { world.showGhost(null); return; } const a = actionAt(b); world.showGhost(ghostOf(a)); audio.play("hover");
-  });
+  }
   addEventListener("pointerup", (e) => {
     const d = down; down = null; if (!d || e.target !== map.canvas || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 7 || !usable()) return;
     Q("menu").classList.add("hidden"); const b = map.blockAt(e.clientX, e.clientY);
@@ -296,7 +314,7 @@ export async function createApp(map, data) {
     if (!b || sel?.id === b.id) { sel = null; Q("vp").classList.add("hidden"); render(); return; }
     sel = b; audio.play("click"); blockPanel(b); render();
   });
-  function choose(b) { sel = b; opt = { ...opt, ix: 0 }; const a = actionAt(b); if (!a) return; audio.play("drop"); showValue(a); render(); if (innerWidth <= 700) map.flyTo(b.centroid[0], b.centroid[1] - 120, 1100); }
+  function choose(b, count = null) { sel = b; opt = { ...opt, ix: 0, ...(count ? { count } : {}) }; const a = actionAt(b); if (!a) return; audio.play("drop"); showValue(a); render(); if (innerWidth <= 700) map.flyTo(b.centroid[0], b.centroid[1] - 120, 1100); }
 
   // ---------- 블록 살펴보기: 지금 있는 것 · 빈 자리 · 내 건물 철거(PRJ-09) ----------
   function blockPanel(b) {
@@ -330,7 +348,7 @@ export async function createApp(map, data) {
       ${a.type === "landmark" ? chips("규모", [["mid", "중형"], ["large", "대형"], ["xl", "특대"]], a.scale, "scale") : ""}${a.type === "landmark" && Object.keys(c.w).length === 2 && Object.values(c.w).every((v) => v > 0) ? `<div class="opts"><span>비율</span><i style="color:${COL[Object.keys(c.w)[0]]}">${ic(Object.keys(c.w)[0])}</i><input type="range" min="20" max="80" step="10" value="${Math.round((a.ratio ?? Object.values(c.w)[0]) * 100)}" data-k="ratio" aria-label="비율"><i style="color:${COL[Object.keys(c.w)[1]]}">${ic(Object.keys(c.w)[1])}</i></div>` : ""}
       <div class="more"><button class="link" data-k="detail">자세히</button>${n > 1 ? `<button class="link" data-k="next">다른 자리 ${((opt.ix ?? 0) % n) + 1}/${n}</button>` : ""}<div class="hidden" data-k="tbl"><table>${Object.entries(pv.scoreParts ?? {}).map(([k, v]) => `<tr><td>${PART[k] ?? k}</td><td class="num">${k === "base" ? fmt(v) : "×" + v.toFixed(2)}</td></tr>`).join("")}${gt ? `<tr><td>주력산업 ${SEC[gt.sector]}</td><td class="num">${pct(gt.to)}/${pct(gt.need)}</td></tr>` : ""}${pv.monthly ? `<tr><td>다달이</td><td class="num">−${pv.monthly.toFixed(1)}</td></tr>` : ""}</table></div></div>
       <div class="vfoot"><button class="gbtn" data-k="add" title="Enter" ${pv.ok ? "" : "disabled"}>${ic("check")}이번 계획에 넣기</button></div></div>`;
-    vp.classList.remove("hidden");
+    vp.classList.remove("hidden"); Q("hint").classList.add("hidden");
     const re = () => showValue(a.type === "event" ? { ...a, scale: opt.scale ?? a.scale } : actionAt(sel)), on = (k, f) => { const e = vp.querySelector(`[data-k="${k}"]`); if (e) e.onclick = f; };
     on("detail", () => vp.querySelector('[data-k="tbl"]').classList.toggle("hidden")); on("x", () => cancelPick()); on("next", () => { opt.ix = (opt.ix ?? 0) + 1; audio.play("click"); re(); });
     vp.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => { const v = b.dataset.v; opt[b.dataset.o] = /^\d+$/.test(v) ? +v : v; audio.play("click"); re(); }));
@@ -366,19 +384,20 @@ export async function createApp(map, data) {
     if (busy || telling || S().phase !== "run") return;
     if (staged.length) { toast("이번 계획을 확정하거나 뺀다", "warn"); Q("stage").classList.add("nudge"); setTimeout(() => Q("stage")?.classList.remove("nudge"), 500); audio.play("warn"); return; }
     if (S().recruits.some((c) => c.st === "won") && !advance.asked) { advance.asked = true; toast("유치한 기업이 자리를 기다린다", "hand"); return; }
-    advance.asked = false; busy = true; lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy");
+    advance.asked = false; busy = true; coach.refresh(); lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy");
     const m0 = S().month, months = advanceMonths(run, how), v = SPEEDS[speed]; saveRun(run); restage();
     const all = months.flatMap((r) => r.stops); lastStops = all; let done = 0;
     for (const r of months) { // 지나가는 달: 달마다 공사가 올라가고 완공이 터진다
       const risen = world.sync(r.state, true); done += risen.length; audio.play("month"); const T = Q("res").querySelector(".date b:not(.num)"); if (T) T.textContent = ym(r.state.month);
       let i = 0;
       for (const [bid, s] of risen) { const b = r.state.buildings[bid]; setTimeout(() => { const p = map.screenOf(s.cx, s.cn, s.h + 6); audio.play("build"); if (!p) return; fx.dust(p[0], p[1] + 20, 26); fx.sparkle(p[0], p[1], "#ffcf4a", 30); fx.floaty(`완공 +${fmt(b.score)}`, p[0], p[1] - 10, "#ffcf4a", 24); if (s.card.tier === "L" || s.card.tier === "LM") { fx.show(4, 1.1); fx.shake(true); } }, (120 + i++ * 330) / v); }
-      await wait(((months.length > 1 ? 420 : 240) + risen.length * 330) / v);
+      await wait(((months.length > 1 ? 300 : 160) + Math.min(3, risen.length) * 240) / v);
     }
     busy = false; hud.classList.remove("busy"); const n = S().month - m0, note = all.filter((x) => x.kind === "noticeClose"), cancel = all.filter((x) => x.kind === "cancel").length, stall = all.filter((x) => x.kind === "stall").length;
     toast([`${n}개월 지남`, done && `완공 ${done}`, stall && `공사 중단 ${stall}`, cancel && `해지 ${cancel}`, ...note.map((x) => (x.met ? `국비 +${fmt(x.amount)}` : "국비 놓침"))].filter(Boolean).join(" · "), stall || cancel ? "warn" : "time");
     if (note.some((x) => x.met)) { fx.coins(innerWidth / 2, innerHeight * 0.35, 80); audio.play("coin"); }
     render(); await after(all);
+    if (hud && S().phase === "run") coach.refresh();
   }
   // 멈춘 까닭을 하나씩 보여 주고 고르게 한다(RUN-07)
   async function after(stops) {
@@ -403,8 +422,8 @@ export async function createApp(map, data) {
   const cardShort = (c) => `${card(c.cardId).name.replace(/ (유치|이전)$/, "")} ${String(c.no).padStart(2, "0")}`; // 실제 상호를 쓰지 않는다(BLK-08)
   async function pinball(title) {
     if (!E.board(S(), E.ctxOf(S())).pins.length) { step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops: [] }] }); saveRun(run); restage(); return; } // 핀이 될 건물이 아직 없으면 판을 열지 않는다
-    await wait(500); fx.clear(); ui.querySelector(".toast")?.remove(); // 완공 연출을 보고 나서
-    met("mini:pinball"); audio.mood(2); hud?.classList.add("away");
+    await wait(300); fx.clear(); ui.querySelector(".toast")?.remove(); // 완공 연출을 보고 나서
+    met("mini:pinball"); await coach.hint("pinball"); audio.mood(2); hud?.classList.add("away");
     const drops = await playPinball({ state: S(), data, fx, audio, title }); audio.mood(0); hud?.classList.remove("away");
     step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops }] }); saveRun(run); restage();
   }
@@ -457,7 +476,7 @@ export async function createApp(map, data) {
     const bs = s.blocks.map((id) => world.blockMap.get(id)), cx = bs.reduce((a, b) => a + b.centroid[0], 0) / bs.length, cn = bs.reduce((a, b) => a + b.centroid[1], 0) / bs.length; map.flyTo(cx, cn, 1300); audio.play("shock"); await wait(650);
     world.paint({ state: S(), zones: new Map(s.blocks.map((id) => [id, COL[s.tag]])) });
     for (const b of bs) { const p = world.near(b.id); if (p) { fx.burst(p[0], p[1], fx.PAL[0], 1.2); await wait(150); } }
-    audio.play("big"); fx.show(5, 1.3); const el = h(`<div class="banner" style="--c:${COL[s.tag]}">${ic(s.tag === "food" ? "food" : s.tag)}<span><small>집적 선언</small><b>${TAG[s.tag]}</b></span><em class="num">+${fmt(s.cash)}</em></div>`); ui.append(el); fx.coins(innerWidth / 2, innerHeight * 0.4, 70); await wait(1900); el.remove();
+    audio.play("big"); fx.show(5, 1.3); const el = h(`<div class="banner" style="--c:${COL[s.tag]}">${ic(s.tag === "food" ? "food" : s.tag)}<span><small>집적 선언</small><b>${TAG[s.tag]}</b></span><em class="num">+${fmt(s.cash)}</em></div>`); ui.append(el); fx.coins(innerWidth / 2, innerHeight * 0.4, 70); await wait(1500); el.remove();
     if (S().phase === "run" && S().aggPicks.includes(s.tag)) await aggPickAsk(s.tag);
   }
   const chooseCards = (ribbon, color, ids, cls, extra = "") => ask({ ribbon, color, width: 720, body: `<div class="row cards wrap ${cls}" data-k="cs"></div>`, foot: extra || `<span class="grow"></span><button class="link" data-k="no">나중에</button>`, wire: (el, d) => { for (const id of ids) { const e = cardEl(card(id), { st: S(), coef }); e.onclick = () => { audio.play("pick"); d(id); }; el.querySelector('[data-k="cs"]').append(e); } btn(el, "no", () => d(null)); } });
@@ -492,12 +511,12 @@ export async function createApp(map, data) {
   async function yearEnd() {
     const ys = S().yearScores.at(-1); cancelPick(false);
     if (S().pinball) await pinball(`${ys.n}년차 결산`);
-    showHud(false); world.marksOn = false; map.orbit(true);
+    showHud(false); world.marksOn = false; coach.hint("year");
     scr.year({ st: S(), onNext: (choices) => { step(run, { t: "yearEnd", choices }); saveRun(run); lastStops = []; enter(true); } });
   }
   async function ended() {
     const n = S().yearScores.at(-1)?.n; cancelPick(false); if (S().pinball) await pinball(`${n}년차 결산`);
-    showHud(false); world.marksOn = false; map.orbit(true);
+    showHud(false); world.marksOn = false;
     for (const id of S().deck) seen.add("card:" + id);
     const rec = await record(run); profile = rec.profile; clearRun(); const more = [...seen].filter((k) => k.startsWith("card:")), i = LADDER.indexOf(run.taskId), nx = LADDER[i + 1];
     const cards = meet(data, profile, more); await saveProfile(profile); rec.cards.push(...cards); const r0 = run;
@@ -518,7 +537,7 @@ export async function createApp(map, data) {
   function toast(text, icon = "check") { ui.querySelector(".toast")?.remove(); const t = h(`<div class="toast" role="status">${ic(icon)}<span></span></div>`); t.lastElementChild.textContent = text; ui.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
 
   // 검수 약속(scripts/qa/sim_test.py)
-  window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
+  window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
   const q = new URLSearchParams(location.hash.slice(1)); if (location.hash) history.replaceState(null, "", location.pathname);
   if (LADDER.includes(q.get("task"))) brief(q.get("task"), +q.get("seed") || newSeed()); else if (+q.get("seed")) brief("t1", +q.get("seed")); else if (q.has("ladder")) ladder(); else home();
 }

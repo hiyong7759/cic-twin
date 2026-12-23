@@ -1,6 +1,7 @@
 """/sim 설계 점검 — 과제를 사람처럼 누르며, 설계(docs/sim/modules/scn.md) 항목이 화면에 실제로 있는지 하나씩 확인한다.
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
-네 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
+토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
+  coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
   first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
@@ -13,14 +14,15 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cic-qa/sim"
 PART = sys.argv[2] if len(sys.argv) > 2 else None
 os.makedirs(OUT, exist_ok=True)
 URL = "http://localhost:8000/sim.html"
+t0 = time.time()
 FAILS, OK, errs = [], [], []
 def need(ok, msg):
     (OK if ok else FAILS).append(msg)
-    print(("  ✓ " if ok else "  ✗ ") + msg, flush=True)
+    print(f"{time.time() - t0:5.0f}초" + ("  ✓ " if ok else "  ✗ ") + msg, flush=True)
 
-if PART is None:                      # 토막을 셋씩 나란히 돌리고 결과를 모은다
+if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2", "mobile"], ["plan", "late1", "late3"]]
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -40,9 +42,14 @@ idle = lambda pg: pg.wait_for_function("!window.__sim.busy", timeout=60000)
 
 def ready(pg):
     pg.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
-def page(p, w=1280, h=760, hash="", **k):
+# 도움말을 끈 프로필을 먼저 넣어 둔다(이미 있으면 그대로)
+NOHELP = """(() => { const q = indexedDB.open('cic-sim', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv');
+  q.onsuccess = () => { const s = q.result.transaction('kv', 'readwrite').objectStore('kv'), g = s.get('profile'); g.onsuccess = () => { if (!g.result) s.put({ help: false }, 'profile'); }; }; })()"""
+def page(p, w=1280, h=760, hash="", help=False, **k):
     b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-    pg = b.new_page(viewport={"width": w, "height": h}, **k); pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg = b.new_page(viewport={"width": w, "height": h}, **k); pg.set_default_timeout(60000); help or pg.add_init_script(NOHELP)
+    shot = pg.screenshot; pg.screenshot = lambda **a: shot(timeout=180000, **a)     # 헤드리스 CPU 그리기는 느리다(CLAUDE.md 「검증」 180초)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL + hash); ready(pg); return b, pg
 def resume(p, name):                  # 저장판을 넣고 이어하기로 들어간다
     b, pg = page(p)
@@ -206,6 +213,45 @@ def late3(p):
         if not v: js(pg, f'.pz [data-i="{i}"]'); pg.evaluate("v => [...document.querySelectorAll('.pad button')].find((b) => b.textContent === String(v)).click()", sol["sol"][i])
     pg.wait_for_selector(".pz", state="detached", timeout=15000); m = S(pg, "state.year.mini"); need(len(m) == n + 1 and m[-1]["score"] > 0, "MGM-07 다 채우면 점수로 끝난다"); b.close()
 
+def coach(p):
+    print("SCN-12 · 14 따라 하기와 지금 할 일"); b, pg = page(p, hash="#task=t1&seed=5", help=True)
+    need(pg.locator(".how span").count() == 4, "SCN-12 첫 과제 부임 창에 하는 법 네 걸음")
+    js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".coach"); pg.wait_for_timeout(700)
+    head = lambda: pg.inner_text(".coach .ctext b >> nth=0") if vis(pg, ".coach") else ""
+    def upto(t): pg.wait_for_function("t => document.querySelector('.coach .ctext b')?.textContent.startsWith(t)", arg=t, timeout=30000); pg.wait_for_timeout(900)
+    def tap(): r = pg.locator(".cfocus").bounding_box(); pg.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)  # 강조한 자리를 사람처럼 좌표로 누른다
+    need("시장님" in head() and vis(pg, '.coach [data-c="skip"]'), "SCN-12 처음 하는 사람에게 따라 하기가 뜨고 건너뛸 수 있다"); js(pg, '.coach [data-c="next"]')
+    for n, t in enumerate(["①", "②", "③", "④", "⑤"]):
+        upto(t); n in (1, 2) and pg.screenshot(path=f"{OUT}/18_coach{n + 1}.png"); tap()
+    upto("이제"); need(S(pg, "state.month") == 1 and len(S(pg, "state.projects")) == 1, "SCN-12 강조한 곳만 차례로 누르면 첫 건물을 짓고 한 달이 지난다")
+    need(vis(pg, ".guide"), "SCN-14 「지금 할 일」 줄이 보인다"); js(pg, '.coach [data-c="next"]'); pg.wait_for_timeout(300)
+    same, last = 0, None
+    for i in range(160):               # 그 뒤로는 「지금 할 일」 단추만 누른다 — 맴돌지 않고 판이 끝나야 한다
+        idle(pg)
+        if S(pg, "state.phase") != "run": break
+        if vis(pg, '.coach [data-c="next"]'): js(pg, '.coach [data-c="next"]')
+        elif vis(pg, ".guide"):
+            k = [S(pg, x) for x in ("state.month", "staged.length", "state.projects.length")]; same = same + 1 if k == last else 0; last = k
+            if same > 12: print('   맴돈다', pg.inner_text('.guide')); break
+            js(pg, '.guide [data-g="do"]')
+        pg.wait_for_timeout(120)
+        if i == 12: pg.screenshot(path=f"{OUT}/19_guide.png")
+    st = S(pg, "state"); print("   끝", st["month"], st["phase"], (st.get("ended") or {}).get("medals"), last)
+    need(st["phase"] == "ended", "SCN-14 권하는 대로만 눌러도 판이 끝까지 간다"); need(bool((st.get("ended") or {}).get("medals", {}).get("bronze")), "SCN-14 권하는 대로만 눌러도 첫 과제 동메달"); b.close()
+
+def tips(p):
+    print("SCN-12 처음 볼 때 한 번"); b, pg = page(p, hash="#task=t3&seed=5", help=True); js(pg, '[data-win] [data-k="go"]')
+    def tip(t): pg.wait_for_function("t => document.querySelector('.coach .ctext b')?.textContent.includes(t)", arg=t, timeout=30000); pg.wait_for_timeout(200); js(pg, '.coach [data-c="next"]'); pg.wait_for_function("t => !document.querySelector('.coach .ctext b')?.textContent.includes(t)", arg=t)
+    tip("예산 100점"); need(True, "SCN-12 계획을 처음 볼 때 한 번 알려 준다"); js(pg, '[data-win] [data-k="go"]'); tip("쓸 카드 20장"); js(pg, '[data-k="auto"]'); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud")
+    for t in ("부문 살펴보기", "모으면 터져요", "돈이 모자라면"): tip(t)
+    need(True, "SCN-12 새 단추(렌즈·집적·차입)를 처음 볼 때 한 번씩"); pg.wait_for_timeout(400); need(vis(pg, ".guide"), "SCN-14 다른 과제에서도 「지금 할 일」")
+    js(pg, '.corner [data-k="help"]'); pg.wait_for_timeout(200); need(pg.locator(".helpwin .gloss div").count() >= 6, "SCN-12 「?」를 누르면 하는 법"); js(pg, '.helpwin [data-k="back"]')
+    js(pg, '.corner [data-k="set"]'); js(pg, '.setwin [data-ql="0"]'); need(S(pg, "map.quality.mode") == 0, "SCN-11 설정에서 화질을 고른다"); js(pg, '.setwin [data-k="help"]'); js(pg, '.setwin [data-k="back"]'); pg.wait_for_timeout(500)
+    need(not vis(pg, ".guide") and not vis(pg, ".coach"), "SCN-14 도움말을 끄면 사라진다")
+    js(pg, '.corner [data-k="set"]'); js(pg, '.setwin [data-k="replay"]'); js(pg, '.setwin [data-k="back"]'); pg.wait_for_selector(".coach", timeout=20000); need("부문" in pg.inner_text(".coach"), "SCN-12 「따라 하기 다시」를 누르면 처음부터 다시 알려 준다")
+    n = pg.evaluate("(async () => { const r = __sim.map.renderer, f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; await new Promise((x) => setTimeout(x, 1500)); r.render = f; return n; })()"); print("   가만히 1.5초 동안 그린 장수", n)
+    b.close()
+
 def mobile(p):
     print("SCN-09 휴대폰"); b, pm = page(p, 390, 760, "#task=t3&seed=5", has_touch=True, is_mobile=True)
     over = lambda sel: pm.evaluate("""(sel) => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 2 || r.left < -2 || r.bottom > innerHeight + 2); }).map(e => e.className)""", sel)
@@ -214,7 +260,6 @@ def mobile(p):
     bad = over(".hud, .hand, .act, .lens, .feed"); need(not bad, f"SCN-09 휴대폰에서 화면 밖으로 나가는 것 없음 {bad}"); need(vis(pm, ".hand .card") and vis(pm, '[data-k="adv"]'), "SCN-09 손패와 진행 단추가 보인다")
     need(pm.evaluate("(() => { const h = document.querySelector('.hand'); return h.scrollWidth > h.clientWidth; })()"), "SCN-09 손패는 옆으로 밀어 본다"); need(place_one(pm, "rowhouse"), "SCN-09 휴대폰에서도 놓는다"); need(not over(".stagebox, .act"), "SCN-09 이번 계획 상자가 화면 안"); b.close()
 
-t0 = time.time()
 with sync_playwright() as p: globals()[PART](p)
 need(not errs, f"화면 오류 없음 {errs}")
 print(f"통과 {len(OK)} · 실패 {len(FAILS)} · {time.time() - t0:.0f}초")

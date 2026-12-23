@@ -6,7 +6,7 @@ import { calm } from "./base.js";
 export function createFx(canvas, audio) {
   const fc = canvas.getContext("2d");
   let W = 0, H = 0;
-  const DPR = Math.min(2, devicePixelRatio || 1);
+  const DPR = Math.min(1.5, devicePixelRatio || 1);
   const resize = () => { W = innerWidth; H = innerHeight; canvas.width = W * DPR; canvas.height = H * DPR; fc.setTransform(DPR, 0, 0, DPR, 0, 0); };
   addEventListener("resize", resize); resize();
 
@@ -31,10 +31,10 @@ export function createFx(canvas, audio) {
   const sparkle = (x, y, c = "#ffcf4a", n = 24) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3; P.push({ k: "spark", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, c, life: 30 + Math.random() * 20, max: 50, s: 2, tw: true }); } };
   const coins = (x = W / 2, y = H * 0.45, n = 100) => { for (let i = 0; i < n; i++) P.push({ k: "spark", x: x + (Math.random() - 0.5) * 120, y, vx: (Math.random() - 0.5) * 14, vy: -6 - Math.random() * 9, c: ["#ffcf4a", "#ffe58a", "#ff9f1c"][i % 3], life: 90 + Math.random() * 40, max: 130, s: 4 + Math.random() * 3 }); };
 
-  let dirty = false;
+  let dirty = false; canvas.style.display = "none"; // 연출이 없을 때는 빈 판을 화면에 얹지 않는다(SCN-11)
   (function tick() {
-    if (!P.length) { if (dirty) { fc.clearRect(0, 0, W, H); dirty = false; } return requestAnimationFrame(tick); }
-    dirty = true;
+    if (!P.length) { if (dirty) { fc.clearRect(0, 0, W, H); dirty = false; canvas.style.display = "none"; } return requestAnimationFrame(tick); }
+    if (!dirty) { dirty = true; canvas.style.display = ""; }
     fc.clearRect(0, 0, W, H);
     fc.globalCompositeOperation = "lighter";
     for (let i = P.length - 1; i >= 0; i--) {
