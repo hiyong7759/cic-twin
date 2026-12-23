@@ -11,6 +11,7 @@ import { createSky } from "./sky.js";
 import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
 import { createApp } from "./game/ui/app.js";
+import { createPace } from "./game/ui/pace.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
@@ -23,7 +24,8 @@ const QK = "cic-sim-quality", store = { get: () => { try { return JSON.parse(loc
 const gpuName = () => { try { const g = renderer.getContext(), x = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ""; } };
 const guess = () => { const g = gpuName(); if (/SwiftShader|llvmpipe|Basic Render/i.test(g) || navigator.hardwareConcurrency <= 2) return 0; return !phone && /NVIDIA|GeForce|RTX|GTX|Radeon (RX|Pro)|Apple M\d/i.test(g) ? 2 : 1; };
 const quality = { mode: store.get().mode ?? "auto", level: 0 };          // mode: auto | 0 | 1 | 2
-quality.level = quality.mode === "auto" ? (store.get().auto ?? guess()) : quality.mode;
+const best = guess(); let pace = createPace({ ...store.get().pace, level: store.get().pace?.level ?? best, best });   // 저절로 맞추는 셈은 pace.js 한 곳
+quality.level = quality.mode === "auto" ? pace.level : quality.mode;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;                                   // 해가 움직이지 않으므로 건물이 바뀔 때만 다시 만든다
 const scene = new THREE.Scene();
@@ -103,13 +105,10 @@ function applyQuality() {
   dprNow = 0; setDpr(q.rest); touch(0, true);
 }
 /** 설정에서 고른 화질: auto | 0 낮음 | 1 보통 | 2 높음 */
-function setQuality(mode) { quality.mode = mode; quality.level = mode === "auto" ? guess() : mode; store.set(mode === "auto" ? { mode } : { ...store.get(), mode }); applyQuality(); }
-let slow = 0, seenF = 0;
-function measure(dt) {                                                   // 움직이는 장마다 부른다. 30장 평균이 30ms(초당 33장)를 넘으면 한 단계 내린다
-  if (quality.mode !== "auto" || quality.level === 0 || dt > 400) return;
-  slow += dt; if (++seenF < 30) return;
-  if (slow / seenF > 30) { quality.level--; store.set({ ...store.get(), mode: "auto", auto: quality.level }); applyQuality(); }
-  slow = seenF = 0;
+function setQuality(mode) { quality.mode = mode; if (mode === "auto") pace = createPace({ level: best, best }); quality.level = mode === "auto" ? pace.level : mode; store.set(mode === "auto" ? { mode } : { ...store.get(), mode }); applyQuality(); }
+function measure(dt) {                                                   // 움직이는 장마다 부른다
+  if (quality.mode !== "auto" || !pace.feed(dt)) return;
+  store.set({ mode: "auto", pace: pace.state }); if (quality.level !== pace.level) { quality.level = pace.level; applyQuality(); }
 }
 function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dprNow = 0; setDpr(LEVELS[quality.level].rest); touch(); }
 addEventListener("resize", resize); applyQuality(); resize();
@@ -308,7 +307,8 @@ renderer.setAnimationLoop((t) => {
   if (orbiting() && t - lastDraw < 30) return;                             // 첫 화면에서 도는 동안은 초당 30장이면 된다
   const q = LEVELS[quality.level];
   if (moved) restAt = t + 140;
-  if (live && (moved || t < restAt)) { setDpr(q.move); if (moved && !orbiting()) measure(dt); } else setDpr(q.rest);
+  if (moved && orbiting()) setDpr(quality.level ? q.rest : 1);                 // 첫 화면은 초당 30장만 그리므로 그만큼 또렷하게 — 첫인상이다
+  else if (live && (moved || t < restAt)) { setDpr(q.move * (quality.mode === "auto" ? pace.scale : 1)); if (moved) measure(dt); } else setDpr(q.rest);
   still = !live && t >= restAt; anim += Math.min(50, t - lastDraw); lastDraw = t;
   tiles.frame();
   const gx = Math.round(c.x / 600) * 600, gz = Math.round(c.z / 600) * 600;  // 그림자 범위는 600m 씩만 따라온다
