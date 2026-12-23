@@ -310,8 +310,8 @@ with sync_playwright() as p:
     # ── 새 판 알림 ──
     page.route("**/ver.json", lambda r: r.fulfill(json={"v": "new"})); js(PICK % "여기서") if js("!document.querySelector('#menu').hidden") else None
     key("Escape"); quiet = "새 판" not in js("document.querySelector('#menu').textContent"); key("Escape")
-    js("document.querySelector('meta[name=ver]').content = 'old'"); js(SEE); told = until("[...document.querySelectorAll('#toasts div')].some(e => e.textContent.includes('새 판'))", 20); key("Escape")
-    check("새 판이 올라오면 한 번 알리고 메뉴에 다시 열기가 생김", quiet and told and "새 판으로 다시 열기" in js("document.querySelector('#menu').textContent"), (quiet, told)); key("Escape")
+    js("window.__dungeon.ver.gap = 0; document.querySelector('meta[name=ver]').content = 'old'"); js(SEE); time.sleep(0.5); once = js("window.__dungeon.ver.fresh"); told = until("[...document.querySelectorAll('#toasts div')].some(e => e.textContent.includes('새 판'))", 20); key("Escape")
+    check("새 판이 올라오면 한 번 알리고 메뉴에 다시 열기가 생김", quiet and not once and told and "새 판으로 다시 열기" in js("document.querySelector('#menu').textContent"), (quiet, once, told)); key("Escape")
 
     # ── 물건이 많은 가방 ──
     js("(() => { window.__bag = structuredClone(window.__dungeon.state.gear.bag); window.__dungeon.patch(s => { const a = s.gear.arm || s.gear.bag[0]; for (let i = 0; i < 40; i++) s.gear.bag.push({ ...structuredClone(a), id: 'many' + i, slot: ['arm', 'skin', 'nerve'][i % 3], chips: [], lock: false }); s.credit = 128480; return s; }); })()"); frames(); key("i"); time.sleep(0.3)

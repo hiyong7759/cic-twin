@@ -67,7 +67,7 @@ async function boot() {
   const [coef, city] = await Promise.all([fetch('./data/coef.json').then((r) => r.json()), fetch('./data/city.json').then((r) => r.json())]);
   ctx = makeCtx(coef, city);
   view = new View($('#view'), $('#over'), $('#minimap'));
-  window.__dungeon = { get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
+  window.__dungeon = { ver, get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
   loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); loading.set(100);
   onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
@@ -183,12 +183,13 @@ async function keepAwake() {
 }
 setInterval(keepAwake, 2000);
 // 켜 둔 사이 새 판이 올라오면 알린다. 싸우는 중에는 말하지 않고, 다시 여는 것은 언제나 플레이어가 고른다
-const ver = { fresh: false, told: false, at: -1e9 };
+// 올라오는 몇 초 동안은 옛 파일과 새 파일이 섞여 오므로, 1분 사이를 두고 같은 새 번호를 두 번 봐야 새 판으로 친다
+const ver = { fresh: false, told: false, at: -1e9, seen: '', gap: 6e4 };
 async function checkVer() {
-  const mine = $('meta[name="ver"]')?.content, now = performance.now(); if (!mine || ver.fresh || document.hidden || now - ver.at < 6e4) return; ver.at = now;
-  try { const r = await fetch('./ver.json', { cache: 'no-store' }), j = r.ok && await r.json(); if (typeof j?.v === 'string' && j.v !== mine) { ver.fresh = true; if (menu.on) menu.paint(); } } catch { /* 인터넷이 끊겼으면 다음에 */ }
+  const mine = $('meta[name="ver"]')?.content, now = performance.now(); if (!mine || ver.fresh || document.hidden || now - ver.at < ver.gap) return; ver.at = now;
+  try { const r = await fetch('./ver.json', { cache: 'no-store' }), j = r.ok && await r.json(); if (typeof j?.v !== 'string') return; if (j.v !== mine && j.v === ver.seen) { ver.fresh = true; if (menu.on) menu.paint(); } ver.seen = j.v === mine ? '' : j.v; } catch { /* 인터넷이 끊겼으면 다음에 */ }
 }
-setInterval(() => { if (performance.now() - ver.at > 3e5) checkVer(); if (ver.fresh && !ver.told && state?.mode === 'field' && !menu.on) { ver.told = true; toast('새 판이 나왔다 — 메뉴 {esc} 에서 다시 열면 이어진다'); } }, 2000);
+setInterval(() => { if (performance.now() - ver.at > (ver.seen ? ver.gap : 3e5)) checkVer(); if (ver.fresh && !ver.told && state?.mode === 'field' && !menu.on) { ver.told = true; toast('새 판이 나왔다 — 메뉴 {esc} 에서 다시 열면 이어진다'); } }, 2000);
 const verRow = () => ver.fresh && { name: '새 판으로 다시 열기', cls: 'big', note: '게임이 새로 고쳐졌다. 저장하고 다시 열면 하던 데서 이어진다.', run: async () => { leaving = true; if (state) await writeSave(state); location.reload(); } };
 // 그래픽이 끊기면(드라이버 갱신·메모리 부족·잠자기) 화면이 검게 멎는다. 바로 저장하고 까닭과 다시 여는 단추를 보인다
 $('#view').addEventListener('webglcontextlost', (e) => {
