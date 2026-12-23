@@ -5,9 +5,9 @@
 """
 import os, sys
 from playwright.sync_api import sync_playwright
+from dungeon_soft import ARGS, SOFT, lite
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
-SOFT = sys.platform != 'darwin' or bool(os.environ.get('QA_SOFT'))   # 그래픽 장치 없이 그리는 곳(깃허브). 맥에서 QA_SOFT=1 이면 그 상태를 흉내 낸다
 bad = []
 
 
@@ -24,9 +24,10 @@ PICK = """()=>{const c=__dungeon.ctx.city,P=__dungeon.state.places,o=[[],[]];for
   if(c.open(d[0]+d[2]*3,d[1]+d[3]*3,1)&&c.at(d[0]-d[2]*4,d[1]-d[3]*4)===b.id+2)Math.abs(d[3])>.5&&o[d[3]>0?0:1].push([r,...d,b.id]);}return o.map(l=>l.sort((a,b)=>a[0]-b[0])[0])}"""
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if SOFT else ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
+    b = p.chromium.launch(args=ARGS)
     pg = b.new_page(viewport={'width': 640, 'height': 360} if SOFT else {'width': 1280, 'height': 720})
     pg.set_default_timeout(180000)
+    if SOFT: pg.add_init_script(lite(10))
     err = []
     pg.on('pageerror', lambda e: err.append(str(e)))
     pg.on('console', lambda m: err.append(m.text[:200]) if m.type == 'error' else None)

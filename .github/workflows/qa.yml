@@ -48,6 +48,7 @@ jobs:
           echo "서버가 뜨지 않았습니다"; cat /tmp/serve.log; exit 1
       - name: 회귀 검수
         run: ./scripts/qa/run_all.sh ${{ matrix.group }}
+        env: { PYTHONUNBUFFERED: "1" }   # 도는 중에도 어디까지 왔는지 로그에 보이게
       # 실패했을 때 무엇이 어떻게 보였는지 눈으로 보려고 그림만 올린다(GLB 80MB 는 뺀다)
       - name: 실패하면 스크린샷 올리기
         if: failure()
