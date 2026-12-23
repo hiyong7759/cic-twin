@@ -1,4 +1,5 @@
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>NEON-V 구역과 러너</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="던전 게임 1장 시안. 네온 사이버펑크 미래 도시 한 구역과 몸을 개조한 러너 캐릭터를 three.js 로 돌려 보는 3D 미리 보기. 도시는 돌려 보고 시점을 고르고, 러너는 걷기·달리기와 팔·피부·골격·신경 부품을 갈아 끼워 본다.">
@@ -32,6 +33,7 @@ button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 .note { color: var(--dim); font-size: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; backdrop-filter: blur(6px); }
 #bPanel { margin-bottom: 8px; }
+#fps { margin-left: 10px; font-size: 13px; color: var(--fg); text-shadow: 0 0 4px #000, 0 1px 2px #000; }
 body.fold .panel { display: none !important; }
 .panel .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .panel .lab { color: var(--dim); min-width: 5.2em; font-size: 12px; }
@@ -55,7 +57,7 @@ body.fold .panel { display: none !important; }
 </div>
 
 <div class="bar bottom">
-  <button id="bPanel" aria-pressed="false">조작판</button>
+  <button id="bPanel" aria-pressed="false">조작판</button><span id="fps" aria-live="off"></span>
   <div class="panel" id="cityUI">
     <div class="grp" id="gCity"><span class="lab">도시</span>
       <button data-city="" aria-pressed="true">새로 지은 도시</button>
@@ -77,7 +79,6 @@ body.fold .panel { display: none !important; }
       <button id="bFar" aria-pressed="true">먼 배경</button>
       <button id="bSpin" aria-pressed="false">천천히 돌기</button>
       <button id="bDay" aria-pressed="false">낮 (조명 끔)</button>
-      <span class="note" id="fps" aria-live="off"></span>
     </div>
   </div>
   <div class="panel" id="runnerUI">
@@ -408,7 +409,7 @@ function setMode(m) {
 }
 let bBloomOn = true;
 const fold = (v) => { document.body.classList.toggle("fold", v); $("#bPanel").setAttribute("aria-pressed", !v); };
-$("#bPanel").onclick = () => fold(!document.body.classList.contains("fold")); fold(false);
+$("#bPanel").onclick = () => fold(!document.body.classList.contains("fold")); fold(PHONE);      // 휴대폰에서는 조작판이 화면 절반을 가려 접은 채 시작한다
 $("#tabCity").onclick = () => { setMode("city"); msg.hidden = true; }; $("#tabRunner").onclick = () => { setMode("runner"); if (!runner) { if (!runnerFail) msg.textContent = "러너 불러오는 중…"; msg.hidden = false; } };
 document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
 document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
