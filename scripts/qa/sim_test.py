@@ -165,7 +165,7 @@ def plan(p):
     need(pg.locator(".hud .res").count() >= 3, "SCN-03 자원(달·남은 개월·돈·인구)"); need(vis(pg, ".hud .goal .gl"), "SCN-13 목표까지 얼마나 왔는지")
     need(pg.locator(".lensb").count() == 7 + 3, "SCN-03 렌즈(켜진 부문 + 인구 + 돈 + 집적)"); need(pg.locator(".hand .card").count() == 20, "SCN-03 손패 = 덱")
     need(vis(pg, ".bubble"), "RPT-06 부족한 부문을 말풍선으로 권한다")
-    js(pg, '.lensb[data-l="housing"]'); pg.wait_for_timeout(400); need(vis(pg, ".lenspanel") and "76%" in pg.inner_text(".lenspanel"), "SCN-03 ⓑ 렌즈를 켜면 숫자 판"); pg.screenshot(path=f"{OUT}/4_lens.png")
+    js(pg, '.lensb[data-l="housing"]'); pg.wait_for_timeout(400); need(vis(pg, ".lenspanel") and "76%" in pg.inner_text(".lenspanel"), "SCN-03 ⓑ 렌즈를 켜면 숫자 판"); need(0 < pg.locator(".hand .card").count() < 20, "SCN-03 부문 렌즈를 켜면 손패가 그 부문 카드만 펼쳐진다"); pg.screenshot(path=f"{OUT}/4_lens.png")
     js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(200); need(vis(pg, '.lenspanel [data-k="bor"]'), "SCN-04 돈 렌즈에서 차입·상환")
     c0 = S(pg, "state.cash"); js(pg, '[data-k="bor"]'); pg.wait_for_timeout(200); need(S(pg, "state.cash") - c0 == 500 and S(pg, "state.debt") == 500, "FIN-03 차입은 바로 금고로"); js(pg, '.lenspanel [data-k="rep"]'); pg.wait_for_timeout(150); need(S(pg, "state.debt") == 0, "FIN-03 상환")
     js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(200); need(not vis(pg, ".lenspanel"), "SCN-03 렌즈를 다시 누르면 접힌다")

@@ -244,10 +244,12 @@ export async function createApp(map, data) {
   function focusSector(s) { if (F("lens")) setLens(s); hud.querySelectorAll(".hand .card").forEach((e) => e.classList.toggle("glow", (card(e.dataset.id).w[s] ?? 0) > 0)); }
 
   // ---------- 손패 ----------
+  const st0 = () => S().deck;
   function renderHand() {
-    const H = Q("hand"), st = S(), n = st.deck.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...st.deck].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef); H.innerHTML = "";
+    const only = SEC[lens] && !pick ? st0().filter((id) => card(id).w?.[lens] > 0 || card(id).effect?.sectors?.includes(lens)) : [], show = only.length ? only : st0(); // 부문 렌즈를 켜면 그 부문 카드만 펼친다(SCN-03)
+    const H = Q("hand"), st = S(), n = show.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...show].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef); H.innerHTML = "";
     const small = innerWidth <= 700, cw = small ? 72 : 98, room = innerWidth - (small ? 16 : 288), gap = Math.min(cw * 1.04, (room - cw) / Math.max(1, n - 1)), mid = small ? innerWidth / 2 : Math.min(innerWidth / 2, innerWidth - 252 - ((n - 1) * gap + cw) / 2);
-    H.style.setProperty("--cw", cw + "px"); const roll = small && n > 5, at = H.scrollLeft; H.classList.toggle("scroll", roll); // 휴대폰에서는 부채꼴 대신 옆으로 민다
+    H.style.setProperty("--cw", cw + "px"); const roll = small && n > 5, at = H.scrollLeft; H.classList.toggle("scroll", roll); H.classList.toggle("tight", !small && gap < cw * 0.8); // 휴대폰에서는 부채꼴 대신 옆으로 민다
     ids.forEach((id, i) => {
       const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
       const cost = c.cost == null ? 0 : c.cost * 0.7, done = c.kind === "policy" && stagedState.policies[id];
@@ -396,8 +398,9 @@ export async function createApp(map, data) {
   // [확정]: 돈이 나가고 공사가 시작된다 — 작은 연출
   function commit() {
     if (!staged.length || busy || telling) return; const acts = staged; staged = []; cancelPick(false);
-    const r = step(run, { t: "commit", actions: acts }); saveRun(run); restage(); world.showPlan([]); world.sync(S(), true); audio.play("commit"); let k = 0;
-    r.results.forEach((x, i) => { if (!x.ok) return; const a = acts[i], id = a.blockId, p = id && world.near(id); setTimeout(() => { if (p) { fx.dust(p[0], p[1], 18); fx.sparkle(p[0], p[1], "#6ee7a0", 26); fx.floaty("착공", p[0], p[1] - 20, "#3ddc91", 22); } else { fx.sparkle(innerWidth / 2, innerHeight / 2, "#ffcf4a", 40); fx.floaty(`${actName2(a)} ${a.type === "event" ? "+" + fmt(x.preview.score) : "시행"}`, innerWidth / 2, innerHeight * 0.45, "#ffcf4a", 26); audio.play("good"); } }, k++ * 170); });
+    const r = step(run, { t: "commit", actions: acts }); saveRun(run); restage(); world.showPlan([]); world.sync(S(), true); audio.play("commit"); let k = 0; const said = []; // 가까이 붙은 착공은 글자를 한 번만(여러 개면 몇 건인지)
+    r.results.forEach((x, i) => { const a = acts[i], p = x.ok && a.blockId && world.near(a.blockId); if (!p) return; const g = said.find((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < 110); if (g) g.n++; else said.push({ i, p, n: 1 }); });
+    r.results.forEach((x, i) => { if (!x.ok) return; const a = acts[i], id = a.blockId, p = id && world.near(id), g = said.find((o) => o.i === i); setTimeout(() => { if (p) { fx.dust(p[0], p[1], 18); fx.sparkle(p[0], p[1], "#6ee7a0", 26); if (g) fx.floaty(g.n > 1 ? `착공 ${g.n}` : "착공", p[0], p[1] - 20, "#3ddc91", 22); } else { fx.sparkle(innerWidth / 2, innerHeight / 2, "#ffcf4a", 40); fx.floaty(`${actName2(a)} ${a.type === "event" ? "+" + fmt(x.preview.score) : "시행"}`, innerWidth / 2, innerHeight * 0.45, "#ffcf4a", 26); audio.play("good"); } }, k++ * 170); });
     render();
   }
   const actName2 = (a) => (a.cardId ? card(a.cardId).name : "철거");
