@@ -464,9 +464,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
   }
   // 큰 지도 옆의 기호 풀이
   mapKey(x, y) {
-    const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물']];
+    const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문(90초 폭주)'], ['ring', '지금은 벅찬 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물']];
     g.fillStyle = 'rgba(8,4,24,.86)'; g.fillRect(x, y, 206, L.length * 24 + 18); g.strokeStyle = '#4a3a90'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, 205, L.length * 24 + 17); g.font = `600 13px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    L.forEach(([c, t], i) => { const cy = y + 21 + i * 24; if (c === 'way') { g.strokeStyle = '#ff8ef0'; g.lineWidth = 3; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(x + 10, cy); g.lineTo(x + 30, cy); g.stroke(); g.setLineDash([]); } else { g.fillStyle = c; g.beginPath(); g.arc(x + 20, cy, 5, 0, 7); g.fill(); } g.fillStyle = '#e6e4ff'; g.fillText(t, x + 40, cy); });
+    L.forEach(([c, t], i) => { const cy = y + 21 + i * 24; if (c === 'way') { g.strokeStyle = '#ff8ef0'; g.lineWidth = 3; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(x + 10, cy); g.lineTo(x + 30, cy); g.stroke(); g.setLineDash([]); } else if (c === 'ring') { g.strokeStyle = '#8f7fc8'; g.lineWidth = 1.5; g.beginPath(); g.arc(x + 20, cy, 5.5, 0, 7); g.stroke(); } else { g.fillStyle = c; g.beginPath(); g.arc(x + 20, cy, 5, 0, 7); g.fill(); } g.fillStyle = '#e6e4ff'; g.fillText(t, x + 40, cy); });
     g.textAlign = 'center';
   }
   // 찍은 곳: 도시 위에 흰 마름모와 남은 거리를 띄운다
@@ -608,8 +608,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       for (const r of gatesOf(s)) { if (!r.found && r !== nr) continue; let [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y)); if (alpha === 1 && r !== nr && Math.hypot(x - W / 2, y - H / 2) > W / 2) continue;   // 지도 밖의 문은 가장 가까운 것만 가장자리에
        
         if (alpha === 1) { const dx = x - W / 2, dy = y - H / 2, q = Math.min(1, (W / 2 - 8) / (Math.hypot(dx, dy) || 1)); cx = W / 2 + dx * q; cy = H / 2 + dy * q; }   // 둥근 미니맵: 먼 균열은 테두리 안쪽에 점으로
-        g.fillStyle = r.found || alpha === 1 ? '#ff2bd6' : 'rgba(255,43,214,.45)'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill();
-        if (alpha < 1 && r.found) { this.mapRifts.push({ id: r.id, x: ox + cx, y: oy + cy }); g.globalAlpha = 1; g.strokeStyle = hot === r.id ? '#ffffff' : '#ff8ef0'; g.lineWidth = hot === r.id ? 3 : 1.5; g.beginPath(); g.arc(cx, cy, hot === r.id ? 13 : 10, 0, 7); g.stroke(); g.globalAlpha = alpha; } }
+        const hard = alpha < 1 && r.kind && fitOf(s, ctx, r.tier) === '벅참';   // 큰 지도에서 지금 힘에 벅찬 문은 속이 빈 표시(CTY-06: 등급은 보이되 막지 않는다)
+        g.fillStyle = hard ? '#1a0f3c' : r.found || alpha === 1 ? '#ff2bd6' : 'rgba(255,43,214,.45)'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill();
+        if (alpha < 1 && r.found) { this.mapRifts.push({ id: r.id, x: ox + cx, y: oy + cy }); g.globalAlpha = 1; g.strokeStyle = hot === r.id ? '#ffffff' : hard ? '#8f7fc8' : '#ff8ef0'; g.lineWidth = hot === r.id ? 3 : 1.5; g.beginPath(); g.arc(cx, cy, hot === r.id ? 13 : 10, 0, 7); g.stroke(); g.globalAlpha = alpha; } }
       for (const bd of c.buildings) {
         if (alpha < 1 ? !s.surveyed[bd.id] : len2(bd.c[0] - rx, bd.c[1] - ry) > span * span) continue;   // 큰 지도에는 조사하다 만 건물만(전부 찍으면 지도를 덮는다)
         const got = s.surveyed[bd.id] || 0, n = ctx.C['fld.boxes'];
@@ -634,9 +635,9 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       g.beginPath(); g.moveTo(7, 0); g.lineTo(-4.5, 4.5); g.lineTo(-2, 0); g.lineTo(-4.5, -4.5); g.closePath(); g.stroke(); g.fill(); g.restore(); }
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       const put = [];                                       // 이름이 지도 밖으로 잘리지 않게 안으로 밀고, 서로 겹치면 위로 쌓는다
-      for (const r of gatesOf(s)) { if (!r.found) continue; const [x, y] = P(r.x, r.y), tx = gateName(r); if (x < 0 || y < 0 || x > W || y > H) continue;
+      for (const r of gatesOf(s)) { if (!r.found) continue; const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
         const hw = g.measureText(tx).width / 2 + 4, lx = Math.max(hw, Math.min(W - hw, x)); let ly = Math.max(16, y - 14); for (let i = 0; i < 8; i++) { const o = put.find((q) => Math.abs(q[0] - lx) < q[2] + hw && Math.abs(q[1] - ly) < 14); if (!o) break; ly = o[1] - 14; } put.push([lx, ly, hw]);
-        g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, lx, ly); g.fillStyle = '#ff8ef0'; g.fillText(tx, lx, ly); }
+        g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, lx, ly); g.fillStyle = hot ? '#ffffff' : fit === '벅참' ? '#a99dd8' : '#ff8ef0'; g.fillText(tx, lx, ly); }
       if (this.mapZ >= 4) for (const n of npcSpots(ctx)) { const [x, y] = P(n.x, n.y); g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.name, x, y - 8); g.fillStyle = '#ffc48a'; g.fillText(n.name, x, y - 8); } }   // 당겨 보면 사람 이름도
     g.restore();
   }

@@ -183,6 +183,11 @@ with sync_playwright() as p:
     s0 = js(SEE); js(SET % "{ hMap: false, hGoal: false, hMenu: false, hWay: 'mark' }"); frames(); page.wait_for_timeout(200); s1 = js(SEE); js(SET % "{ hMap: true, hGoal: true, hMenu: true, hWay: 'on' }"); frames(); page.wait_for_timeout(200)
     check("작은 지도·목표 글·창 단추·길 화살표를 따로 끄고 켤 수 있음", all(s0) and not any(s1) and js(SEE) == s0, (s0, s1))
 
+    # ── 큰 지도에서 내 힘에 맞는 문 알아보기 ──
+    key("Tab"); frames(); frames()
+    seen = js("(() => new Promise(done => { const g = window.__dungeon.view.og, f = g.fillText, L = []; g.fillText = function (t, ...a) { L.push(t); return f.call(this, t, ...a); }; window.__dungeon.view.hoverRift = null; requestAnimationFrame(() => requestAnimationFrame(() => { g.fillText = f; done(L); })); }))()")
+    doors = [t for t in seen if "등급 · " in t]; check("큰 지도의 문에 등급과 여유·알맞음·벅참이 보임", any("벅참" in t for t in doors) and any("여유" in t or "알맞음" in t for t in doors) and "지금은 벅찬 문" in seen, doors[:6]); key("Tab"); frames()
+
     # ── 마우스 표시 ──
     CUR = "(() => { const c = getComputedStyle(document.querySelector('#view')).cursor, m = c.match(/width%3D%22(\\d+)%22/); return [c.split(',').pop().trim(), m ? +m[1] : 0]; })()"; c0 = js(CUR)
     js("window.__o = import('/dungeon/options.js')"); js("(async () => (await window.__o).setOpt('cur', 'huge'))()"); c1 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'sys'))()"); c2 = js(CUR); js("(async () => (await window.__o).setOpt('cur', 'mid'))()")
