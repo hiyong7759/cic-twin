@@ -7,7 +7,7 @@ import { makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave,
 import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
-import { MANUAL, GROUPS, COACH } from './manual.js';
+import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
 import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
@@ -138,7 +138,9 @@ function firstHint() {   // 처음 한 번만: 조작을 모르는 사람이 막
   const k = (n) => MANUAL.find((m) => m.name === n);
   toast(dev.pad ? '{ls} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {esc} 메뉴' : `${k('이동').kb.join('')} 이동 · 싸움터에서 기본 공격은 저절로 · {dodge} 구르기 · {help} 도움말 (컨트롤러도 됩니다)`, 'mag');
 }
-function enterPlay() { loadMark(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+// 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
+function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
+function enterPlay() { askKeep(); loadMark(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -1490,8 +1492,13 @@ function tipEl(t) {
   if (bd.lastChild?.className === 'sep') bd.lastChild.remove();
   e.append(bd); return e;
 }
+// 설명에 나온 낱말의 뜻을 아래에 붙인다(셋까지) — 처음 보는 말 때문에 도움말을 따로 찾지 않게(CBT-10)
+function wordsIn(tip, title) {
+  if (!ctx) return; const text = tip.querySelector('.bd').textContent, L = Object.entries(WORDS(ctx.C)).map(([w, x]) => [w, x, text.indexOf(w)]).filter((q) => q[2] >= 0 && !title.includes(q[0])).sort((a, b) => a[2] - b[2]).slice(0, 3);
+  if (L.length) tip.append(el('dl', { class: 'words' }, ...L.flatMap(([w, x]) => [el('dt', {}, w), el('dd', {}, x)])));
+}
 function showTip(t, anchor) {
-  const tip = $('#tip'); tip.replaceChildren(...tipEl(t).childNodes); tip.hidden = false;
+  const tip = $('#tip'); tip.replaceChildren(...tipEl(t).childNodes); wordsIn(tip, t.head[0]); tip.hidden = false;
   const r = anchor.getBoundingClientRect(), { width: w, height: h } = tip.getBoundingClientRect();   // 배율이 든 화면 자리로 셈하고, 넣을 때 배율로 나눈다
   let x = r.left + r.width / 2 - w / 2, y = r.top - h - 8;
   if (y < 8) y = r.bottom + 8;

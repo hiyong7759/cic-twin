@@ -141,6 +141,7 @@ with sync_playwright() as p:
     js(SET % 0); js(f"({ITEM % 'zz'}).dispatchEvent(new MouseEvent('mouseenter'))"); frames()
     tip = js("(() => { const a = document.querySelector('#tip'), b = document.querySelector('#tip2'), r = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return [a.hidden, b.hidden, b.textContent.startsWith('지금 낀 것'), q.right <= r.left || r.right <= q.left]; })()")
     check("가방 부품을 가리키면 지금 낀 것이 옆에 나란히 뜸", tip == [False, False, True, True], tip)
+    check("설명 속 낱말의 뜻이 아래에 붙음", js("[...document.querySelectorAll('#tip .words dt')].some(e => e.textContent === '강도') && !document.querySelector('#tip2 .words')"), js("document.querySelector('#tip').textContent"))
     check("강화 안내의 키가 이동 키로 잘못 보이지 않음", js("[...document.querySelectorAll('#tip .bd div')].some(e => e.textContent.startsWith('Shift+클릭 강화'))"), js("document.querySelector('#tip').textContent"))
     over = js("(() => { const a = document.querySelector('#gains').getBoundingClientRect(), b = document.querySelector('#panelR').getBoundingClientRect(); return a.width > 0 && a.right > b.left; })()"); check("주운 물건 알림이 가방을 가리지 않음", not over)
     if os.environ.get("SHOT11"): page.screenshot(path=os.environ["SHOT11"])

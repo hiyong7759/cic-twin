@@ -445,3 +445,4 @@ body.onmenu #coach { visibility: hidden; } body.onmenu #toasts { z-index: 46; }
 /* 처음 맞추기: 검은 바탕 위의 밝기 무늬 */
 .shades { display: flex; gap: 14px; margin: 0 16px 14px; padding: 16px 18px 12px; background: #000; border: 1px solid #3a2c74; }
 .shades span { display: grid; justify-items: center; gap: 12px; width: 96px; font-size: 13px; color: #a79fd6; } .shades i { width: 34px; height: 34px; transform: rotate(45deg); }
+.tip .words { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding: 8px 16px 10px; border-top: 1px solid #2c2058; background: rgba(25,16,62,.55); font-size: 12px; text-align: left; } .tip .words dt { color: var(--cya); font-weight: 700; } .tip .words dd { margin: 0; color: #a59dd0; }
