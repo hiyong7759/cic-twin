@@ -125,7 +125,7 @@ class Room:
                 z0 = end = p.y; deep = int(n.dot(d) < 0)
                 for _k in range(24):
                     ok, p, n, *_ = sc.ray_cast(dg, p + d * .0015, d)
-                    if not ok or p.y - end > (THICK if deep and n.dot(d) > 0 else .10): break      # 들어간 뒤 나오는 면까지는 속, 그 밖에 10 cm 넘게 비면 다른 물건
+                    if not ok or p.y - end > ((THICK if n.dot(d) > 0 else .45) if deep else .10): break      # 들어간 뒤 나오는 면까지는 속(속에 박힌 쇠관을 먼저 만나는 것도 45 cm 까지), 그 밖에 10 cm 넘게 비면 다른 물건
                     end = p.y; deep = max(0, deep + (1 if n.dot(d) < 0 else -1))      # 겹쳐 박힌 것(등받이 속 쇠관)을 빠져나와도 바깥 것의 속이면 끝이 아니다
                 Z[y, x, 0] = min(1, max(0, z0 / RD_)); Z[y, x, 1] = min(1, math.ceil(math.sqrt(min(1, (end - z0) / THICK)) * 21) / 21)      # 제곱근으로 21단계: 의자 다리는 mm, 큰 가구는 10 cm 단위(85단계로 늘려도 화면은 같았다)
         G = np.stack([np.roll(np.roll(Z[..., 1], u, 0), v, 1) for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)]); near = np.stack([np.abs(np.roll(np.roll(Z[..., 0], u, 0), v, 1) - Z[..., 0]) * RD_ < .08 for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)])      # 같은 깊이의 이웃 스물다섯 점의 가운데값: 겹친 면에서 생긴 점박이를 없앤다(가장자리가 톱니가 되고 파일도 커진다)
