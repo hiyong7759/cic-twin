@@ -698,7 +698,7 @@ function handleFx(fx) {
       case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(); break;
       case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
-      case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${TRAIT_ATTR[f.trait]}이 잘 듣는다)`); break;
+      case 'reveal': toast(`성질 알아냄: ${f.kind} — ${f.trait}(${goodFor(f.trait)})`); break;
       case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다', true, 'skill', skillArtName(f.id)); break;
       case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
       case 'box': { const n = boxesOf(ctx, state.seed, f.bid).length, got = state.surveyed[f.bid] || 0; let k = 0; for (let i = 0; i < n; i++) if (got & (1 << i)) k++; SFX.coin(); rumble(0.15, 0.4, 120); num(f.x, f.y, `${k} / ${n}`, '#ffd24a'); break; }   // 몇 번째 상자인지
@@ -913,7 +913,7 @@ function renderHud(force) {
     tg.querySelector('.tname').textContent = seen ? tm.kind : `? ${tm.boss ? '보스' : tm.elite ? '엘리트' : tm.type}`;
     tg.querySelector('.tbar i').style.width = Math.max(0, tm.hp / tm.max * 100) + '%';
     let ph = tg.querySelector('.tbar b'); if (tm.boss) { if (!ph) { ph = el('b'); tg.querySelector('.tbar').append(ph); } ph.style.left = C['cbt.boss_phase_at'] * 100 + '%'; } else if (ph) ph.remove();
-    tg.querySelector('.tsub').textContent = tm.weak ? '약화됨 — 가까이 서서 봉인' : seen ? `성질: ${tm.trait} · ${TRAIT_ATTR[tm.trait] || ''}이 잘 듣는다` : '성질: ?';
+    tg.querySelector('.tsub').textContent = tm.weak ? '약화됨 — 가까이 서서 봉인' : seen ? `성질: ${tm.trait} · ${goodFor(tm.trait)}` : '성질: ?';
     // 겨눈 몹에 걸린 상태(PoE2 처럼 체력 막대 아래 작은 딱지로): 남은 초
     const ms = tm.weak ? [] : [[tm.st.wet, '젖음', '#3c7bff'], [tm.st.shock, '감전', '#5fd8ff'], [tm.st.stun, '멈춤', '#c8c8ff'], [tm.st.off, '꺼짐', '#888'], [tm.st.inf, '감염', '#6bff6b'], [tm.mark, '표시', '#e0b800'], [tm.seed?.t, '씨앗', '#9dff5f']].filter(([v]) => v > 0);
     const heat = !tm.weak && tm.st.heat > 0 ? [`과열 ${Math.round(tm.st.heat)}`, '#ff6a2a'] : null;
@@ -1545,24 +1545,38 @@ function jobPanel() {
   out.push(el('div', { class: 'ranks' }, ...R.map((q, k) => el('div', { class: k === rk ? 'on' : k < rk ? 'past' : '' }, el('b', {}, `${k} · ${q['칭호']}`), el('span', {}, k === 0 ? '직업 없음' : `모든 지속 능력 +${pcs(q['지속 능력 늘림'])}% · 스킬 칸 ${C['skl.slots'] + q['스킬 칸 더']}개`), el('em', {}, `${q['직업 점수']}점`)))));
   return out;
 }
+// 받침이 있으면 「이」, 없으면 「가」(왜: 「바이러스이 잘 듣는다」로 나왔다)
+const iga = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '이' : '가');
+const goodFor = (t) => (TRAIT_ATTR[t] ? `${iga(TRAIT_ATTR[t])} 잘 듣는다` : '잘 듣는 속성이 없다');
+// 몹 도감: 성질마다 묶고, 묶음 머리에 무엇이 잘 듣는지 적는다(왜: 알림이 지나가면 싸우러 가기 전에 무엇을 챙길지 다시 볼 곳이 없었다)
+function bestiary() {
+  const st = ctx.C['knw.research'], kinds = Object.keys(state.research), typeOf = (k) => k.split(' ').pop(), ORD = [...Object.keys(HABIT), '보스'], by = (a, b) => ORD.indexOf(typeOf(a)) - ORD.indexOf(typeOf(b));
+  const card = (k, seen) => {
+    const n = state.research[k], stage = st.filter((x) => n >= x).length, type = typeOf(k), t = k.slice(0, -type.length - 1), next = ['성질을 안다', '습성을 안다', TRAIT_ATTR[t] && state.knowledge.filter((q) => q.startsWith(TRAIT_ATTR[t] + '#')).length < ctx.C['knw.per_attr'] ? `${TRAIT_ATTR[t]} 지식을 하나 얻는다` : '다 알아낸다'][stage];
+    return el('div', { class: 'card beast' + (stage >= st.length ? ' full' : '') }, el('div', { class: 't' }, (seen ? '' : '? ') + type, el('span', { class: 'pips', 'aria-label': `연구 ${stage}단계` }, st.map((_, i) => el('i', { class: i < stage ? 'on' : '' })))),
+      stage >= 2 && HABIT[type] ? el('p', {}, HABIT[type]) : null, stage < st.length ? el('p', { class: 'src' }, `${fmt(n)} / ${st[stage]} — 채우면 ${seen && stage === 0 ? '연구가 오른다' : next}`) : null, stage < st.length ? bar(n / st[stage]) : null);
+  };
+  const out = [], known = kinds.filter((k) => state.traitSeen.includes(k)), traits = [...Object.keys(TRAIT_ATTR), ...new Set(known.map((k) => k.slice(0, -typeOf(k).length - 1)).filter((t) => !TRAIT_ATTR[t]))];
+  for (const t of traits) {
+    const L = known.filter((k) => k.startsWith(t + ' ')).sort(by); if (!L.length) continue; const a = TRAIT_ATTR[t];
+    out.push(el('h4', { class: 'trait' + (a ? ' a-' + a : '') }, a ? pic(attrArt(a), '') : null, t, el('small', {}, goodFor(t))), el('div', { class: 'cols' }, L.map((k) => card(k, true))));
+  }
+  const un = kinds.filter((k) => !known.includes(k)).sort(by);
+  if (un.length) out.push(el('h4', { class: 'trait' }, '아직 성질을 모르는 몹', el('small', {}, `연구 ${st[0]}를 채우거나, 잘 듣는 속성으로 맞히면 안다`)), el('div', { class: 'cols' }, un.map((k) => card(k, false))));   // 어느 성질인지는 말하지 않는다
+  return out;
+}
 function knowPanel() {
   const C = ctx.C, out = [head('지식 · 도감', () => { openL = null; renderPanels(); }), el('p', {}, '하늘색 문이 있는 건물에 들어가 상자를 모두 열면 그 건물 쓰임에 맞는 조각을 얻는다. 조각이 다 모이면 지식이 되고, 같은 속성 스킬이 세진다.'), el('h3', {}, '지식')];
   const usesOf = (a) => Object.keys(USE_ATTR).filter((u) => USE_ATTR[u] === a).join('·');   // 원하는 속성을 골라 모으게(KNW-01)
-  const ac = el('div', { class: 'cols' }), mc = el('div', { class: 'cols' });
+  const ac = el('div', { class: 'cols' });
   for (const a of ATTRS) {
     const n = state.knowledge.filter((k) => k.startsWith(a + '#')).length;
     ac.append(el('div', { class: 'card' }, el('div', { class: 't ico a-' + a }, pic(attrArt(a), ''), `${a} — 지식 ${n}/${C['knw.per_attr']}${n >= C['knw.principle_n'] ? ' · 시너지 준비됨' : ''}`),
       el('p', {}, `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}${n ? ` · ${a} 스킬 위력 ×${C['knw.bonus']}` : ''}`), bar(n >= C['knw.per_attr'] ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, n >= C['knw.per_attr'] ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`)));
   }
   out.push(ac, el('h3', {}, '몹 도감')); if (Object.keys(state.research).length) out.push(el('p', { class: 'dim' }, `봉인할수록 연구가 쌓인다. 90초 폭주의 졸개는 ${Math.round(1 / C['rsh.count'])}마리를 하나로 센다.`));
-  const kinds = Object.keys(state.research).sort();
-  if (!kinds.length) out.push(el('p', {}, '아직 봉인한 몹이 없다. 싸움터에서 같은 몹을 여러 번 봉인하면 성질과 습성이 차례로 적힌다.'));
-  for (const k of kinds) {
-    const n = state.research[k], st = C['knw.research'], stage = st.filter((x) => n >= x).length, seen = state.traitSeen.includes(k);
-    const type = k.split(' ').pop();
-    mc.append(el('div', { class: 'card' }, el('div', { class: 't' }, seen ? k : '? ' + type), el('p', {}, `연구 ${stage}단계${stage < 3 ? ` · 다음 단계까지 ${fmt(n)} / ${st[stage]}` : ' · 다 알아냈다'}${stage >= 2 ? ' · ' + (HABIT[type] || '') : ''}`), bar(stage < 3 ? n / st[stage] : 1)));
-  }
-  out.push(mc);
+  if (!Object.keys(state.research).length) out.push(el('p', {}, '아직 봉인한 몹이 없다. 싸움터에서 같은 몹을 여러 번 봉인하면 성질과 습성이 차례로 적힌다.'));
+  out.push(...bestiary());
   return out;
 }
 // 키 바꾸기 카드: 동작을 누르고 새 키를 누른다. 다른 동작이 쓰던 키면 서로 맞바꾼다. 고정 키(WASD·창 키)는 못 고른다
