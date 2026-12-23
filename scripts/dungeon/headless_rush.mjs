@@ -3,7 +3,7 @@
 // 사용: node scripts/dungeon/headless_rush.mjs [판 수=12] [rsh.mob_hp=0.5 …]
 import fs from 'node:fs';
 import { makeCtx, newGame, step, advance, landOf, mobsOf, skillCd, maxHp, GROW } from '../../web/dungeon/engine/game.js';
-import { doorFront, fitOf, fitRatio, rushEdge, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
+import { doorFront, fitOf, fitRatio, rushEdge, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { TRAIT_ATTR, TRAIT_RESIST } from '../../web/dungeon/engine/data.js';
 import { len } from '../../web/dungeon/engine/core.js';
 const J = (f) => JSON.parse(fs.readFileSync(new URL('../../web/dungeon/data/' + f, import.meta.url)));
@@ -14,16 +14,22 @@ const sk = (l) => ({ level: l, xp: 0, xpBy: {}, embodied: false, branch: null })
 const BUILDS = { 처음: [0, 0, []], '1등급 뒤': [0, 3, [['휩쓸기', 1], ['파동', 1]], 2], 마법: [1, 3, [['휩쓸기', 4], ['파동', 3], ['잔상', 2]], 5], 희귀: [2, 3, [['휩쓸기', 6], ['파동', 6], ['디지털 비', 3]], 10, 1, [['레인메이커', 2]]],
   끝까지: [2, 5, [['휩쓸기', 10], ['반격막', 9], ['디지털 비', 7]], 18, 1, [['레인메이커', 3], ['실드', 2]]], '다 키움': [2, 5, [['씨앗비', 10], ['전력망', 10], ['중계 사슬', 10], ['데이터', 10], ['휩쓸기', 10]], 40, 1, [['레인메이커', 4], ['아카이버', 4], ['하드와이어', 4], ['링커', 4], ['브로드캐스터', 4], ['클라우드 시더', 3], ['그리드 위버', 3], ['릴레이', 3]]] };
 const CHIP = process.env.CHIP;   // CHIP=맞음|틀림: 팔 칩의 상성까지 재기. 비우면 칩 없음
-export function begin(seed, tier, build) {
+export function begin(seed, tier, build, force = {}) {   // force: { attr, trait } 건물 몹, chip 팔 칩 속성
   let s = structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: '날' }, ctx)); const [g, up, L, act = 0, know = 0, jobs = []] = BUILDS[build];
   for (const k of ['arm', 'skin']) { s.gear[k].grade = g; s.gear[k].up = up; } for (const [id, l] of L) { s.skills[id] = sk(l); s.equipped.push(id); }
   s.grow = {}; for (const k of GROW) s.grow[k] = act * ctx.C['skl.grow_unit'][k]; for (const [j, q] of jobs) s.jobs[j] = q; if (build === '다 키움') s.rank = 5;
-  const p = s.places.find((q) => q.tier === tier); [s.runner.x, s.runner.y] = doorFront(p);
+  const p = s.places.find((q) => q.tier === tier); [s.runner.x, s.runner.y] = doorFront(p); if (force.trait) { p.attr = force.attr; p.trait = force.trait; }
+  if (force.chip) { s.chips.push({ id: 'cx', attr: force.chip }); s.gear.arm.chips = ['cx']; }
   if (CHIP) { const T = p.trait || '쇠 몸', a = CHIP === '맞음' ? TRAIT_ATTR[T] : TRAIT_RESIST[T]; s.chips.push({ id: 'cx', attr: a }); s.gear.arm.chips = ['cx']; if (know) s.knowledge.push(a + '#1'); }
   const fit = `${fitOf(s, ctx, tier)}(${fitRatio(s, ctx, tier).toFixed(2)})`;
   return [step(s, { t: 'door', place: p.id }, ctx), fit];
 }
 // 사람 비슷한 손: 몰린 곳에서 멀어지며 원을 그리고, 재사용이 되면 스킬, 아니면 기본 공격을 가장 가까운 몹에게. good=false 는 거의 서서 싸움
+let HOW = null;   // 이 카드만 고르게(CARDS 로 잴 때)
+const pickHow = (cards) => { cards[0] = { ...HOW }; return 0; };
+let OWN = null;   // 이 스킬만 쓰게(SKILLS 로 잴 때). 싸우다 저절로 생긴 스킬이 빈칸을 채워 섞이면 무엇을 쟀는지 알 수 없다
+// 러너 둘레만 치는 스킬은 셋이 닿을 때 쓴다(멀리서 헛치면 그 스킬이 약하게 재진다)
+const reaches = (s, id, mobs) => { const k = ctx.skills[id]; if (k['모양'] !== '둘레' && k['모양'] !== '밀침') return true; const r = k['반경 m'] * (growMod(s, ctx, id)?.wide || 1); return mobs.filter((m) => len(m.x - s.runner.x, m.y - s.runner.y) < r + m.r).length >= 3; };
 function hand(s, good) {
   const R = s.runner, land = landOf(s, ctx), mobs = mobsOf(s); let fx = 0, fy = 0, near = null, nd = 1e9;
   for (const m of mobs) { const d = len(m.x - R.x, m.y - R.y) || 1; if (d < nd) { nd = d; near = m; } if (d < 7) { fx += (R.x - m.x) / (d * d); fy += (R.y - m.y) / (d * d); } }
@@ -31,20 +37,33 @@ function hand(s, good) {
   if (l > 0.12) { x = fx / l; y = fy / l; const w = 0.55; [x, y] = [x - y * w, y + x * w]; }
   const e = rushEdge(s, ctx) + 2.5, H = RUSH_ROOM; if (Math.abs(R.x) > H.w / 2 - e) x = -Math.sign(R.x) * 1.4; if (Math.abs(R.y) > H.h / 2 - e) y = -Math.sign(R.y) * 1.4;
   if (!good) { x *= 0.25; y *= 0.25; }
-  const n = mobs.filter((m) => len(m.x - R.x, m.y - R.y) < 6).length, id = s.equipped.find((q) => !(R.cds[q] > 0) && R.mp >= ctx.skills[q]['마나'] && n >= 3) || '기본 공격';
-  const inp = { x, y, ax: near ? near.x : R.x + 1, ay: near ? near.y : R.y, cast: near && nd < 11 ? id : null };
+  const n = mobs.filter((m) => len(m.x - R.x, m.y - R.y) < 6).length, id = s.equipped.find((q) => reaches(s, q, mobs) && (!OWN || OWN.includes(q)) && !(R.cds[q] > 0) && R.mp >= ctx.skills[q]['마나'] && n >= 3) || '기본 공격';
+  const inp = { x, y, ax: near ? near.x : R.x + 1, ay: near ? near.y : R.y, auto: true, cast: near && nd < 11 ? id : null };
   if (good && n > 9 && R.roll <= 0 && s.t % 24 === 0) inp.dodge = true;
   if (R.hp < maxHp(s, ctx) * 0.4 && R.flasks[0] >= 1 && !R.heal.length) inp.flask = 0;
   return inp;
 }
-export function run(seed, tier, build, good) {
-  let [s, fit] = begin(seed, tier, build), peak = 0, late = 0, ln = 0, flasks = 0; const hits = {}, big = [];
-  while (s.run.phase !== 'loot' && !s.run.dead) { if (s.run.phase === 'pick') s = step(s, { t: 'grow', i: 0 }, ctx); { const inp = hand(s, good); if (inp.flask === 0) flasks++; s = advance(s, [inp], ctx); } for (const f of s.fx) if (f.k === 'hit') hits[f.id] = (hits[f.id] || 0) + 1; peak = Math.max(peak, s.cb.mobs.length); if (s.run.time * ctx.dt > 65) { late += s.cb.mobs.length; ln++; } }
-  return { fit, attr: s.run.attr, trait: s.run.trait, live: !s.run.dead, t: s.run.time * ctx.dt, seals: s.run.seals, hp: Math.max(0, s.runner.hp) / maxHp(s, ctx) * 100, flasks, hits: Object.values(hits).reduce((a, b) => a + b, 0) / Math.max(1, s.run.seals), took: Object.values(s.run.took || {}).reduce((a, b) => a + b, 0) / maxHp(s, ctx) * 100, peak, late: ln ? late / ln : 0, acts: s.acts['처치:날'] || 0, drops: s.ground.filter((d) => d.where === 'rift').length, by: s.run.dead ? s.lastHit?.src : '' };
+export function run(seed, tier, build, good, force) {
+  let [s, fit] = begin(seed, tier, build, force), peak = 0, late = 0, ln = 0, flasks = 0; const hits = {}, big = [];
+  while (s.run.phase !== 'loot' && !s.run.dead) { if (s.run.phase === 'pick') s = step(s, { t: 'grow', i: Math.max(0, OWN ? s.run.cards.findIndex((c) => OWN.includes(c.id)) : HOW ? pickHow(s.run.cards) : 0) }, ctx); { const inp = hand(s, good); if (inp.flask === 0) flasks++; s = advance(s, [inp], ctx); } for (const f of s.fx) if (f.k === 'hit') hits[f.id] = (hits[f.id] || 0) + 1; peak = Math.max(peak, s.cb.mobs.length); if (s.run.time * ctx.dt > 65) { late += s.cb.mobs.length; ln++; } }
+  const gave = s.run.gave || {}, all = Object.values(gave).reduce((q, w) => q + w, 0) || 1; return { share: Object.fromEntries(Object.entries(gave).map(([k, v]) => [k, v / all])), fit, attr: s.run.attr, trait: s.run.trait, live: !s.run.dead, t: s.run.time * ctx.dt, seals: s.run.seals, hp: Math.max(0, s.runner.hp) / maxHp(s, ctx) * 100, flasks, hits: Object.values(hits).reduce((a, b) => a + b, 0) / Math.max(1, s.run.seals), took: Object.values(s.run.took || {}).reduce((a, b) => a + b, 0) / maxHp(s, ctx) * 100, peak, late: ln ? late / ln : 0, acts: s.acts['처치:날'] || 0, drops: s.ground.filter((d) => d.where === 'rift').length, by: s.run.dead ? s.lastHit?.src : '' };
 }
 if (process.env.BY) {   // BY=<등급>: 건물 속성·몹 성질마다 버티는 비율(장비 두 단계) — 이름표와 상관없이 갈리는 것이 있는지
   const T = {}; for (const bd of (process.env.BD || '1등급 뒤').split(',')) for (let i = 0; i < 20; i++) { const r = run('b' + i, +process.env.BY, bd, true), k = `${r.attr}/${r.trait} ${bd}`; const q = (T[k] ||= { n: 0, live: 0, seals: 0, t: 0, by: {} }); q.n++; q.live += r.live; q.seals += r.seals; q.t += r.t; if (r.by) q.by[r.by] = (q.by[r.by] || 0) + 1; }
   for (const [k, q] of Object.entries(T).sort()) console.log(k, `${q.live}/${q.n}`, '봉인', Math.round(q.seals / q.n), Math.round(q.t / q.n) + '초', JSON.stringify(q.by)); process.exit(0);
+}
+const line = (name, g) => { const n = g.length, m = (f) => g.reduce((p, q) => p + f(q), 0) / n; console.log(`${name} | ${Math.round(m((r) => r.live) * 100)}% | ${Math.round(m((r) => r.t))} | ${Math.round(m((r) => r.seals / r.t * 90))} | ${m((r) => r.hits).toFixed(1)} | ${Math.round(m((r) => r.took))} | ${[...new Set(g.flatMap((r) => Object.keys(r.share)))].map((k) => [k, m((r) => r.share[k] || 0)]).sort((p, q) => q[1] - p[1]).slice(0, 4).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ')}`); };
+if (process.env.CARDS) {   // CARDS=<등급>: 카드를 늘 한 가지로만 골랐을 때 — 언제나 가장 좋은 카드가 있으면 고르는 재미가 없다. 원하는 카드가 나오게 패를 손본다
+  const T = +process.env.CARDS, bd = process.env.BD || '1등급 뒤'; console.log(`카드(${bd}, ${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`);
+  for (const id of ['기본 공격', ...BUILDS[bd][2].map((q) => q[0])]) for (const how of ['크게', '빠르게', '세게']) { HOW = { id, how }; line(`${id} ${how}`, Array.from({ length: N }, (_, i) => run('c' + i, T, bd, true))); } process.exit(0);
+}
+if (process.env.SKILLS) {   // SKILLS=<등급>: 스킬 하나만 숙련 5로 끼우고 견준다 — 너무 세거나 쓸모없는 스킬이 있는지. 상성을 빼려고 칩은 없다
+  const T = +process.env.SKILLS; console.log(`스킬(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`); const L = ['없음', ...Object.keys(ctx.skills).filter((k) => k !== '기본 공격' && ctx.skills[k]['모양'] !== '덮어쓰기')];
+  for (const id of L) { OWN = [id]; BUILDS._ = [1, 3, id === '없음' ? [] : [[id, 5]], 5]; line(id, Array.from({ length: N }, (_, i) => run('s' + i, T, '_', true))); } process.exit(0);
+}
+if (process.env.FIT) {   // FIT=<등급>: 몹 성질 넷 × 팔 칩 다섯(없음 포함) — 상성이 실제로 얼마나 가르는지, 성질끼리 어려움이 치우치지 않는지
+  const T = +process.env.FIT; console.log(`몹/칩(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`);
+  for (const [trait, attr] of [['쇠 몸', '전기'], ['드러난 회로', '물'], ['냉각 약함', '열'], ['연결됨', '바이러스']]) for (const chip of [null, '전기', '물', '열', '바이러스']) line(`${trait}/${chip || '없음'}${chip === TRAIT_ATTR[trait] ? ' ▲' : chip === TRAIT_RESIST[trait] ? ' ▼' : ''}`, Array.from({ length: N }, (_, i) => run('f' + i, T, process.env.BD || '1등급 뒤', true, { attr, trait, chip }))); process.exit(0);
 }
 const a = run('same', 1, '1등급 뒤', true), b = run('same', 1, '1등급 뒤', true); console.log('같은 seed 두 번:', JSON.stringify(a) === JSON.stringify(b) ? '같음' : '다름 ✗');
 console.log('성장 | 등급 | 이름표 | 버팀(잘/서서) | 쓰러진 때 | 봉인 | 남은 체력% | 물약 | 맞은 피해% | 한 마리에 맞힌 수 | 끝 30초 평균/가장 많던 몹 | 떨어진 장비');

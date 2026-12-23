@@ -4,7 +4,7 @@
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
 import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
-import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
+import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
 import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
@@ -1051,12 +1051,12 @@ function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind
 const growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
 const growNote = (id, how) => {
   const C = ctx.C, sh = ctx.skills[id]['모양'], more = grown(state, id, how) > 0;
-  if (how === '빠르게') return `재사용 시간 ${Math.round((1 - C['rsh.grow_cd']) * 100)}% 짧게`;
-  if (how === '세게') return `피해 ${Math.round(C['rsh.grow_dmg'] * 100)}% 더`;
+  if (how === '빠르게') return `재사용 시간 ${Math.round((1 - stepOf(ctx, id).cd) * 100)}% 짧게`;
+  if (how === '세게') return `피해 ${Math.round(stepOf(ctx, id).dmg * 100)}% 더`;
   return sh === '관통' ? (more ? '두 갈래 더' : '세 갈래로 나간다') : sh === '장판' ? (more ? '남는 자리가 넓어진다' : '밟은 자리마다 남는다') : sh === '한 명' ? (more ? '더 크게 터진다' : '맞은 자리에서 터진다') : more ? `도는 범위 ${C['rsh.grow_more']}배 더` : `도는 범위 ${C['rsh.grow_wide']}배`;
 };
 // 고르기 전에 지금 값과 고른 뒤 값을 나란히
-const growStep = (id, how) => { if (how === '크게') return null; const C = ctx.C, n = grown(state, id, how), d = how === '세게', u = C['rsh.grow_dmg'], v = d ? skillDamage(state, ctx, id) : skillCd(state, ctx, id); return el('span', { class: 'step' }, `${d ? '피해' : '재사용'} ${fmt(v)} → `, el('b', {}, fmt(d ? v * (1 + u * (n + 1)) / (1 + u * n) : v * C['rsh.grow_cd']) + (d ? '' : '초'))); };
+const growStep = (id, how) => { if (how === '크게') return null; const n = grown(state, id, how), d = how === '세게', { dmg: u, cd } = stepOf(ctx, id), v = d ? skillDamage(state, ctx, id) : skillCd(state, ctx, id); return el('span', { class: 'step' }, `${d ? '피해' : '재사용'} ${fmt(v)} → `, el('b', {}, fmt(d ? v * (1 + u * (n + 1)) / (1 + u * n) : v * cd) + (d ? '' : '초'))); };
 const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} ${Object.entries(g).map(([h, n]) => h + (n > 1 ? ' ×' + n : '')).join('·')}`).join(', ');
 let cardI = 1, vigAt = 0, taken = false;
 function pickBox() {

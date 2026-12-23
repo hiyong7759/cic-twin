@@ -1181,7 +1181,7 @@ function extraFx(s, ctx, id, m, dmg, attr) {
   const e = ctx.skills[id]?.['부가'], C = ctx.C; if (!e || e === '-' || m.weak || m.sealed) return;
   if (e === '젖음') m.st.wet = sec(ctx, C['cbt.wet_s']);
   else if (e === '단비') { m.st.wet = sec(ctx, C['cbt.wet_s']); const R = s.runner; R.hp = Math.min(maxHp(s, ctx), R.hp + maxHp(s, ctx) * C['skl.job_rain']); }   // 단비(레인메이커): 맞은 몹마다 러너 체력이 조금 참
-  else if (e === '감전') m.st.shock = sec(ctx, C['cbt.shock_s']);
+  else if (e === '감전') jolt(s, ctx, m);
   else if (e === '멈춤') halt(s, ctx, m, 'stun', C['cbt.stun_s']);
   else if (e === '감염' || e === '곪음') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
   else if (e === '씨앗') { m.seed = { t: sec(ctx, C['skl.job_seed']['뒤']), dmg: dmg * C['skl.job_seed']['피해'], attr }; }   // 씨앗(클라우드 시더): 잠시 뒤 한 번 더 터짐
@@ -1202,6 +1202,9 @@ const attrMult = (ctx, attr, trait) => { const f = attrFit(attr, trait); return 
 const openMult = (ctx, m) => (m.mode === 'tired' ? ctx.C['cbt.open_mult'] : 1);   // 큰 동작 뒤 지쳐 멈춘 몹은 빈틈이라 더 아프다(RSH-07)
 // 멈춤·꺼짐: 풀린 뒤 cbt.calm_s 초 동안은 다시 걸리지 않는다. 왜: 빠른 공격으로 계속 걸어 몹이 한 번도 움직이지 못했다
 function halt(s, ctx, m, k, t) { if (m.boss && k === 'stun' || m.free > s.t) return false; m.st[k] = sec(ctx, t); m.free = s.t + m.st[k] + sec(ctx, ctx.C['cbt.calm_s']); return true; }
+// 감전: 풀린 뒤 cbt.shock_calm 초 동안은 다시 걸리지 않고, 전기가 덜 듣는 몸은 아예 걸리지 않는다.
+// 왜: 기본 공격(0.45초)이 감전(0.4초)과 거의 같은 빠르기라 맞는 몹이 내내 얼어 있었다. 전기 칩 하나가 모든 몹에게 가장 좋았고, 덜 듣는 몹에게도 손해가 없었다
+function jolt(s, ctx, m) { if (m.jolt > s.t || attrFit('전기', m.trait) < 0) return; m.st.shock = sec(ctx, ctx.C['cbt.shock_s']); m.jolt = s.t + m.st.shock + sec(ctx, ctx.C['cbt.shock_calm']); }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
   const C = ctx.C, eff = attrFit(attr, m.trait), open = m.mode === 'tired', raw = dmg * C['cbt.chain_dmg'];   // raw: 옮겨 가는 피해. 옮겨 간 몹의 상성은 그 몹이 따로 셈한다
@@ -1217,7 +1220,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
       m.st.wet = sec(ctx, C['cbt.wet_s']);
     }
   } else if (attr === '전기') {
-    m.st.shock = sec(ctx, C['cbt.shock_s']);
+    jolt(s, ctx, m);
     if (depth === 0) {
       if (m.st.wet > 0) {                                                                         // 1 전기 + 젖음 → 번짐
         const r = C['cbt.spread_r'] * nerveBoost(s, ctx, '전기');

@@ -201,7 +201,8 @@ export const grown = (s, id, how) => (isRush(s) && s.run.grown[id]?.[how]) || 0;
 function dealCards(s, ctx, k) {
   const own = ['기본 공격', ...s.equipped.slice(0, skillSlots(s, ctx)).filter(Boolean)].filter((id) => ctx.skills[id]['모양'] !== '덮어쓰기'), out = [], left = own.slice();
   if (left.length > 3) left.shift();                                   // 스킬이 넉넉하면 기본 공격은 빼고 고르게
-  while (out.length < 3 && left.length) out.push({ id: left.splice(Math.floor(rng(s.seed, 'mob', s.run.rift, s.run.deaths, 'card', k, out.length) * left.length), 1)[0], how: '크게' });
+  const mix = left.length >= 3 ? ['크게', '빠르게', '세게'] : ['크게', '크게'];   // 스킬이 셋 넘으면 서로 다른 스킬 셋에 서로 다른 셋을. 왜: 「크게」만 세 장이면 어느 스킬이냐만 남고, 그림도 셋이 같았다
+  while (out.length < 3 && left.length) out.push({ id: left.splice(Math.floor(rng(s.seed, 'mob', s.run.rift, s.run.deaths, 'card', k, out.length) * left.length), 1)[0], how: mix[out.length] });
   for (const how of ['빠르게', '세게']) for (const id of own.slice().reverse()) if (out.length < 3) out.push({ id, how });
   return out;
 }
@@ -211,10 +212,12 @@ export function pickCard(s, ctx, i) {
   note(s, 'rushGrow', { id: c.id, how: c.how, n: g[c.how] });
 }
 // 키운 만큼: 둘레·밀침 = 도는 범위, 관통 = 갈래, 한 명 = 맞은 자리에서 터짐, 장판 = 밟은 자리마다(두 번째부터 넓게). 세게·빠르게는 모양과 상관없음
+// 「빠르게·세게」 한 장의 값. 스킬은 기본 공격보다 드물게 나가므로 한 장이 더 크다. 왜: 같은 값이면 스킬에 붙은 두 카드는 「크게」의 절반도 못 해 고를 까닭이 없었다
+export const growStep = (ctx, id) => { const q = id === '기본 공격' ? 0 : 1; return { dmg: ctx.C['rsh.grow_dmg'][q], cd: ctx.C['rsh.grow_cd'][q] }; };
 export function growMod(s, ctx, id) {
   if (!isRush(s) || !s.run.grown[id]) return null;
-  const C = ctx.C, sh = ctx.skills[id]['모양'], n = grown(s, id, '크게'), W = (q) => (q > 0 ? C['rsh.grow_wide'] * C['rsh.grow_more'] ** (q - 1) : 1);
-  return { dmg: 1 + C['rsh.grow_dmg'] * grown(s, id, '세게'), cd: C['rsh.grow_cd'] ** grown(s, id, '빠르게'), wide: sh === '둘레' || sh === '밀침' ? W(n) : sh === '장판' ? W(n - 1) : 1,
+  const C = ctx.C, sh = ctx.skills[id]['모양'], b = growStep(ctx, id), n = grown(s, id, '크게'), W = (q) => (q > 0 ? C['rsh.grow_wide'] * C['rsh.grow_more'] ** (q - 1) : 1);
+  return { dmg: 1 + b.dmg * grown(s, id, '세게'), cd: b.cd ** grown(s, id, '빠르게'), wide: sh === '둘레' || sh === '밀침' ? W(n) : sh === '장판' ? W(n - 1) : 1,
     rays: sh === '관통' ? 1 + 2 * n : 1, burst: sh === '한 명' ? C['rsh.burst_r'] * (n > 0 ? C['rsh.grow_more'] ** (n - 1) : 0) : 0 };
 }
 export function raysOf(ux, uy, n) {          // 조준 쪽을 가운데로 부채꼴 n 갈래(한 갈래 사이 20°)
