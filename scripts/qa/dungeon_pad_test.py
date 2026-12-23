@@ -107,6 +107,11 @@ with sync_playwright() as p:
     press(1, done=f"{L}.hidden")
     check("방향키 ↓ 로 스킬 창, RB 로 행동 기록 → 직업 지도 → 지식, B 로 닫기", all(seen) and page.evaluate(f"{L}.hidden"))
     if not all(seen): print("   (본 것)", seen)
+    # 목표 고정: 스킬 창에서 아직 없는 스킬에 커서를 대고 A
+    press(13, done=f"!{L}.hidden && !!{L}.querySelector('.skmini .can')"); frames(3)
+    goto(page.evaluate("(()=>{const e=document.querySelector('#panelL .skmini .can'); e.scrollIntoView({block:'center'}); const b=e.getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2];})()"))
+    press(0, done="!!document.querySelector('.objective .pin')"); pinned = page.evaluate("document.querySelector('.objective .pin')?.innerText || ''")
+    press(1, done=f"{L}.hidden"); check("컨트롤러 커서와 A 로 스킬 진행을 화면에 고정", "/" in pinned)
     press(10, done="window.__dungeon.view.zoomT > 1.2")
     check("왼쪽 스틱 누르기로 화면 멀게(카메라 거리 1.3배)", page.evaluate("window.__dungeon.view.zoomT") > 1.2)
     page.keyboard.press("KeyH")

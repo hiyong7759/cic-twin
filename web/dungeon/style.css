@@ -186,7 +186,7 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .skmini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .skmini > div { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 8px; background: #0f0926; border: 1px solid #2c2058; }
 .skmini > .can { cursor: var(--cur-hit, pointer); } .skmini > .can:hover { border-color: #6a56b8; } .skmini > .pinned { border-color: var(--cya); box-shadow: inset 3px 0 0 var(--cya); }
-.objective .pin { margin-top: 9px; padding-right: 9px; border-right: 2px solid var(--cya); font-size: 13px; } .objective .pin b { color: #fff; }
+.objective .pin { margin-top: 9px; padding-right: 9px; border-right: 2px solid var(--cya); font-size: 13px; } .objective .pin b { color: #fff; } .compact .objective:has(.pin) .s { display: none; }   /* 낮은 화면에서는 고정한 것이 먼저: 마나 숫자와 겹치지 않게 */
 .skmini .slot { width: 38px; height: 38px; border-color: #3a2c74; cursor: var(--cur-arrow, default); } .skmini .slot .ic { filter: grayscale(.75) brightness(.7); }
 .skmini .t { font-weight: 700; color: #c9c3ec; } .skmini p { font-size: 12px; margin: 0; }
 .bar { height: 6px; background: #060312; border: 1px solid #3a2c74; overflow: hidden; margin-top: 5px; }
