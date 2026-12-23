@@ -296,7 +296,7 @@ body.haveL:not(.haveR) #toasts:not(.side) { left: min(570px, calc(42 * var(--vw)
 .mtabs button { padding: 10px 24px; font-size: 17px; border: 0; border-bottom: 3px solid transparent; background: none; box-shadow: none; color: #a79fd6; } .mtabs button:hover { background: rgba(255,255,255,.05) !important; } .mtabs button.on { color: #fff; border-bottom-color: var(--cya); }
 .mbody { overflow-y: auto; min-height: 0; padding-right: 10px; scrollbar-width: thin; scrollbar-color: #6a56b8 transparent; } .mbody > * { zoom: var(--tx, 1); }
 .mrow { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 46px; padding: 6px 16px; box-sizing: border-box; border: 0; border-radius: 0; border-left: 3px solid transparent; background: none; box-shadow: none; color: #cfc8f2; font-size: 17px; font-weight: 600; text-align: left; cursor: var(--cur-hit, pointer); transition: background .12s, padding-left .12s; }
-.mrow:hover:not(:disabled) { background: none; } .mrow:active:not(:disabled) { transform: none; }
+.mrow:hover:not(:disabled) { background: none; border-color: transparent; } .mrow:active:not(:disabled) { transform: none; }
 .mrow.at, .mrow.at:hover:not(:disabled) { padding-left: 24px; color: #fff; border-left-color: var(--cya); background: linear-gradient(90deg, rgba(25,240,255,.24), rgba(25,240,255,.05) 70%, transparent); }
 .mrow.big { min-height: 54px; font-size: 23px; font-weight: 700; } .mrow.quiet { color: #9a92c8; font-size: 17px; min-height: 44px; } .mrow.quiet.at { color: #fff; }
 .mrow.off .mname::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 10px; border-radius: 50%; background: var(--gold); vertical-align: middle; }
