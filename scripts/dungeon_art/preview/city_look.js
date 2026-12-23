@@ -99,7 +99,7 @@ const WALL = (kind, style = 0) => `
       normal = normalize(normal + (rt * dr.x + up * dr.y) * 0.55 * s1 * fw + up * (0.5 - fract(gq.y / 5.5)) * 0.30 * in_ * fw); float gap = smoothstep(0.90, 0.96, f.y) + (1.0 - smoothstep(0.0, 0.05, f.y));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.055, 0.075), 0.85) * (1.0 - 0.75 * gap) * mix(1.0, 0.80, in_) * (1.0 - 0.45 * smoothstep(190.0, 310.0, gq.y)); roughnessFactor = 0.52 + 0.18 * in_; wk = uWn * (1.0 - smoothstep(13.0, 22.0, length(vViewPosition)));
     }
-    if (sh && gq.x > 26.0 && gq.x < 486.0 && gq.y > 30.0) { float fw = 1.0 - smoothstep(0.35, 0.9, length(vec2(gx.y, gy.y)) / 9.0), sl = fract((gq.y - 30.0) / 9.0); normal = normalize(normal + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * (0.45 - sl) * 1.3 * fw); diffuseColor.rgb *= mix(1.0, mix(1.12, 0.18, smoothstep(0.80, 0.93, sl)), fw); }` : ''}
+    if (sh && gq.x > 26.0 && gq.x < 486.0 && gq.y > 30.0) { float fw = 1.0 - smoothstep(0.16, 0.40, length(vec2(gx.y, gy.y)) / 9.0), sl = fract((gq.y - 30.0) / 9.0); normal = normalize(normal + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * (0.45 - sl) * 1.3 * fw); diffuseColor.rgb *= mix(1.0, mix(1.12, 0.18, smoothstep(0.80, 0.93, sl)), fw); }` : ''}
     ${kind === 'fac' ? FRAME(style) : ''}
     ${kind === 'fac' ? 'normal = normalize(mix(normal, nonPerturbedNormal, 0.93 * (1.0 - smoothstep(0.20, 0.42, roughnessFactor))));      // 창유리: 흐린 요철 그림이 반사를 녹은 비닐처럼 구겨 놓던 것을 편다' : ''}
     if (wk > 0.0) {
