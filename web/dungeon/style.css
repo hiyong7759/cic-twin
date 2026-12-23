@@ -522,3 +522,9 @@ body.haveL #caps, body.onmenu #caps { visibility: hidden; } body:has(#coach:not(
 .centerbox .fleft { color: #ffb3bf; font-weight: 600; }
 /* 컨트롤러로 넣을 칸을 고르는 동안: 받을 수 있는 칸과 고른 스킬만 밝게 */
 body.placing #skillBar .slot:not(.locked):not([data-i="0"]) { border-color: var(--cya); box-shadow: 0 0 12px rgba(25,240,255,.6); } body.placing #skillBar .slot[data-i="0"], body.placing #skillBar .slot.locked { opacity: .35; } .skrow.pl { outline: 2px solid var(--cya); }
+/* 상성이 보이는 피해 숫자(CBT-12): 잘 듣거나 빈틈이면 크게, 덜 들으면 작고 흐리게 */
+#nums span.wk { font-size: calc(19px * var(--ui)); font-weight: 900; } #nums span.rs { font-size: calc(11px * var(--ui)); font-weight: 600; } #nums span.rx { margin-top: calc(-19px * var(--ui)); }
+/* 바로 입장: 등급마다 한 줄 세로로, 아래에 그 등급의 문 셋과 몹 속성 */
+.centerbox.quick { max-width: 760px; } .quick > .quick, .centerbox .quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 16px; } .centerbox .quick > div { display: grid; gap: 6px; align-content: start; }
+.centerbox .quick button[data-tier] { display: grid; gap: 1px; padding: 10px 4px; font-size: 17px; font-weight: 700; } .centerbox .quick button[data-tier] small { font-size: 12.5px; font-weight: 500; }
+.centerbox .quick .dr { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 4px; font-size: 13px; min-height: 32px; } .centerbox .quick .dr svg, .centerbox .quick .dr img { width: 18px; height: 18px; } .centerbox .quick .dr b.up { color: #8dff8d; } .centerbox .quick .dr b.w { color: #ffb08a; } .centerbox.quick .dim { font-size: 13px; }

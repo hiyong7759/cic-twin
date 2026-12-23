@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
+import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -38,12 +38,16 @@ export const atDoor = (s, ctx, p) => { const [x, y] = doorFront(p); return len(x
 // 문으로 걸어 들어가는 중인 문: 벽에 닿을 만큼 가까이에서 문 쪽으로 걸을 때만. 앞을 지나가기만 하면 들어가지 않는다
 export const walkIn = (s, sx, sy) => { const R = s.runner, l = len(sx, sy); return l < 0.05 ? null : s.places.find((p) => { const x = R.x - p.x, y = R.y - p.y, d = x * p.nx + y * p.ny; return d > -0.5 && d < 1.6 && Math.abs(x * p.ny - y * p.nx) < 1.2 && (sx * p.nx + sy * p.ny) / l < -0.7; }); };
 // 나에게 맞는지(문 앞 이름표): 팔 강도와 스킬 수·체력을 그 등급에 필요한 힘(rsh.need — 화면 없는 실행기로 잰 값)과 견준다. 막지는 않는다 — 벅찬 곳에 들어가 보는 것도 고르는 것
-export function fitRatio(s, ctx, tier) {
-  const C = ctx.C, power = armPower(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * worn(s).length) * maxHp(s, ctx) / C['cbt.player_hp'];
-  return power / C['rsh.need'][tier - 1];
+// 문을 함께 주면(p) 그 건물 몹의 성질을 알 때 팔 칩의 상성까지 본다(CBT-12). 모르는 성질은 말하지 않는다(KNW-07)
+export const knownTrait = (s, trait) => !!trait && s.traitSeen.some((k) => k.startsWith(trait + ' '));
+export const chipFit = (s, p) => (p && knownTrait(s, p.trait) ? attrFit(armAttr(s), p.trait) : 0);
+export function fitRatio(s, ctx, tier, p) {
+  const C = ctx.C, sk = worn(s).reduce((a, id) => a + 1 + C['skl.power_per_level'] * (s.skills[id]?.level || 0), 0), attr = armAttr(s), know = attr && s.knowledge.some((k) => k.startsWith(attr + '#')) ? C['knw.bonus'] : 1;   // 스킬은 숙련까지 본다. 예전에는 개수만 세어 끝까지 익힌 러너에게도 벅차다고 했다
+  const power = armPower(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * sk) * know * maxHp(s, ctx) / C['cbt.player_hp'];
+  const f = chipFit(s, p); return power * (f ? C['rsh.fit_attr'][f > 0 ? 1 : 0] : 1) / C['rsh.need'][tier - 1];
 }
-export function fitOf(s, ctx, tier) {
-  const C = ctx.C, r = fitRatio(s, ctx, tier);
+export function fitOf(s, ctx, tier, p) {
+  const C = ctx.C, r = fitRatio(s, ctx, tier, p);
   return r < C['rsh.fit'][0] ? '벅참' : r > C['rsh.fit'][1] ? '여유' : '알맞음';
 }
 

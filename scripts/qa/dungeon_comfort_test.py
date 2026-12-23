@@ -560,7 +560,7 @@ with sync_playwright() as p:
     # 몹 도감: 성질마다 묶여 무엇이 잘 듣는지 보이고, 모르는 몹은 성질을 말하지 않는다
     js("window.__was3 = JSON.stringify([window.__dungeon.state.research, window.__dungeon.state.traitSeen]); window.__dungeon.patch(s => { s.research = { '연결됨 돌진': 33, '연결됨 추격': 7, '쇠 몸 무리': 60, '드러난 회로 엘리트': 1 }; s.traitSeen = ['연결됨 돌진', '연결됨 추격', '쇠 몸 무리']; return s; })"); frames(); key("l")
     bt = js("[...document.querySelectorAll('#panelL .trait')].map(e => e.textContent)"); pt = js("document.querySelector('#panelL').textContent"); key("l")
-    check("몹 도감이 성질마다 묶여 잘 듣는 속성을 알려 주고, 모르는 몹의 성질은 말하지 않음", len(bt) == 3 and "쇠 몸전기가 잘 듣는다" in bt[0] and "연결됨바이러스가 잘 듣는다" in bt[1] and "모르는" in bt[2] and "드러난 회로" not in pt and "채우면 습성을 안다" in pt, bt)
+    check("몹 도감이 성질마다 묶여 잘 듣는 속성을 알려 주고, 모르는 몹의 성질은 말하지 않음", len(bt) == 3 and "쇠 몸전기가 잘 듣고, 바이러스가 덜 듣는다" in bt[0] and "연결됨바이러스가 잘 듣고, 열이 덜 듣는다" in bt[1] and "모르는" in bt[2] and "드러난 회로" not in pt and "채우면 습성을 안다" in pt, bt)
     js("(() => { const [r, t] = JSON.parse(window.__was3); window.__dungeon.patch(s => { s.research = r; s.traitSeen = t; return s; }); })()"); frames()
     # 건물 조사: 연 상자 수가 보이고, 지식 창이 모으는 방법을 알려 준다
     if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")

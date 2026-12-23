@@ -598,7 +598,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
  const tx = `${d.text} ${Math.round(Math.hypot(dx, dy))} m`; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
         const w = g.measureText(tx).width + 18; sx = this.dodge(sx, sy - 14, sy + 14, w + 30, 400); const a = seen ? Math.atan2(qy - sy, qx - sx) : Math.atan2(dy, dx); g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 12, w, 23); g.strokeStyle = d.c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2, sy - 12, w, 23); g.fillStyle = d.c; g.fillText(tx, sx, sy + 7); this.doorPt = [sx, sy, a, seen];
         const r = Math.abs(Math.cos(a)) * (w / 2) + Math.abs(Math.sin(a)) * 12 + 12; g.save(); g.translate(sx + Math.cos(a) * r, sy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, 7); g.lineTo(-5, -7); g.closePath(); g.fill(); g.restore(); }); }
-    if (!inRift && !this.room) for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 45 * 45) { const back = this.doors.behind(p, rx, ry); tag(p.x, p.y, back ? 3.1 : 5.7, `${back ? PLACE_NAME[p.kind] + ' ' : ''}${p.tier}등급 · ${fitOf(s, ctx, p.tier)}`, '#ff8ed6'); }   // 뒤쪽에서는 간판이 안 보이니 이름까지
+    if (!inRift && !this.room) for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 45 * 45) { const back = this.doors.behind(p, rx, ry); tag(p.x, p.y, back ? 3.1 : 5.7, `${back ? PLACE_NAME[p.kind] + ' ' : ''}${p.tier}등급 · ${fitOf(s, ctx, p.tier, p)}`, '#ff8ed6'); }   // 뒤쪽에서는 간판이 안 보이니 이름까지
     if (isRush(s)) { if (s.run.phase === 'loot' && !s.run.opened) tag(RUSH_ROOM.box[0], RUSH_ROOM.box[1], 2, '보상 상자', '#ffd24a'); return; }
     if (!this.room) for (const r of inRift ? [s.run] : s.rifts) {                  // 균열 이름(땅 위 글자, 장르 관례)
       if (len2(r.x - rx, r.y - ry) > 45 * 45) continue;
@@ -654,7 +654,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       for (const r of gatesOf(s)) { if (!r.found && r !== nr) continue; let [x, y] = P(r.x, r.y), cx = Math.max(6, Math.min(W - 6, x)), cy = Math.max(6, Math.min(H - 6, y)); if (alpha === 1 && r !== nr && Math.hypot(x - W / 2, y - H / 2) > W / 2) continue;   // 지도 밖의 문은 가장 가까운 것만 가장자리에
        
         if (alpha === 1) { const dx = x - W / 2, dy = y - H / 2, q = Math.min(1, (W / 2 - 8) / (Math.hypot(dx, dy) || 1)); cx = W / 2 + dx * q; cy = H / 2 + dy * q; }   // 둥근 미니맵: 먼 균열은 테두리 안쪽에 점으로
-        const hard = alpha < 1 && r.kind && fitOf(s, ctx, r.tier) === '벅참';   // 큰 지도에서 지금 힘에 벅찬 문은 속이 빈 표시(CTY-06: 등급은 보이되 막지 않는다)
+        const hard = alpha < 1 && r.kind && fitOf(s, ctx, r.tier, r) === '벅참';   // 큰 지도에서 지금 힘에 벅찬 문은 속이 빈 표시(CTY-06: 등급은 보이되 막지 않는다)
         g.fillStyle = hard ? '#1a0f3c' : r.found || alpha === 1 ? '#ff2bd6' : 'rgba(255,43,214,.45)'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill();
         if (alpha < 1 && r.found) { this.mapRifts.push({ id: r.id, x: ox + cx, y: oy + cy }); g.globalAlpha = 1; g.strokeStyle = hot === r.id ? '#ffffff' : hard ? '#8f7fc8' : '#ff8ef0'; g.lineWidth = hot === r.id ? 3 : 1.5; g.beginPath(); g.arc(cx, cy, hot === r.id ? 13 : 10, 0, 7); g.stroke(); g.globalAlpha = alpha; } }
       for (const bd of c.buildings) {
@@ -682,7 +682,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       // 이름은 문의 위 → 아래 → 오른쪽 → 왼쪽 중 다른 이름과 문 표시를 덜 가리는 곳에 둔다. 고른 문이 먼저 자리를 잡고, 지도 밖으로 잘리지 않게 안으로 민다
       const put = this.mapNames = [], G = gatesOf(s).filter((r) => r.found), dots = G.map((r) => [...P(r.x, r.y), r.id]);
-      for (const r of G.sort((p, q) => (q.id === this.hoverRift) - (p.id === this.hoverRift))) { const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
+      for (const r of G.sort((p, q) => (q.id === this.hoverRift) - (p.id === this.hoverRift))) { const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier, r), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
         const hw = g.measureText(tx).width / 2 + 4, bad = ([a, b]) => put.reduce((n, q) => n + (Math.abs(q[0] - a) < q[2] + hw && Math.abs(q[1] - b) < 15 ? 3 : 0), 0) + dots.reduce((n, q) => n + (q[2] !== r.id && Math.abs(q[0] - a) < hw + 8 && Math.abs(q[1] - (b - 7)) < 15 ? 1 : 0), 0);
         const cx = Math.max(hw, Math.min(W - hw, x)), at = [[cx, y - 14], [cx, y + 28], [x + 14 + hw, y + 7], [x - 14 - hw, y + 7]].filter(([a, b]) => b >= 16 && b <= H - 2 && a >= hw && a <= W - hw), [lx, ly] = at.reduce((p, q) => (bad(q) < bad(p) ? q : p)); put.push([lx, ly, hw]);
         g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, lx, ly); g.fillStyle = hot ? '#ffffff' : fit === '벅참' ? '#a99dd8' : '#ff8ef0'; g.fillText(tx, lx, ly); }

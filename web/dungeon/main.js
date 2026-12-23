@@ -4,8 +4,8 @@
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
 import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
-import { isRush, atDoor, fitOf, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
-import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR } from './engine/data.js';
+import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, RUSH_ROOM } from './engine/rush.js';
+import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST } from './engine/data.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { wayKey } from './way.js';
@@ -747,7 +747,7 @@ function handleFx(fx) {
     switch (f.k) {
       case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; (f.ult ? SFX.ult : f.id === '기본 공격' ? SFX.shot : SFX.skill)(f.shape); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
       case 'flask': SFX.flask(); break;
-      case 'hit': { if (f.react) num(f.x, f.y, f.react); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, DMG_COLOR[f.attr] || '#ffffff', true); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
+      case 'hit': { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(); if (f.v > 0) num(f.x + (Math.random() - 0.5) * 0.8, f.y, f.v, f.eff < 0 ? '#c9c3e4' : DMG_COLOR[f.attr] || '#ffffff', true, f.eff > 0 || f.open ? 'wk' : f.eff < 0 ? 'rs' : ''); if (f.eff < 0) dull(f.attr); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${goodFor(f.trait)}`); break;
       case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다', true, 'skill', skillArtName(f.id)); break;
       case 'level': toast(`${f.id} 숙련 ${f.level}단계`); break;
@@ -773,7 +773,7 @@ function handleFx(fx) {
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
-      case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier)} · ${ctx.C['rsh.time_s']}초를 버틴다`, true); break;
+      case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)} · ${attrSay(state.run)}`, true); break;
       case 'rushPick': pickBox(); break;
       case 'pack': SFX.pack(); caption('몹 무리가 들어오는 소리', f); break;
       case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); log(`${f.id} — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
@@ -795,10 +795,13 @@ case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
   }
 }
 const DMG_COLOR = { 전기: '#8fe6ff', 물: '#7fa8ff', 열: '#ff9a5a', 바이러스: '#8dff8d' };
-function num(x, y, text, color, small) {
+// 덜 듣는 속성으로 때리고 있으면 한 판에 한 번 말해 준다: 숫자가 작은 까닭과 할 일(CBT-12)
+let dullAt = null;
+function dull(attr) { const k = state.run?.startT; if (k === undefined || dullAt === k) return; dullAt = k; toast(`${attr} 칩은 이 몹에 덜 듣는다 — 도시에서 다른 칩으로 바꿔 본다`); }
+function num(x, y, text, color, small, cls = '') {
   const box = $('#nums'); if (box.childElementCount > 30 || (small && !opt.nums)) return;
   const [sx, sy, ok] = view.toScreen(x, y, 2); if (!ok) return;
-  const e = el('span', {}, String(text).replace(/\d{4,}/, (d) => fmt(+d))); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.className = 'sm';
+  const e = el('span', {}, String(text).replace(/\d{4,}/, (d) => fmt(+d))); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; e.className = (small ? 'sm ' : '') + cls;
   box.append(e); setTimeout(() => e.remove(), 800);
 }
 // 건물 하나를 다 조사했다(FLD-03): 얻은 것과 다음 지식까지 얼마나 남았는지를 한 번에 크게 보인다
@@ -981,7 +984,7 @@ function renderHud(force) {
   const ob = $('#objective');
   if (rush) {
     const r = state.run, left = rushLeft(state, ctx), what = r.phase === 'loot' ? (r.opened ? '도시로 나갈 수 있다' : '버티기 성공 — 상자를 열어라') : r.phase === 'pick' ? '키울 스킬을 골라라' : left <= C['rsh.pick_s'] ? '한꺼번에 쓸어버려라' : '몰려오는 몹을 버텨라';
-    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier)}`), leftOver().length ? el('div', { class: 's left' }, `줍지 않은 것 ${leftOver().length}개`) : null, ...pinRows());
+    fill(ob, el('div', { class: 'h' }, `${PLACE_NAME.rush} · ${r.tier}등급`), el('div', {}, what), el('div', { class: 's' }, `봉인 ${r.seals} · ${fitOf(state, ctx, r.tier, r)}`), leftOver().length ? el('div', { class: 's left' }, `줍지 않은 것 ${leftOver().length}개`) : null, ...pinRows());
   } else if (state.mode === 'rift') {
     const r = state.run, gs = r.groups.filter((g) => !g.elite), done = gs.filter((g) => g.cleared).length, el0 = r.groups.find((g) => g.elite), way = Math.max(0, Math.round(planRift(ctx, r.x, r.y).back.at(R.x, R.y)));
     const what = r.phase === 'done' ? '봉인 완료' : r.phase === 'boss' ? '보스를 봉인하라' : !el0.cleared ? '보스 앞 엘리트를 봉인하라' : '보스 자리로 가라';
@@ -998,7 +1001,7 @@ function renderHud(force) {
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = '{pick}', tap = dev.pad ? '' : '누르거나 ';
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
-  const pr = $('#prompt'); const ptx = still ? '하던 판에서 이어진다 · 아무 단추나 누르면 시작' : door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : boxWait() ? `보상 상자에 가까이 가서 ${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
+  const pr = $('#prompt'); const ptx = still ? '하던 판에서 이어진다 · 아무 단추나 누르면 시작' : door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${fitOf(state, ctx, door.tier, door)} · ${attrSay(door)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : boxWait() ? `보상 상자에 가까이 가서 ${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
   const who = !ptx && !near && !out && state.mode === 'field' && !lootNear() && npcNear();   // 앞에 선 동네 사람: 문과 같이 키를 알려 준다
   pr.hidden = !(near || out || ptx || who) || (dev.pad && panelOpen()) ||   // 창이 열려 있으면 같은 단추(A)가 창에서 쓰인다
     !$('#center').hidden;
@@ -1079,7 +1082,8 @@ function leaveRun() { closeCenter(); closePanels(); prevPos = new Map(); act({ t
 // 같은 문에서 여러 번 쓰러졌을 때 한 줄(RSH-05). 저절로 쉬워지지는 않는다
 function rushHint(by) {
   const p = state.places.find((q) => q.id === state.run.place); if (!p || p.fails < ctx.C['rsh.hint_n']) return null;
-  if (fitOf(state, ctx, p.tier) === '벅참') return '지금은 벅찬 등급이다. 더 가까운 낮은 등급 문에서 장비와 스킬을 키우고 오면 훨씬 쉽다.';
+  if (chipFit(state, p) < 0) return `${armAttr(state)} 칩은 이 건물의 몹에 덜 듣는다. ${TRAIT_ATTR[p.trait]} 칩을 팔에 꽂거나, 칩을 빼고 온다.`;
+  if (fitOf(state, ctx, p.tier, p) === '벅참') return '지금은 벅찬 등급이다. 더 가까운 낮은 등급 문에서 장비와 스킬을 키우고 오면 훨씬 쉽다.';
   const w = by?.src || '';
   return /엘리트/.test(w) ? '엘리트가 들어오면 무리보다 먼저 봉인한다.' : /바닥/.test(w) ? '붉은 바닥은 서 있을 때만 아프다. 안쪽에서 돌고, 지나갈 때는 구른다.' : /탄/.test(w) ? '쏘는 몹이 섞이면 기둥 뒤로 돌아 가까이 붙는다.' : '한자리에 서지 말고 방을 크게 돌면 몹이 한 덩어리로 모인다. 모였을 때 범위 스킬을 쓴다.';
 }
@@ -1109,7 +1113,7 @@ function npcSay(n) {
 }
 function npcBox(n) {
   const R = state.runner, near = nearGate(state, R.x, R.y), away = (g) => Math.hypot(g.x - R.x, g.y - R.y);
-  const fit = near?.kind ? gatesOf(state).filter((g) => g.found && fitOf(state, ctx, g.tier) === '알맞음').sort((a, b) => away(a) - away(b))[0] : null, two = fit && fit.id !== near.id;
+  const fit = near?.kind ? gatesOf(state).filter((g) => g.found && fitOf(state, ctx, g.tier, g) === '알맞음').sort((a, b) => away(a) - away(b))[0] : null, two = fit && fit.id !== near.id;
   const go = (g, t, cls) => el('button', { class: cls, on: () => { closeCenter(); setMark({ x: g.x, y: g.y }); toast(`${gateName(g)}까지 길을 표시했다 — 흰 화살표를 따라간다`); } }, t);
   const some = n.role === '공방' && !dev.pad && [...['arm', 'skin', 'nerve'].map((k) => state.gear[k]).filter(Boolean), ...allItems()].some(canUp), bag = (up) => { closeCenter(); if (openR !== 'inv') togglePanel('inv'); if (up && !armedUpgrade) armUp(); };
   const btns = n.role === '공방' ? [some ? el('button', { class: 'primary', on: () => bag(true) }, '강화할 것 고르기') : null, el('button', { class: some ? '' : 'primary', on: () => bag() }, '부품 손보기 (가방)')]
@@ -1120,13 +1124,18 @@ function npcBox(n) {
 }
 // 바로 입장(CTY-09, 테스트 기간): 걸어가지 않고 등급만 골라 들어간다. 끝난 판·쓰러진 판에서도 열려 도시로 나가지 않고 이어서 한다
 const canQuick = () => !!ctx.C['rsh.test_open'] && !!state && !opening && (state.mode === 'field' || (isRush(state) && (state.run.dead || state.run.opened)));
-function goQuick(tier) { closeCenter(); closePanels(); view.bigMap = false; act({ t: 'quick', tier }); }
+function goQuick(tier, place) { closeCenter(); closePanels(); view.bigMap = false; act({ t: 'quick', tier, place }); }
+// 그 건물 몹의 속성과, 성질을 알면 내 팔 칩이 잘 듣는지(CBT-12). 들어가기 전에 칩을 바꿀지 고르게
+const CHIP_MARK = { 1: ['▲', '내 칩이 잘 듣는다', 'up'], '-1': ['▼', '내 칩이 덜 듣는다', 'w'] };
+const attrSay = (p) => `${p.attr ? p.attr + ' 몹' : '여러 몹'}${CHIP_MARK[chipFit(state, p)] ? ' · ' + CHIP_MARK[chipFit(state, p)][1] : ''}`;
 function quickBox() {
   if ($('#center').dataset.kind === 'quick') return quickShut();
   if (!canQuick()) return toast(ctx.C['rsh.test_open'] ? '한 판이 끝난 뒤에 고를 수 있다' : '불 켜진 문으로 걸어가서 들어간다');
   closePanels(); const now = state.run?.tier || state.quick || 1, tiers = [...new Set(state.places.map((p) => p.tier))].sort();
   center('quick', el('h2', {}, `바로 입장 — ${PLACE_NAME.rush}`), el('p', {}, `${dev.pad ? '' : '등급을 누르거나 숫자 키. '}${ctx.C['rsh.time_s']}초 한 판이고, 나오면 있던 자리다.`), leftOver().length ? el('p', { class: 'left' }, `줍지 않은 것 ${leftOver().length}개는 두고 간다.`) : null,
-    el('div', { class: 'row' }, ...tiers.map((t) => el('button', { class: t === now ? 'primary' : '', 'data-tier': t, on: () => goQuick(t) }, `${t}등급 · ${fitOf(state, ctx, t)}`, state.bests?.[t] ? el('small', {}, ` 최고 ${state.bests[t]}`) : null))),
+    el('div', { class: 'quick' }, ...tiers.map((t) => el('div', {}, el('button', { class: t === now ? 'primary' : '', 'data-tier': t, on: () => goQuick(t) }, `${t}등급`, el('small', {}, fitOf(state, ctx, t)), state.bests?.[t] ? el('small', {}, `최고 ${state.bests[t]}`) : null),
+      ...state.places.filter((p) => p.tier === t).map((p) => { const k = CHIP_MARK[chipFit(state, p)]; return el('button', { class: 'dr' + (p.attr ? ' a-' + p.attr : ''), 'data-door': p.id, 'aria-label': `${t}등급 ${attrSay(p)}`, on: () => goQuick(t, p.id) }, p.attr ? pic(attrArt(p.attr), '') : null, el('span', {}, p.attr || '섞임'), k ? el('b', { class: k[2] }, k[0]) : null); })))),
+    el('p', { class: 'dim' }, state.places.some((p) => chipFit(state, p)) ? '아래 셋은 그 등급의 건물과 몹의 속성. ▲ 내 팔 칩이 잘 듣는다 · ▼ 덜 듣는다' : '아래 셋은 그 등급의 건물과 몹의 속성. 몹의 성질을 알아내면 내 칩이 잘 듣는지도 나온다'),
     el('div', { class: 'row' }, el('button', { on: quickShut }, '닫기')));
 }
 function quickShut() { closeCenter(); if (state.run?.dead) { deathBox(); hold.at = 0; $('#center').classList.remove('held'); } }
@@ -1509,11 +1518,13 @@ function upRows(it) {
   const nx = partValue({ ...it, up: it.up + 1 }), gain = nx ? ['v', `강화하면 ${nx[0]} ${fmt(partValue(it)[1])} → ${fmt(nx[1])}`] : null;
   return [gain, [can ? 'd' : 'w', `강화 비용: 크롬 ${fmt(c.credit)} · 재료 ${fmt(c.mat)}${can ? '' : ` (가진 것 ${whole(state.credit)} · ${mat})`}`], ['d', `{boost} 강화 · {lock} ${it.lock ? '잠금 풀기' : '잠그기'}`]];
 }
+// 이 속성이 어떤 몹에 잘 듣고 덜 듣는지: 성질을 알아낸 몹만 말한다(KNW-07)
+const chipVs = (a) => [[TRAIT_ATTR, 'up', '▲', '잘 듣는다', 'cbt.weak_mult'], [TRAIT_RESIST, 'w', '▼', '덜 듣는다', 'cbt.resist_mult']].map(([T, c, k, t, q]) => { const n = Object.keys(T).find((x) => T[x] === a); return knownTrait(state, n) ? [c, `${k} 「${n}」 몹에 ${t}(피해 ×${ctx.C[q]})`] : null; });
 function itemTip(it, kind, fitted) {
   const C = ctx.C, g = it.grade || 0;
   if (kind === 'chip') {
     const where = ['arm', 'skin', 'nerve'].find((k) => state.gear[k]?.chips.includes(it.id));
-    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ['d', '피부·골격: 이 속성을 막음'], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', fitted ? `${dev.pad ? '{ok}' : '누르면'} 빼서 가방에 넣기` : dev.pad ? '{ok} 집기 → 꽂을 부품에서 {ok}' : '눌러 집거나 끌어서 부품에 꽂기']].filter((r) => r && r[1] !== '') };
+    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ...chipVs(it.attr), ['d', `피부·골격: 이 속성에 덜 아프다(받는 피해 ${Math.round(C['ger.chip_block'] * 100)}%)`], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', fitted ? `${dev.pad ? '{ok}' : '누르면'} 빼서 가방에 넣기` : dev.pad ? '{ok} 집기 → 꽂을 부품에서 {ok}' : '눌러 집거나 끌어서 부품에 꽂기']].filter((r) => r && r[1] !== '') };
   }
   const power = (q) => q ? C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up) : 0;
   const pw = power(it);
@@ -1645,7 +1656,7 @@ function jobPanel() {
 }
 // 받침이 있으면 「이」, 없으면 「가」(왜: 「바이러스이 잘 듣는다」로 나왔다)
 const iga = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '이' : '가');
-const goodFor = (t) => (TRAIT_ATTR[t] ? `${iga(TRAIT_ATTR[t])} 잘 듣는다` : '잘 듣는 속성이 없다');
+const goodFor = (t) => (TRAIT_ATTR[t] ? `${iga(TRAIT_ATTR[t])} 잘 듣고, ${iga(TRAIT_RESIST[t])} 덜 듣는다` : '잘 듣는 속성이 없다');
 // 몹 도감: 성질마다 묶고, 묶음 머리에 무엇이 잘 듣는지 적는다(왜: 알림이 지나가면 싸우러 가기 전에 무엇을 챙길지 다시 볼 곳이 없었다)
 function bestiary() {
   const st = ctx.C['knw.research'], kinds = Object.keys(state.research), typeOf = (k) => k.split(' ').pop(), ORD = [...Object.keys(HABIT), '보스'], by = (a, b) => ORD.indexOf(typeOf(a)) - ORD.indexOf(typeOf(b));

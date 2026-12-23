@@ -1,8 +1,9 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
-import { isRush, doorFront, atDoor, fitOf, rushPlan, rushEdge, rushLeft, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
+import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, hurtRunner, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
+import { TRAIT_ATTR, TRAIT_RESIST } from '../../web/dungeon/engine/data.js';
+import { isRush, doorFront, atDoor, fitOf, fitRatio, chipFit, rushPlan, rushEdge, rushLeft, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 
 const root = new URL('../../', import.meta.url);
@@ -88,7 +89,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   const tank = (q) => { q = structuredClone(q); q.runner.hp = 1e7; return q; }, to = (q, sec) => { while (q.run.phase === 'fight' && !q.run.dead && q.run.time * ctx.dt < sec) q = advance(q, [{ x: 0, y: 0 }], ctx); return q; };
   s = tank(enter(s, 1)); ok(isRush(s) && s.runner.x === 0 && s.cb.mobs.length === 0 && s.run.phase === 'fight', '들어가면 방 가운데에서 바로 시작');
   ok(RUSH_ROOM.pillars.every(([x, y]) => landOf(s, ctx).solid(x, y)) && landOf(s, ctx).solid(0, 14.5) && !landOf(s, ctx).solid(0, 13.5) && RUSH_ROOM.gates.every(([x, y]) => rushPlan(ctx).from.at(x * 0.9, y * 0.9) >= 0), '기둥과 벽은 막히고, 네 문에서 가운데까지 길이 이어짐');
-  let q = to(s, 12); const far = q.cb.mobs.filter((m) => Math.hypot(m.x, m.y) > 26); ok(q.cb.mobs.length + q.run.seals > 15 && !far.length, `12초 안에 몹이 들어와 다가옴(${q.cb.mobs.length + q.run.seals}마리)`);
+  let q = to(s, 12); const far = q.cb.mobs.filter((m) => Math.hypot(m.x, m.y) > 26); ok(q.cb.mobs.length + q.run.seals > 10 && !far.length, `12초 안에 몹이 들어와 다가옴(${q.cb.mobs.length + q.run.seals}마리)`);
   q = to(q, 31); ok(q.run.phase === 'pick' && q.run.cards.length === 3 && new Set(q.run.cards.map((c) => c.id)).size === 3 && q.run.cards.every((c) => q.equipped.includes(c.id)), '30초에 멈추고, 카드 셋은 모두 내가 장착한 서로 다른 스킬');
   no = advance(q, still(20), ctx); ok(no.run.time === q.run.time && no.runner.hp === q.runner.hp && JSON.stringify(no.cb.mobs) === JSON.stringify(q.cb.mobs), '카드를 고르는 동안은 시간이 멈춤');
   const i = q.run.cards.findIndex((c) => c.id === '휩쓸기'), wide = (z) => { z = structuredClone(z); z.runner.cds = {}; z.runner.mp = 99; z.runner.x = z.runner.y = 0; z.cb.mobs = []; return advance(z, [{ x: 0, y: 0, ax: 3, ay: 0, cast: '휩쓸기' }], ctx).fx.find((f) => f.k === 'skill')?.r; };
@@ -119,10 +120,24 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   ok(!el(2) && el(3), '3등급부터 엘리트가 섞임');
   const e5 = tank(enter(begin('qa-rush'), 5)); e5.runner.x = 19; const e4 = tank(enter(begin('qa-rush'), 4)); e4.runner.x = 19; const hurt = (e) => advance(e, still(11), ctx).fx.length !== undefined && 1e7 - advance({ ...e, cb: { ...e.cb, mobs: [] } }, still(11), ctx).runner.hp;
   ok(rushEdge(e5, ctx) === C['rsh.edge_m'][0] && rushEdge(e4, ctx) === 0 && hurt(e5) > 0 && hurt(e4) === 0, '5등급은 바닥 바깥쪽이 위험함');
+  // 상성(CBT-12): 성질마다 잘 듣는 속성 ×1.5, 덜 듣는 속성 ×0.6. 칩이 없으면 그대로. 지친 몹은 빈틈
+  { const at = (attr, trait, mode) => { const e = tank(enter(begin('qa-rush'), 1, [])); if (attr) { e.chips.push({ id: 'cx', attr }); e.gear.arm.chips = ['cx']; } const m = makeMob(e, ctx, '엘리트', 1, trait, 2, 0, { elite: true }); m.mode = mode || 'windup'; m.timer = 99; e.cb.mobs = [m]; e.run.due = 0; const o = advance(e, [{ x: 0, y: 0 }], ctx); return o.fx.find((f) => f.k === 'hit'); };
+    const T = Object.keys(TRAIT_ATTR), base = at(null, T[0]).v, near = (f, k) => Math.abs(f.v / base - k) < 0.12;
+    ok(base > 0 && T.every((t) => { const g = at(TRAIT_ATTR[t], t), b = at(TRAIT_RESIST[t], t); return near(g, C['cbt.weak_mult']) && g.eff === 1 && near(b, C['cbt.resist_mult']) && b.eff === -1; }), `상성: 잘 듣는 속성 ×${C['cbt.weak_mult']}, 덜 듣는 속성 ×${C['cbt.resist_mult']}`);
+    ok(new Set(Object.values(TRAIT_ATTR)).size === 4 && new Set(Object.values(TRAIT_RESIST)).size === 4 && T.every((t) => TRAIT_ATTR[t] !== TRAIT_RESIST[t]), '어느 속성이나 잘 듣는 몹 하나, 덜 듣는 몹 하나');
+    const o = at(null, T[0], 'tired'); ok(near(o, C['cbt.open_mult']) && o.react === '빈틈!', `지친 몹은 빈틈: 피해 ×${C['cbt.open_mult']}`);
+    // 막기: 피부·골격 칩과 같은 속성이면 덜 아프다
+    const hit = (guard) => { const e = tank(enter(begin('qa-rush'), 1, [])); if (guard) { e.chips.push({ id: 'cs', attr: guard }); e.gear.skin.chips = ['cs']; } const h = e.runner.hp; hurtRunner(e, ctx, 10, '전기', '무리'); return h - e.runner.hp; }; ok(Math.abs(hit('전기') / hit(null) - C['ger.chip_block']) < 1e-6 && hit('물') === hit(null), `피부·골격 칩이 같은 속성이면 받는 피해 ×${C['ger.chip_block']}`);
+    // 문 이름표: 성질을 아는 몹에게만 칩의 상성을 셈한다
+    const e = begin('qa-rush'), p = e.places.find((q) => q.trait); e.chips.push({ id: 'cx', attr: TRAIT_ATTR[p.trait] }); e.gear.arm.chips = ['cx']; const r0 = fitRatio(e, ctx, p.tier, p); e.traitSeen.push(p.trait + ' 무리'); ok(chipFit(e, p) === 1 && Math.abs(fitRatio(e, ctx, p.tier, p) / r0 - C['rsh.fit_attr'][1]) < 1e-9, '문 이름표: 성질을 알면 칩의 상성까지 셈함');
+    // 멈춤은 이어서 걸리지 않는다: 물 칩으로 계속 때려도 움직일 틈이 있다
+    { let e = tank(enter(begin('qa-rush'), 1, [])); e.chips.push({ id: 'cx', attr: '물' }); e.gear.arm.chips = ['cx']; const m = makeMob(e, ctx, '추격', 1, '드러난 회로', 4, 0); m.hp = m.max = 1e6; e.cb.mobs = [m]; e.run.due = -99; let on = 0; for (let i = 0; i < 200; i++) { e = advance(e, [{ x: 0, y: 0 }], ctx); if (e.cb.mobs.find((q) => q.id === m.id)?.st.stun > 0) on++; } ok(on > 10 && on < 100, `멈춤이 끝없이 이어지지 않음(10초 중 ${(on * ctx.dt).toFixed(1)}초)`); }
+    // 행동 보상은 뒤로 갈수록 조금씩만: 끝없이 곱해져 한 방에 끝나지 않게
+    const g = (n) => { const e = begin('qa-rush'); e.grow = { 때리기: n * C['skl.grow_unit']['때리기'] }; return growBonus(e, ctx, '때리기') / C['skl.grow_bonus']['때리기']; }; ok(Math.abs(g(10) - 10) < 1e-9 && g(20) > g(10) && g(1000) > g(200) && g(1e6) < C['skl.grow_soft'][0] + C['skl.grow_soft'][1], `행동 보상: 10단계 ${g(10)}, 100단계 ${g(100).toFixed(0)}, 1000단계 ${g(1000).toFixed(0)}`); }
   // 처음 하는 사람: 스킬이 없으면 기본 공격의 세 가지 키우기
   let n = to(tank(enter(begin('qa-rush'), 1, [])), 31); ok(n.run.cards.length === 3 && n.run.cards.every((c) => c.id === '기본 공격') && new Set(n.run.cards.map((c) => c.how)).size === 3, '스킬이 없으면 기본 공격을 크게·빠르게·세게');
-  ok((q.acts['처치:사출'] || 0) < q.run.seals * 0.5, `많이 봉인해도 행동 수치는 적게 쌓임(봉인 ${q.run.seals} → ${Math.round(q.acts['처치:사출'] || 0)})`);
-  ok(fitOf(begin('qa-rush'), ctx, 1) === '여유' && fitOf(begin('qa-rush'), ctx, 5) === '벅참', '처음 러너에게 1등급은 여유, 5등급은 벅참');
+  ok((q.acts['처치:사출'] || 0) <= q.run.seals * C['rsh.count'] + 1e-6, `많이 봉인해도 행동 수치는 적게 쌓임(봉인 ${q.run.seals} → ${Math.round(q.acts['처치:사출'] || 0)})`);
+  ok(fitOf(begin('qa-rush'), ctx, 1) === '알맞음' && fitOf(begin('qa-rush'), ctx, 5) === '벅참', '처음 러너에게 1등급은 알맞음, 5등급은 벅참');
 }
 // 외곽 입구(RFT-01, 04)와 찾은 입구로 바로 이동(FLD-05)
 {

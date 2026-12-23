@@ -96,7 +96,9 @@ export function growBalanced(s, ctx) {
   const t = GROW.map((k) => growTier(s, ctx, k)), mx = Math.max(...t);
   return mx > 0 && Math.min(...t) / mx >= ctx.C['skl.grow_balance'];
 }
-export function growBonus(s, ctx, k) { return growTier(s, ctx, k) * ctx.C['skl.grow_bonus'][k] * (growBalanced(s, ctx) ? ctx.C['skl.grow_balance_mult'] : 1); }
+// 보상은 처음 몇 단계는 그대로, 그 뒤로는 조금씩만 커진다. 왜: 끝없이 곱해지자 오래 한 러너가 무엇이든 한 방에 끝냈다(사용자 2026-12-23 "너무 쉬워"). 단계는 그대로 끝없이 오른다
+export function growEff(ctx, t) { const [a, b] = ctx.C['skl.grow_soft']; return t <= a ? t : a + (t - a) * b / (t - a + b); }
+export function growBonus(s, ctx, k) { return growEff(ctx, growTier(s, ctx, k)) * ctx.C['skl.grow_bonus'][k] * (growBalanced(s, ctx) ? ctx.C['skl.grow_balance_mult'] : 1); }
 function grow(s, ctx, k, n) {
   if (!(n > 0)) return;
   if (!s.grow) s.grow = {};
@@ -326,11 +328,11 @@ function pickTypes(s, ctx, key) {          // 한 무리에 섞는 유형(CBT-02
 }
 export function makeMob(s, ctx, type, tier, trait, x, y, opt = {}) {
   const row = ctx.mobs[opt.elite ? '엘리트' : opt.boss ? '보스' : type];
-  const w = tw(ctx, tier);
+  const w = ctx.C['cty.tier_hp'][tier - 1], h = ctx.C['cty.tier_dmg'][tier - 1];   // 체력과 때리는 힘은 따로 오른다. 러너의 체력은 피해만큼 빨리 자라지 않는다
   return {
     id: 'm' + (++s.cb.seq), type, kind: (trait || '오류') + ' ' + (opt.boss ? '보스' : opt.elite ? '엘리트' : type),
     trait, tier, x, y, hp: row['체력'] * w, max: row['체력'] * w, r: row['반경 m'],
-    spd: ctx.C['rft.mob_speed'] * row['속도 배'], dmg: row['피해'] * w, cdMax: sec(ctx, row['공격 간격 초']), range: row['사거리 m'],
+    spd: ctx.C['rft.mob_speed'] * row['속도 배'], dmg: row['피해'] * h, cdMax: sec(ctx, row['공격 간격 초']), range: row['사거리 m'],
     cd: 0, st: noSt(),
     mode: 'idle', timer: 0, dx: 0, dy: 0, elite: !!opt.elite, boss: !!opt.boss, weak: false, seal: 0, hitOnce: false,
     attr: opt.attr || null,
@@ -362,7 +364,7 @@ export function step(state, action, ctx) {
     }
     case 'quick': {                                                     // 바로 입장(CTY-09, 테스트 기간만): 도시 어디서나, 또는 한 판이 끝난 자리에서 등급을 골라 들어간다. 나오면 있던 자리
       if (!ok(C['rsh.test_open'] && (s.mode === 'field' || (isRush(s) && (s.run.dead || s.run.opened))), '지금은 들어갈 수 없음')) break;
-      const L = s.places.filter((x) => x.tier === a.tier), p = L.find((x) => x.id === s.run?.place) || L[0]; if (!ok(p, '그 등급의 문이 없음')) break;
+      const L = s.places.filter((x) => x.tier === a.tier), p = L.find((x) => x.id === (a.place || s.run?.place)) || L[0];   // place: 그 등급의 문 셋 가운데 고른 것 if (!ok(p, '그 등급의 문이 없음')) break;
       if (s.mode === 'rift') leaveRun(s, ctx);
       const at = [s.runner.x, s.runner.y], face = [s.runner.fx, s.runner.fy]; startRush(s, ctx, p); [s.runner.fieldX, s.runner.fieldY] = at; s.run.out = face;
       break;
@@ -1180,7 +1182,7 @@ function extraFx(s, ctx, id, m, dmg, attr) {
   if (e === '젖음') m.st.wet = sec(ctx, C['cbt.wet_s']);
   else if (e === '단비') { m.st.wet = sec(ctx, C['cbt.wet_s']); const R = s.runner; R.hp = Math.min(maxHp(s, ctx), R.hp + maxHp(s, ctx) * C['skl.job_rain']); }   // 단비(레인메이커): 맞은 몹마다 러너 체력이 조금 참
   else if (e === '감전') m.st.shock = sec(ctx, C['cbt.shock_s']);
-  else if (e === '멈춤') { if (!m.boss) m.st.stun = sec(ctx, C['cbt.stun_s']); }
+  else if (e === '멈춤') halt(s, ctx, m, 'stun', C['cbt.stun_s']);
   else if (e === '감염' || e === '곪음') { m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']); }
   else if (e === '씨앗') { m.seed = { t: sec(ctx, C['skl.job_seed']['뒤']), dmg: dmg * C['skl.job_seed']['피해'], attr }; }   // 씨앗(클라우드 시더): 잠시 뒤 한 번 더 터짐
   else if (e === '표시') { m.mark = sec(ctx, C['skl.job_mark']['시간']); if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } }   // 표시: 성질을 알아내고 잠시 약점이 드러남
@@ -1192,9 +1194,18 @@ function hitFx(s, ctx, id, m, dmg, attr) {
   s.cb.by = id; extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); s.cb.by = null;
   if (isRush(s) && !m.elite && !m.weak && !m.sealed) { const dx = m.x - s.runner.x, dy = m.y - s.runner.y, d = len(dx, dy) || 1, q = ctx.C['rsh.push']; moveBody(s, ctx, m, dx / d * q, dy / d * q, m.r); }   // 맞으면 조금 밀린다(RSH-07)
 }
+// ───────── 상성(CBT-12) ─────────
+// 존재 이유: 약점이 있어도 피해가 같으면 어떤 칩을 꽂든 상관이 없었다(사용자 2026-12-23 "상성이나 이런 것들이 전혀 지금 고려가 안 돼 있는 것 같아").
+//   성질마다 잘 듣는 속성 하나와 덜 듣는 속성 하나. 칩이 없으면 어느 쪽도 아니다
+export const attrFit = (attr, trait) => (!attr ? 0 : D.TRAIT_ATTR[trait] === attr ? 1 : D.TRAIT_RESIST[trait] === attr ? -1 : 0);
+const attrMult = (ctx, attr, trait) => { const f = attrFit(attr, trait); return f > 0 ? ctx.C['cbt.weak_mult'] : f < 0 ? ctx.C['cbt.resist_mult'] : 1; };
+const openMult = (ctx, m) => (m.mode === 'tired' ? ctx.C['cbt.open_mult'] : 1);   // 큰 동작 뒤 지쳐 멈춘 몹은 빈틈이라 더 아프다(RSH-07)
+// 멈춤·꺼짐: 풀린 뒤 cbt.calm_s 초 동안은 다시 걸리지 않는다. 왜: 빠른 공격으로 계속 걸어 몹이 한 번도 움직이지 못했다
+function halt(s, ctx, m, k, t) { if (m.boss && k === 'stun' || m.free > s.t) return false; m.st[k] = sec(ctx, t); m.free = s.t + m.st[k] + sec(ctx, ctx.C['cbt.calm_s']); return true; }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
-  const C = ctx.C;
+  const C = ctx.C, eff = attrFit(attr, m.trait), open = m.mode === 'tired', raw = dmg * C['cbt.chain_dmg'];   // raw: 옮겨 가는 피해. 옮겨 간 몹의 상성은 그 몹이 따로 셈한다
+  dmg *= attrMult(ctx, attr, m.trait) * openMult(ctx, m);
   if (m.mark > 0) dmg *= 1 + C['skl.job_mark']['피해'];   // 표시(스캐너 계열): 약점이 드러난 몹은 무엇에 맞든 더 아프다
   if (m.g) { const g = s.run.groups.find((x) => x.id === m.g); if (g && !g.chasing && !g.returning && !g.cleared) wake(s, g); }   // 멀리서 맞혀도 알아챈다(RFT-05)
   let react = null;
@@ -1202,7 +1213,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (attr === '물') {
     if (m.st.heat > 0) { react = '김'; steam(s, ctx, m); }                                         // 5 물 + 과열
     else {
-      if (m.trait === '드러난 회로') { m.st.stun = sec(ctx, C['cbt.stun_s'] * nerveBoost(s, ctx, '물')); react = D.REACT_NAME[m.trait]; reveal(); }  // 3 합선
+      if (m.trait === '드러난 회로') { if (halt(s, ctx, m, 'stun', C['cbt.stun_s'] * nerveBoost(s, ctx, '물'))) react = D.REACT_NAME[m.trait]; reveal(); }  // 3 합선
       m.st.wet = sec(ctx, C['cbt.wet_s']);
     }
   } else if (attr === '전기') {
@@ -1210,7 +1221,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
     if (depth === 0) {
       if (m.st.wet > 0) {                                                                         // 1 전기 + 젖음 → 번짐
         const r = C['cbt.spread_r'] * nerveBoost(s, ctx, '전기');
-        for (const o of mobsOf(s)) if (o !== m && o.st.wet > 0 && len(o.x - m.x, o.y - m.y) < r) hitMob(s, ctx, o, dmg, '전기', 1);
+        for (const o of mobsOf(s)) if (o !== m && o.st.wet > 0 && len(o.x - m.x, o.y - m.y) < r) hitMob(s, ctx, o, raw, '전기', 1);
         react = react || '감전!';
       }
       if (m.trait === '쇠 몸') {                                                                   // 2 전기 + 쇠 → 이어짐
@@ -1219,7 +1230,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
           let nx = null, nd = C['cbt.chain_r'];
           for (const o of mobsOf(s)) if (!done.has(o.id) && !o.weak && o.trait === '쇠 몸') { const dd = len(o.x - cur.x, o.y - cur.y); if (dd < nd) { nd = dd; nx = o; } }
           if (!nx) break;
-          done.add(nx.id); hitMob(s, ctx, nx, dmg, '전기', 1); note(s, 'chain', { x0: cur.x, y0: cur.y, x1: nx.x, y1: nx.y }); cur = nx;
+          done.add(nx.id); hitMob(s, ctx, nx, raw, '전기', 1); note(s, 'chain', { x0: cur.x, y0: cur.y, x1: nx.x, y1: nx.y }); cur = nx;
         }
         react = D.REACT_NAME[m.trait]; reveal();
       }
@@ -1230,7 +1241,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
       const fast = m.trait === '냉각 약함' ? C['cbt.heat_fast'] : 1;
       if (fast > 1) { reveal(); react = D.REACT_NAME[m.trait]; }
       m.st.heat += C['cbt.heat_per_hit'] * fast * nerveBoost(s, ctx, '열');
-      if (m.st.heat >= C['cbt.heat_max']) { m.st.heat = 0; m.st.off = sec(ctx, C['cbt.off_s']); react = '꺼짐!'; }   // 4 과열 → 꺼짐
+      if (m.st.heat >= C['cbt.heat_max']) { if (halt(s, ctx, m, 'off', C['cbt.off_s'])) { m.st.heat = 0; react = '꺼짐!'; } else m.st.heat = C['cbt.heat_max']; }   // 4 과열 → 꺼짐
     }
   } else if (attr === '바이러스') {
     m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']);
@@ -1243,7 +1254,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
     }
   }
   tally(s, 'gave', s.cb.by || '씨앗', Math.min(dmg, m.hp)); m.hp -= dmg; grow(s, ctx, '때리기', dmg);
-  note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react, id: m.id });
+  note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react: react || (open ? '빈틈!' : null), eff, open, id: m.id });
   if (m.hp <= 0) weaken(s, ctx, m);
 }
 function steam(s, ctx, m) {                 // 김: 젖음·과열이 서로 풀리고 시야를 가린다(CBT-08 5)
@@ -1326,6 +1337,7 @@ export function hurtRunner(s, ctx, dmg, attr, src, from) {   // from: 때린 것
   const C = ctx.C, R = s.runner, guard = skinAttr(s);
   if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', isRush(s) ? C['rsh.count'] : 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다
   if (R.guard > 0) dmg *= ctx.C['skl.job_guard']['받는 피해'];   // 직업 스킬 막(SKL-14)
+  if (attr && guard === attr) dmg *= C['ger.chip_block'];   // 피부·골격에 같은 속성 칩을 꽂았으면 덜 아프다(GER-13)
   if (s.settings.assist) dmg *= 1 - Math.min(C['cbt.assist_max'], C['cbt.assist_start'] + C['cbt.assist_step'] * s.deathsAssist);
   if (attr === '전기' && guard !== '전기') { R.st.shock = sec(ctx, C['cbt.shock_s']); if (R.st.wet > 0) dmg *= 1; }   // 절연이면 감전 없음
   if (attr === '물' && guard !== '물') { if (R.st.heat > 0) { R.st.heat = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); } else R.st.wet = sec(ctx, C['cbt.wet_s']); }
@@ -1394,8 +1406,8 @@ function areasTick(s, ctx, mobs) {
   const keep = [];
   for (const a of s.cb.areas) {
     if (a.follow) { a.x = s.runner.x; a.y = s.runner.y; }   // 따라붙음(하드와이어 계열): 깔린 회로가 러너를 따라다님
-    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { const rot = a.id && m.st.inf > 0 && ctx.skills[a.id]['부가'] === '곪음' ? 1 + ctx.C['skl.job_fester'] : 1;   // 곪음(덤프 러너): 이미 감염된 몹은 더 아프다
-      if (a.id) extraFx(s, ctx, a.id, m, a.dps); tally(s, 'gave', a.id || '장판', Math.min(a.dps * rot * ctx.dt, m.hp)); m.hp -= a.dps * rot * ctx.dt; grow(s, ctx, '때리기', a.dps * ctx.dt); if (m.hp <= 0) weaken(s, ctx, m); }
+    if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { const rot = a.id && m.st.inf > 0 && ctx.skills[a.id]['부가'] === '곪음' ? 1 + ctx.C['skl.job_fester'] : 1, q = a.dps * rot * attrMult(ctx, a.attr, m.trait) * openMult(ctx, m) * ctx.dt;   // 곪음(덤프 러너): 이미 감염된 몹은 더 아프다
+      if (a.id) extraFx(s, ctx, a.id, m, a.dps); tally(s, 'gave', a.id || '장판', Math.min(q, m.hp)); m.hp -= q; grow(s, ctx, '때리기', q); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
   }
   s.cb.areas = keep;
