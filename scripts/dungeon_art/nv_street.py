@@ -383,7 +383,7 @@ def _shop(i, rng):
     a_ = np.asarray(e, np.float32); yy_ = np.linspace(0, 1, H)[:, None, None]; e = _img(a_ * (1 - .45 * np.clip(yy_ - .72, 0, 1) / .28) * (1 + _noise(512, 64, .10, i + 3)[:H, :W, None])); g = ImageDraw.Draw(e)
     for k in range(4):               # 유리 칸막이(문틀)
         x = x0 + k * (x1 - x0) // 3; d.rectangle([x - 4, y0, x + 4, y1], fill=(24, 24, 28)); g.rectangle([x - 4, y0, x + 4, y1], fill=0)
-    dx = x0 + (x1 - x0) // 3; g.rectangle([dx + 4, y1 - 130, dx + 9, y1 - 90], fill=(120, 120, 120))
+    dx = x0 + (x1 - x0) // 3; NEON or g.rectangle([dx + 4, y1 - 130, dx + 9, y1 - 90], fill=(120, 120, 120))
     return b, e
 
 

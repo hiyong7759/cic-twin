@@ -84,10 +84,10 @@ uniform sampler2D uRo, uRz, uRb; uniform float uRn;
 vec2 rmP(vec3 p){ float k = 4.5 / (4.5 + p.y); return clamp(vec2(((p.x - 2.79) * k + 2.79) / 5.58, 1.0 - ((p.z - 1.6) * k + 1.6) / 3.3), vec2(0.004), vec2(0.996)); }
 float rmZ(vec2 q){ vec3 t = textureLod(uRz, q, 0.0).rgb * 255.0; return (floor(t.r + 0.5) + mod(floor(t.b + 0.5), 8.0) * 0.125) * 0.0243137; }      // 6.2 / 255
 float rmB(vec2 q, vec2 o){ return textureLod(uRb, vec2(0.0, 0.5) + (q + o) * vec2(1.0, 0.5) / 3.0, 0.0).r * 6.2; }      // 뒷그림의 깊이
-bool rmIn(vec2 uv, out vec3 col){
+bool rmIn(vec2 uv, vec3 nv, out vec3 col){      // nv = 카메라에서 잰 자리(vViewPosition). 도시 좌표(수백 m)의 화소 차이로 면 방향을 구하면 가까이서 오차가 커져 곧은 선이 자글거린다
   vec2 g = uv * 2048.0, s = vec2(512.0, 341.0), c = floor(g / s), q = g - c * s; float k = mod(c.x + c.y * 4.0, 12.0), r = k < 1.5 ? k : k < 2.5 ? -1.0 : k < 6.5 ? k - 1.0 : k < 7.5 ? -1.0 : k < 10.5 ? k - 2.0 : -1.0;
   vec2 w = (q - vec2(18.0, 30.0)) / vec2(476.0, 281.0), sx = dFdx(g), sy = dFdy(g); if (uRn < 0.5 || r < 0.0 || w.x < 0.0 || w.x > 1.0 || w.y < 0.0 || w.y > 1.0) return false;
-  vec3 px = dFdx(vLw), py = dFdy(vLw), N = normalize(cross(px, py)), V = vLw - cameraPosition; if (dot(N, V) > 0.0) N = -N; vec3 T = normalize(vec3(N.z, 0.0, -N.x)); T *= sign(sx.x * dot(px, T) + sy.x * dot(py, T));
+  vec3 px = dFdx(vLw), py = dFdy(vLw), N = normalize((vec4(cross(dFdx(nv), dFdy(nv)), 0.0) * viewMatrix).xyz), V = vLw - cameraPosition; if (dot(N, V) > 0.0) N = -N; vec3 T = normalize(vec3(N.z, 0.0, -N.x)); T *= sign(sx.x * dot(px, T) + sy.x * dot(py, T));
   vec3 d = vec3(dot(V, T), max(-dot(V, N), 1e-3), V.y); d /= d.y; vec3 p = vec3(w.x * 5.58, 0.0, (1.0 - w.y) * 3.3); vec2 o = vec2(mod(r, 3.0), floor(r / 3.0)), a = w; float far = smoothstep(16.0, 26.0, length(V)), z = 0.0, e = 0.0, bk = 0.0;
   if (far < 1.0) {
     float zb = min(6.0, min(d.x > 0.0 ? (5.56 - p.x) / d.x : d.x < 0.0 ? (0.02 - p.x) / d.x : 9.0, d.z > 0.0 ? (3.28 - p.z) / d.z : d.z < 0.0 ? (0.02 - p.z) / d.z : 9.0)), hit = 0.0, n = clamp(ceil(length((rmP(p + d * zb) - a) * vec2(680.0, 402.0)) / RM_PX), 8.0, RM_N), st = zb / n;      // zb = 방의 벽·천장·바닥까지. 걸음 수는 그림 위를 지나는 길이로: 정면은 몇 걸음, 비스듬하면 촘촘히(의자 다리가 끊기지 않게)
@@ -176,7 +176,7 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
   { float id = floor(vLw.x / 14.0) * 7.0 + floor(vLw.z / 14.0) * 31.0, tk = floor(uT * 11.0), on = step(0.985, lvH(floor(uT * 0.7) + id)), band = floor(vLw.y * 2.2);
     vec2 lu = vEmissiveMapUv + vec2((lvH(band + tk) - 0.5) * 0.02 * on * step(0.6, lvH(band * 1.7 + tk)), 0.0);
     totalEmissiveRadiance *= texture2D(emissiveMap, lu).rgb * (0.90 + 0.10 * sin(vLw.y * 9.0 - uT * 5.0)) * (1.0 + 0.35 * smoothstep(0.97, 1.0, sin(vLw.y * 0.32 - uT * 1.1 + id))); }` : live ? `
-  vec3 rmE = totalEmissiveRadiance; totalEmissiveRadiance *= crisp(emissiveMap, vEmissiveMapUv);${live === 3 ? ' { vec3 c; if (dot(texture2D(map, vMapUv).rgb, vec3(0.333)) < 0.03 && rmIn(vEmissiveMapUv, c)) { totalEmissiveRadiance = rmE * c * 1.15; if (uLk <= 0.0) { float g = dot(c, vec3(0.3, 0.5, 0.2)); totalEmissiveRadiance = mix(vec3(g), c, 0.45) * vec3(0.92, 0.90, 1.0) * 0.55; diffuseColor.rgb *= 0.25; } } }      // 낮: 불 꺼진 가게 안이 바깥빛으로 어둑하게 보인다. 붙은 전단은 그대로 두고 유리 안만 방으로' : ''}` : '#include <emissivemap_fragment>') + (live === 3 ? `
+  vec3 rmE = totalEmissiveRadiance; totalEmissiveRadiance *= crisp(emissiveMap, vEmissiveMapUv);${live === 3 ? ' { vec3 c; if (dot(texture2D(map, vMapUv).rgb, vec3(0.333)) < 0.03 && rmIn(vEmissiveMapUv, vViewPosition, c)) { totalEmissiveRadiance = rmE * c * 1.15; if (uLk <= 0.0) { float g = dot(c, vec3(0.3, 0.5, 0.2)); totalEmissiveRadiance = mix(vec3(g), c, 0.45) * vec3(0.92, 0.90, 1.0) * 0.55; diffuseColor.rgb *= 0.25; } } }      // 낮: 불 꺼진 가게 안이 바깥빛으로 어둑하게 보인다. 붙은 전단은 그대로 두고 유리 안만 방으로' : ''}` : '#include <emissivemap_fragment>') + (live === 3 ? `
   { vec2 g = vec2(vLw.x + vLw.z, vLw.y); vec3 a = texture2D(uWe, g / 2.6).rgb, b = texture2D(uWe, g / 0.9 + 0.3).rgb; totalEmissiveRadiance *= 1.06 - 0.22 * a.g * b.b - 0.10 * b.b; }      // 유리의 손자국과 물때` : '') + (live === 2 ? `
   { float id = floor(vLw.x / 5.0) * 7.0 + floor(vLw.z / 5.0) * 31.0; if (lvH(id) > 0.90) totalEmissiveRadiance *= mix(1.0, 0.12, step(0.72, lvH(floor(uT * 13.0) + id)) * step(0.45, lvH(floor(uT * 0.8) + id * 1.3))); }` : '') + `
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5;
