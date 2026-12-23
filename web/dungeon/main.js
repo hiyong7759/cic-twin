@@ -756,7 +756,7 @@ function handleFx(fx) {
       case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier)} · ${ctx.C['rsh.time_s']}초를 버틴다`, true); break;
       case 'rushPick': pickBox(); break;
       case 'pack': SFX.pack(); caption('몹 무리가 들어오는 소리', f); break;
-      case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); toast(`${f.id} — ${HOW_NOTE[f.how]}`, 'mag'); break;
+      case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); log(`${f.id} — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
       case 'phase2': toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
@@ -1016,7 +1016,7 @@ $('#center').addEventListener('click', (e) => { if (e.isTrusted && early()) { e.
 function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (kind === 'grow') holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; document.body.classList.remove('boxed'); show.stop(); view.focusBox = false; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
-const HOW_NOTE = { 크게: '크게', 세게: '세게', 빠르게: '빠르게' }, growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
+const growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
 const growNote = (id, how) => {
   const C = ctx.C, sh = ctx.skills[id]['모양'], more = grown(state, id, how) > 0;
   if (how === '빠르게') return `재사용 시간 ${Math.round((1 - C['rsh.grow_cd']) * 100)}% 짧게`;

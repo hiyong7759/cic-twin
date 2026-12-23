@@ -48,6 +48,7 @@ const TELE_COLOR = 0xffd21f;          // 바닥 예고: 짙은 남보라 바닥�
 const CAM = { h: 7, back: 14, ahead: 3.5, fov: 58 };    // 필드: 러너 뒤 낮은 곳에서 약 27° — 젤다처럼 건물 앞면·입구·지형이 보이게(사용자 2026-12-19 "건물이 죄다 높으니까 지면·입구가 인지가 안 된다". 이전: 높이 10·뒤 14·약 35°, 2026-12-16 "너무 내려다보니까")
 const RIFT_COLOR = 0xff2bd6, RIFT_H = 2.5;   // 균열 색, 건물이 잘린 높이(m). 카메라를 가리지 않을 만큼 낮게(RFT-05)
 const CAM_RIFT = { h: 14, back: 17, ahead: 3, fov: 50 };     // 균열 안: 싸움 공간이 조금 더 넓게
+const RUSH_LEAN = (x, y) => [x * 0.62, y * (y < 0 ? 0.78 : 0.6)];   // 러너가 방 가운데에서 떨어진 만큼 카메라가 따라가는 비율. 아래쪽은 구슬·스킬 칸에 가리지 않게 더 따라간다
 const CAM_RUSH = { h: 12.5, back: 11.5, ahead: 1.6, fov: 50 };   // 90초 폭주: 더 가깝고 더 위에서 — 몹 하나하나의 모양이 보이고 서로 겹치지 않게(사용자 2026-12-23 "멀리서 보니까 형태 패턴이 … 제대로 안 보이네")
 
 const GRADE_KO = ['일반', '마법', '희귀'];
@@ -326,9 +327,10 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const own = !this.chase.on ? -1 : R.inB >= 0 ? R.inB : ctx.city.at(rx - R.fx * 1.2, ry - R.fy * 1.2) - 2;
     const sill = own >= 0 && ctx.city.buildings[own].doors.some((d) => { const x = rx - d[0], y = ry - d[1], a = x * d[2] + y * d[3]; return a > -0.6 && a < 1.4 && Math.abs(x * d[3] - y * d[2]) < 1.5 && R.fx * d[2] + R.fy * d[3] > 0.3; }), inNo = sill ? -1 : R.inB;
     // 카메라: 러너를 따라 남쪽 위에서
+    // 폭주 방에서는 카메라가 러너를 덜 따라가 방 가운데로 치우친다: 벽에 붙으면 화면 절반이 벽 너머 빈 곳이 되고 몹이 안 보였다. 비율이라 어디서도 툭 멈추지 않는다
     const boxed = rush && s.run.opened && (this.focusBox || performance.now() < (this.boxTill || 0));   // 상자를 여는 동안 카메라가 상자 쪽으로 다가간다
     const cm = rush ? CAM_RUSH : inRift ? CAM_RIFT : CAM;
-    const [fx, fy, fh] = this.follow.step(boxed ? [rx * 0.35 + RUSH_ROOM.box[0] * 0.65, ry * 0.35 + RUSH_ROOM.box[1] * 0.65, rh] : [rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
+    const [fx, fy, fh] = this.follow.step(boxed ? [rx * 0.35 + RUSH_ROOM.box[0] * 0.65, ry * 0.35 + RUSH_ROOM.box[1] * 0.65, rh] : rush ? [...RUSH_LEAN(rx, ry), rh] : [rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
     const camT = V(fx, fy + cm.ahead, 0);
     this.zoom += (this.zoomT * (boxed ? 0.72 : 1) - this.zoom) * Math.min(1, dt * (boxed || this.wasBoxed ? 3 : 8)); this.wasBoxed = boxed || (this.wasBoxed && this.zoom < this.zoomT * 0.97);
     const want = V(fx, fy - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
