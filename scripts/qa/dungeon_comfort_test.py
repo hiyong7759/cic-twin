@@ -307,6 +307,19 @@ with sync_playwright() as p:
     if os.environ.get("SHOT10"): page.screenshot(path=os.environ["SHOT10"])
     js(PICK % "여기서"); check("여기서 다시 이어 할 수 있음", until("window.__dungeon.state?.credit === 777", 15))
 
+    # ── 실수로 닫기·그래픽 끊김 ──
+    ASK = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
+    safe = js(ASK); js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.phase === 'fight'"); fight = js(ASK)
+    check("싸우는 중에만 탭을 닫을 때 묻는다", not safe and fight, (safe, fight))
+    js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); js("window.__dungeon.patch(st => { st.credit = 888; return st; })"); frames()
+    js("window.__dungeon.view.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
+    lost = until("document.querySelector('#msg').classList.contains('bad') && !document.querySelector('#msg').hidden && document.querySelector('#msg').textContent.includes('저장')", 15); time.sleep(1)
+    if os.environ.get("SHOT11"): page.screenshot(path=os.environ["SHOT11"])
+    
+    with page.expect_navigation(timeout=180000): js("document.querySelector('#msg button').click()")
+    page.wait_for_selector("#menu .mrow", timeout=180000); until(TITLE); js(PICK % "이어하기")
+    check("그래픽이 끊기면 저장하고 알리며, 다시 열면 이어짐", lost and until("window.__dungeon.state?.credit === 888", 20), (lost, js("window.__dungeon.state?.credit")))
+
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
 sys.exit(1 if fails else 0)

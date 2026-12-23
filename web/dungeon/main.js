@@ -98,7 +98,7 @@ function dressHud() {
 
 // 처음 시작(흐름 1~3): 팔 부품 하나를 고른다(SKL-14)
 // 현실 지도(/)로 나가기 — 메뉴(Esc)와 첫 화면의 단추. 하던 판을 저장한 뒤 링크로만 넘어간다. 지도의 상태·함수는 부르지 않는다(DG-04)
-async function goMap() { if (state) await writeSave(state); location.href = '../'; }
+async function goMap() { leaving = true; if (state) await writeSave(state); location.href = '../'; }
 // 처음 켰는지: 이 브라우저에 진행도 설정도 없을 때 한 번만 「처음 맞추기」 쪽을 띄운다(CBT-10)
 function firstTime() { try { if (localStorage.getItem('dungeon.first') || localStorage.getItem('dungeon.opt') || stage.saves?.some(Boolean) || stage.bad?.some(Boolean)) return false; localStorage.setItem('dungeon.first', '1'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) setOpt('calm', true); return true; } catch { return false; } }
 // 첫 화면: 살아 있는 도시를 천천히 도는 카메라 앞에 메뉴를 띄운다. 첫 누름 뒤에야 소리가 나는 브라우저 규칙도 여기서 풀린다
@@ -171,10 +171,28 @@ function beat() {
 // 창을 가리거나 닫을 때 바로 저장하고, 첫 화면으로 돌아와 보면 다른 창에서 한 만큼 새로 읽는다
 const saveNow = () => { if (state && state.mode !== 'start') writeSave(state); }; addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { MUSIC.stop(); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
+// 싸우다 실수로 탭을 닫거나 새로 고치면(Ctrl+W·R 은 이동·스킬 키 바로 옆이다) 브라우저가 한 번 묻는다. 안전한 곳에서는 묻지 않는다
+let leaving = false, gfxLost = false;
+addEventListener('beforeunload', (e) => { if (leaving || gfxLost || !fighting()) return; saveNow(); e.preventDefault(); e.returnValue = ''; });
+// 컨트롤러만 쓰면 컴퓨터는 아무도 없는 줄 알고 화면을 끈다. 컨트롤러로 노는 동안만 켜 두고, 멈추거나 창을 가리면 놓는다
+const awake = { lock: null, busy: false };
+async function keepAwake() {
+  const want = !!state && dev.pad && !menu.on && !document.hidden; if (awake.busy || want === !!(awake.lock && !awake.lock.released) || !navigator.wakeLock) return;
+  awake.busy = true; try { if (want) awake.lock = await navigator.wakeLock.request('screen'); else { await awake.lock.release(); awake.lock = null; } } catch { /* 배터리 아끼기 등으로 거절되면 그대로 둔다 */ }
+  awake.busy = false;
+}
+setInterval(keepAwake, 2000);
+// 그래픽이 끊기면(드라이버 갱신·메모리 부족·잠자기) 화면이 검게 멎는다. 바로 저장하고 까닭과 다시 여는 단추를 보인다
+$('#view').addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); if (gfxLost) return; gfxLost = true; MUSIC.stop(); saveNow(); if (document.pointerLockElement) document.exitPointerLock();
+  const m = $('#msg'), playing = state && state.mode !== 'start'; m.hidden = false; m.classList.add('bad');
+  m.querySelector('.lt').replaceChildren('컴퓨터의 그래픽이 잠깐 끊겼습니다.' + (playing ? ' 진행은 방금 저장했습니다.' : ''), el('small', {}, '다시 열면 이어서 할 수 있습니다. 자주 그러면 설정 → 화면에서 그림 품질을 낮춰 보세요.'), el('button', { on: () => location.reload() }, '다시 열기'));
+  m.querySelector('button').focus();
+});
 // 한 장을 그리다 잘못돼도 다음 장은 그린다 — 소품 하나 때문에 게임이 통째로 멎은 적이 있다(2026-12-23). 잘못은 숨기지 않고 한 번씩 알린다
 const wrong = new Set();
 let drawn = 0;   // 장면 수 제한(설정): 노트북이 뜨겁거나 팬 소리가 클 때 1초에 그리는 장 수를 줄인다
-function frame(now) { requestAnimationFrame(frame); if (opt.cap && now - drawn < 1000 / opt.cap - 2) return; drawn = now; try { draw(now); } catch (e) { const k = String(e?.message || e); if (!wrong.has(k)) { wrong.add(k); reportError(e); } } }
+function frame(now) { requestAnimationFrame(frame); if (gfxLost) { if ([...(navigator.getGamepads?.() || [])].some((g) => g?.buttons[0]?.pressed)) location.reload(); return; } if (opt.cap && now - drawn < 1000 / opt.cap - 2) return; drawn = now; try { draw(now); } catch (e) { const k = String(e?.message || e); if (!wrong.has(k)) { wrong.add(k); reportError(e); } } }
 function draw(now) {
   if (state && opt.cap !== 30) view.pace(now - last);   // 장면이 밀리면 선명도를 낮춘다
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
