@@ -72,7 +72,7 @@ async function boot() {
   window.__dungeon = { ver, get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
   loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); loading.set(100);
-  onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); document.body.classList.toggle('bare', menu.on && menu.page !== 'opt' && menu.page !== 'first'); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
+  view.onZoom = (k, v) => setOpt(k, Math.round(v * 100)); onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); document.body.classList.toggle('bare', menu.on && menu.page !== 'opt' && menu.page !== 'first'); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const back = await readSaves();
   if (!stage.saved) { const i = back.map((q, k) => [stage.saves[k] ? q.at || 1 : 0, k]).sort((a, b) => b[0] - a[0])[0]; if (i[0]) useSlot(i[1]); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
   onTaken(() => state && state.mode !== 'start' && state, () => { showTitle(); menu.push('taken'); });
@@ -1554,6 +1554,8 @@ function optRows(tab) {
     optPick('quality', '그림 품질', '자동은 화면이 밀리면 스스로 낮춘다. 버벅이면 가볍게로 바꾼다.', [['auto', '자동'], ['low', '가볍게'], ['mid', '보통'], ['high', '선명하게']]),
     optPick('cap', '1초에 그리는 장 수', '기기가 뜨겁거나 팬 소리가 크면 줄인다. 싸움의 빠르기는 똑같다.', [[0, '화면 그대로'], [60, '60장'], [30, '30장']]),
     optNum('bright', '밝기', '어두운 골목이 겨우 보일 만큼이 알맞다. 바꾸면 뒤 화면이 바로 바뀐다.', 60, 160),
+    { ...optNum('fov', '시야각', '뒤따라가는 시점에서 한눈에 보이는 넓이. 어지러우면 넓히고, 러너를 크게 보려면 좁힌다. 싸움터는 그대로다.', 45, 80, 1), unit: '°' },
+    optNum('camC', '카메라 거리 — 뒤따라가기', `러너 등 뒤로 떨어지는 거리. 그 시점에서 ${dev.pad ? '왼쪽 스틱을 눌러' : '마우스 휠로'} 바꿔도 여기 남는다.`, 60, 150), optNum('camT', '카메라 거리 — 위에서 보기', `싸움터와 도시를 위에서 볼 때의 높이. 그 시점에서 ${dev.pad ? '왼쪽 스틱을 눌러' : '마우스 휠로'} 바꿔도 여기 남는다.`, 60, 150),
     optNum('glow', '빛 번짐', '네온과 스킬의 번지는 빛.', 0, 150, 10),
     optPick('foe', '적·위험 표시 색', '적의 윤곽, 날아오는 탄, 위험한 바닥의 색. 빨강이 바닥과 잘 안 갈리면 바꾼다.', [['red', '빨강'], ['yellow', '노랑'], ['white', '하양'], ['sky', '하늘']]),
     optPick('fps', '초당 장면 수 보기', '왼쪽 위에 1초에 몇 장을 그리는지 보인다.'),
@@ -1672,7 +1674,7 @@ function applyOpt(k, v) {
   const root = document.documentElement;
   if (k === 'ui') fitUi(); else if (k === 'text') root.style.setProperty('--tx', v / 100); else if (k === 'quality') view.setQuality(v); else if (k === 'bright') { view.post.bright(v / 100); paintShades(v); } else if (k === 'glow') view.post.glow(v / 100);
   else if (k === 'foe') { view.setFoe(v); root.style.setProperty('--foe', { red: '#ff3355', yellow: '#ffe600', white: '#ffffff', sky: '#5ff0ff' }[v] || '#ff3355'); } else if (k === 'mono') setMono(v); else if (k === 'away') setAway(!v || document.hasFocus()); else if (k === 'walkT') walkOn = false; else if (k === 'namesT') view.altShow = false;
-  else if (k === 'hWay') view.wayShow = v; else if (k === 'hMap' || k === 'hGoal' || k === 'hMenu') document.body.classList.toggle('no-' + k, !v); else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
+  else if (k === 'fov') view.fov = v; else if (k === 'camC' || k === 'camT') view.zooms[k] = v / 100; else if (k === 'hWay') view.wayShow = v; else if (k === 'hMap' || k === 'hGoal' || k === 'hMenu') document.body.classList.toggle('no-' + k, !v); else if (k === 'cur') paintCursor(); else if (k === 'loot') view.loot0 = v; else if (k === 'mapN') view.mapN = v; else if (k === 'mapW') view.mapW = v;
   else if (k === 'calm') { view.setCalm(v); document.body.classList.toggle('calm', v); } else if (k === 'shake') view.shakeOn = v; else if (k === 'fps') { $('#fps').hidden = !v; document.body.classList.toggle('fpson', v); }
 }
 

@@ -47,7 +47,7 @@ function focus(quiet) {
   if (r && !quiet) r.el.scrollIntoView({ block: 'nearest' });
 }
 // 처음 값(def)이 있는 줄은 값을 바꾸면 점이 붙고, 아래 설명에 처음 값과 되돌리는 키가 나온다 — 무엇을 건드렸는지 찾아 헤매지 않게
-const off = (r) => r?.def !== undefined && r.get() !== r.def, word = (r, v) => (r.opts ? (r.opts.find((o) => o[0] === v) || r.opts[0])[1] : v + '%');
+const off = (r) => r?.def !== undefined && r.get() !== r.def, word = (r, v) => (r.opts ? (r.opts.find((o) => o[0] === v) || r.opts[0])[1] : v + (r.unit || '%'));
 function say(r) { box.querySelector('.mnote').replaceChildren(...rich((r?.note || '') + (off(r) ? ` (처음 값: ${word(r, r.def)} · {undo} 되돌리기)` : ''))); }
 function draw(r, i) {
   const e = r.el = mk(r.run ? 'button' : 'div', 'mrow' + (r.cls ? ' ' + r.cls : ''), mk('span', 'mname', r.name)); r.i = i;
@@ -66,7 +66,7 @@ function draw(r, i) {
 }
 function show(r) {
   const v = r.get(); r.el.classList.toggle('off', off(r)); if (rows[top()?.at] === r && box.querySelector('.mnote')) say(r); if (r.opts) { r.out.textContent = word(r, v); return; }
-  r.range.value = v; r.range.style.setProperty('--v', ((v - r.min) / (r.max - r.min)) * 100 + '%'); r.out.textContent = v + '%';
+  r.range.value = v; r.range.style.setProperty('--v', ((v - r.min) / (r.max - r.min)) * 100 + '%'); r.out.textContent = v + (r.unit || '%');
 }
 function step(r, d, wrap) {
   if (!r || r.run) return; const v = r.get();

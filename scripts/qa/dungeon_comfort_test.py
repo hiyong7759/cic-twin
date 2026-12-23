@@ -371,6 +371,12 @@ with sync_playwright() as p:
     for _ in range(8): page.keyboard.press("f"); time.sleep(0.07)
     kept = js("[document.querySelector('#center').dataset.kind, window.__dungeon.state.mode]"); until("!document.querySelector('#center .wait')", 10); time.sleep(0.6); lab = js("document.querySelector('#center .row').textContent"); key("f"); time.sleep(0.4)
     check("상자를 열던 F 연타로 보상 창이 넘어가지 않고, 다 본 뒤 F 한 번에 나감", kept == ["clear", "rift"] and "나가기 F" in lab and js("window.__dungeon.state.mode") == "field", [kept, lab, js("window.__dungeon.state.mode")])
+    js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'")
+    # 시야각은 뒤따라가는 시점에서만 바뀌고, 카메라 거리는 시점마다 따로 기억해 설정에 남는다
+    js("import('/dungeon/options.js').then(m => m.setOpt('fov', 75))"); was = js("[window.__dungeon.view.chase.want, window.__dungeon.view.chase.on, window.__dungeon.view.chase.k, window.__dungeon.state.mode]"); js("window.__dungeon.view.chase.want = true"); wide = until("window.__dungeon.view.chase.on && Math.abs(window.__dungeon.view.cam.fov - 75) < 0.1", 8); js("window.__dungeon.view.zoomT = 1.3")
+    js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.mode === 'rift'"); same = until("Math.abs(window.__dungeon.view.cam.fov - 58) < 0.1", 8); js("window.__dungeon.view.zoomT = 0.8")
+    cams = js("(() => { const o = JSON.parse(localStorage.getItem('dungeon.opt')); return [o.fov, o.camC, o.camT]; })()"); check("시야각은 싸움터에 번지지 않고, 카메라 거리는 시점마다 따로 기억", wide and same and cams == [75, 130, 80], [was, wide, same, cams]); js(f"window.__dungeon.view.chase.want = {'true' if was[0] else 'false'}")
+    js("import('/dungeon/options.js').then(m => { m.setOpt('fov', 58); m.setOpt('camC', 100); m.setOpt('camT', 100); })")
     js("window.__dungeon.act({ t: 'leave' })"); until("window.__dungeon.state.mode === 'field'"); js("window.__dungeon.patch(st => { st.credit = 888; return st; })"); frames()
     js("window.__dungeon.view.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
     lost = until("document.querySelector('#msg').classList.contains('bad') && !document.querySelector('#msg').hidden && document.querySelector('#msg').textContent.includes('저장')", 15); time.sleep(1)

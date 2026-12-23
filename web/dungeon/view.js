@@ -82,6 +82,10 @@ export class View {
     this.resize();
     addEventListener('resize', () => this.resize());
   }
+  // 지금 시점(뒤따라가기 camC·위에서 보기 camT)의 카메라 거리. 바꾸면 설정에 남긴다(onZoom → main.js)
+  get zoomK() { return this.chase.on ? 'camC' : 'camT'; }
+  get zoomT() { return this.zooms[this.zoomK]; }
+  set zoomT(v) { this.zooms[this.zoomK] = v; this.onZoom?.(this.zoomK, v); }
   resize() {
     const w = innerWidth, h = innerHeight;
     // 선명도: 레티나 화면을 끝까지 채우면 한 장에 30~40 ms 가 걸려 걸을 때 덜컹거린다(사용자 2026-12-22 "조금 덜컹거리는 느낌"). 그릴 점 수에 한도를 두고, 그래도 느린 기기에서는 pace() 가 더 낮춘다. 글자·지도는 따로 그려 늘 또렷하다
@@ -233,7 +237,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.lines.frustumCulled = false; this.scene.add(this.lines);
     this.fxv = new Vfx(this.scene, (x, y, r) => this.flatAt?.(x, y, r) ?? 0);
     this.flashes = [];   // 스킬 원·봉인 고리 같은 짧은 그림
-    this.litCol = new THREE.Color(); this.hitT = new Map(); this.zoom = 1; this.zoomT = 1;   // 카메라 거리 배율(0.6~1.5)
+    this.litCol = new THREE.Color(); this.hitT = new Map(); this.zoom = 1; this.zooms = { camC: 1, camT: 1 }; this.fov = CAM.fov;   // 카메라 거리 배율(0.6~1.5, 시점마다 따로)과 뒤따라가는 시점의 시야각
     this.loot = [];      // 땅에 떨어진 보상 이름표 {x,y,text,c,t} — 다가가면 빨려 들어옴(장르 관례: 바닥 이름표)   // 몹 id → 맞고 번쩍이는 남은 시간
     // 빛나는 탄·줄기(더해지는 빛: 색을 줄이면 흐려진다), 채운 원(맞은 자리 불꽃·휩쓸기 판)
     this.boltMesh = (() => { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 120); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; })();
@@ -328,7 +332,8 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     this.zoom += (this.zoomT * (boxed ? 0.72 : 1) - this.zoom) * Math.min(1, dt * (boxed || this.wasBoxed ? 3 : 8)); this.wasBoxed = boxed || (this.wasBoxed && this.zoom < this.zoomT * 0.97);
     const want = V(fx, fy - cm.back * this.zoom, cm.h * this.zoom);   // 휠로 가깝게·멀게(장르 관례). 비율만 바꾸므로 각도는 그대로
     this.top.lerp(want, Math.min(1, dt * 6)); const jump = this.top.distanceTo(want) > 40; if (jump) this.top.copy(want);
-    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, inRift ? -1 : inNo, jump || cutTo, dt); this.cut.hole.value = sill ? this.chase.dist + 0.8 : this.chase.hole;
+    this.chase.place(this.cam, this.top, camT, ctx.city, this.occ, fx, fy, fh, this.zoom, inRift ? -1 : inNo, jump || cutTo, dt); { const k = this.chase.k, f = CAM.fov + (this.fov - CAM.fov) * k * k * (3 - 2 * k); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); } }   // 시야각은 뒤따라가는 시점에서만 바뀐다: 싸움터는 누구에게나 같은 만큼 보인다
+    this.cut.hole.value = sill ? this.chase.dist + 0.8 : this.chase.hole;
     const chase = this.chase.on;
     if (this.shake > 0 && !this.shakeOn) this.shake = 0;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); const k = this.shake * this.shake * 0.35; this.cam.position.x += (Math.random() - .5) * k; this.cam.position.y += (Math.random() - .5) * k; }   // 흔들림(보기 전용, 규칙부와 무관)
