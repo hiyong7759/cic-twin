@@ -30,7 +30,8 @@ export async function loadLook(base, renderer) {
 
 // 가게 안 아홉 곳의 그림과 깊이(build_rooms.py). 첫 화면 뒤에 받는다. 없으면 도시 파일에 든 흐린 그림을 그대로 쓴다
 export async function loadRooms(look, base = './') {
-  const [c, z] = await Promise.all(['rooms.webp', 'rooms_z.webp'].map((f) => new THREE.TextureLoader().loadAsync(base + f)));
+  const get = (n) => Promise.all(['rooms', 'rooms_z'].map((f) => new THREE.TextureLoader().loadAsync(base + f + n + '.webp')));      // PC 는 두 배 그림(_2x), 휴대폰은 작은 것. 두 배가 없으면 작은 것
+  const [c, z] = LITE ? await get('') : await get('_2x').catch(() => get(''));
   for (const t of [c, z]) { t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; } c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = 4; z.colorSpace = THREE.NoColorSpace; z.generateMipmaps = false; z.minFilter = z.magFilter = THREE.NearestFilter;
   look.u.uRo.value = c; look.u.uRz.value = z; look.u.uRn.value = 1;
 }
@@ -77,7 +78,7 @@ const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)')
 const ROOM = `
 #define RM_N ${LITE ? '30.0' : '48.0'}
 #define RM_PX ${LITE ? '9.0' : '5.0'}
-#define RM_F ${LITE ? 3 : 5}
+#define RM_F ${LITE ? 3 : 8}
 uniform sampler2D uRo, uRz; uniform float uRn;
 vec2 rmP(vec3 p){ float k = 4.5 / (4.5 + p.y); return clamp(vec2(((p.x - 2.79) * k + 2.79) / 5.58, 1.0 - ((p.z - 1.6) * k + 1.6) / 3.3), vec2(0.004), vec2(0.996)); }
 float rmZ(vec2 q){ vec3 t = textureLod(uRz, q, 0.0).rgb * 255.0; return (floor(t.r + 0.5) + mod(floor(t.b + 0.5), 8.0) * 0.125) * 0.0243137; }      // 6.2 / 255
@@ -102,7 +103,7 @@ bool rmIn(vec2 uv, out vec3 col){
     vec3 P = p + d * z; if (hit < 0.5 || min(min(P.x, 5.58 - P.x), min(P.z, 3.3 - P.z)) < 0.065) z = zb;      // 벽·천장에 붙은 것(등·벽보)은 깊이 눈금이 거칠어 가장자리가 계단진다 → 면에 바로 찍는다
     a = mix(rmP(p + d * z), w, far);
   }
-  vec2 u = sx / s * vec2(680.0, 402.0) * 1.08, v = sy / s * vec2(680.0, 402.0) * 1.2; col = textureLod(uRo, (a + o) / 3.0, max(0.0, 0.5 * log2(max(dot(u, u), dot(v, v)) + 1e-9))).rgb;
+  vec2 rs = vec2(textureSize(uRo, 0)) / 3.0, u = sx / s * rs * 1.08, v = sy / s * rs * 1.2; col = textureLod(uRo, (a + o) / 3.0, max(0.0, 0.5 * log2(max(dot(u, u), dot(v, v)) + 1e-9))).rgb;
   float b = abs(mod(q.x - 18.0 + 79.33, 158.67) - 79.33); col *= smoothstep(3.0, 4.6, b) * (0.80 + 0.20 * smoothstep(0.0, 0.03, min(w.y, 1.0 - w.y)));      // 유리 칸막이
   return true;
 }`;
@@ -300,7 +301,7 @@ export class CityProps {
       if (!o.isInstancedMesh) return; let p = o; while (p && !/^i_/.test(p.name)) p = p.parent; if (!p) return;
       const k = o.geometry.uuid; (by.get(k) || by.set(k, { name: p.name.slice(2), src: [] }).get(k)).src.push(o); gone.push(o);
     });
-    this.group = new THREE.Group(); this.group.name = 'city_props'; this.sets = []; const M = new THREE.Matrix4(), c = new THREE.Vector3(), cars = []; this.t = 0;
+    this.group = new THREE.Group(); this.group.name = 'city_props'; this.sets = []; this.thin = 1; const M = new THREE.Matrix4(), c = new THREE.Vector3(), cars = []; this.t = 0;
     for (const { name, src } of by.values()) {
       const n0 = src.reduce((a, o) => a + o.count, 0), g = src[0].geometry, mesh = new THREE.InstancedMesh(g, src[0].material, n0), mat = new Float32Array(n0 * 16), pos = new Float32Array(n0 * 3), move = []; g.computeBoundingSphere(); const car = /^car_/.test(name), kit = src[0].material.name === 'kit', heart = (mid[name] ||= g.boundingSphere.center.clone()); let i = 0, rad = 0;      // 차체와 유리는 같은 자리를 기준으로 움직여야 어긋나지 않는다
       for (const o of src) for (let q = 0; q < o.count; q++) {
@@ -348,10 +349,10 @@ export class CityProps {
     const fine = new Set(best.sort((a, b) => a[0] - b[0]).slice(0, 3).map((q) => q[1]));      // 22 m 안에서 보이는 차 가운데 가장 가까운 셋만 정교하게
     for (const s of this.sets) {
       if (still && !s.move.length && !s.fine) continue;
-      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, L2 = s.lo && !all ? (NEAR * z) ** 2 : Infinity, far = [], close = []; let k = 0, hn = 0, ln = 0;
+      const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, L2 = s.lo && !all ? (NEAR * z) ** 2 * this.thin : Infinity, far = [], close = []; let k = 0, hn = 0, ln = 0;
       for (let i = 0; i < s.n; i++) {
         const x = s.pos[i * 3], y = s.pos[i * 3 + 1], w = s.pos[i * 3 + 2], d = (x - cx) ** 2 + (y - cy) ** 2 + (w - cz) ** 2; if (all && s.go?.has(i)) continue; if (!all && (d > R2 || s.car && d < (s.tall ? 36 : 30) || s.man && d < (s.hi ? 0.5 : 2))) continue;      // 차로에 선 시점 밑으로 키 큰 차가 지나가면 화면을 가린다. 사람도 코앞이면 거친 얼굴만 보여 뺀다
-        const near = d < NEAR * NEAR; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
+        const near = d < NEAR * NEAR * this.thin; this.s.center.set(x, y, w); this.s.radius = near ? s.rad + 6 : s.rad; if (!all && !this.f.intersectsSphere(this.s)) continue;      // 가까운 것은 반사에 비칠 수 있어 넉넉히
         if (near) close.push([d, i]); else if (d > L2) { if (s.loPh) s.loPh.array[ln] = s.ph[i]; s.lo.instanceMatrix.array.set(s.mat.subarray(i * 16, i * 16 + 16), ln++ * 16); } else far.push(i);
       }
       close.sort((a, b) => a[0] - b[0]); let hd = 0, nd = 0; for (const [d, i] of close) {      // 가까운 것부터: 앞의 물건이 뒤의 물건을 가려 색 계산이 준다
@@ -504,12 +505,20 @@ void main(){ vec2 d = u - 0.5; float rr = dot(d * vec2(1.0, 0.8), d * vec2(1.0, 
   gl_FragColor = vec4(a, 1.0); }`,
 };
 
-// 해상도 자동 조절: 한 장이 오래 걸리면 화소 수를 줄이고, 여유가 있으면 되돌린다. 창을 가리거나 탭을 바꿔 튄 시간은 세지 않는다
+// 화질 자동 조절: 기기에서 한 장 걸린 시간을 재서 계단(steps, 앞이 가장 좋은 화질)을 오르내린다. 휴대폰마다 속도를 미리 알 수 없어서다.
+// 내려도 빨라지지 않으면(초당 30장으로 묶인 절전 상태 등) 화질만 잃으므로 되돌리고 더 내리지 않는다. 올렸다가 느려진 계단은 다시 시도하지 않는다.
 export class AutoRes {
-  constructor(apply, max, { min = 0.6, slow = 1 / 38, fast = 1 / 57 } = {}) { Object.assign(this, { apply, max, min, slow, fast, k: 1, t: 0, n: 0, calm: 0 }); }
+  constructor(apply, steps, at = 0, { slow = 1 / 38, fast = 1 / 55 } = {}) { Object.assign(this, { apply, steps, at, slow, fast, top: 0, low: steps.length - 1, w: [], skip: 60, calm: 0, big: 0, down: null, up: false }); }
+  go(to) { this.at = to; this.apply(this.steps[to]); this.w = []; this.skip = 12; this.calm = 0; }
   tick(dt) {
-    if (dt > 0.25) return; this.t += dt; if (++this.n < 45) return; const a = this.t / this.n; this.t = this.n = 0; const was = this.k;
-    if (a > this.slow) { this.k = Math.max(this.min, this.k * 0.85); this.calm = 0; } else if (a < this.fast && this.k < 1 && ++this.calm >= 6) { this.k = Math.min(1, this.k * 1.1); this.calm = 0; }
-    if (this.k !== was) this.apply(this.max * this.k);
+    if (dt > 1) { if (++this.big < 4) { this.w = []; return; } } else this.big = 0;      // 창을 가리거나 탭을 바꾼 시간은 뺀다. 거듭되면 정말 느린 것이다
+    if (this.skip > 0) { this.skip -= Math.max(1, dt * 60); return; } this.w.push(dt); if (this.w.length < (dt > 0.5 ? 3 : dt > 0.12 ? 9 : 45)) return;
+    const a = this.w.sort((x, y) => x - y)[this.w.length >> 1]; this.w = [];      // 가운데값: 파일을 읽다 한두 번 멈칫한 것에 속지 않는다
+    const low = a > 1 / 24 ? this.low : Math.min(this.low, this.steps.length - 2);      // 마지막 계단(빛 번짐까지 끔)은 초당 24장도 안 될 때만
+    if (this.down) { const { from, was } = this.down; if (a > was * 0.93) { if (this.at < low) { this.go(this.at + 1); return; }      // 화면이 60·30장 단위로 끊겨 나가 조금 내려서는 티가 안 난다. 끝까지 내려 본다
+      this.low = from; this.down = null; this.go(from); return; } this.down = null; }
+    if (a > this.slow) { if (this.up) this.top = this.at + 1; if (this.at < low) { this.down = this.up ? null : { from: this.at, was: a }; this.up = false; this.go(this.at + 1); } this.up = false; }
+    else if (a < this.fast) { if (++this.calm >= (this.up ? 3 : 6)) { this.calm = 0; this.up = false; if (this.at > this.top) { this.up = true; this.go(this.at - 1); } } }
+    else this.calm = 0;
   }
 }

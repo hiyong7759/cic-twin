@@ -3,7 +3,7 @@
 왜: 가게 안이 흐린 그림 한 장이라 코앞에서 가장 티가 났다. 화면(preview/city_look.js)이 깊이를 읽어 보는 각도에 따라 안쪽을 따로 움직이므로 실제 공간처럼 보인다.
 칸 순서는 nv_street._shop 의 가게 종류와 짝이 맞는다: 술집·편의점·의원·오락실·자판기 방·수리점·찻집·로비·옷가게. 셔터와 창고는 그대로 둔다.
 방 크기 = 유리 5.58 × 3.30 m, 깊이 6.2 m. 보는 자리(유리 앞 4.5 m, 높이 1.6 m)를 바꾸면 city_look.js 의 ROOM 값도 같이 바꾼다.
-실행: NV_THEME=neon python build_rooms.py [--only 0,3] [--spp 160] [--depth]
+실행: NV_THEME=neon python build_rooms.py [--only 0,3] [--spp 160] [--depth] [--big]
 """
 import argparse, math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,11 +18,11 @@ from build_crowd import KINDS
 from build_walk import rig, pose_at
 from nv_folk import Folk
 
-ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--spp", type=int, default=128); ap.add_argument("--pack", action="store_true", help="다시 그리지 않고 모으기만"); ap.add_argument("--depth", action="store_true", help="색은 두고 깊이·두께만 다시 잰다"); args = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--spp", type=int, default=128); ap.add_argument("--pack", action="store_true", help="다시 그리지 않고 모으기만"); ap.add_argument("--depth", action="store_true", help="색은 두고 깊이·두께만 다시 잰다"); ap.add_argument("--big", action="store_true"); args = ap.parse_args()
 RW, RH, RD_, EYE, EH = 5.58, 3.30, 6.2, 4.5, 1.6      # 방 폭·높이·깊이, 보는 자리까지 거리·높이
-CW, CH = 680, 402
+BIG = "--big" in sys.argv; CW, CH = (1360, 804) if BIG else (680, 402)      # --big = PC 용 두 배 그림(rooms_2x·rooms_z_2x). 휴대폰은 작은 것을 받는다
 THICK = 1.5      # 두께 칸의 가장 큰 값(m). city_look.js 의 ROOM 과 같아야 한다
-TMP = os.path.join(HERE, "out", "rooms"); os.makedirs(TMP, exist_ok=True)
+TMP = os.path.join(HERE, "out", "rooms_2x" if BIG else "rooms"); os.makedirs(TMP, exist_ok=True)
 sc = reset_scene(); A = PN.paint(); IM = [os.path.join(TMP, f"a_{k}.png") for k in "bem"]; [im.save(f) for im, f in zip(A.pack(), IM)]
 MATS = {}
 
@@ -265,5 +265,5 @@ if __name__ == "__main__":
     for i in range(9):
         f = os.path.join(TMP, f"r{i}")
         if os.path.exists(f + ".png"): C.paste(level(Image.open(f + ".png").convert("RGB"), GAIN[i]), (i % 3 * CW, i // 3 * CH))
-        if os.path.exists(f + "_z.png"): z = np.asarray(Image.open(f + "_z.png").convert("RGB")).copy(); near = np.asarray(Image.fromarray(z[..., 0]).filter(ImageFilter.MinFilter(7))); z[..., 2] = (near & 248) | (z[..., 2] & 7); Z.paste(Image.fromarray(z), (i % 3 * CW, i // 3 * CH))      # 셋째 칸: 위 5비트 = 둘레 3칸 안에서 가장 앞에 있는 깊이(가는 물건 곁만 촘촘히 훑는 데 쓴다), 아래 3비트 = 깊이의 잔눈금(2.4 cm → 3 mm)
-    args.depth or C.save(os.path.join(HERE, "preview", "rooms.webp"), quality=84, method=6); Z.save(os.path.join(HERE, "preview", "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")
+        if os.path.exists(f + "_z.png"): z = np.asarray(Image.open(f + "_z.png").convert("RGB")).copy(); near = np.asarray(Image.fromarray(z[..., 0]).filter(ImageFilter.MinFilter(13 if BIG else 7))); z[..., 2] = (near & 248) | (z[..., 2] & 7); Z.paste(Image.fromarray(z), (i % 3 * CW, i // 3 * CH))      # 셋째 칸: 위 5비트 = 둘레 3칸 안에서 가장 앞에 있는 깊이(가는 물건 곁만 촘촘히 훑는 데 쓴다), 아래 3비트 = 깊이의 잔눈금(2.4 cm → 3 mm)
+    args.depth or C.save(os.path.join(HERE, "preview", "rooms_2x.webp" if BIG else "rooms.webp"), quality=80 if BIG else 84, method=6); Z.save(os.path.join(HERE, "preview", "rooms_z_2x.webp" if BIG else "rooms_z.webp"), lossless=True, method=6); print(*(os.path.getsize(os.path.join(HERE, "preview", f)) // 1024 for f in ("rooms.webp", "rooms_z.webp")), "KB")

@@ -182,7 +182,10 @@ function resize() {
   camRun.updateProjectionMatrix();
 }
 addEventListener("resize", resize); resize();
-const autoRes = new AutoRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); if (props) for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = pr; }, MAX_PR);
+// 화질 계단. k = 해상도, w = 젖은 길 반사, thin = 빛 번짐을 끄고 정교한 물건을 가까운 것만. 휴대폰은 둘째 칸에서 시작해 여유가 있으면 반사까지 켠다
+const PHONE = matchMedia("(pointer: coarse)").matches, STEPS = (PHONE ? [[1, 1], [1, 0], [0.85, 0], [0.72, 0], [0.6, 0], [0.6, 0, 1]] : [[1, 1], [0.85, 1], [0.72, 1], [0.72, 0], [0.6, 0], [0.6, 0, 1]]).map(([k, w, thin]) => ({ k, w: !!w, thin: !!thin }));
+let wetByHand = false;
+const autoRes = new AutoRes(({ k, w, thin }) => { const pr = MAX_PR * k; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); bloom.enabled = !thin; if (props) { props.thin = thin ? 0.3 : 1; props.dirty = true; for (const o of [props.lights, props.sky]) if (o) o.material.uniforms.px.value = pr; } if (!wetByHand) { wetOn = w; $("#bWet").setAttribute("aria-pressed", w); } }, STEPS, PHONE ? 1 : 0);
 
 // 재질 이름별 빛 세기: glb 는 emissive 1.0 기준이라 화면에서 키운다
 function tune(root, boost) {
@@ -414,16 +417,16 @@ const tog = (id, fn) => { const b = $(id); b.addEventListener("click", () => { c
 tog("#bBloom", (on) => { bBloomOn = on; setMode(mode); });
 let dayOn = false;
 tog("#bFog", (on) => { cityScene.fog = on ? new THREE.FogExp2(dayOn ? DAY_FOG : FOGC, 0.002) : null; });
-tog("#bWet", (on) => { wetOn = on; }); $("#bWet").setAttribute("aria-pressed", wetOn);
+tog("#bWet", (on) => { wetOn = on; wetByHand = true; }); $("#bWet").setAttribute("aria-pressed", wetOn);
 tog("#bDay", (on) => { dayOn = on; setDay(on); });
 tog("#bFar", (on) => far.forEach((o) => { o.visible = on; }));
 tog("#bSpin", (on) => { ctlCity.autoRotate = on; ctlCity.autoRotateSpeed = 0.5; });
 setMode("city");
 
-window.__nv = { renderer, composer, bloom, camCity, ctlCity, cityScene, frame: null, get mirror() { return mirror; }, get props() { return props; }, get look() { return look; } };      // 성능 재기·확인용(scripts/qa/neon_perf.cjs)
+window.__nv = { auto: autoRes, renderer, composer, bloom, camCity, ctlCity, cityScene, frame: null, get mirror() { return mirror; }, get props() { return props; }, get look() { return look; } };      // 성능 재기·확인용(scripts/qa/neon_perf.cjs)
 renderer.setAnimationLoop(window.__nv.frame = () => {
   if (!ready && mode === "city") return;      // 준비가 끝나기 전에 그리면 셰이더를 그 자리에서 만드느라 화면이 멈춘다
-  const raw = clock.getDelta(), dt = Math.min(raw, 0.05); fpsT += raw; if (++fpsN >= 40) { $("#fps").textContent = `초당 ${Math.round(fpsN / fpsT)}장 · 해상도 ${renderer.getPixelRatio().toFixed(1)}배`; fpsT = fpsN = 0; } if (!navigator.webdriver) autoRes.tick(raw);      // 자동 검사(느린 CPU 그림)에서는 해상도를 건드리지 않는다
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05); fpsT += raw; if (++fpsN >= 40) { $("#fps").textContent = `초당 ${Math.round(fpsN / fpsT)}장 · 해상도 ${renderer.getPixelRatio().toFixed(1)}배`; fpsT = fpsN = 0; } if (!navigator.webdriver && ready) autoRes.tick(raw);      // 자동 검사(느린 CPU 그림)에서는 해상도를 건드리지 않는다
   if (mixer) mixer.update(dt);
   if (cast && cast.group.visible) cast.update(dt);
   (mode === "city" ? ctlCity : ctlRun).update();
