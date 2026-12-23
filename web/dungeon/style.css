@@ -88,6 +88,8 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .slot .ic svg { width: 84%; height: 84%; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c, #fff) 70%, transparent)); }
 .slot:hover { border-color: #fff; }
 .skillbar.safe .slot .ic { opacity: .4; filter: saturate(.3); }   /* 도시(안전지대)에서는 쓸 수 없음 */
+.slotdue #skillBar .slot.empty:not(.locked) { border-color: #ffe66b; animation: slotdue 1.3s ease-in-out infinite alternate; } .slotdue #skillBar .slot.empty:not(.locked) .ic { color: #ffe66b; }
+@keyframes slotdue { from { box-shadow: none; } to { box-shadow: 0 0 14px rgba(255,230,107,.65); } } .calm.slotdue #skillBar .slot.empty:not(.locked) { animation: none; box-shadow: 0 0 9px rgba(255,230,107,.5); }
 .slot.empty { border-color: #4a3a8a; } .slot.empty .ic { background: radial-gradient(circle, #1a1240, #0a0620 75%); color: #5f5090; font-weight: 400; font-size: 26px; }
 .slot.locked { cursor: var(--cur-arrow, default); opacity: .75; } .slot.locked .ic svg { width: 42%; height: 42%; filter: none; }
 .slot .key svg { width: 11px !important; height: 13px; }

@@ -157,7 +157,7 @@ function firstHint() {   // 처음 안내를 꺼 둔 사람에게만: 켜져 있
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
-function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); still = fighting() && !state.run.dead && state.run.phase === 'fight' ? { n: 0, t: performance.now() } : null; renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { waitBn.length = 0; slotSeen = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); still = fighting() && !state.run.dead && state.run.phase === 'fight' ? { n: 0, t: performance.now() } : null; renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -288,6 +288,14 @@ function curInput(first) {
 }
 // 칸 번호 → 스킬. 0 = 기본 공격, 1.. = 장착 순서(SKL-09). 장착 칸 수(skl.slots)를 넘는 칸은 잠김
 const slotCount = () => 1 + skillSlots(state, ctx);
+let slotSeen = 0;   // 스킬 창에서 이미 본 빈 칸 수
+const slotDue = () => Math.max(0, Math.min(skillSlots(state, ctx) - worn(state).length, Object.keys(state.skills).filter((id) => id !== '기본 공격' && ctx.skills[id] && !state.equipped.includes(id)).length));   // 지금 채울 수 있는 빈 칸 수
+// 빈 칸·잠긴 칸을 가리키면 무엇을 하면 되는지 말한다
+function slotTip(i, locked) {
+  if (!locked) return { head: ['빈 칸', '스킬 칸'], rows: [['d', slotDue() ? (state.mode === 'field' ? '누르면 넣을 스킬을 고른다' : '도시로 나가면 스킬을 넣을 수 있다') : '새 스킬이 생기면 저절로 들어간다']] };
+  const r = ctx.C.tables.ranks.find((q) => ctx.C['skl.slots'] + (q['스킬 칸 더'] || 0) >= i);
+  return { head: ['잠긴 칸', '스킬 칸'], rows: [['d', r ? `러너 격 ${r['러너 격']} 「${r['칭호']}」에서 열린다` : '아직 열 수 없다'], r ? ['d', `직업 점수 ${jobScore(state)} / ${r['직업 점수']}`] : null].filter(Boolean) };
+}
 function slotSkill(i) { if (i < 0) return null; if (i === 0) return '기본 공격'; return state?.equipped[i - 1] || null; }
 function riftUnderCursor() {
   if (state?.mode !== 'field' || mouse.overUi) return null;
@@ -754,7 +762,7 @@ function handleFx(fx) {
       case 'travel': SFX.ui(); break;
       case 'growUp': SFX.ui(); toast(`행동 단계: ${f.act} ${f.tier}단계 — ${growReward(f.act, growBonus(state, ctx, f.act))}`, 'r-1'); break;   // 행동이 한 단계 자람(SKL-15)
       case 'jobUp': SFX.rare(); rumble(0.4, 0.6, 260); if (f.grade === 1) banner(`직업 열림 — ${f.job}`, `「${f.title}」 · 직업 스킬이 생겼다 {job}`, true); else toast(`${f.job} ${JGRADE[f.grade]}등급 「${f.title}」 — ${jobGainText(f.job, f.grade)}${f.grade === 3 && jobDue().includes(f.job) ? ' {job}' : ''}`, 'r-1'); break;   // 직업(SKL-14)
-      case 'rankUp': SFX.rare(); rumble(0.4, 0.6, 260); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? '스킬 칸이 하나 늘었다' : '가진 직업이 쌓여 칭호가 올랐다', true); break;
+      case 'rankUp': SFX.rare(); rumble(0.4, 0.6, 260); banner(`러너 격 ${f.rank} — ${f.title}`, ctx.C.tables.ranks[f.rank]['스킬 칸 더'] > (ctx.C.tables.ranks[f.rank - 1]?.['스킬 칸 더'] || 0) ? (slotDue() ? `스킬 칸이 하나 늘었다 — ${state.mode === 'field' ? '넣을 스킬을 고른다' : '도시로 나가면 채울 수 있다'} {skills}` : '스킬 칸이 하나 늘었다') : '가진 직업이 쌓여 칭호가 올랐다', true); break;
       case 'balanced': banner('고른 러너', `여러 행동을 고르게 — 모든 행동 보상 ×${ctx.C['skl.grow_balance_mult']}`, true); break;
       case 'pickup': (f.kind === 'item' && f.item.grade >= 2 ? SFX.rare : f.kind === 'item' ? SFX.loot : SFX.coin)(); rumble(0, 0.35, 70); gained(f); break;
       case 'itemDrop': (f.grade >= 2 ? SFX.rare : f.grade >= 1 ? SFX.loot : SFX.dropLow)(); if (f.grade >= 1) caption(f.grade >= 2 ? '귀한 장비 떨어지는 소리' : '좋은 장비 떨어지는 소리', f); if (f.grade >= 2) rumble(0, 0.4, 120); break;   // 장비가 떨어지는 소리(장르 관례: 소리로 먼저 안다)
@@ -884,6 +892,8 @@ function renderHud(force) {
   }
   const nf = freshCount(), nb = $('.menus [data-panel=inv]'); if (nb && nb.dataset.n !== String(nf)) { nb.dataset.n = nf; nb.classList.toggle('new', nf > 0); }   // 가방 단추에 새 물건 수
   const jd = jobDue().length, jb = $('.menus [data-panel=job]'); if (jb && jb.dataset.n !== String(jd)) { jb.dataset.n = jd; jb.classList.toggle('new', jd > 0); }   // 직업 단추에 고를 변형 수
+  // 빈 스킬 칸에 넣을 스킬이 있으면 스킬 단추에 수를 달고 도시에서 그 칸을 빛낸다. 왜: 러너 격이 올라 칸이 늘어도 빈 채로 남는데, 잠깐 뜨는 글을 놓치면 한 칸을 비운 채 계속 싸웠다. 스킬 창을 한 번 열어 보면 일부러 비운 것으로 보고 거둔다
+  const free = slotDue(); slotSeen = openL === 'skills' ? free : Math.min(slotSeen, free); const sd = state.mode === 'field' && free > slotSeen ? free : 0, sb = $('.menus [data-panel=skills]'); if (sb && sb.dataset.n !== String(sd)) { sb.dataset.n = sd; sb.classList.toggle('new', sd > 0); document.body.classList.toggle('slotdue', sd > 0); }
   const z = state.zones.z0; $('#xpBar').querySelector('i').style.width = z.purify + '%';
   const lowEl = $('#lowlife'), lowAt = 0.3, ratio = R.hp / mh;   // 체력 30% 아래부터, 적을수록 진하게
   lowEl.classList.toggle('on', ratio > 0 && ratio < lowAt); if (ratio < lowAt) lowEl.style.setProperty('--low', (0.25 + 0.65 * (1 - ratio / lowAt)).toFixed(2));
@@ -907,7 +917,7 @@ function renderHud(force) {
       const id = slotSkill(i), locked = i >= slotCount();
       const s = el('div', { class: 'slot' + (id ? '' : ' empty') + (locked ? ' locked' : ''), 'data-i': i, style: id ? skillTint(id) : '' }, id ? skillIc(id) : locked ? pic(art('잠김')) : el('span', { class: 'ic' }, '+'), keyEl(k, 'key'), id && ctx.skills[id]['마나'] ? el('span', { class: 'mp' }, String(ctx.skills[id]['마나'])) : null, el('i', { class: 'cd' }));
       if (!locked && i > 0) s.addEventListener('click', (e) => { e.stopPropagation(); openPicker(i, s); });
-      s.addEventListener('mouseenter', () => id && showTip(skillTip(id), s));
+      s.addEventListener('mouseenter', () => showTip(id ? skillTip(id) : slotTip(i, locked), s));
       s.addEventListener('mouseleave', hideTip);
       return s;
     }));
