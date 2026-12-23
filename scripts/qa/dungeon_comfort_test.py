@@ -276,7 +276,15 @@ with sync_playwright() as p:
     check("물약을 남기고 쓰러지면 알려 줌", js("(window.__dungeon.state.runner.flasks[0] < 1) || document.querySelector('#center').textContent.includes('모금 남아 있었다')"))
     t = js("document.querySelector('.recap')?.textContent || ''"); check("쓰러지면 무엇으로 깎고 무엇에 맞았는지 보임", "기본 공격" in t and "감염" in t and "추격" in t and "%" in t, t)
     if os.environ.get("SHOT14"): time.sleep(0.5); page.screenshot(path=os.environ["SHOT14"])
-    js("[...document.querySelectorAll('#center button')].find(e => e.textContent.includes('도시로')).click()"); until("window.__dungeon.state.mode === 'field'"); frames()
+    # 「다른 등급」을 열었다 닫아도 쓰러진 까닭이 남고, 가방에 더 좋은 부품이 있으면 나가서 끼우는 단추가 나온다
+    def regrade():   # 등급 창을 열었다 닫아 쓰러진 창을 다시 그린다
+        key("g"); js("[...document.querySelectorAll('#center[data-kind=quick] button')].find(e => e.textContent === '닫기')?.click()"); frames()
+    by0 = js("document.querySelector('.deathby')?.textContent"); js("window.__bag0 = JSON.stringify(window.__dungeon.state.gear.bag); window.__dungeon.patch(st => { st.gear.bag = []; return st; })"); regrade(); no0 = js("document.querySelector('#center').dataset.kind === 'dead' && !document.querySelector('#center .gear')")
+    js("window.__dungeon.patch(st => { st.gear.bag = [{ id: 'gb1', slot: 'arm', family: st.gear.arm.family, grade: 2, up: 5, chips: [] }]; return st; })"); regrade()
+    frames(); by1 = js("document.querySelector('.deathby')?.textContent"); check("다른 등급을 열었다 닫아도 쓰러진 까닭이 남음", bool(by0) and by0 == by1, [by0, by1]); g1 = js("document.querySelector('#center .gear')?.textContent")
+    js("document.querySelector('#center .gear')?.click()"); until("window.__dungeon.state.mode === 'field'"); frames(); check("쓰러진 창에서 나가 더 좋은 부품을 바로 끼움", no0 and bool(g1) and js("!document.querySelector('#panelR').hidden && !document.querySelector('.bagbar .wear').disabled"), [no0, g1])
+    js("window.__dungeon.patch(st => { st.quick = 3; return st; })"); key("i"); key("g"); check("도시에서 다시 들어갈 때 마지막에 한 등급이 골라져 있음", js("document.querySelector('#center .primary')?.dataset.tier") == "3"); js("[...document.querySelectorAll('#center button')].find(e => e.textContent === '닫기').click()"); frames(); key("i")
+    js("window.__dungeon.patch(st => { st.gear.bag = JSON.parse(window.__bag0); return st; })"); key("i"); frames()
 
     # ── 저장 칸과 저장 파일 ──
     PICK = "[...document.querySelectorAll('#menu .mrow')].find(e => e.querySelector('.mname').textContent.startsWith('%s')).click()"

@@ -67,6 +67,7 @@ export function startRush(s, ctx, p) {
   const [fx, fy] = doorFront(p, 3);
   s.runner.fieldX = fx; s.runner.fieldY = fy;
   s.run = { kind: 'rush', rift: p.id, place: p.id, x: 0, y: 0, tier: p.tier, attr: p.attr, trait: p.trait, type: '90초 폭주', groups: [], dead: false, deaths: 0, reward: null };
+  s.quick = p.tier;   // 등급 고르는 창이 마지막에 한 등급을 골라 둔 채 뜨게(CTY-09)
   s.mode = 'rift'; restartRush(s, ctx);
   note(s, 'rushStart', { tier: p.tier });
 }

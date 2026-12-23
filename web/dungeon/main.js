@@ -1097,18 +1097,20 @@ function exitBox() {
 }
 // 물약을 남긴 채 쓰러졌으면 알려 준다: 처음에는 있는 줄도 모르고 지는 일이 많다
 const flaskLeft = () => { const n = Math.floor(state.runner.flasks?.[0] || 0); return n > 0 ? el('p', { class: 'fleft' }, ...rich(`체력 물약이 ${n}모금 남아 있었다. 체력이 낮아지면 {flask0} 로 마신다.`)) : null; };
-function deathBox(by) {
+// 끝난 판에서 장비 챙기러 나가기: 싸우며 주운 더 좋은 부품은 건물 밖에서만 낄 수 있는데, 「바로 다시」만 되풀이하면 가방에 있는 줄도 모르고 약한 채로 또 진다
+function gearBtn() { const n = betterSet().length; return n ? el('button', { class: 'gear', on: () => { leaveRun(); if (openR !== 'inv') togglePanel('inv'); toast(canQuick() ? '끼운 뒤 {quick} 로 바로 다시 들어간다' : '끼운 뒤 문으로 다시 들어간다'); } }, `나가서 더 좋은 부품 끼우기 (${n})`) : null; }
+function deathBox(by = state.lastHit) {   // 「다른 등급」을 열었다 닫거나 새로 열어도 쓰러진 까닭이 남게
   const r = state.run;
   if (isRush(state)) {
     const hint = rushHint(by);
     center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}`) : null, el('p', {}, `${Math.floor(ctx.C['rsh.time_s'] - rushLeft(state, ctx))}초를 버티고 ${r.seals}마리를 봉인했다. 보상 상자만 없고, 가진 것과 숙련은 그대로다.`), recap(r), flaskLeft(), hint ? el('p', { class: 'a-전기' }, hint) : null,
-      el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), canQuick() ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { on: leaveRun }, '도시로 나가기')));
+      el('div', { class: 'row' }, el('button', { class: 'primary', on: () => { closeCenter(); prevPos = new Map(); act({ t: 'restart' }); } }, '바로 다시'), gearBtn(), canQuick() ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { on: leaveRun }, '도시로 나가기')));
     return;
   }
   center('dead', el('h2', {}, '쓰러졌다'), by ? el('p', { class: 'deathby' }, `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}`) : null, el('p', {}, '가진 것(장비·재료·지식·숙련·재화·행동 수치)은 그대로다. 정리한 무리는 다시 나오지 않는다. 나가면 바닥에 남은 것은 사라진다.'),
     el('div', { class: 'row' },
       r.atBoss ? el('button', { class: 'primary', on: () => { closeCenter(); act({ t: 'retryBoss' }); } }, '보스 앞에서 다시') : null,
-      el('button', { class: r.atBoss ? '' : 'primary', on: () => { closeCenter(); act({ t: 'restart' }); } }, '입구에서 다시'),
+      el('button', { class: r.atBoss ? '' : 'primary', on: () => { closeCenter(); act({ t: 'restart' }); } }, '입구에서 다시'), gearBtn(),
       el('button', { on: () => { closeCenter(); act({ t: 'leave' }); } }, '나가기')));
 }
 // 이번 판 요약(CBT-11): 무엇이 잘 들었고 무엇에 많이 맞았는지 — 다음에 무엇을 키우고 피할지 스스로 알게
@@ -1145,7 +1147,7 @@ function clearBox(rw) {
     : el('p', { class: 'dim' }, rush ? `이번에는 장비가 없다 — 늦어도 ${left}판 안에 반드시 나온다` : '장비는 나오지 않았다'));
   const news = [!rush && rw.opened ? `${rw.opened}등급 균열이 열렸다` : null].filter(Boolean).map((t) => wait(el('div', { class: 'unlock' }, t)));
   const again = rush && canQuick(), lie = leftOver().length;   // 바닥에 남은 것이 있으면 줍기를 먼저 권한다: Enter 한 번에 잃지 않게
-  const row = wait(el('div', { class: 'row' }, lie ? el('button', { class: 'primary', on: () => closeCenter() }, `떨어진 것 ${lie}개 줍기 `, keyEl('pick', 'kbonly')) : null, again ? el('button', { class: lie ? '' : 'primary', on: () => goQuick(state.run.tier) }, lie ? '두고 한 판 더' : '바로 한 판 더') : null, again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again || lie ? '' : 'primary', on: leaveRun }, rush ? (lie ? '두고 도시로 나가기' : '도시로 나가기 ') : '나가기', rush && !lie ? keyEl('pick', 'kbonly') : null)));
+  const row = wait(el('div', { class: 'row' }, lie ? el('button', { class: 'primary', on: () => closeCenter() }, `떨어진 것 ${lie}개 줍기 `, keyEl('pick', 'kbonly')) : null, again ? el('button', { class: lie ? '' : 'primary', on: () => goQuick(state.run.tier) }, lie ? '두고 한 판 더' : '바로 한 판 더') : null, lie ? null : gearBtn(), again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again || lie ? '' : 'primary', on: leaveRun }, rush ? (lie ? '두고 도시로 나가기' : '도시로 나가기 ') : '나가기', rush && !lie ? keyEl('pick', 'kbonly') : null)));
   const tail = wait(el('p', { class: 'dim' }, '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.'));
   const sum = recap(state.run); if (sum) wait(sum);
   center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, rush ? sum : null, row);
