@@ -466,9 +466,11 @@ body.photo :is(#over, #hud, #coach, #caps, #gains, #legend, #edges, #hits, #nums
 #hits i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)) scale(var(--ui)); animation: hitfade .7s ease-out forwards; }
 #hits i::before { content: ""; position: absolute; left: 74px; top: -46px; width: 26px; height: 92px; border-right: 7px solid var(--foe, #ff3355); border-radius: 0 60px 60px 0 / 0 46px 46px 0; filter: drop-shadow(0 0 5px var(--foe, #ff3355)); }
 @keyframes hitfade { 0% { opacity: 0; } 12% { opacity: .95; } 100% { opacity: 0; } }
-#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)) scale(var(--ui)); } #edges i::before { content: ""; position: absolute; left: -13px; top: -13px; border: 13px solid transparent; border-left: 22px solid var(--foe, #ff5a6e); border-right: 0; filter: drop-shadow(0 0 5px var(--foe, #ff5a6e)); } .prompt.nudge { animation: nudge .5s ease-out; } @keyframes nudge { 0%, 50% { filter: brightness(2.1); box-shadow: 0 0 26px rgba(255,120,230,.9); } 25%, 100% { filter: none; box-shadow: none; } }
-#edges i.gold::before { border-left-color: #ffd75a; filter: drop-shadow(0 0 6px #ffb020); }
-#edges i.drop::before { border-left-color: #fff; filter: drop-shadow(0 0 4px #000); transform: scale(.75); } .objective .left { color: #fff; } #edges i.boss::before { border-left-color: var(--foe, #ff2a4a); transform: scale(1.4); }
+#edges i { position: absolute; width: 0; height: 0; transform: rotate(var(--a)) scale(var(--ui)); filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 5px var(--foe, #ff5a6e)); }
+#edges i::before { content: ""; position: absolute; left: -20px; top: -13px; width: 36px; height: 26px; background: var(--foe, #ff5a6e); clip-path: polygon(0 0, 100% 50%, 0 100%, 30% 50%); }   /* 꼬리가 파인 화살촉: 세 변이 비슷한 삼각형은 어느 쪽이 앞인지 헷갈린다 */
+ .prompt.nudge { animation: nudge .5s ease-out; } @keyframes nudge { 0%, 50% { filter: brightness(2.1); box-shadow: 0 0 26px rgba(255,120,230,.9); } 25%, 100% { filter: none; box-shadow: none; } }
+#edges i.gold { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 6px #ffb020); } #edges i.gold::before { background: #ffd75a; }
+#edges i.drop { filter: drop-shadow(0 0 4px #000); } #edges i.drop::before { background: #fff; transform: scale(.75); } .objective .left { color: #fff; } #edges i.boss::before { background: var(--foe, #ff2a4a); transform: scale(1.4); }
 #toasts .n { color: #ffe66b; }
 .loglist { display: grid; gap: 2px; } .loglist > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 7px 10px; border-bottom: 1px solid #2c2058; font-size: 15px; } .loglist small { color: var(--dim); }
 #menu .mhead { margin: 16px 0 4px; padding: 0 14px 4px; font-size: 13px; font-weight: 700; color: var(--cya); border-bottom: 1px solid #2c2058; }
