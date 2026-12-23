@@ -46,7 +46,8 @@ const KB_FIXED = { esc: 'Esc', tabL: 'Q', tabR: 'E', lock: '오른쪽 클릭', b
 setKeyboardNames((a) => KEY_NAME[a] ?? (bind[a] ? codeLabel(bind[a]) : KB_FIXED[a]));   // 화면의 단추 표시(keys.js)에 지금 키보드 이름을 준다
 let rebindPad = null;   // 바꾸는 중인 패드 동작
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
-const fmt = (n) => (Math.round(n * 10) / 10).toString();
+const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('ko-KR');   // 오래 하면 여섯 자리가 된다: 세 자리마다 쉼표를 찍어 한눈에 읽게
+const whole = (n) => fmt(Math.floor(n));
 // 그림 칸(icons.js): 스킬 그림은 이름으로, 기본 공격은 지금 낀 팔 부품 계열로 고른다. 그림이 없는 이름이면 첫 글자
 const pic = (html, cls = 'ic') => { const s = el('span', { class: cls }); s.innerHTML = html; return s; };   // 넣는 글은 icons.js 의 고정 그림뿐
 const skillArtName = (id) => (id === '기본 공격' ? '기본 공격:' + (state?.gear?.arm?.family || '날') : id);
@@ -797,7 +798,7 @@ const DMG_COLOR = { 전기: '#8fe6ff', 물: '#7fa8ff', 열: '#ff9a5a', 바이러
 function num(x, y, text, color, small) {
   const box = $('#nums'); if (box.childElementCount > 30 || (small && !opt.nums)) return;
   const [sx, sy, ok] = view.toScreen(x, y, 2); if (!ok) return;
-  const e = el('span', {}, String(text)); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.className = 'sm';
+  const e = el('span', {}, String(text).replace(/\d{4,}/, (d) => fmt(+d))); e.style.left = sx + 'px'; e.style.top = sy + 'px'; if (color) e.style.color = color; if (small) e.className = 'sm';
   box.append(e); setTimeout(() => e.remove(), 800);
 }
 // 건물 하나를 다 조사했다(FLD-03): 얻은 것과 다음 지식까지 얼마나 남았는지를 한 번에 크게 보인다
@@ -1104,7 +1105,7 @@ function npcSay(n) {
   const on = ['arm', 'skin', 'nerve'].filter((k) => state.gear[k]), can = on.filter((k) => canUp(state.gear[k])).map((k) => PART_NAME[k]), bag = allItems().filter(canUp).length;
   if (can.length || bag) return `지금 강화할 수 있는 것: ${[...(can.length ? [`끼운 ${can.join(', ')}`] : []), ...(bag ? [`가방의 ${bag}개`] : [])].join(' / ')}.`;
   const c = on.map((k) => state.gear[k]).filter((it) => it.up < ctx.C['ger.max_upgrade']).map((it) => upgradeCost(state, ctx, it)).sort((p, q) => p.credit - q.credit)[0]; if (!c) return '';
-  return `지금은 모자라. 가장 싼 강화가 크롬 ${c.credit}, 재료 ${c.mat}개야. (가진 것 크롬 ${Math.floor(state.credit)}, 재료 ${Object.values(state.materials).reduce((m, v) => m + Math.floor(v), 0)}개)`;
+  return `지금은 모자라. 가장 싼 강화가 크롬 ${fmt(c.credit)}, 재료 ${fmt(c.mat)}개야. (가진 것 크롬 ${whole(state.credit)}, 재료 ${whole(Object.values(state.materials).reduce((m, v) => m + Math.floor(v), 0))}개)`;
 }
 function npcBox(n) {
   const R = state.runner, near = nearGate(state, R.x, R.y), away = (g) => Math.hypot(g.x - R.x, g.y - R.y);
@@ -1140,7 +1141,7 @@ function gearBtn() { const n = betterSet().length; return n ? el('button', { cla
 // 쓰러진 까닭: 마지막 한 방이 하찮으면(감염으로 줄던 끝에 스친 것) 그것 말고 가장 크게 당한 것을 말한다. 감염이 컸으면 막는 법도 — 「무리 · 피해 1 미만」만 보고는 무엇을 고칠지 몰랐다
 function fellBy(by, r) {
   const T = Object.entries(r.took || {}).sort((a, b) => b[1] - a[1]), sum = T.reduce((q, [, v]) => q + v, 0), [id, v] = T[0] || [], light = !by || by.src === '감염' || by.v < maxHp(state, ctx) * 0.08;
-  const say = light && id ? `가장 크게 당한 것: ${id} — 맞은 피해 ${Math.round(sum)} 가운데 ${Math.round(v)}` : by ? `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}` : '';
+  const say = light && id ? `가장 크게 당한 것: ${id} — 맞은 피해 ${fmt(Math.round(sum))} 가운데 ${fmt(Math.round(v))}` : by ? `마지막에 맞은 것: ${by.src}${by.attr ? ' · ' + by.attr + ' 속성' : ''} — 피해 ${by.v || '1 미만'}` : '';
   const has = state.chips.some((c) => c.attr === '바이러스'), tip = id === '감염' && v / sum >= 0.35 ? `${has ? '가방의 바이러스 칩을' : '바이러스 칩을 얻으면'} 피부·골격 부품에 꽂는다. 그러면 감염되지 않는다.` : '';
   return [say ? el('p', { class: 'deathby' }, say) : null, tip ? el('p', { class: 'a-바이러스' }, tip) : null];
 }
@@ -1332,7 +1333,7 @@ const SIZE = { arm: [2, 3], skin: [2, 3], nerve: [2, 2], chip: [1, 1] };
 const PAPER = { arm: [1, 2.2, 2, 3], nerve: [9, 0.6, 2, 2], skin: [9, 3.5, 2, 3] };   // 장비 칸 자리·크기(칸)
 // 러너 몸 그림: 부위마다 선이 그 칸으로 이어진다(어느 칸이 몸의 어디인지). 12×7 칸을 100 배 한 자리
 const BODY = `<svg viewBox="0 0 1200 700" aria-hidden="true"><g fill="#1b1244" stroke="#7a66cc" stroke-width="5" stroke-linejoin="round" transform="translate(48 4) scale(.92)"><path d="M600 24Q662 24 662 96 658 160 600 172 542 160 538 96 538 24 600 24Z"/><path d="M566 176H634L640 206 742 236 764 300 726 330 712 300 704 420 716 470H484L496 420 488 300 474 330 436 300 458 236 560 206Z"/><path d="M434 312 474 342 452 440 432 520 396 512 408 430ZM766 312 726 342 748 440 768 520 804 512 792 430Z"/><path d="M486 482H594L588 690H516ZM714 482H606L612 690H684Z"/></g><g fill="none" stroke="#19f0ff" stroke-width="4" opacity=".8"><path d="M325 385H410L442 400"/><path d="M880 165H760L638 90"/><path d="M880 500H830L684 326"/></g><g fill="#19f0ff"><circle cx="442" cy="400" r="11"/><circle cx="638" cy="90" r="11"/><circle cx="684" cy="326" r="11"/></g></svg>`;
-const coins = (v) => (v >= 1e5 ? Math.floor(v / 1e4) + '만' : String(Math.floor(v)));   // 재화 칸에 들어가는 길이로
+const coins = (v) => (v >= 1e5 ? Math.floor(v / 1e4) + '만' : whole(v));   // 재화 칸에 들어가는 길이로
 // 한 번에 모두 합성: 열여덟 번이면 알림도 열여덟 줄이라 마지막 넷만 남았다. 무엇이 몇 개 나왔는지 한 줄로 말하고, 나온 것을 모두 빛낸다(하나하나는 지난 알림에 남긴다)
 let mergeRun = null;
 function mergeAll(merges, N) {
@@ -1503,7 +1504,7 @@ function upRows(it) {
   if (it.up >= ctx.C['ger.max_upgrade']) return [['d', '강화 끝까지 함'], ['d', it.lock ? '잠김 · {lock} 풀기' : '{lock} 잠그기']];
   const c = upgradeCost(state, ctx, it), mat = Object.values(state.materials).reduce((a, b) => a + Math.floor(b), 0), can = state.credit >= c.credit && mat >= c.mat;
   const nx = partValue({ ...it, up: it.up + 1 }), gain = nx ? ['v', `강화하면 ${nx[0]} ${fmt(partValue(it)[1])} → ${fmt(nx[1])}`] : null;
-  return [gain, [can ? 'd' : 'w', `강화 비용: 크롬 ${c.credit} · 재료 ${c.mat}${can ? '' : ` (가진 것 ${Math.floor(state.credit)} · ${mat})`}`], ['d', `{boost} 강화 · {lock} ${it.lock ? '잠금 풀기' : '잠그기'}`]];
+  return [gain, [can ? 'd' : 'w', `강화 비용: 크롬 ${fmt(c.credit)} · 재료 ${fmt(c.mat)}${can ? '' : ` (가진 것 ${whole(state.credit)} · ${mat})`}`], ['d', `{boost} 강화 · {lock} ${it.lock ? '잠금 풀기' : '잠그기'}`]];
 }
 function itemTip(it, kind, fitted) {
   const C = ctx.C, g = it.grade || 0;
@@ -1548,16 +1549,16 @@ function growPanel() {
   for (let q = 1; q <= 4; q++) svg += `<polygon points="${GROW.map((_, i) => pt(i, R * q / 4).join(',')).join(' ')}" fill="none" stroke="#2e2150"/>`;
   GROW.forEach((_, i) => { const [x, y] = pt(i, R); svg += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#2e2150"/>`; });
   svg += `<polygon points="${GROW.map((k, i) => pt(i, R * Math.max(0.04, ((state.grow?.[k] || 0) / C['skl.grow_unit'][k]) / top)).join(',')).join(' ')}" fill="rgba(25,240,255,.18)" stroke="#19f0ff" stroke-width="2"/>`;
-  GROW.forEach((k, i) => { const [x, y] = pt(i, R + 20); svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" fill="#ece8ff">${k} ${tiers[i]}</text>`; });
+  GROW.forEach((k, i) => { const [x, y] = pt(i, R + 20); svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" fill="#ece8ff">${k} ${fmt(tiers[i])}</text>`; });
   const fig = el('div', { class: 'radar small' }); fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="행동 8가지 단계 그래프">${svg}</svg>`;   // 글은 고정 이름과 숫자뿐
   const mn = Math.min(...tiers), hi = Math.max(...tiers);
   out.push(el('div', { class: 'growtop' }, fig, el('div', { class: 'card' + (bal ? ' on' : '') }, el('div', { class: 't' }, bal ? '고른 러너 — 켜짐' : '고른 러너 — 꺼짐'),
-    el('p', {}, `가장 낮은 단계 ${mn} ÷ 가장 높은 단계 ${hi}${hi ? ` = ${Math.round(mn / hi * 100) / 100}` : ''} · ${C['skl.grow_balance']} 이상이면 모든 보상 ×${C['skl.grow_balance_mult']}`))));
+    el('p', {}, `가장 낮은 단계 ${fmt(mn)} ÷ 가장 높은 단계 ${fmt(hi)}${hi ? ` = ${Math.round(mn / hi * 100) / 100}` : ''} · ${C['skl.grow_balance']} 이상이면 모든 보상 ×${C['skl.grow_balance_mult']}`))));
   const gc = el('div', { class: 'cols' }); out.push(gc);
   for (const k of GROW) {
     const v = state.grow?.[k] || 0, u = C['skl.grow_unit'][k], tier = Math.floor(v / u), b = growBonus(state, ctx, k);
-    gc.append(el('div', { class: 'card grow' }, el('div', { class: 't' }, `${k} · ${tier}단계`, el('span', { class: 'gr' }, tier ? growReward(k, b) : '')),
-      el('p', {}, `${Math.floor(v)} ${GROW_UNIT[k]} · 다음 단계까지 ${Math.ceil((tier + 1) * u - v)} ${GROW_UNIT[k]}`), bar((v - tier * u) / u)));
+    gc.append(el('div', { class: 'card grow' }, el('div', { class: 't' }, `${k} · ${fmt(tier)}단계`, el('span', { class: 'gr' }, tier ? growReward(k, b) : '')),
+      el('p', {}, `${whole(v)} ${GROW_UNIT[k]} · 다음 단계까지 ${fmt(Math.ceil((tier + 1) * u - v))} ${GROW_UNIT[k]}`), bar((v - tier * u) / u)));
   }
   return out;
 }
@@ -1665,8 +1666,9 @@ function knowPanel() {
   const ac = el('div', { class: 'cols' });
   for (const a of ATTRS) {
     const n = state.knowledge.filter((k) => k.startsWith(a + '#')).length;
-    ac.append(el('div', { class: 'card' }, el('div', { class: 't ico a-' + a }, pic(attrArt(a), ''), `${a} — 지식 ${n}/${C['knw.per_attr']}${n >= C['knw.principle_n'] ? ' · 시너지 준비됨' : ''}`),
-      el('p', {}, `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}${n ? ` · ${a} 스킬 위력 ×${C['knw.bonus']}` : ''}`), bar(n >= C['knw.per_attr'] ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, n >= C['knw.per_attr'] ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`)));
+    const all = n >= C['knw.per_attr'];   // 다 모은 뒤에는 남은 조각 수를 적지 않는다(「조각 2/3」과 「다 모았다」가 같이 보이면 덜 모은 것으로 읽힌다)
+    ac.append(el('div', { class: 'card know' }, el('div', { class: 't ico a-' + a }, pic(attrArt(a), ''), `${a} — 지식 ${n}/${C['knw.per_attr']}`),
+      el('p', {}, [!all && `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}`, n && `${a} 스킬 위력 ×${C['knw.bonus']}`].filter(Boolean).join(' · ')), bar(all ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, all ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`, n >= C['knw.principle_n'] ? el('span', { class: 'gr' }, '시너지 준비됨') : null)));
   }
   out.push(ac, el('h3', {}, '몹 도감')); if (Object.keys(state.research).length) out.push(el('p', { class: 'dim' }, `봉인할수록 연구가 쌓인다. 90초 폭주의 졸개는 ${Math.round(1 / C['rsh.count'])}마리를 하나로 센다.`));
   if (!Object.keys(state.research).length) out.push(el('p', {}, '아직 봉인한 몹이 없다. 싸움터에서 같은 몹을 여러 번 봉인하면 성질과 습성이 차례로 적힌다.'));
@@ -1686,7 +1688,7 @@ const PAD_NAME = { LMB: '기본 공격', RMB: '스킬 칸 1', Q: '스킬 칸 2',
 // ───────── 메뉴 쪽(menu.js 가 그린다): 첫 화면 · 멈춤 · 설정 · 조작표 · 물음 ─────────
 // 끊은 자리: 첫 화면에서 이어하기를 누르기 전에 무엇이 기다리는지 안다
 const runLine = (q) => { if (q.mode !== 'rift' || !q.run) return ''; const r = q.run; return `하던 판: ${r.type || '균열'} ${r.tier}등급 · ${r.dead ? '쓰러진 자리' : !isRush(q) ? '싸우는 중' : r.phase === 'loot' ? (r.opened ? '상자를 연 뒤' : '보상 상자 앞') : `${Math.ceil(rushLeft(q, ctx))}초 남음`}\n`; };
-const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = sealTotal(q), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${n} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
+const playedLine = (q) => { const sec = Math.floor((q.t || 0) * ctx.dt), h = Math.floor(sec / 3600), mi = Math.floor((sec % 3600) / 60), n = sealTotal(q), jobs = Object.values(q.jobs || {}).filter((g) => g > 0).length; return `논 시간 ${h ? h + '시간 ' : ''}${mi}분 · 봉인한 몹 ${fmt(n)} · 쓰러진 수 ${q.deaths || 0} · 연 직업 ${jobs}/${Object.keys(ctx.jobs || {}).length} · 「${ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'}」`; };
 const HOLD = [[false, '누르는 동안'], [true, '누를 때마다']];
 const ONOFF = [[false, '끔'], [true, '켬']];
 const pickRow = (name, note, get, set, opts = ONOFF) => ({ name, note, get, set, opts });
@@ -1796,8 +1798,8 @@ function readBack(raw) {
 }
 function recordList(q) {
   const T = [...new Set(q.places.map((p) => p.tier))].sort(), n = sealTotal(q), row = (a, b) => el('div', {}, el('span', {}, a), el('b', {}, b));
-  return el('div', { class: 'records' }, el('h3', {}, `${PLACE_NAME.rush} — 등급마다 가장 많이 봉인한 수`), ...T.map((t) => row(`${t}등급`, q.bests?.[t] ? `${q.bests[t]}마리` : '아직 없음')),
-    el('h3', {}, '지금까지'), row('논 시간', playedMin(q)), row('봉인한 몹', `${n}`), row('쓰러진 수', `${q.deaths || 0}`), row('연 직업', `${Object.values(q.jobs || {}).filter((g) => g > 0).length} / ${Object.keys(ctx.jobs || {}).length}`), row('알아낸 몹 성질', `${q.traitSeen.length}`), row('칭호', ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'));
+  return el('div', { class: 'records' }, el('h3', {}, `${PLACE_NAME.rush} — 등급마다 가장 많이 봉인한 수`), ...T.map((t) => row(`${t}등급`, q.bests?.[t] ? `${fmt(q.bests[t])}마리` : '아직 없음')),
+    el('h3', {}, '지금까지'), row('논 시간', playedMin(q)), row('봉인한 몹', fmt(n)), row('쓰러진 수', `${q.deaths || 0}`), row('연 직업', `${Object.values(q.jobs || {}).filter((g) => g > 0).length} / ${Object.keys(ctx.jobs || {}).length}`), row('알아낸 몹 성질', `${q.traitSeen.length}`), row('칭호', ctx.C.tables.ranks[q.rank || 0]?.['칭호'] || '러너'));
 }
 const PAGES = {
   title: { stay: true, make: () => ({

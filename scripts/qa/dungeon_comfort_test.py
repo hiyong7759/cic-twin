@@ -370,6 +370,11 @@ with sync_playwright() as p:
     names = "[...document.querySelectorAll('#menu .mrow')].map(e => e.textContent)"
     check("깨진 저장은 「읽을 수 없음」, 이어하기 때 둔 한 벌이 있으면 그것으로 살림", until(f"{names}[1]?.includes('읽을 수 없음') && !{names}[2].includes('없음')", 15), js(names))
     js(PICK % "칸 3"); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'"); check("살린 진행으로 이어짐", js("window.__dungeon.state.credit") == 4321)
+    # 큰 숫자는 세 자리마다 쉼표, 다 모은 지식에는 남은 조각 수를 적지 않는다
+    keepG = js("(() => { const s = window.__dungeon.state; return [s.grow, s.knowledge, s.pieces]; })()"); js("window.__dungeon.patch(s => { s.grow = { ...s.grow, 때리기: 424649 }; s.knowledge = [1, 2, 3, 4, 5].map(i => '바이러스#' + i); s.pieces = { ...s.pieces, 바이러스: 2 }; return s; })"); frames()
+    key("c"); big = until("document.querySelector('#panelL').textContent.includes('424,649')", 5); key("l"); until("document.querySelector('.card.know')", 5); kn = js("[...document.querySelectorAll('.card.know')].map(e => e.innerText.replace(/\\s+/g, ' '))"); key("Escape")
+    check("큰 숫자에 쉼표가 있고, 다 모은 지식에는 남은 조각 수가 없음", big and any("5/5" in k and "다 모았다" in k and "조각" not in k for k in kn) and any("조각 0/" in k or "조각 1/" in k for k in kn) and not any("false" in k or "null" in k for k in kn), kn)
+    page.evaluate("([a, b, c]) => { window.__dungeon.patch(s => { s.grow = a; s.knowledge = b; s.pieces = c; return s; }); }", keepG)
     js("window.__dungeon.patch(st => { st.credit = 555; return st; })"); js("Object.defineProperty(document, 'hidden', { get: () => true, configurable: true })"); js(SEE); js("delete document.hidden")
     ok = False
     for _ in range(40):

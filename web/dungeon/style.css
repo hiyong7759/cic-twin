@@ -382,7 +382,7 @@ body.boxed #over { opacity: 0; transition: opacity .15s; }   /* 가운데 창 �
 .panel .src { font-size: 12px; opacity: .85; }
 .radar { margin: 4px 0 6px; } .short .radar:not(.small) { width: 450px; max-width: 100%; margin-inline: auto; } .radar.small { width: min(340px, 100%); margin-inline: auto; }
 .card.grow .t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; white-space: nowrap; }   /* 보상 글이 길면 이름 아래 줄로 */
-.card.grow .gr { color: #ffe66b; font-weight: 600; font-size: 12px; }
+.card.grow .gr, .card.know .gr { color: #ffe66b; font-weight: 600; font-size: 12px; } .card.know .src { display: flex; justify-content: space-between; gap: 8px; } .card.know .gr { white-space: nowrap; }
 .trait { display: flex; align-items: center; gap: 8px; margin: 14px 0 7px; font-size: 14px; } .trait svg { width: 20px; height: 20px; } .trait small { font-weight: 400; font-size: 12px; color: var(--dim); }
 .beast { padding: 8px 12px; } .beast .t { display: flex; justify-content: space-between; align-items: center; font-size: 14px; } .beast p { margin: 2px 0; font-size: 12px; } .pips { display: flex; gap: 4px; } .pips i { width: 8px; height: 8px; border-radius: 50%; background: #3a2c74; } .pips i.on { background: #7dffb0; }
 .card.on { border-color: #ffe66b; box-shadow: 0 0 12px rgba(255,230,107,.25); }
