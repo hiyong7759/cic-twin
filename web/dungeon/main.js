@@ -156,7 +156,7 @@ function enterPlay() { waitBn.length = 0; askKeep(); loadMark(); loadPin(); LOG.
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
   if (!state) return;
-  state = step(state, a, ctx);
+  const was = a.t === 'fit' && { ...state.gear }; state = step(state, a, ctx); if (was) fitSay(a.item, was); if (a.t === 'plug') plugSay(a);
   handleFx(state.fx);
   renderHud(true);
   const q = writeSave(state); if (SAVE_AT.includes(a.t)) q.then(savedMark);
@@ -736,8 +736,8 @@ function handleFx(fx) {
       case 'deny': SFX.no(); toast(f.why); break;
 case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
       case 'clear': SFX.boom(); clearBox(f); break;
-      case 'upgrade': toast('강화 +' + f.up); break;
-      case 'merge': SFX.loot(); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
+      case 'upgrade': { const it = [...Object.values(state.gear), ...allItems()].find((q) => q?.id === f.item); SFX.stamp(); rumble(0.2, 0.4, 120); lit(f.item); toast(`강화 +${f.up}${it?.slot ? change({ ...it, up: it.up - 1 }, it) : ''}`); break; }
+      case 'merge': SFX.loot(); lit(f.item.id); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
     }
   }
 }
@@ -1336,6 +1336,16 @@ function mergeSets() {   // 셋이 모여 합칠 수 있는 묶음들(끼운 칩
   return [...groups.values()].filter((g) => g.length >= N);
 }
 const betterSet = () => ['arm', 'skin'].map((k) => state.gear.bag.filter((p) => p.slot === k && (k !== 'arm' || p.family === state.gear.arm?.family) && (gearDelta(state, ctx, p) ?? (state.gear[k] ? 0 : 1)) > 0.05).sort((a, b) => (gearDelta(state, ctx, b) || 0) - (gearDelta(state, ctx, a) || 0))[0]).filter(Boolean);
+// 끼우기·강화·합성·칩 꽂기의 되먹임: 그 물건이 잠깐 빛나고, 무엇이 얼마나 달라졌는지 말한다
+// 왜: 눌러도 조용히 자리만 바뀌어, 끼워졌는지와 나아졌는지를 설명 창을 다시 열어 봐야 알았다
+const glow = { id: null, t: -1e9 }, lit = (id) => { glow.id = id; glow.t = performance.now(); };
+const change = (p, q) => { const a = p && partValue(p), b = partValue(q); return !b ? '' : !a ? ` — ${b[0]} ${Math.round(b[1])}` : Math.round(a[1]) === Math.round(b[1]) ? '' : ` — ${b[0]} ${Math.round(a[1])} → ${Math.round(b[1])}`; };
+function fitSay(id, was) {
+  const now = Object.values(state.gear).find((q) => q?.id === id); if (!now || was[now.slot]?.id === id) return;   // 못 끼웠으면 까닭은 엔진이 말한다
+  const old = was[now.slot]; SFX.stamp(); rumble(0.1, 0.4, 90); lit(id);
+  toast(`${PART_NAME[now.slot]} 부품을 끼웠다${change(old, now)}${old?.family && now.family && old.family !== now.family ? ` · 계열 ${old.family} → ${now.family}` : ''}`);
+}
+function plugSay(a) { const p = state.gear[a.part], c = state.chips.find((q) => q.id === a.chip); if (!c || !p?.chips?.includes(c.id)) return; SFX.stamp(); lit(p.id); toast(`${PART_NAME[a.part]}에 ${c.attr} 칩을 꽂았다`); }
 // 가리킨 물건에 바로 하기: 잠그기(오른쪽 클릭·패드 X), 강화(Shift+클릭·패드 Y)
 function itemKey(it, what) { act({ t: what, item: it.id }); if (what === 'lock') { SFX.ui(); } renderPanels(); }
 function itemEl(it, kind, fitted, box) {
@@ -1344,6 +1354,7 @@ function itemEl(it, kind, fitted, box) {
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
   if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`));
   if (armedUpgrade && !canUp(it)) e.classList.add('nope');
+  { const k = performance.now() - glow.t; if (glow.id === it.id && k < 900) { e.classList.add('lit'); e.style.animationDelay = -k + 'ms'; } }
   e.item = it; if (it.lock) e.append(pic(art('잠김'), 'lk')); if (!fitted && !seenItem.has(it.id)) e.classList.add('fresh');
   if (!fitted && kind === 'part') { const d = gearDelta(state, ctx, it); if (d > 0.05) e.append(el('span', { class: 'bt' }, '▲')); }
   e.addEventListener('mouseenter', () => { if (!fitted && !seenItem.has(it.id)) { seenItem.add(it.id); e.classList.remove('fresh'); } });
