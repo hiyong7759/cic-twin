@@ -271,11 +271,29 @@ const ambient = (t, dt) => {
   return (ambLast = true);
 };
 const orbiting = () => controls.autoRotate;
+// 속도 재기(SCN-11): 카메라를 5초 돌리며 한 장 그리는 시간을 잰다. 개발하는 곳에는 그래픽카드가 없어 실제 기기 값은 그 기기에서만 나온다.
+// 「자동」이면 앞 3초 동안 화질이 저절로 맞춰지므로 뒤 2초만 센다. 끝나면 보던 자리로 돌아온다
+let bench = null;
+function speedTest(ms = 5000, count = 2000) {
+  if (bench) return bench.done;
+  const o = { t0: performance.now(), ms, from: ms - count, dts: [], pos: camera.position.clone(), rot: controls.autoRotate }; controls.autoRotate = false;
+  o.done = new Promise((r) => (o.end = r)); bench = o; touch(ms * 3); return o.done;
+}
+function benchStep(dt) {
+  const o = bench, k = performance.now() - o.t0;
+  if ((k >= o.ms && o.dts.length > 4) || k > o.ms * 3 || document.hidden) {   // 아주 느린 기기는 다섯 장이 모일 때까지 더 잰다
+    camera.position.copy(o.pos); controls.autoRotate = o.rot; bench = null; touch(300);
+    const d = o.dts.sort((a, b) => a - b), avg = d.reduce((a, b) => a + b, 0) / d.length;
+    return o.end(d.length ? { fps: Math.round(1000 / avg), low: Math.round(1000 / d[Math.floor(d.length * 0.95)]), level: quality.level } : null);
+  }
+  if (k > o.from) o.dts.push(dt);
+  camera.position.copy(o.pos).sub(controls.target).applyAxisAngle(camera.up, (k / o.ms) * Math.PI * 2).add(controls.target);
+}
 let tickN = 0, last = 0, lastDraw = 0, anim = 0, restAt = 0;
 const sunAt = new THREE.Vector3(1e9, 0, 0);
 function draw() { if (rt) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); } else renderer.render(scene, camera); }
 renderer.setAnimationLoop((t) => {
-  const dt = t - last; last = t;
+  const dt = t - last; last = t; if (bench) benchStep(dt);
   if (++tickN % 12 === 0) { if (tiles.tick(9000, 5200, false) || busy()) touch(400); bright(); }
   const c = controls.target;                                                // 판 밖으로 너무 나가지 않게
   c.x = Math.max(-W * 0.6, Math.min(W * 0.6, c.x)); c.z = Math.max(-D * 0.6, Math.min(D * 0.6, c.z));
@@ -296,5 +314,5 @@ renderer.setAnimationLoop((t) => {
 
 initCredits(); bright();
 $("boot").remove();
-const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
+const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);

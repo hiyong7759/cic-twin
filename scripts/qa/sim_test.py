@@ -267,6 +267,13 @@ def mobile(p):
         b, pm = resume(p, "recruit_open", w, hh, has_touch=True, is_mobile=True); pm.wait_for_timeout(600)
         hid = pm.evaluate("[...document.querySelectorAll('.lensb, .morefeed')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)")
         need(not hid, f"SCN-09 {w}×{hh} 에서 렌즈를 다 누를 수 있다 {hid}"); pm.screenshot(path=f"{OUT}/20_phone{hh}.png"); b.close()
+    b, pt = resume(p, "last", 820, 1180, has_touch=True, is_mobile=True); pt.wait_for_timeout(600)   # 세로 태블릿 — 카드 스무 장이 뭉쳐 이름을 못 읽던 곳
+    cut = pt.evaluate("""(() => { const H = document.querySelector('.hand'), h = H.getBoundingClientRect(), act = document.querySelector('.act').getBoundingClientRect(), c = [...H.querySelectorAll('.card')].map((e) => e.getBoundingClientRect());
+      return { n: c.length, wide: H.scrollWidth > H.clientWidth, lap: c.slice(1).filter((r, i) => r.left < c[i].right - 40).length, act: h.right > act.left }; })()""")
+    need(cut["wide"] and not cut["lap"] and not cut["act"], f"SCN-09 태블릿 손패는 겹치지 않고 옆으로 민다 {cut}"); pt.screenshot(path=f"{OUT}/21_tablet.png")
+    pt.evaluate("[...document.querySelectorAll('.rbtn')].at(-1).click()"); pt.wait_for_selector('[data-k="bench"]'); cam = "__sim.map.camera.position.toArray().map(Math.round).join()"; was = pt.evaluate(cam)
+    js(pt, '[data-k="bench"]'); pt.wait_for_function("/초당 [0-9]+장/.test(document.querySelector('[data-k=fps]').textContent)"); pt.wait_for_timeout(300)
+    fps = pt.evaluate("document.querySelector('[data-k=fps]').textContent"); need(pt.evaluate(cam) == was, f"SCN-11 설정에서 속도를 재고 보던 자리로 돌아온다 ({fps})"); pt.screenshot(path=f"{OUT}/22_speed.png"); b.close()
 
 with sync_playwright() as p: globals()[PART](p)
 need(not errs, f"화면 오류 없음 {errs}")

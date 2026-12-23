@@ -38,7 +38,7 @@ export async function createApp(map, data) {
     staged: () => staged, stagedState: () => stagedState, pick: () => pick, sel: () => sel, busy: () => busy || telling, usable: () => usable(), bubbles: () => bubbles(), bestBlock: (n) => bestBlock(n),
     pickCard: (id) => pickCard(id), choose: (b, n) => choose(b, n), cancel: () => cancelPick(), commit: () => commit(), advance: (how) => advance(how), setLens: (k) => setLens(k) });
   // 설정 창의 화질·도움말(SCN-11·12)
-  const SET = { quality: map.quality, onQuality: (m) => map.setQuality(m), help: () => profile.help !== false, onHelp: (v) => { profile.help = v; saveProfile(profile); }, onReplay: () => { coach.reset(); toast("첫 과제를 시작하면 따라 하기가 나온다", "bulb"); } };
+  const SET = { quality: map.quality, onQuality: (m) => map.setQuality(m), onSpeed: () => map.speedTest(), help: () => profile.help !== false, onHelp: (v) => { profile.help = v; saveProfile(profile); }, onReplay: () => { coach.reset(); toast("첫 과제를 시작하면 따라 하기가 나온다", "bulb"); } };
 
   // ================= 판 시작(SCN-02) =================
   async function home() {
@@ -249,7 +249,8 @@ export async function createApp(map, data) {
     const only = SEC[lens] && !pick ? st0().filter((id) => card(id).w?.[lens] > 0 || card(id).effect?.sectors?.includes(lens)) : [], show = only.length ? only : st0(); // 부문 렌즈를 켜면 그 부문 카드만 펼친다(SCN-03)
     const H = Q("hand"), st = S(), n = show.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...show].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef); H.innerHTML = "";
     const small = innerWidth <= 700, cw = small ? 72 : 98, room = innerWidth - (small ? 16 : 288), gap = Math.min(cw * 1.04, (room - cw) / Math.max(1, n - 1)), mid = small ? innerWidth / 2 : Math.min(innerWidth / 2, innerWidth - 252 - ((n - 1) * gap + cw) / 2);
-    H.style.setProperty("--cw", cw + "px"); const roll = small && n > 5, at = H.scrollLeft; H.classList.toggle("scroll", roll); H.classList.toggle("tight", !small && gap < cw * 0.8); // 휴대폰에서는 부채꼴 대신 옆으로 민다
+    H.style.setProperty("--cw", cw + "px"); const roll = small ? n > 5 : gap < cw * 0.42, at = H.scrollLeft; H.classList.toggle("scroll", roll); H.classList.toggle("tight", !small && gap < cw * 0.8); // 휴대폰·좁은 태블릿에서는 부채꼴 대신 옆으로 민다(이름이 안 보일 만큼 겹치면)
+    H.onwheel = roll ? (e) => { H.scrollLeft += e.deltaY || e.deltaX; e.preventDefault(); } : null;
     ids.forEach((id, i) => {
       const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
       const cost = c.cost == null ? 0 : c.cost * 0.7, done = c.kind === "policy" && stagedState.policies[id];

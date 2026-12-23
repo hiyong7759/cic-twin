@@ -207,17 +207,22 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
   }
 
   // ---------- 설정 ----------
-  function settings({ onBack, onHome = null, onQuit = null, run = null, quality = null, onQuality, help, onHelp, onReplay }) {
+  function settings({ onBack, onHome = null, onQuit = null, run = null, quality = null, onQuality, onSpeed = null, help, onHelp, onReplay }) {
     const s = audio.set, el = win({ ribbon: `${ic("gear")} 설정`, color: "rb-blue", width: 440, clear: !run, cls: "setwin",
       body: `<div class="setrow">${ic("note")}<span>음악</span><input type="range" min="0" max="100" value="${s.music * 100}" data-v="music" aria-label="음악"></div><div class="setrow">${ic("sound")}<span>효과음</span><input type="range" min="0" max="100" value="${s.sfx * 100}" data-v="sfx" aria-label="효과음"></div>
         <div class="setrow">${ic("mute")}<span>모두 끄기</span><button class="tog ${s.mute ? "on" : ""}" data-k="mute" aria-label="모두 끄기"></button></div>
         ${quality ? `<div class="setrow">${ic("star")}<span>화질</span><div class="seg" data-k="ql">${[["auto", "자동"], [0, "낮음"], [1, "보통"], [2, "높음"]].map(([v, t]) => `<button data-ql="${v}" class="${quality.mode === v ? "on" : ""}">${t}</button>`).join("")}</div></div>` : ""}
+        ${onSpeed ? `<div class="setrow">${ic("time")}<span>속도</span><b class="num" data-k="fps"></b><button class="link" data-k="bench">재 보기</button></div>` : ""}
         ${help ? `<div class="setrow">${ic("bulb")}<span>도움말</span><button class="link" data-k="replay">따라 하기 다시</button><button class="tog ${help() ? "on" : ""}" data-k="help" aria-label="도움말"></button></div>` : ""}
         <div class="keys"><span><kbd>Space</kbd>한 달 진행</span><span><kbd>Enter</kbd>넣기 · 확정</span><span><kbd>Esc</kbd>취소</span><span><kbd>Z</kbd>빼기</span></div>${run ? `<div class="setrow num">판 #${run.state.seed}</div>` : ""}`,
       foot: `${onHome ? `<button class="gbtn white" data-k="home">${ic("housing")}첫 화면</button>` : ""}${onQuit ? `<button class="gbtn white" data-k="quit">판 그만두기</button>` : ""}<span class="grow"></span><button class="gbtn" data-k="back">닫기</button>` });
     el.querySelectorAll("[data-v]").forEach((i) => { i.style.setProperty("--f", i.value + "%"); i.oninput = () => { i.style.setProperty("--f", i.value + "%"); audio.change({ [i.dataset.v]: i.value / 100, mute: false }); el.querySelector('[data-k="mute"]').classList.remove("on"); }; i.onchange = () => audio.play("coin"); });
     click(el, "mute", (e) => { audio.change({ mute: !audio.set.mute }); e.currentTarget.classList.toggle("on", audio.set.mute); });
     el.querySelectorAll("[data-ql]").forEach((b) => (b.onclick = () => { audio.play("click"); const v = b.dataset.ql; onQuality(v === "auto" ? v : +v); el.querySelectorAll("[data-ql]").forEach((x) => x.classList.toggle("on", x === b)); }));
+    click(el, "bench", async () => {                                              // 창을 비켜 두고 잰다 — 가린 채로 재면 실제 놀 때와 다르다
+      el.style.visibility = "hidden"; const r = await onSpeed(); if (!el.isConnected) return; el.style.visibility = "";
+      el.querySelector('[data-k="fps"]').textContent = r ? `초당 ${r.fps}장 · ${r.fps >= 50 ? "아주 부드러움" : r.fps >= 28 ? "부드러움" : "느림"}` : "";
+    });
     click(el, "help", (e) => { onHelp(!help()); e.currentTarget.classList.toggle("on", help()); }); click(el, "replay", () => { onReplay(); el.querySelector('[data-k="help"]').classList.add("on"); });
     click(el, "home", () => { el.remove(); onHome(); }); click(el, "back", () => { el.remove(); onBack?.(); });
     const q = click(el, "quit", () => { if (!q.dataset.sure) { q.dataset.sure = 1; q.textContent = "정말 그만두기"; q.classList.add("red"); return; } el.remove(); onQuit(); });
