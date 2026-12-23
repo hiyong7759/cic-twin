@@ -279,6 +279,9 @@ def tips(p):
 
 def mobile(p):
     print("SCN-09 휴대폰"); b, pm = page(p, 390, 760, "#task=t3&seed=5", has_touch=True, is_mobile=True)
+    got = pm.evaluate("performance.getEntriesByType('resource').map((e) => e.name.split('/').pop())")
+    need(not [x for x in got if x.startswith(("r_", "rl_"))], "SCN-11 끈 나무 자료는 받지 않는다")
+    pm.wait_for_function("(() => { const T = __sim.map.tiles.all.filter((t) => t.data === 2); return T.length > 8 && T.every((t) => t.bg.group.scale.y === 1); })()"); need(True, "SCN-11 늦게 온 건물이 끝까지 솟는다")
     over = lambda sel: pm.evaluate("""(sel) => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 2 || r.left < -2 || r.bottom > innerHeight + 2); }).map(e => e.className)""", sel)
     need(not over(".win"), "SCN-09 부임 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_timeout(300); need(not over(".win, .prow"), "SCN-09 계획 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_timeout(300)
     js(pm, '[data-k="auto"]'); need(not over(".win"), "SCN-09 덱 창이 화면 안"); js(pm, '[data-win] [data-k="go"]'); pm.wait_for_selector(".hud"); pm.wait_for_timeout(1800); pm.screenshot(path=f"{OUT}/11_mobile.png")

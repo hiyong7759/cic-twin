@@ -50,13 +50,13 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected, 
   function loadData(T) {
     if (T.dataP) return T.dataP;
     T.data = 1; pending++;
-    T.dataP = Promise.all([fetch(`./data/tiles/t_${T.key}.json`).then((r) => r.json()), bin(`./data/tiles/r_${T.key}.bin`),
-        T.m.ntl ? bin(`./data/tiles/rl_${T.key}.bin`) : null])
+    T.dataP = Promise.all([fetch(`./data/tiles/t_${T.key}.json`).then((r) => r.json()), forest.off ? null : bin(`./data/tiles/r_${T.key}.bin`),   // 나무를 끈 화면(/sim)은 나무 자료를 받지 않는다
+        T.m.ntl && !forest.off ? bin(`./data/tiles/rl_${T.key}.bin`) : null])
       .then(([d, tb, tl]) => {
         if (patch) for (const b of d.buildings) patch(b);                // 현장 입력 반영(onsite.js): 그리기 전에 업장 목록을 고친다
         T.bg = addBuildings(d.buildings.filter((b) => !b.lk)); T.bgL = addBuildings(d.buildings.filter((b) => b.lk));   // 연결부(나들목 주변) 전용 건물은 따로 묶어 둔다 — 범위를 줄이면 이 묶음을 빼면 된다
         T.site = addSites(d.sites || []); T.bridge = addBridges(d.bridges || []); T.water = addWater(d.water); T.roads = d.roads; T.walks = d.walks; T.roadsL = d.roadsL; T.walksL = d.walksL;
-        forest.addTile(T.key, new Float32Array(tb));
+        if (tb) forest.addTile(T.key, new Float32Array(tb));
         if (tl) forest.addTile(T.key + "L", new Float32Array(tl));
         T.data = 2;
         onData?.(T);

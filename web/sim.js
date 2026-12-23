@@ -63,9 +63,16 @@ under.renderOrder = 1; /* 땅을 다 그린 뒤에 — 이미 땅이 있는 곳�
 
 // 건물: 옆으로만 1.25배(SCN-06, 보고 정함). 게임이 지은 건물은 카드 모형이라 game/ui/world.js 가 따로 세운다(SCN-07)
 const bld = createBuildings({ scene, Y, widen: 1.25 });
-const noForest = { addTile() {}, removeTile() {}, nearCount: 0 };   // 나무 끔(SCN-06·11)
-const app = { onTile: null };
-const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, onData: (T) => { app.onTile?.(T); touch(0, true); } });
+const noForest = { off: true, addTile() {}, removeTile() {}, nearCount: 0 };   // 나무 끔(SCN-06·11)
+const app = { onTile: null }, calm = matchMedia("(prefers-reduced-motion: reduce)");
+const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, onData: (T) => { app.onTile?.(T); if (rises) rise(T); else touch(0, true); } });
+// 늦게 도착한 조각의 건물은 툭 나타나지 않고 땅에서 솟는다(SCN-11). 높이만 0 → 1 로 늘리므로 땅 밑에 있다가 올라온다. 그림자는 다 솟은 뒤 한 번
+let rises = null; const RISE = 700;                                      // null = 첫 화면을 준비하는 동안(솟지 않고 바로 선다)
+function rise(T) { const g = [T.bg.group, T.bgL.group]; for (const x of g) x.scale.y = 0.001; rises.push({ g, t0: 0 }); touch(RISE); }
+function riseStep(t) {
+  for (const r of rises) { r.t0 ||= t; const k = Math.min(1, (t - r.t0) / RISE); for (const x of r.g) x.scale.y = Math.max(0.001, 1 - (1 - k) ** 3); r.done = k === 1; }
+  if (rises.some((r) => r.done)) { rises = rises.filter((r) => !r.done); touch(0, true); } else touch(100);
+}
 const busy = () => tiles.all.some((T) => T.gLoading || T.data === 1);
 
 // ---------- 카메라: 비스듬히 내려다보는 고정 시점, 돌리기·확대는 범위 안에서만(SCN-06) ----------
@@ -136,7 +143,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const xs = blocks.flatMap((b) => b.poly.map((p) => p[0])), zs = blocks.flatMap((b) => b.poly.map((p) => -p[1]));
   const X0 = Math.min(...xs), X1 = Math.max(...xs), Z0 = Math.min(...zs), Z1 = Math.max(...zs);
   const need = tiles.all.filter((T) => T.x1 > X0 && T.x0 < X1 && T.z1 > Z0 && T.z0 < Z1), bar = $("boot").querySelector("[data-bar]");
-  const xm = xs.sort((a, b) => a - b)[xs.length >> 1], zm = zs.sort((a, b) => a - b)[zs.length >> 1], NEAR = 900, H0 = 2000; // 건물은 첫 화면 한가운데 0.9km 만 기다린다. 둘레는 시작한 뒤 채워진다
+  const xm = xs.sort((a, b) => a - b)[xs.length >> 1], zm = zs.sort((a, b) => a - b)[zs.length >> 1], NEAR = 250, H0 = 3700; // 건물은 첫 화면 한가운데 조각만 기다린다. 둘레는 시작한 뒤 솟아오르며 채워진다
   const fails = new Map(), close = (T) => Math.hypot(Math.max(T.x0 - xm, 0, xm - T.x1), Math.max(T.z0 - zm, 0, zm - T.z1)) < NEAR, okay = (T) => T.hb && (T.data === 2 || !close(T));
   camera.position.set(xm, H0, zm + 1); controls.target.set(xm, 30, zm); controls.update();   // 처음엔 멀리서 본 것처럼 가벼운 바닥 그림만 받고, 선명한 것은 시작한 뒤 바꿔 끼운다
   for (;;) {
@@ -310,6 +317,7 @@ renderer.setAnimationLoop((t) => {
   if (moved && orbiting()) setDpr(quality.level ? q.rest : 1);                 // 첫 화면은 초당 30장만 그리므로 그만큼 또렷하게 — 첫인상이다
   else if (live && (moved || t < restAt)) { setDpr(q.move * (quality.mode === "auto" ? pace.scale : 1)); if (moved) measure(dt); } else setDpr(q.rest);
   still = !live && t >= restAt; anim += Math.min(50, t - lastDraw); lastDraw = t;
+  if (rises?.length) riseStep(t);
   tiles.frame();
   const gx = Math.round(c.x / 600) * 600, gz = Math.round(c.z / 600) * 600;  // 그림자 범위는 600m 씩만 따라온다
   if (sunAt.x !== gx || sunAt.z !== gz) { sunAt.set(gx, c.y, gz); sun.target.position.copy(sunAt); sun.position.copy(sunAt).add(sky.sunOff); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; }
@@ -319,6 +327,6 @@ renderer.setAnimationLoop((t) => {
 });
 
 initCredits(); bright();
-$("boot").remove();
+$("boot").remove(); rises = calm.matches ? null : [];
 const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);
