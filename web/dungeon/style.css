@@ -265,9 +265,10 @@ kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box
 
 .centerbox[data-kind="npc"] { top: auto; bottom: 64px; transform: translateX(-50%); }   /* 대화: 말하는 사람의 얼굴이 보이게 아래에 */
 body:has(.centerbox[data-kind="npc"]:not([hidden])) .menus { visibility: hidden; }
-#toasts { position: fixed; left: 0; right: 0; top: 19%; display: grid; justify-items: center; gap: 4px; pointer-events: none; z-index: 8; }
+#toasts { position: fixed; left: min(250px, calc(30 * var(--vw))); right: min(250px, calc(30 * var(--vw))); top: 19%;   /* 양옆을 비워 작은 지도를 덮지 않게 — 길면 두 줄로 접는다 */
+  display: grid; justify-items: center; gap: 4px; pointer-events: none; z-index: 8; }
 .centerbox:not([hidden]) ~ #toasts { top: auto; bottom: 21%; }   /* 가운데 창이 떠 있으면 그 아래로 — 창 제목을 덮지 않게 */
-#toasts div { padding: 6px 40px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 0 #000; background: linear-gradient(90deg, transparent, rgba(6,3,16,.9) 15% 85%, transparent); animation: tin 2.6s forwards; max-width: calc(60 * var(--vw)); text-align: center; }
+#toasts div { padding: 6px 40px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 0 #000; background: linear-gradient(90deg, transparent, rgba(6,3,16,.9) 15% 85%, transparent); animation: tin 2.6s forwards; max-width: 100%; box-sizing: border-box; text-align: center; text-wrap: balance; }
 #toasts div.mag { color: #ffc8f2; }
 body.haveL:not(.haveR) #toasts:not(.side) { left: min(570px, calc(42 * var(--vw))); } body.haveR:not(.haveL) #toasts:not(.side) { right: min(570px, calc(42 * var(--vw))); }   /* 창이 열려 있으면 남은 자리의 가운데에 — 창을 덮지 않게 */
 @keyframes tin { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
