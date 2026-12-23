@@ -64,10 +64,10 @@ const stage = { saves: [], bad: [], pick: null, show: null, get saved() { return
 let pendDodge = false, pendFlask = null, armedUpgrade = false, drag = null;
 let heldChip = null, chipAt = -999;   // 집은 속성 칩: 누르면 집고, 꽂을 부품을 누르면 꽂힌다. 끌어 놓기만 되던 때는 눌러도 반응이 없어 칩을 모으고도 못 꽂았다(GER-13)
 
-boot().catch((e) => { const m = $('#msg'); m.classList.add('bad'); m.querySelector('.lt').replaceChildren('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요. 진행은 지워지지 않습니다.', el('small', {}, String(e?.message || e)), el('button', { on: () => location.reload() }, '다시 시도')); m.querySelector('button').focus(); console.error(e); });
+boot().catch((e) => { window.bootFail?.(e); console.error(e); });   // 안내는 wait.js 가 보인다
 // 불러오는 화면: 막대와 도움말 한 줄. 도움말은 이 게임에서 실제로 그런 것만 적는다
 const TIPS = ['불 켜진 문에 들어가면 그 건물만의 싸움이 시작된다. 길에서는 싸우지 않는다.', '기본 공격은 가까운 적에게 저절로 나간다. 구르기와 스킬에 집중해도 된다.', '노란 바닥은 곧 공격이 떨어질 자리다. 구르는 동안은 맞지 않는다.', '레벨은 없다. 걷기·때리기·피하기처럼 한 만큼 그 행동이 자란다.', '봉인을 이어서 하면 소리의 음이 올라간다.', '쓰러져도 가진 것과 숙련은 그대로다. 보상 상자만 없다.', '같은 등급 장비 셋을 모으면 한 등급 위 하나로 합칠 수 있다.', '눈이 피로하면 설정에서 번쩍임 줄이기를 켠다.'];
-const loading = { seen: new Map(), pct: 0, set(p, t) { this.pct = Math.max(this.pct, p); $('#msg .lb i').style.width = this.pct + '%'; $('#msg .lt').textContent = t || `불러오는 중 ${Math.round(this.pct)}%`; },
+const loading = { seen: new Map(), pct: 0, set(p, t) { if ($('#msg').classList.contains('bad')) return; /* 못 받은 뒤에도 다른 파일은 계속 온다: 그 진행률이 「다시 시도」 안내를 덮어 지웠다 */ this.pct = Math.max(this.pct, p); $('#msg .lb i').style.width = this.pct + '%'; $('#msg .lt').textContent = t || `불러오는 중 ${Math.round(this.pct)}%`; },
   file(u, a, b) { this.seen.set(u, b ? Math.min(1, a / b) : 0.5); let q = 0; for (const v of this.seen.values()) q += v; this.set((q / Math.max(8, this.seen.size)) * 86); }, tips() { let i = Math.floor(Math.random() * TIPS.length); const n = () => { $('#msg .tipline').textContent = TIPS[i++ % TIPS.length]; }; n(); this.timer = setInterval(n, 4500); } };
 
 async function boot() {

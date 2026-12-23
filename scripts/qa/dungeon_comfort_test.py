@@ -616,6 +616,12 @@ with sync_playwright() as p:
     gapt = js("[false, true].map(f => { const c = document.body.classList, w = c.contains('fpson'); c.toggle('fpson', f); const t = document.querySelector('#toasts').getBoundingClientRect().top - Math.max(...[...document.querySelectorAll('#buffs small')].map(e => e.getBoundingClientRect().bottom)); c.toggle('fpson', w); return t; })"); check("폭주의 알림이 상태 그림 아래에 뜸", min(gapt) >= 0, gapt)
     s1 = js("[window.__dungeon.view.stopped, document.querySelector('#buffs').textContent]"); js("window.__dungeon.patch(s => { Object.assign(s.runner.st, { off: 0, shock: 0, stun: 0 }); return s; })"); until("window.__dungeon.view.stopped !== '꺼짐'", 5); s2 = js("window.__dungeon.view.stopped"); js("window.__dungeon.act({t:'leave'})"); frames()
     check("움직이지 못하는 까닭이 러너 위에 뜨고, 상태 그림에 이름이 붙음", s1[0] == "꺼짐" and s2 != "꺼짐" and all(k in s1[1] for k in ("꺼짐", "감염", "과열", "%")), [s1, s2])
+    # 게임 코드를 못 받아도 말없이 멈추지 않고 까닭과 「다시 시도」가 뜬다(DGE-11)
+    g = b.new_context(viewport={"width": 1280, "height": 720}).new_page(); g.route("**/dungeon/view.js*", lambda r: r.abort()); g.goto("http://localhost:8000/dungeon/", wait_until="commit")
+    for _ in range(40):
+        if g.evaluate("!!document.querySelector('#msg.bad button')"): break
+        g.wait_for_timeout(250)
+    lt = g.evaluate("document.querySelector('#msg')?.innerText || ''"); g.close(); check("게임 코드를 못 받으면 까닭과 다시 시도가 뜸", "불러오지 못했습니다" in lt and "다시 시도" in lt, lt[:120])
     check("켜고 끄기에 빈 값을 넘기지 않음", not js("window.__bad"), js("window.__bad"))
     check("콘솔 오류 없음", not errs, errs[:3])
     b.close()
