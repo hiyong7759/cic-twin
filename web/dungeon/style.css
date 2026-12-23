@@ -289,16 +289,18 @@ body.haveL:not(.haveR) #toasts:not(.side) { left: min(570px, calc(42 * var(--vw)
 #menu { position: fixed; inset: 0; z-index: 40; background: linear-gradient(90deg, rgba(6,3,20,.95) 0, rgba(6,3,20,.88) 34%, rgba(6,3,20,.45) 62%, rgba(6,3,20,.1) 100%); animation: mfade .18s ease-out; }
 #menu[hidden] { display: none; } #menu.p-title { background: linear-gradient(90deg, rgba(6,3,20,.86) 0, rgba(6,3,20,.5) 38%, transparent 66%); }
 @keyframes mfade { from { opacity: 0; } }
-.mwin { position: absolute; left: clamp(28px, calc(7 * var(--vw)), 130px); top: 0; bottom: 0; width: min(680px, calc(86 * var(--vw))); display: flex; flex-direction: column; justify-content: center; padding: calc(7 * var(--vh)) 0 96px; box-sizing: border-box; }
+.mwin { position: absolute; left: clamp(28px, calc(7 * var(--vw)), 130px); top: 0; bottom: 0; width: min(680px, calc(86 * var(--vw))); display: flex; flex-direction: column; padding: calc(7 * var(--vh)) 0 96px; box-sizing: border-box; } #menu:is(.p-title, .p-ask, .p-taken) .mwin { justify-content: center; }   /* 제목은 어느 쪽에서나 같은 자리. 첫 화면과 물음만 가운데 */
 .mwin > h2 { margin: 0 0 18px; font-size: 38px; font-weight: 800; letter-spacing: .04em; color: #fff; text-shadow: 0 0 22px rgba(255,43,214,.65); }
 .mwin .logo { margin-bottom: calc(5 * var(--vh)); } .mwin .logo .title { font-size: clamp(46px, calc(5.6 * var(--vw)), 84px); white-space: nowrap; }
 .mtabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #4a3a8a; }
 .mtabs button { padding: 10px 24px; font-size: 17px; border: 0; border-bottom: 3px solid transparent; background: none; box-shadow: none; color: #a79fd6; } .mtabs button:hover { background: rgba(255,255,255,.05) !important; } .mtabs button.on { color: #fff; border-bottom-color: var(--cya); }
 .mbody { overflow-y: auto; min-height: 0; padding-right: 10px; scrollbar-width: thin; scrollbar-color: #6a56b8 transparent; } .mbody > * { zoom: var(--tx, 1); }
+.mbody { --u: 0px; --d: 0px; mask-image: linear-gradient(transparent, #000 var(--u), #000 calc(100% - var(--d)), transparent); } .mbody.up { --u: 34px; } .mbody.dn { --d: 44px; }
+.mnote { position: relative; } .mbody.dn + .mnote::before { content: ""; position: absolute; left: 50%; top: -13px; width: 9px; height: 9px; border: solid var(--cya); border-width: 0 3px 3px 0; transform: translateX(-50%) rotate(45deg); animation: more 1.2s ease-in-out infinite alternate; } @keyframes more { to { top: -8px; } } body.calm .mbody.dn + .mnote::before { animation: none; }
 .mrow { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 46px; padding: 6px 16px; box-sizing: border-box; border: 0; border-radius: 0; border-left: 3px solid transparent; background: none; box-shadow: none; color: #cfc8f2; font-size: 17px; font-weight: 600; text-align: left; cursor: var(--cur-hit, pointer); transition: background .12s, padding-left .12s; }
 .mrow:hover:not(:disabled) { background: none; border-color: transparent; } .mrow:active:not(:disabled) { transform: none; }
 .mrow.at, .mrow.at:hover:not(:disabled) { padding-left: 24px; color: #fff; border-left-color: var(--cya); background: linear-gradient(90deg, rgba(25,240,255,.24), rgba(25,240,255,.05) 70%, transparent); }
-.mrow.big { min-height: 54px; font-size: 23px; font-weight: 700; } .mrow.quiet { color: #9a92c8; font-size: 17px; min-height: 44px; } .mrow.quiet.at { color: #fff; }
+.mrow { scroll-margin: 40px 0 50px; } .mrow.big { min-height: 54px; font-size: 23px; font-weight: 700; } .mrow.quiet { color: #9a92c8; font-size: 17px; min-height: 44px; } .mrow.quiet.at { color: #fff; }
 .mrow.off .mname::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 10px; border-radius: 50%; background: var(--gold); vertical-align: middle; }
 .mrow.warn.at { border-left-color: #ff5a78; background: linear-gradient(90deg, rgba(255,60,100,.3), transparent 75%); }
 .mctl { display: flex; align-items: center; gap: 10px; flex: none; } .mpick { min-width: 118px; text-align: center; font-weight: 700; } .mpct { width: 52px; text-align: right; font-variant-numeric: tabular-nums; } .mval { font-weight: 700; }
@@ -306,8 +308,10 @@ body.haveL:not(.haveR) #toasts:not(.side) { left: min(570px, calc(42 * var(--vw)
 .mctl input { appearance: none; -webkit-appearance: none; width: 200px; height: 26px; margin: 0; background: linear-gradient(90deg, var(--cya) var(--v, 0%), #3a2f6e var(--v, 0%)) center / 100% 5px no-repeat; cursor: var(--cur-hit, pointer); }
 .mctl input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 22px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgba(25,240,255,.7); } .mctl input::-moz-range-thumb { width: 12px; height: 22px; border: 0; border-radius: 2px; background: #fff; }
 .mnote { flex: none; min-height: 3.1em; margin: 16px 0 0; padding: 12px 16px 0; font-size: 15px; line-height: 1.55; color: #b9b1e4; border-top: 1px solid #3a2c74; } .played { margin: 18px 16px 0; font-size: 14px; color: #8f86c0; } .asktext { margin: 0 16px 20px; font-size: 18px; color: #e6e0ff; }
-.keysheet .card { background: rgba(15,9,38,.7); } #menu.p-keys .mwin { justify-content: flex-start; } #menu.p-ask .mnote { visibility: hidden; }
+.keysheet .card { background: rgba(15,9,38,.7); } #menu.p-ask .mnote { visibility: hidden; }
 #menu:not([hidden]) ~ #legend, body.lg #legend { z-index: 45; } body.ontitle #hud, body.ontitle #over, body.ontitle #notice { visibility: hidden; }
+/* 메뉴를 읽는 동안은 뒤의 표시를 감춘다. 설정에서는 글자 크기·작은 지도처럼 바로 견줄 것이 있어 그대로 둔다 */
+body.bare :is(#hud, #hud *, #over, #center, #center *, #edges, #gains) { visibility: hidden !important; }
 
 /* 장소가 바뀔 때 덮는 검정, 저장 표시, 초당 장면 수 */
 #fade { position: fixed; inset: 0; z-index: 35; background: #04020c; opacity: 0; pointer-events: none; } #fade.on { animation: curtain .7s ease-out; } @keyframes curtain { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }

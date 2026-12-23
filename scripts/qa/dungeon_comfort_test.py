@@ -318,6 +318,11 @@ with sync_playwright() as p:
     js("window.__dungeon.ver.gap = 0; document.querySelector('meta[name=ver]').content = 'old'"); js(SEE); time.sleep(0.5); once = js("window.__dungeon.ver.fresh"); told = until("[...document.querySelectorAll('#toasts div')].some(e => e.textContent.includes('새 판'))", 20); key("Escape")
     check("새 판이 올라오면 한 번 알리고 메뉴에 다시 열기가 생김", quiet and not once and told and "새 판으로 다시 열기" in js("document.querySelector('#menu').textContent"), (quiet, once, told)); key("Escape")
 
+    # ── 메뉴의 자리와 안내 ──
+    GO = "(t) => [...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes(t)).click()"; HT = "[Math.round(document.querySelector('#menu h2').getBoundingClientRect().top), document.querySelector('#legend').textContent, document.querySelector('.mbody').classList.contains('dn'), getComputedStyle(document.querySelector('#hud')).visibility]"
+    key("Escape"); frames(); frames(); h1 = js(HT); page.evaluate(GO, "설정"); key("e"); frames(); frames(); h2 = js(HT); js("(() => { const e = document.querySelector('.mbody'); e.scrollTop = 1e5; })()"); frames(); end = js("document.querySelector('.mbody').classList.contains('dn')"); key("Escape"); page.evaluate(GO, "기록"); frames(); frames(); h3 = js(HT); key("Escape"); key("Escape")
+    check("메뉴 제목 자리가 같고, 고른 줄에 맞는 안내와 아래로 더 있다는 표시가 나옴", h1[0] == h2[0] == h3[0] and "고르기" in h1[1] and "값 바꾸기" in h2[1] and "고르기" not in h2[1] and "고르기" not in h3[1] and h2[2] and not end and [h1[3], h2[3], h3[3]] == ["hidden", "visible", "hidden"], (h1, h2, h3, end))
+
     # ── 가만있는 마우스 ──
     key("Escape"); at = js("(() => { const r = [...document.querySelectorAll('#menu .mrow')][3].getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })()"); key("Escape"); page.mouse.move(*at); frames(); key("Escape"); time.sleep(0.4)
     AT0 = "[...document.querySelectorAll('#menu .mrow')].findIndex(e => e.classList.contains('at'))"; still = js(AT0); page.mouse.move(at[0] + 9, at[1] + 2); frames(); moved = js(AT0); key("Escape")

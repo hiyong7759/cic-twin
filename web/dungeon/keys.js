@@ -11,7 +11,7 @@ export const brandOf = (id = '') => (/054c|sony|dualsense|dualshock|playstation/
 const BIND0 = { LMB: 7, RMB: 5, Q: 2, E: 3, R: 4, T: 6, dodge: 1 };
 export const padBind = (() => { try { return { ...BIND0, ...JSON.parse(localStorage.getItem('dungeon.pad') || '{}') }; } catch { return { ...BIND0 }; } })();
 export function setPadBind(a, i) { if (a) { const o = Object.keys(padBind).find((k) => padBind[k] === i); if (o) padBind[o] = padBind[a]; padBind[a] = i; } else Object.assign(padBind, BIND0); try { localStorage.setItem('dungeon.pad', JSON.stringify(padBind)); } catch {} }
-const FIXED = { pick: 0, ok: 0, back: 1, flask0: 14, flask1: 15, inv: 12, skills: 13, map: 8, esc: 9, lock: 2, boost: 3, quick: 3, names: 11, zoom: 10, tabL: 4, tabR: 5, undo: 2, ls: 'LS', rs: 'RS', dpad: 'DP', lr: 'LR' };
+const FIXED = { pick: 0, ok: 0, back: 1, flask0: 14, flask1: 15, inv: 12, skills: 13, map: 8, esc: 9, lock: 2, boost: 3, quick: 3, names: 11, zoom: 10, tabL: 4, tabR: 5, undo: 2, ls: 'LS', rs: 'RS', dpad: 'DP', lr: 'LR', ud: 'UD' };
 export const padOf = (a) => padBind[a] ?? FIXED[a];
 
 // ───────── 단추 그림 ─────────
@@ -30,7 +30,7 @@ const cross = (...on) => svg(24, `<path d="${CROSS}" fill="#2b2542" stroke="#d8d
 const stick = (t, press) => svg(24, `<circle cx="12" cy="12" r="10.6" fill="#14101f" stroke="#d8d2f2" stroke-width="1.6"/><circle cx="12" cy="12" r="7" fill="${press ? '#fff' : '#3a3358'}"/>${txt(12, 16, 11, t, press ? '#14101f' : '#fff')}`);
 const MID = { xbox: ['<rect x="6.5" y="7" width="7.5" height="6.5" rx="1"/><path d="M10 13.5V17H17.5V10.5H14"/>', '<path d="M7 8.5H17M7 12H17M7 15.5H17"/>'], ps: ['<path d="M12 6V10M8.6 7.2L10.2 10.6M15.4 7.2L13.8 10.6M7.5 15.5H16.5"/>', '<path d="M7 8.5H17M7 12H17M7 15.5H17"/>'], nin: ['<path d="M7 12H17"/>', '<path d="M7 12H17M12 7V17"/>'] };
 export function glyph(i, brand = dev.brand) {
-  if (i === 'LS') return stick('L'); if (i === 'RS') return stick('R'); if (i === 'DP') return cross(12, 13, 14, 15); if (i === 'LR') return cross(14, 15); if (i === 10) return stick('L', 1); if (i === 11) return stick('R', 1);
+  if (i === 'LS') return stick('L'); if (i === 'RS') return stick('R'); if (i === 'DP') return cross(12, 13, 14, 15); if (i === 'LR') return cross(14, 15); if (i === 'UD') return cross(12, 13); if (i === 10) return stick('L', 1); if (i === 11) return stick('R', 1);
   if (i < 4) return FACE[brand][i]; if (i < 8) return shoulder(SHOULDER[brand][i - 4], i - 4); if (i < 10) return round(`<g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MID[brand][i - 8]}</g>`, '#d8d2f2'); return ARM[i] ? cross(i) : '';
 }
 

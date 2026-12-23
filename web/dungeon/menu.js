@@ -27,7 +27,7 @@ export const menu = {
   undo() { const r = rows[top()?.at]; if (off(r)) { r.set(r.def); if (r.el.isConnected) show(r); sound('back'); } },   // 고른 줄만 처음 값으로
   tab(d) { const s = top(), n = pages[s?.id]?.tabs?.length; if (!n) return; s.tab = (s.tab + d + n) % n; s.at = 0; sound('move'); this.paint(); },
   scroll(px) { const b = box?.querySelector('.mbody'); if (b) b.scrollTop += px; },
-  get legend() { const s = top(), p = s && pages[s.id]; if (!p) return ''; return `{ok} 고르기${p.stay ? '' : ' · {back} 뒤로'}${p.tabs ? ' · {tabL}{tabR} 갈래' : ''}${rows.some((r) => !r.run) ? ' · {lr} 값 바꾸기' : ''}`; },
+  get legend() { const s = top(), p = s && pages[s.id]; if (!p) return ''; const r = rows[s.at], b = box.querySelector('.mbody'); return [r ? (r.run ? '{ok} 고르기' : '{lr} 값 바꾸기') : b && b.scrollHeight > b.clientHeight + 2 && '{ud} 굴리기', !p.stay && '{back} 뒤로', p.tabs && '{tabL}{tabR} 갈래'].filter(Boolean).join(' · '); },   // 지금 고른 줄에서 되는 것만
   paint() {
     const s = top(); box.hidden = !s; box.className = s ? 'mpage p-' + s.id : ''; if (!s) { rows = []; box.replaceChildren(); return; }
     const p = pages[s.id], v = p.make(s.arg, p.tabs?.[s.tab]), keep = box.querySelector('.mbody')?.scrollTop || 0, same = box.dataset.k === s.id + s.tab; box.dataset.k = s.id + s.tab;
@@ -35,10 +35,12 @@ export const menu = {
     const tabs = p.tabs && mk('div', 'mtabs', ...p.tabs.map((t, i) => { const b = mk('button', i === s.tab ? 'on' : '', t); b.onclick = () => { s.tab = i; s.at = 0; sound('move'); this.paint(); }; return b; }));
     const body = mk('div', 'mbody', v.lead || null, mk('div', 'mrows', ...rows.flatMap((r, i) => [r.head ? mk('div', 'mhead', r.head) : null, draw(r, i)])), v.after || null);
     box.replaceChildren(mk('div', 'mwin', v.head || mk('h2', '', v.title), tabs || null, body, mk('p', 'mnote')));
-    body.scrollTop = same ? keep : 0; focus(!same);
+    body.scrollTop = same ? keep : 0; focus(!same); body.onscroll = () => more(body); new ResizeObserver(() => more(body)).observe(body); more(body);
   },
 };
 
+// 위아래로 더 있으면 그쪽 끝을 흐리게 하고, 아래로 더 있을 때는 화살표를 둔다 — 줄이 화면에서 끊긴 자리와 끝을 구별하게
+function more(b) { b.classList.toggle('up', b.scrollTop > 4); b.classList.toggle('dn', b.scrollTop + b.clientHeight < b.scrollHeight - 4); }
 function focus(quiet) {
   const s = top(); if (!s) return;
   rows.forEach((r, i) => r.el.classList.toggle('at', i === s.at)); const r = rows[s.at]; say(r);
