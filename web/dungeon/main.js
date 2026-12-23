@@ -1243,12 +1243,15 @@ function renderPanels() {
   const L = $('#panelL'), R = $('#panelR');
   L.hidden = !openL; R.hidden = !openR; document.body.classList.toggle('haveL', !!openL); document.body.classList.toggle('haveR', !!openR);   // 안내 카드·주운 물건 알림이 창을 비켜 선다
   if (openL) L.replaceChildren(...{ skills: skillPanel, know: knowPanel, grow: growPanel, job: jobPanel, help: helpPanel }[openL]().filter((e) => e));
-  if (openR) R.replaceChildren(...invPanel()); else bagSeq = null;
+  if (openR) {
+    mergeTight = false; R.replaceChildren(...invPanel());
+    const B = R.querySelectorAll('.merge:not(.many) button'); if (B.length && B[B.length - 1].offsetTop > B[0].offsetTop) { mergeTight = true; R.replaceChildren(...invPanel()); }   // 글꼴은 컴퓨터마다 폭이 다르다: 글로 써서 한 줄에 안 들어가면 그림 단추로 바꾼다
+  } else bagSeq = null;
   for (const [e, k] of [[L, openL], [R, openR]]) if (e.dataset.k !== (k || '')) { e.dataset.k = k || ''; e.scrollTop = 0; }   // 새로 연 창은 늘 맨 위부터(앞에 열었던 창에서 굴린 자리가 남지 않게)
   for (const b of document.querySelectorAll('.menus button')) b.classList.toggle('on', b.dataset.panel === openL || (b.dataset.panel === 'inv' && !!openR));
   panelKey = liveKey();
 }
-let panelKey = '';
+let panelKey = '', mergeTight = false;
 const liveKey = () => JSON.stringify([state?.jobs, state?.rank, state?.jobVar, state?.grow && GROW.map((k) => Math.floor((state.grow[k] || 0) / ctx.C['skl.grow_unit'][k] * 20)), state?.equipped, state?.gear, state?.chips, Math.floor(state?.credit || 0), state?.materials && Object.values(state.materials).map(Math.floor), state?.skills && Object.values(state.skills).map((s) => [s.level, Math.floor(s.xp)]), state && Object.keys(state.acts).length, state?.knowledge?.length, state && Object.keys(state.research || {}).length, state?.mode]);
 function renderPanelsLive() { const k = liveKey(); if (k !== panelKey && !drag) renderPanels(); }
 const HEAD_ART = { 스킬: 'skills', 가방: 'inv', '지식 · 도감': 'know', '행동 기록': 'grow', '직업 지도': 'job', 도움말: 'help', 메뉴: 'esc' };
@@ -1384,7 +1387,7 @@ function invPanel() {
   if (armedUpgrade) foot.append(el('p', { class: 'armhint' }, ...rich('강화할 부품·칩을 누른다. 흐린 것은 지금 강화할 수 없다 · {back} 내려놓기')));
   else if (hc) foot.append(el('p', { class: 'armhint' }, ...rich(`「${hc.attr} 칩」을 꽂을 부품을 누른다 · {back} 내려놓기`)));
   else if (merges.length) {
-    const many = merges.length > 4, box = el('div', { class: 'merge' + (many ? ' many' : '') }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
+    const many = mergeTight || merges.length > 4, box = el('div', { class: 'merge' + (many ? ' many' : '') }, el('b', {}, '합성')), sets = merges.reduce((n, g) => n + Math.floor(g.length / N), 0);
     if (sets > 1) box.append(el('button', { class: 'all', disabled: !!bn, on: () => { hideTip(); mergeAll(merges, N); } }, `한 번에 모두 (${sets}번)`));
     for (const g of merges) {
       const f = g[0], name = f.slot ? `${PART_NAME[f.slot]} 부품` : `${f.attr} 칩`, pick = [...g].sort((a, b) => b.up - a.up).slice(0, N);
