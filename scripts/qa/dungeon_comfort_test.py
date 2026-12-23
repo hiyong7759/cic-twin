@@ -140,6 +140,7 @@ with sync_playwright() as p:
     check("강화 안내의 키가 이동 키로 잘못 보이지 않음", js("[...document.querySelectorAll('#tip .bd div')].some(e => e.textContent.startsWith('Shift+클릭 강화'))"), js("document.querySelector('#tip').textContent"))
     over = js("(() => { const a = document.querySelector('#gains').getBoundingClientRect(), b = document.querySelector('#panelR').getBoundingClientRect(); return a.width > 0 && a.right > b.left; })()"); check("주운 물건 알림이 가방을 가리지 않음", not over)
     if os.environ.get("SHOT11"): page.screenshot(path=os.environ["SHOT11"])
+    low = js("(() => { const p = document.querySelector('#panelR'), b = document.querySelector('#panelR .currency').getBoundingClientRect(), g = document.querySelector('#panelR .grid').getBoundingClientRect(); return [b.bottom - p.getBoundingClientRect().bottom, document.querySelector('#panelR .merge')?.offsetHeight || 0, g.height]; })()"); check("가방 재화 줄이 창 안에 다 보임", low[0] - low[1] - 20 <= 0, low)
     js("window.__dungeon.act({ t: 'fit', item: 'zz' })"); js(SET % 1); js(SET % 0); a = js("window.__dungeon.state.gear.arm.id"); js(SET % 1); b2 = js("window.__dungeon.state.gear.arm.id")
     check("세트에 담고 한 번에 갈아입음", a == A and b2 == 'zz' and js("document.querySelectorAll('.sets button')[1].classList.contains('on')"), (A, a, b2))
     key("i"); key("k"); SK = "[...document.querySelectorAll('.skrow.can')]"
