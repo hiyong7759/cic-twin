@@ -392,6 +392,16 @@ def panel(mb, mat, a, t, n, s0, s1, z0, z1, off, uv, back=None):
         mb.quad(back, [(*p, z1), (*q, z1), (*s, z1), (*r, z1)]); mb.quad(back, [(*r, z0), (*s, z0), (*q, z0), (*p, z0)])
 
 
+HUNG = []      # 이미 건 간판 (x, y, 상호 번호)
+
+
+def sign_name(cell, pick, x, y):
+    """가게 종류에 맞는 상호. 가까운 데 같은 상호가 있으면 가장 먼 것을 고른다. 난수는 새로 뽑지 않아 건물 배치가 바뀌지 않는다."""
+    if not NEON: return pick
+    pool = NS.SIGN_FOR[cell % 12]; far = lambda m: min((math.hypot(x - q, y - w) for q, w, k in HUNG if k == m), default=1e9)
+    i = pool[pick % len(pool)]; i = i if far(i) > 45 else max(pool, key=lambda m: min(far(m), 90) + ((m * 7 + pick) % 32) * .01); HUNG.append((x, y, i)); return i
+
+
 def shopfront(mb, a, b, L, n, rng):
     """길 쪽 1층: 가게 칸(6 m)을 이어 붙이고 위에 띠·차양·간판을 단다."""
     t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); arc = L > 13 and rng.random() < .42      # 회랑: 2층이 인도 위로 나오고 기둥이 받친다
@@ -404,7 +414,7 @@ def shopfront(mb, a, b, L, n, rng):
             q = .35 + (L - .7) * (i + .5) / m_; c = (a[0] + t[0] * q + n[0] * 1.5, a[1] + t[1] * q + n[1] * 1.5); mb.box("lamp_w", (*c, 4.31), (2.4, .16, .05), yaw_, bottom=True); glow(*c, 3.0, two((1.0, .74, .46), (.92, .74, .92)), .9, 2.8)
     k = max(1, int((L - .5) / 6.0)); w = min(6.0, (L - .5) / k); s = (L - k * w) / 2
     for i in range(k):
-        u0, v0, u1, v1 = NS.shop_uv(rng.randrange(NS.SHOP_N)); f = min(1.0, w / 6.0); du = (u1 - u0) * f
+        cell = rng.randrange(NS.SHOP_N); u0, v0, u1, v1 = NS.shop_uv(cell); f = min(1.0, w / 6.0); du = (u1 - u0) * f
         panel(mb, "shop", a, t, n, s + i * w + .12, s + (i + 1) * w - .12, .05, 3.95, .1, (u0, v0, u0 + du, v1))
         fin(mb, "trim_d", (a[0] + t[0] * (s + i * w), a[1] + t[1] * (s + i * w)), t, n, .3, .28, 0.02, 4.0)
         r = rng.random(); c = s + (i + .5) * w
@@ -414,7 +424,7 @@ def shopfront(mb, a, b, L, n, rng):
             mb.quad(m, [(*q0, 3.0), (*q1, 3.0), (*p1, 3.75), (*p0, 3.75)]); mb.quad(m, [(*q0, 2.72), (*q1, 2.72), (*q1, 3.0), (*q0, 3.0)])
         if r > .3:                                                 # 가로 간판
             ww = min(w * .82, 4.6); led = rng.random() < .35
-            uv = NT.led_uv(rng.randrange(16)) if led else NT.sign_uv(rng.randrange(32)); h = ww / 2 if led else ww / 4
+            uv = NT.led_uv(rng.randrange(16)) if led else NT.sign_uv(sign_name(cell, rng.randrange(32), a[0] + t[0] * c, a[1] + t[1] * c)); h = ww / 2 if led else ww / 4
             panel(mb, "led" if led else "signs", a, t, n, c - ww / 2, c + ww / 2, 4.5 if not arc else 5.12, (4.5 if not arc else 5.12) + h, .4 if not arc else 3.0, uv, back="trim_d")
     slab(mb, "trim_d", a, b, n, 4.0, .45, .34)
     if L > 9 and not arc:

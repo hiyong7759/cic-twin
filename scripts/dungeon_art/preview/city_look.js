@@ -24,7 +24,7 @@ export async function loadLook(base, renderer) {
   if (theme.wear) { wear = await new THREE.TextureLoader().loadAsync(new URL('./wear.jpg', import.meta.url).href); wear.colorSpace = THREE.NoColorSpace; wear.wrapS = wear.wrapT = THREE.RepeatWrapping; wear.anisotropy = tex.anisotropy; }
   return {
     lamps: info.lamps, theme,
-    u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 }, uRl: { value: 1.2 }, uT: { value: 0 }, uWe: { value: wear }, uAir: { value: theme.air || 0 }, uRo: { value: null }, uRz: { value: null }, uRn: { value: 0 }, uWd: { value: null }, uWn: { value: 0 } },
+    u: { uLm: { value: tex }, uLh: { value: info.half }, uLk: { value: 1 }, uRt: { value: null }, uRm: { value: new THREE.Matrix4() }, uRk: { value: 0 }, uRl: { value: 1.2 }, uT: { value: 0 }, uWe: { value: wear }, uAir: { value: theme.air || 0 }, uRo: { value: null }, uRz: { value: null }, uRb: { value: null }, uRn: { value: 0 }, uWd: { value: null }, uWn: { value: 0 } },
   };
 }
 
@@ -34,6 +34,7 @@ export async function loadRooms(look, base = './') {
   const [c, z] = LITE ? await get('') : await get('_2x').catch(() => get(''));
   for (const t of [c, z]) { t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; } c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = 4; z.colorSpace = THREE.NoColorSpace; z.generateMipmaps = false; z.minFilter = z.magFilter = THREE.NearestFilter;
   look.u.uRo.value = c; look.u.uRz.value = z; look.u.uRn.value = 1;
+  try { const b = await new THREE.TextureLoader().loadAsync(base + 'rooms_b.webp'); b.flipY = false; b.colorSpace = THREE.NoColorSpace; look.u.uRb.value = b; look.u.uRn.value = 2; } catch { /* 뒷그림이 없으면 물건 뒤가 두 겹으로 보일 뿐이다 */ }      // 위 절반 색, 아래 절반 깊이라 색 변환은 읽는 쪽에서 한다
 }
 
 // 둘레 그림을 아홉 계수로: 거친 면(벽·바닥)이 받는 둘레 빛은 방향에 따라 천천히만 바뀌므로, 그림을 매번 여러 번 읽는 대신 식 하나로 낸다(한 장면의 13~20%).
@@ -79,14 +80,15 @@ const ROOM = `
 #define RM_N ${LITE ? '30.0' : '48.0'}
 #define RM_PX ${LITE ? '9.0' : '5.0'}
 #define RM_F ${LITE ? 3 : 8}
-uniform sampler2D uRo, uRz; uniform float uRn;
+uniform sampler2D uRo, uRz, uRb; uniform float uRn;
 vec2 rmP(vec3 p){ float k = 4.5 / (4.5 + p.y); return clamp(vec2(((p.x - 2.79) * k + 2.79) / 5.58, 1.0 - ((p.z - 1.6) * k + 1.6) / 3.3), vec2(0.004), vec2(0.996)); }
 float rmZ(vec2 q){ vec3 t = textureLod(uRz, q, 0.0).rgb * 255.0; return (floor(t.r + 0.5) + mod(floor(t.b + 0.5), 8.0) * 0.125) * 0.0243137; }      // 6.2 / 255
+float rmB(vec2 q, vec2 o){ return textureLod(uRb, vec2(0.0, 0.5) + (q + o) * vec2(1.0, 0.5) / 3.0, 0.0).r * 6.2; }      // 뒷그림의 깊이
 bool rmIn(vec2 uv, out vec3 col){
   vec2 g = uv * 2048.0, s = vec2(512.0, 341.0), c = floor(g / s), q = g - c * s; float k = mod(c.x + c.y * 4.0, 12.0), r = k < 1.5 ? k : k < 2.5 ? -1.0 : k < 6.5 ? k - 1.0 : k < 7.5 ? -1.0 : k < 10.5 ? k - 2.0 : -1.0;
   vec2 w = (q - vec2(18.0, 30.0)) / vec2(476.0, 281.0), sx = dFdx(g), sy = dFdy(g); if (uRn < 0.5 || r < 0.0 || w.x < 0.0 || w.x > 1.0 || w.y < 0.0 || w.y > 1.0) return false;
   vec3 px = dFdx(vLw), py = dFdy(vLw), N = normalize(cross(px, py)), V = vLw - cameraPosition; if (dot(N, V) > 0.0) N = -N; vec3 T = normalize(vec3(N.z, 0.0, -N.x)); T *= sign(sx.x * dot(px, T) + sy.x * dot(py, T));
-  vec3 d = vec3(dot(V, T), max(-dot(V, N), 1e-3), V.y); d /= d.y; vec3 p = vec3(w.x * 5.58, 0.0, (1.0 - w.y) * 3.3); vec2 o = vec2(mod(r, 3.0), floor(r / 3.0)), a = w; float far = smoothstep(16.0, 26.0, length(V)), z = 0.0, e = 0.0;
+  vec3 d = vec3(dot(V, T), max(-dot(V, N), 1e-3), V.y); d /= d.y; vec3 p = vec3(w.x * 5.58, 0.0, (1.0 - w.y) * 3.3); vec2 o = vec2(mod(r, 3.0), floor(r / 3.0)), a = w; float far = smoothstep(16.0, 26.0, length(V)), z = 0.0, e = 0.0, bk = 0.0;
   if (far < 1.0) {
     float zb = min(6.0, min(d.x > 0.0 ? (5.56 - p.x) / d.x : d.x < 0.0 ? (0.02 - p.x) / d.x : 9.0, d.z > 0.0 ? (3.28 - p.z) / d.z : d.z < 0.0 ? (0.02 - p.z) / d.z : 9.0)), hit = 0.0, n = clamp(ceil(length((rmP(p + d * zb) - a) * vec2(680.0, 402.0)) / RM_PX), 8.0, RM_N), st = zb / n;      // zb = 방의 벽·천장·바닥까지. 걸음 수는 그림 위를 지나는 길이로: 정면은 몇 걸음, 비스듬하면 촘촘히(의자 다리가 끊기지 않게)
     e = -rmZ((a + o) / 3.0);
@@ -101,9 +103,15 @@ bool rmIn(vec2 uv, out vec3 col){
       if (hit > 0.5) break;
     }
     vec3 P = p + d * z; if (hit < 0.5 || min(min(P.x, 5.58 - P.x), min(P.z, 3.3 - P.z)) < 0.065) z = zb;      // 벽·천장에 붙은 것(등·벽보)은 깊이 눈금이 거칠어 가장자리가 계단진다 → 면에 바로 찍는다
-    a = mix(rmP(p + d * z), w, far);
+    if (uRn > 1.5) {      // 물건 뒤로 지나간 눈길: 앞그림의 그 자리에는 물건이 찍혀 있어 그대로 읽으면 두 겹으로 보인다 → 물건을 치운 뒷그림에서. 번진 가장자리까지(둘레의 앞 물건이 여기서는 딴 데로 비켜 보일 때)
+      vec2 q0 = rmP(p + d * z); float nz = floor(textureLod(uRz, (q0 + o) / 3.0, 0.0).b * 31.875 + 0.01) * 0.19451; bool gh = z - nz > 0.35 && length((rmP(p + d * nz) - q0) * vec2(680.0, 402.0)) > 4.0;
+      if (hit < 0.5 ? gh || z - rmZ((q0 + o) / 3.0) > 0.15 : gh && abs(rmB(q0, o) - z) < 0.2) { bk = 1.0; if (hit < 0.5) for (int i = 0; i < 4; i++) z = min(zb, rmB(rmP(p + d * z), o)); }
+    }
+    a = rmP(p + d * z); if (bk < 0.5) a = mix(a, w, far);
   }
-  vec2 rs = vec2(textureSize(uRo, 0)) / 3.0, u = sx / s * rs * 1.08, v = sy / s * rs * 1.2; col = textureLod(uRo, (a + o) / 3.0, max(0.0, 0.5 * log2(max(dot(u, u), dot(v, v)) + 1e-9))).rgb;
+  vec2 rs = vec2(textureSize(uRo, 0)) / 3.0, u = sx / s * rs * 1.08, v = sy / s * rs * 1.2; float lv = max(0.0, 0.5 * log2(max(dot(u, u), dot(v, v)) + 1e-9));
+  if (bk > 0.5) { col = textureLod(uRb, (clamp(a, vec2(0.004), vec2(0.996)) + o) * vec2(1.0, 0.5) / 3.0, max(0.0, lv + log2(float(textureSize(uRb, 0).x) / float(textureSize(uRo, 0).x)))).rgb; col = pow(col, vec3(2.2)); if (far > 0.0) col = mix(col, textureLod(uRo, (w + o) / 3.0, lv).rgb, far); }
+  else col = textureLod(uRo, (a + o) / 3.0, lv).rgb;
   float b = abs(mod(q.x - 18.0 + 79.33, 158.67) - 79.33); col *= smoothstep(3.0, 4.6, b) * (0.80 + 0.20 * smoothstep(0.0, 0.03, min(w.y, 1.0 - w.y)));      // 유리 칸막이
   return true;
 }`;

@@ -372,6 +372,14 @@ def _shop(i, rng):
     e = e.filter(ImageFilter.GaussianBlur(1.0)); g = ImageDraw.Draw(e)                 # 유리 너머라 조금 흐리게
     for _ in range(rng.randint(2, 5)):                                                  # 유리에 붙은 전단·상표
         xx, yy, w_, h_ = rng.randint(x0, x1 - 50), rng.randint(y0 + 60, y1 - 70), rng.randint(20, 46), rng.randint(26, 56); c = rng.choice(goods); d.rectangle([xx, yy, xx + w_, yy + h_], fill=c); g.rectangle([xx, yy, xx + w_, yy + h_], fill=T(c, .22)); [g.line([(xx + 4, yy + h_ - 6 - q * 5), (xx + w_ - 4, yy + h_ - 6 - q * 5)], fill=T(c, .1), width=2) for q in range(3)]
+        if NEON:      # 빈 색종이로 보이지 않게 인쇄를 넣는다: 머리띠, 그림, 글줄(난수는 새로 뽑지 않는다)
+            v = (xx * 7 + yy) % 3; ink = tuple(int(q * .3 + 50) for q in c);      # 잉크는 유리(검정)로 읽히지 않을 만큼 밝게
+            pal = tuple(int(q * .45 + 140) for q in c); d.rectangle([xx, yy, xx + w_, yy + h_], fill=(pal, c, pal)[v]); g.rectangle([xx, yy, xx + w_, yy + h_], fill=T((pal, c, pal)[v], .30)); fg = (ink, (236, 232, 244), c)[v]; L = lambda b_, f_=None: b_[2] >= b_[0] and b_[3] >= b_[1] and (d.rectangle(b_, fill=f_ or fg), g.rectangle(b_, fill=T(f_ or fg, .30)))
+            m = max(2, w_ // 10); hb = max(4, h_ // 6); L([xx + m, yy + m, xx + w_ - m, yy + m + hb]); y2 = yy + m + hb + 3; y3 = yy + int(h_ * .62); cx, cy, q0 = xx + w_ // 2, (y2 + y3) // 2, max(3, min(w_ // 2 - m, (y3 - y2) // 2))
+            if v == 0: [z_.ellipse([cx - q0, cy - q0, cx + q0, cy + q0], outline=k_, width=2) for z_, k_ in ((d, fg), (g, T(fg, .3)))]; L([cx - 1, y2 + 2, cx + 1, y3 - 2])
+            elif v == 1: [L([xx + m + q * (w_ - 2 * m) // 3 + 1, y3 - (y3 - y2) * (q + 2) // 4, xx + m + (q + 1) * (w_ - 2 * m) // 3 - 1, y3]) for q in range(3)]
+            else: L([xx + m, y2, xx + w_ - m, y3]); L([cx - 3, y2 + 3, cx + 3, y2 + 9], pal); L([cx - 6, y2 + 11, cx + 6, y3], pal)
+            [L([xx + m, y3 + 4 + q * 4, xx + w_ - m - (q * 5 + v * 2) % 9, y3 + 5 + q * 4]) for q in range(max(1, (yy + h_ - m - y3 - 4) // 4))]
     a_ = np.asarray(e, np.float32); yy_ = np.linspace(0, 1, H)[:, None, None]; e = _img(a_ * (1 - .45 * np.clip(yy_ - .72, 0, 1) / .28) * (1 + _noise(512, 64, .10, i + 3)[:H, :W, None])); g = ImageDraw.Draw(e)
     for k in range(4):               # 유리 칸막이(문틀)
         x = x0 + k * (x1 - x0) // 3; d.rectangle([x - 4, y0, x + 4, y1], fill=(24, 24, 28)); g.rectangle([x - 4, y0, x + 4, y1], fill=0)
@@ -399,6 +407,10 @@ def shop_uv(i):
 # ───────── 세로 돌출 간판(가는 네온관 글자) ─────────
 SHOP_NAMES = ["달빛국밥", "24시 수리점", "네온세탁", "칩 상가", "만복전당포", "기계눈 안과", "골목라면", "야간약국", "전뇌 부품", "BAR 심야", "만물상회", "신경외과 V", "GYM 철근", "꼬치 한잔", "중고 의수", "새벽다방",
               "MOD WORKS", "옥상여관", "충전소", "노래하는밤", "공구 백화점", "두부 한모", "ARCADE 88", "열쇠·도장", "데이터 복원", "비건정육점", "분식 하나", "드론 병원", "이발소 1호", "ROOMS", "무인창고", "소주방"]
+if NEON: SHOP_NAMES[12], SHOP_NAMES[28] = "헌옷 지하상가", "밤거리 옷방"      # 옷가게에 걸 상호가 없어 아래 가게로 있지도 않은 체육관·이발소를 바꿨다
+# 가게 그림 12칸(_shop 순서)에 어울리는 상호 번호. 네온시티는 도시를 지을 때 여기서 고른다(수리점 위에 라면집 간판이 걸리지 않게). 셔터를 내린 가게는 무엇이든 괜찮다.
+_ANY = list(range(32))
+SIGN_FOR = [[0, 6, 9, 13, 31], [3, 4, 10, 21, 25], _ANY, [5, 7, 11], [19, 22], [10, 18, 30], [1, 8, 14, 20, 23, 24], _ANY, [15, 26], [17, 24, 29], [2, 12, 28], [16, 18, 27, 30]]
 
 
 def shop_signs(seed=83):
