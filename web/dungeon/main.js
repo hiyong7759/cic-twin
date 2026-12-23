@@ -105,7 +105,9 @@ function dressHud() {
 
 // 처음 시작(흐름 1~3): 팔 부품 하나를 고른다(SKL-14)
 // 현실 지도(/)로 나가기 — 메뉴(Esc)와 첫 화면의 단추. 하던 판을 저장한 뒤 링크로만 넘어간다. 지도의 상태·함수는 부르지 않는다(DG-04)
-async function goMap() { leaving = true; if (state) await writeSave(state); location.href = '../'; }
+// 나가기 전에 저장한다. 저장이 안 되면 말없이 나가지 않는다 — 나가는 순간 마지막 저장 뒤에 한 것이 사라지므로, 다시 해 보거나 파일로 받아 둘 길을 먼저 준다
+async function leaveSafe(go) { if (!state || await writeSave(state)) return go(true); SFX.no(); menu.push('unsaved', go); }
+const goMap = () => leaveSafe(() => { leaving = true; location.href = '../'; });
 // 처음 켰는지: 이 브라우저에 진행도 설정도 없을 때 한 번만 「처음 맞추기」 쪽을 띄운다(CBT-10)
 function firstTime() { try { if (localStorage.getItem('dungeon.first') || localStorage.getItem('dungeon.opt') || stage.saves?.some(Boolean) || stage.bad?.some(Boolean)) return false; localStorage.setItem('dungeon.first', '1'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) setOpt('calm', true); return true; } catch { return false; } }
 // 첫 화면: 살아 있는 도시를 천천히 도는 카메라 앞에 메뉴를 띄운다. 첫 누름 뒤에야 소리가 나는 브라우저 규칙도 여기서 풀린다
@@ -113,7 +115,7 @@ function showTitle() {
   stage.show = stage.saved?.mode === 'field' ? stage.saved : step(newGame('title', ctx), { t: 'pickArm', family: '날' }, ctx);   // 싸움터에서 저장했으면 배경은 처음 자리의 도시로(저장하지 않는다)
   state = null; $('#hud').hidden = true; closeCenter(); closePanels(); view.chase.yaw = Math.atan2(stage.show.runner.fy, stage.show.runner.fx) + 2.4; view.chase.pitch = 0.12; menu.show('title'); if (firstTime()) menu.push('first');
 }
-async function toTitle() { await writeSave(state); stage.saves[slotNow()] = { ...structuredClone(state), fx: [] }; showTitle(); }
+const toTitle = () => leaveSafe((ok) => { if (ok) stage.saves[slotNow()] = { ...structuredClone(state), fx: [] }; showTitle(); if (!ok) readSaves().then(() => menu.paint()); });
 function startScreen() {
   state = null; menu.close();
   $('#hud').hidden = true; closePanels();
@@ -165,7 +167,7 @@ function act(a) {
   const was = a.t === 'fit' && { ...state.gear }; state = step(state, a, ctx); if (was) { const o = Object.values(was).find((p) => p?.slot && state.gear[p.slot]?.id === a.item); if (o && bagSeq) bagSeq = bagSeq.map((id) => (id === a.item ? o.id : id)); } else if (a.t === 'merge' || a.t === 'setUse') bagSeq = null; if (was) fitSay(a.item, was); if (a.t === 'plug') plugSay(a);
   handleFx(state.fx);
   renderHud(true);
-  const q = writeSave(state); if (SAVE_AT.includes(a.t)) q.then(savedMark);
+  const q = writeSave(state); if (SAVE_AT.includes(a.t)) q.then((ok) => ok && savedMark());   // 저장이 안 됐으면 「저장됨」을 띄우지 않는다
 }
 
 // ───────── 고정 틱(CBT-07): 화면 프레임과 따로 tick_ms 마다. 가방·스킬 같은 창을 열어도 멈추지 않는다 ─────────
@@ -206,7 +208,7 @@ async function checkVer() {
   try { const r = await fetch('./ver.json', { cache: 'no-store' }), j = r.ok && await r.json(); if (typeof j?.v !== 'string') return; if (j.v !== mine && j.v === ver.seen) { ver.fresh = true; if (menu.on) menu.paint(); } ver.seen = j.v === mine ? '' : j.v; } catch { /* 인터넷이 끊겼으면 다음에 */ }
 }
 setInterval(() => { if (performance.now() - ver.at > (ver.seen ? ver.gap : 3e5)) checkVer(); if (ver.fresh && !ver.told && state?.mode === 'field' && !menu.on) { ver.told = true; toast('새 판이 나왔다 — 메뉴 {esc} 에서 다시 열면 이어진다'); } }, 2000);
-const verRow = () => ver.fresh && { name: '새 판으로 다시 열기', cls: 'big', note: '게임이 새로 고쳐졌다. 저장하고 다시 열면 하던 데서 이어진다.', run: async () => { leaving = true; if (state) await writeSave(state); location.reload(); } };
+const verRow = () => ver.fresh && { name: '새 판으로 다시 열기', cls: 'big', note: '게임이 새로 고쳐졌다. 저장하고 다시 열면 하던 데서 이어진다.', run: () => leaveSafe(() => { leaving = true; location.reload(); }) };
 // 그래픽이 끊기면(드라이버 갱신·메모리 부족·잠자기) 화면이 검게 멎는다. 바로 저장하고 까닭과 다시 여는 단추를 보인다
 $('#view').addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); if (gfxLost) return; gfxLost = true; MUSIC.stop(); saveNow(); if (document.pointerLockElement) document.exitPointerLock();
@@ -1216,7 +1218,7 @@ function gained(f) {
 let openL = null, openR = null;
 function togglePanel(name) {
   if (!state) return;
-  if (name === 'esc') { photo(false); SFX.panel(!menu.on); if (menu.on) return menu.close(); closePanels(); savedMark(); writeSave(state); return menu.show('pause'); }
+  if (name === 'esc') { photo(false); SFX.panel(!menu.on); if (menu.on) return menu.close(); closePanels(); writeSave(state).then((ok) => ok && savedMark()); return menu.show('pause'); }
   if (name === 'inv') { sawBag(); openR = openR ? null : 'inv'; }
   else openL = openL === name ? null : name;
   photo(false); SFX.panel(!!(openL || openR)); renderPanels();
@@ -1764,8 +1766,8 @@ async function startWith(f) {
 }
 // 칸을 통째로 바꾸기 전에(불러오기·되살리기·지우기) 그 칸을 하던 다른 창을 저장하고 멈추게 한 뒤 다시 읽는다 — 그 창의 다음 저장이 바꾼 것을 되덮지 않게
 const holdSlot = async (i) => { await claim(i); await readSaves(); };
-function saveOut(i) {
-  const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), a = el('a', { href: URL.createObjectURL(toFile(stage.saves[i])), download: `네온균열_칸${i + 1}_${d}.json` });
+function saveOut(i, s = stage.saves[i]) {
+  const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), a = el('a', { href: URL.createObjectURL(toFile(s)), download: `네온균열_칸${i + 1}_${d}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('저장 파일을 내려받았다');
 }
 const lose = (i) => (stage.old[i] ? ` 앞서 지운 진행(${playedShort(stage.old[i])})은 이제 되살릴 수 없다.` : '');   // 되살릴 자리는 칸마다 하나라, 밀려나는 것을 미리 말한다
@@ -1823,6 +1825,11 @@ const PAGES = {
     { name: '파일에서 불러오기', cls: 'big', note: '내보낸 저장 파일을 이 칸에 넣는다. 파일을 고르는 창은 마우스나 키보드로만 열린다.', run: () => saveIn(i) },
     (q || stage.bad[i]) && { name: '지우기', cls: 'big warn', note: '이 칸을 비운다.', run: () => menu.push('ask', { title: `칸 ${i + 1} 을 지울까요?`, text: q ? `이 칸을 비운다. 지운 뒤에도 이 칸에서 되살릴 수 있다.${lose(i)}` : '읽을 수 없는 저장을 지운다. 되돌릴 수 없다.', yes: '지우기', run: async () => { await holdSlot(i); const q = stage.saves[i]; if (!await putSave(null, q, i)) return; if (q) stage.old[i] = q; stage.saves[i] = null; stage.bad[i] = null; menu.back(); menu.back(); toast(`칸 ${i + 1} 을 비웠다`); } }) }] }; } },
   taken: { make: () => ({ title: '다른 창에서 이어 하고 있다', lead: el('p', { class: 'asktext' }, '같은 저장 칸을 두 창에서 하면 서로 덮어쓴다. 여기 것은 저장하고 멈췄다.'), rows: [{ name: '여기서 이어 하기', cls: 'big', note: '다른 창은 저장하고 멈춘다. 그 창에서 한 만큼 이어진다.', run: () => playSlot(slotNow()) }, { name: '첫 화면', cls: 'big quiet', note: '첫 화면으로 간다.', run: () => menu.back() }] }) },
+  unsaved: { make: (go) => ({ title: '저장하지 못했다', lead: el('p', { class: 'asktext' }, '브라우저 저장 공간이 찼거나 막혀 있다. 이대로 나가면 마지막으로 저장된 뒤에 한 것이 사라진다.'), rows: [
+    { name: '다시 저장하고 나가기', cls: 'big', note: '공간을 비웠으면 다시 해 본다.', run: () => { menu.back(); leaveSafe(go); } },
+    { name: '파일로 내보내기', cls: 'big', note: '지금까지 한 것을 파일로 내려받는다. 저장 칸의 「파일에서 불러오기」로 되돌린다.', run: () => saveOut(slotNow(), { ...structuredClone(state), fx: [] }) },
+    { name: '계속하기', cls: 'big', note: '나가지 않고 이어서 한다.', run: () => menu.close() },
+    { name: '저장하지 않고 나가기', cls: 'big warn', note: '마지막으로 저장된 뒤에 한 것이 사라진다.', run: () => go(false) }] }) },
   record: { make: () => ({ title: '기록', rows: [], lead: recordList(state) }) },
   opt: { tabs: OPT_TABS, make: (_, tab) => ({ title: '설정', rows: optRows(tab) }) },
   log: { make: () => ({ title: '지난 알림', rows: [], lead: el('div', { class: 'loglist' }, LOG.length ? [...LOG].reverse().map((q) => el('div', { class: q.cls }, el('small', {}, `${Math.max(0, Math.round((state.t - q.t) * ctx.dt / 60))}분 전`), el('span', {}, ...rich(q.text), q.n > 1 ? ` ×${q.n}` : ''))) : el('p', { class: 'dim' }, '아직 지나간 알림이 없다.')) }) },

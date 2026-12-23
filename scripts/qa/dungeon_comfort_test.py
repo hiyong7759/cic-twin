@@ -23,6 +23,7 @@ with sync_playwright() as p:
     page = b.new_page(viewport={"width": 1440, "height": 810}); page.set_default_timeout(180000)
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     if soft: page.add_init_script(LITE)
+    page.add_init_script("navigator.getGamepads = () => [];")   # 이 컴퓨터에 진짜 컨트롤러가 이어져 있으면 그 신호에 화면이 컨트롤러용으로 바뀌어 검사가 어긋난다
     page.add_init_script("if (!sessionStorage.qa) { sessionStorage.qa = 1; localStorage.clear(); } localStorage.setItem('dungeon.view', 'top');")
     # 켜고 끄기에 빈 값을 넘기면 매 장면 켜졌다 꺼진다(처음 안내 카드가 그렇게 깜빡였다) — 검사 내내 그런 호출을 모은다
     page.add_init_script("window.__bad = []; { const T = DOMTokenList.prototype.toggle; DOMTokenList.prototype.toggle = function (c, ...a) { if (a.length && typeof a[0] !== 'boolean' && window.__bad.length < 5) window.__bad.push(c + ' ' + a[0]); return T.call(this, c, ...a); }; }")
@@ -390,8 +391,10 @@ with sync_playwright() as p:
     js(PICK % "칸 3"); js(PICK % "이어하기"); until("window.__dungeon.state?.credit === 777", 15)
     js("(() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { const q = window.__put.apply(this, a), t = this.transaction; q.addEventListener('success', () => t.abort()); return q; }; })()")
     js("(() => { window.__told = false; new MutationObserver(() => { if (document.querySelector('#toasts').textContent.includes('저장하지 못했다')) window.__told = true; }).observe(document.querySelector('#toasts'), { childList: true, subtree: true }); })()")   # 알림은 2.6초만 떠 있다
-    key("Escape"); told = until("window.__told", 10); js(PICK % "첫 화면으로"); out = until("document.querySelector('#menu .logo')", 10); js("(() => { IDBObjectStore.prototype.put = window.__put; })()")
-    check("저장이 확정 때 실패해도 알리고 첫 화면으로 나감", told and out, (told, out)); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'", 15)
+    key("Escape"); told = until("window.__told", 10); mark = js("document.querySelector('#saved').classList.contains('on')"); js(PICK % "첫 화면으로"); ask = until("document.querySelector('#menu h2')?.textContent === '저장하지 못했다'", 10)
+    check("저장이 안 되면 「저장됨」을 띄우지 않고, 나가기 전에 멈춰 묻는다", told and not mark and ask and js("window.__dungeon.state?.credit") == 777, (told, mark, ask, js("document.querySelector('#menu').textContent.slice(0, 60)")))
+    js(PICK % "저장하지 않고"); out = until("document.querySelector('#menu .logo')", 10); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'", 15); js("window.__dungeon.patch(st => { st.credit = 778; return st; })"); key("Escape"); js(PICK % "첫 화면으로"); until("document.querySelector('#menu h2')?.textContent === '저장하지 못했다'", 10)
+    js("(() => { IDBObjectStore.prototype.put = window.__put; })()"); js(PICK % "다시 저장"); check("저장하지 않고 나갈 수 있고, 다시 저장이 되면 저장하고 나감", out and until("document.querySelector('#menu .logo')", 10) and js(HAVE % "slot2") == 778, (out, js(HAVE % "slot2"))); js(PICK % "이어하기"); until("window.__dungeon.state?.mode === 'field'", 15)
 
     # ── 새 판 알림 ──
     page.route("**/ver.json", lambda r: r.fulfill(json={"v": "new"})); js(PICK % "여기서") if js("!document.querySelector('#menu').hidden") else None
