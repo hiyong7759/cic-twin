@@ -172,6 +172,9 @@ with sync_playwright() as p:
     n0 = js("document.querySelectorAll('#panelR .grid .item').length"); js("document.querySelector('.bagbar .only').click()"); arms = js("[...document.querySelectorAll('#panelR .grid .item')].map(e => e.item.slot)"); key("i"); key("i")
     check("가방에서 한 종류만 골라 보고, 닫으면 모두로 돌아감", 0 < len(arms) < n0 and set(arms) == {"arm"} and js("document.querySelectorAll('#panelR .grid .item').length") == n0, (n0, arms)); key("i"); js("window.__dungeon.patch(st => { st.gear.bag = window.__few; return st; })")
 
+    # ── 다른 창을 열면 맨 위부터 ──
+    key("h"); js("document.querySelector('#panelL').scrollTop = 400"); key("c"); check("다른 창을 열면 맨 위부터 보임", js("document.querySelector('#panelL').scrollTop") == 0); key("Escape")
+
     # ── 큰 화면에서 함께 커지고 누르는 자리도 맞는지 ──
     page.set_viewport_size({"width": 2560, "height": 1440}); frames(); frames(); ui = js(f"{V}.ui"); orb = js("document.querySelector('#lifeOrb').getBoundingClientRect().width / innerHeight")
     check("큰 화면에서 구슬·지도가 저절로 커짐", 1.3 < ui <= 2 and 0.13 < orb < 0.18, (ui, orb))
@@ -196,6 +199,11 @@ with sync_playwright() as p:
     tab("화면"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); leave()
     n = js("new Promise(r => { const v = window.__dungeon.view, f = v.render; let n = 0; v.render = function (...a) { n++; return f.apply(this, a); }; setTimeout(() => { v.render = f; r(n); }, 2000); })"); check("1초에 30장으로 줄임", n <= 64 and (soft or n >= 50), n)
     tab("화면"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); leave()
+
+    # ── 낮은 화면에서 글자를 가장 크게 ──
+    page.set_viewport_size({"width": 1024, "height": 600}); tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 130; q.dispatchEvent(new Event('input')); }})()"); leave(); key("g"); frames()
+    box = js("(() => { const c = document.querySelector('#center'), r = c.getBoundingClientRect(); return [c.scrollHeight - c.clientHeight, r.top, r.bottom]; })()"); check("낮은 화면에 큰 글자여도 상자가 한 화면에 다 들어옴", box[0] <= 2 and box[1] >= 0 and box[2] <= 600, box); key("Escape")
+    tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); page.set_viewport_size({"width": 1440, "height": 810}); frames()
 
     # ── 이번 판 요약 ──
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.gave", 60)
