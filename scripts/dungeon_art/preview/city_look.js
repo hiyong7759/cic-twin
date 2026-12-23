@@ -66,7 +66,7 @@ const WALL = (kind) => `
     if (wk > 0.0) {
       vec3 wn = normalize(cross(wx, wy));
       if (abs(wn.y) < 0.5) {
-        vec2 A = vec2(0.848, 0.530), B = vec2(-0.530, 0.848); vec2 D = abs(dot(wn.xz, A)) > 0.707 ? B : A; vec2 t = vec2(dot(vLw.xz, D), -vLw.y) / 4.0, tx = vec2(dot(wx.xz, D), -wx.y) / 4.0, ty = vec2(dot(wy.xz, D), -wy.y) / 4.0; float lv = max(0.0, 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 10.0);
+        vec2 A = vec2(0.848, 0.530), B = vec2(-0.530, 0.848); vec2 D = abs(dot(wn.xz, A)) > 0.62 ? B : A; vec2 t = vec2(dot(vLw.xz, D), -vLw.y) / 4.0, tx = vec2(dot(wx.xz, D), -wx.y) / 4.0, ty = vec2(dot(wy.xz, D), -wy.y) / 4.0; float lv = max(0.0, 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 10.0);
         vec3 c = textureLod(uWd, t, lv).rgb; ${kind === 'fac' ? 'wk *= smoothstep(0.30, 0.48, roughnessFactor) * 0.75;' : ''} float hs = ${kind === 'fac' ? '0.010' : kind === 'shop' ? '0.006' : '0.026'} * wk;
         vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * ((textureLod(uWd, t + tx, lv).r - c.r) * r1 + (textureLod(uWd, t + ty, lv).r - c.r) * r2) * hs);
         ${kind === 'full' ? 'diffuseColor.rgb *= mix(1.0, 0.35 + 1.1 * c.r, wk);' : ''} diffuseColor.rgb *= 1.0 - 0.62 * c.g * wk; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.8 + 0.012, c.b * 0.5 * wk); roughnessFactor = clamp(roughnessFactor + (c.g * 0.18 - c.b * 0.16) * wk, 0.06, 1.0);
@@ -156,7 +156,7 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
       .replace('#include <alphatest_fragment>', (film ? `{ vec2 c = floor(vMapUv * 5.0); float k = c.x + c.y * 5.0; if (abs(k - 17.0) < 1.5 && k > 16.5) diffuseColor.a = smoothstep(0.0, 1.0, diffuseColor.a) * 0.62; else if (abs(k - 24.0) < 0.5) diffuseColor.a *= 0.70; }
 ` : '') + '#include <alphatest_fragment>')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (cheap ? `
-  { vec3 dx = dFdx(vLp), dy = dFdy(vLp), an = abs(cross(dx, dy)); vec2 t, tx, ty; if (an.y >= an.x && an.y >= an.z) { t = vLp.xz; tx = dx.xz; ty = dy.xz; } else if (an.x > an.z) { t = vLp.zy; tx = dx.zy; ty = dy.zy; } else { t = vLp.xy; tx = dx.xy; ty = dy.xy; }      // 면이 바라보는 쪽에 맞춰 붙인다
+  { vec3 dx = dFdx(vLp), dy = dFdy(vLp), an = abs(cross(dx, dy)) * vec3(1.0, 1.15, 0.87); vec2 t, tx, ty; if (an.y >= an.x && an.y >= an.z) { t = vLp.xz; tx = dx.xz; ty = dy.xz; } else if (an.x > an.z) { t = vLp.zy; tx = dx.zy; ty = dy.zy; } else { t = vLp.xy; tx = dx.xy; ty = dy.xy; }      // 면이 바라보는 쪽에 맞춰 붙인다. 45도로 깎은 모서리에서 화소마다 방향이 바뀌어 점박이가 되지 않게 축마다 무게를 달리한다
     float lv = 0.5 * log2(max(dot(tx, tx), dot(ty, ty)) + 1e-12) + 9.0, a = textureLod(uWe, t * 0.105, lv - 3.25).g; vec3 b = textureLod(uWe, t * 0.43 + 0.5, lv - 1.22).rgb;      // 흐림 단계를 직접 구한다(textureGrad 는 훨씬 느리다)
     float n = clamp(a * 0.55 + b.g * 0.40 + b.b * 0.30, 0.0, 1.0);
     diffuseColor.rgb *= mix(1.06, 0.42, n); roughnessFactor = clamp(roughnessFactor + mix(-0.03, 0.30, n), 0.05, 1.0); }` : bare ? `
@@ -345,8 +345,8 @@ export class CityProps {
     if (this.nearMat) this.nearMat[0].emissiveIntensity = this.nearMat[1].emissiveIntensity;
     cam.updateMatrixWorld(); const PV = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const still = !all && !this.dirty && PV.equals(this.last); if (still && !this.moved) return; this.moved = false;
     this.last.copy(PV); this.dirty = all; this.f.setFromProjectionMatrix(PV); const e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], z = Math.min(2.2, Math.max(1, 0.9 / Math.tan(cam.fov * Math.PI / 360) / 1.6));      // 망원일수록 멀리까지
-    const best = []; if (!all) for (const s of this.sets) if (s.fine && s.base.name === 'kit') for (let i = 0; i < s.n; i++) { const d = (s.pos[i * 3] - cx) ** 2 + (s.pos[i * 3 + 1] - cy) ** 2 + (s.pos[i * 3 + 2] - cz) ** 2; if (d < 484 && d > (s.car ? s.tall ? 36 : 30 : 0)) { this.s.center.set(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]); this.s.radius = 3; if (this.f.intersectsSphere(this.s)) best.push([d, s.fine + i]); } }
-    const fine = new Set(best.sort((a, b) => a[0] - b[0]).slice(0, 3).map((q) => q[1]));      // 22 m 안에서 보이는 차 가운데 가장 가까운 셋만 정교하게
+    const best = []; if (!all) for (const s of this.sets) if (s.fine && s.base.name === 'kit') for (let i = 0; i < s.n; i++) { const d = (s.pos[i * 3] - cx) ** 2 + (s.pos[i * 3 + 1] - cy) ** 2 + (s.pos[i * 3 + 2] - cz) ** 2; if (d < (LITE ? 484 : 1024) && d > (s.car ? s.tall ? 36 : 30 : 0)) { this.s.center.set(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]); this.s.radius = 3; if (this.f.intersectsSphere(this.s)) best.push([d, s.fine + i]); } }
+    const fine = new Set(best.sort((a, b) => a[0] - b[0]).slice(0, LITE ? 2 : 5).map((q) => q[1]));      // 32 m(휴대폰 22 m) 안에서 보이는 차 가운데 가장 가까운 다섯(둘)만 정교하게. 차는 간추리면 기둥과 전조등이 뭉개져 중간 판을 두지 않는다
     for (const s of this.sets) {
       if (still && !s.move.length && !s.fine) continue;
       const out = s.mesh.instanceMatrix.array, R2 = (s.range * z) ** 2, L2 = s.lo && !all ? (NEAR * z) ** 2 * this.thin : Infinity, far = [], close = []; let k = 0, hn = 0, ln = 0;
@@ -411,7 +411,7 @@ export class CityProps {
       const b = geo[kind + part] ||= (() => { const q = at(Uint16Array, d.q), p = new Float32Array(q.length); for (let i = 0; i < p.length; i++) p[i] = (q[i] / 65535 - 0.1) / 0.8; return { p: new THREE.BufferAttribute(p, 3), nr: new THREE.BufferAttribute(at(Int8Array, d.nr), 3, true), ix: new THREE.BufferAttribute(at(Uint16Array, d.ix), 1), c: at(Uint8Array, d.c) }; })();
       const g = new THREE.BufferGeometry(); g.setAttribute('position', b.p); g.setAttribute('normal', b.nr); g.setIndex(b.ix);
       if (part === 'kit') { const uv = new Float32Array(d.n * 2), tab = e.cols.map((c) => h.uv[c === 'PAINT' ? 'paint_' + paint : st === 'off' && OFF[c] || c] || [0, 0]); for (let i = 0; i < d.n; i++) { const t = tab[b.c[i]]; uv[i * 2] = t[0]; uv[i * 2 + 1] = t[1]; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); } else g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(d.n * 2), 2));
-      const m = new THREE.InstancedMesh(g, s.base, 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = part === 'kit'; m.name = 'n_' + s.mesh.name; m.renderOrder = s.mesh.renderOrder; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); s.hi = m; s.fine = m_[0];
+      const m = new THREE.InstancedMesh(g, s.base, 5); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = part === 'kit'; m.name = 'n_' + s.mesh.name; m.renderOrder = s.mesh.renderOrder; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); s.hi = m; s.fine = m_[0];
     }
     this.dirty = true;
   }
