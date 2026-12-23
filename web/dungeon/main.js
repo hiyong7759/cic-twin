@@ -170,7 +170,7 @@ function beat() {
 }
 // 창을 가리거나 닫을 때 바로 저장하고, 첫 화면으로 돌아와 보면 다른 창에서 한 만큼 새로 읽는다
 const saveNow = () => { if (state && state.mode !== 'start') writeSave(state); }; addEventListener('pagehide', saveNow);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { MUSIC.stop(); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
+document.addEventListener('visibilitychange', () => { checkVer(); if (document.hidden) { MUSIC.stop(); saveNow(); } else if (!state && menu.has('title') && stage.saves) readSaves().then(() => menu.paint()); });
 // 싸우다 실수로 탭을 닫거나 새로 고치면(Ctrl+W·R 은 이동·스킬 키 바로 옆이다) 브라우저가 한 번 묻는다. 안전한 곳에서는 묻지 않는다
 let leaving = false, gfxLost = false;
 addEventListener('beforeunload', (e) => { if (leaving || gfxLost || !fighting()) return; saveNow(); e.preventDefault(); e.returnValue = ''; });
@@ -182,6 +182,14 @@ async function keepAwake() {
   awake.busy = false;
 }
 setInterval(keepAwake, 2000);
+// 켜 둔 사이 새 판이 올라오면 알린다. 싸우는 중에는 말하지 않고, 다시 여는 것은 언제나 플레이어가 고른다
+const ver = { fresh: false, told: false, at: -1e9 };
+async function checkVer() {
+  const mine = $('meta[name="ver"]')?.content, now = performance.now(); if (!mine || ver.fresh || document.hidden || now - ver.at < 6e4) return; ver.at = now;
+  try { const r = await fetch('./ver.json', { cache: 'no-store' }), j = r.ok && await r.json(); if (typeof j?.v === 'string' && j.v !== mine) { ver.fresh = true; if (menu.on) menu.paint(); } } catch { /* 인터넷이 끊겼으면 다음에 */ }
+}
+setInterval(() => { if (performance.now() - ver.at > 3e5) checkVer(); if (ver.fresh && !ver.told && state?.mode === 'field' && !menu.on) { ver.told = true; toast('새 판이 나왔다 — 메뉴 {esc} 에서 다시 열면 이어진다'); } }, 2000);
+const verRow = () => ver.fresh && { name: '새 판으로 다시 열기', cls: 'big', note: '게임이 새로 고쳐졌다. 저장하고 다시 열면 하던 데서 이어진다.', run: async () => { leaving = true; if (state) await writeSave(state); location.reload(); } };
 // 그래픽이 끊기면(드라이버 갱신·메모리 부족·잠자기) 화면이 검게 멎는다. 바로 저장하고 까닭과 다시 여는 단추를 보인다
 $('#view').addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); if (gfxLost) return; gfxLost = true; MUSIC.stop(); saveNow(); if (document.pointerLockElement) document.exitPointerLock();
@@ -1530,13 +1538,13 @@ function recordList(q) {
 const PAGES = {
   title: { stay: true, make: () => ({
     head: el('div', { class: 'logo' }, el('small', {}, '충북혁신도시 디지털 이세계'), el('div', { class: 'title' }, 'NEON-V 균열')),
-    rows: [stage.saved && { name: '이어하기', cls: 'big', note: playedLine(stage.saved), run: () => playSlot(slotNow()) },
+    rows: [stage.saved && { name: '이어하기', cls: 'big', note: playedLine(stage.saved), run: () => playSlot(slotNow()) }, verRow(),
       { name: '새로 시작', cls: 'big', note: freeSlot() < 0 ? '저장 칸이 모두 찼다. 어느 칸에 새로 할지 고른다.' : '시작 팔 부품을 고르고 들어간다. 하던 것은 그대로 남는다.', run: () => (freeSlot() < 0 ? menu.push('slots') : newIn(freeSlot())) },
       { name: '저장 칸', cls: 'big', note: '진행을 셋까지 따로 둔다. 파일로 내보내거나 불러올 수도 있다.', run: () => menu.push('slots') },
       { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') }, { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
       { name: '현실 지도로 돌아가기', cls: 'big quiet', note: '지금 혁신도시를 보는 지도로 간다.', run: goMap }] }) },
   pause: { make: () => ({ title: '일시 정지', after: el('p', { class: 'played' }, playedLine(state)),
-    rows: [{ name: '이어하기', cls: 'big', note: '멈춘 자리에서 이어진다.', run: () => menu.close() }, { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') },
+    rows: [{ name: '이어하기', cls: 'big', note: '멈춘 자리에서 이어진다.', run: () => menu.close() }, verRow(), { name: '설정', cls: 'big', note: '글자 크기, 밝기, 소리, 시점 감도, 단추 바꾸기.', run: () => menu.push('opt') },
       { name: '조작표', cls: 'big', note: '키보드·마우스와 컨트롤러 단추를 모두 본다.', run: () => menu.push('keys') },
       { name: '기록', cls: 'big', note: '등급마다 가장 많이 봉인한 수와 지금까지 한 일.', run: () => menu.push('record') },
       { name: '사진 찍기', cls: 'big', note: '화면의 글과 표시를 감춘다. 그림 파일로 내려받을 수 있다.', run: () => { menu.close(); photo(true); } },

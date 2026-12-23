@@ -307,6 +307,12 @@ with sync_playwright() as p:
     if os.environ.get("SHOT10"): page.screenshot(path=os.environ["SHOT10"])
     js(PICK % "여기서"); check("여기서 다시 이어 할 수 있음", until("window.__dungeon.state?.credit === 777", 15))
 
+    # ── 새 판 알림 ──
+    page.route("**/ver.json", lambda r: r.fulfill(json={"v": "new"})); js(PICK % "여기서") if js("!document.querySelector('#menu').hidden") else None
+    key("Escape"); quiet = "새 판" not in js("document.querySelector('#menu').textContent"); key("Escape")
+    js("document.querySelector('meta[name=ver]').content = 'old'"); js(SEE); told = until("[...document.querySelectorAll('#toasts div')].some(e => e.textContent.includes('새 판'))", 20); key("Escape")
+    check("새 판이 올라오면 한 번 알리고 메뉴에 다시 열기가 생김", quiet and told and "새 판으로 다시 열기" in js("document.querySelector('#menu').textContent"), (quiet, told)); key("Escape")
+
     # ── 물건이 많은 가방 ──
     js("(() => { window.__bag = structuredClone(window.__dungeon.state.gear.bag); window.__dungeon.patch(s => { const a = s.gear.arm || s.gear.bag[0]; for (let i = 0; i < 40; i++) s.gear.bag.push({ ...structuredClone(a), id: 'many' + i, slot: ['arm', 'skin', 'nerve'][i % 3], chips: [], lock: false }); s.credit = 128480; return s; }); })()"); frames(); key("i"); time.sleep(0.3)
     many = js("(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), G = q('#panelR .grid'), I = document.querySelector('#panelR .grid .item').getBoundingClientRect(), P = document.querySelector('#panelR'), C = document.querySelector('.currency .cur'), c = [...C.children].map(e => e.getBoundingClientRect()); return [Math.round(G.width / I.width * 2) > 12, P.scrollWidth <= P.clientWidth, c[0].right <= c[1].left + 1, q('#saved').right <= P.getBoundingClientRect().left]; })()")
