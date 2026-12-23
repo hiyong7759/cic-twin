@@ -629,7 +629,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       g.beginPath(); g.moveTo(7, 0); g.lineTo(-4.5, 4.5); g.lineTo(-2, 0); g.lineTo(-4.5, -4.5); g.closePath(); g.stroke(); g.fill(); g.restore(); }
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       for (const r of gatesOf(s)) { if (!r.found) continue; const [x, y] = P(r.x, r.y), tx = gateName(r); if (x < 0 || y < 0 || x > W || y > H) continue; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, x, y - 14); g.fillStyle = '#ff8ef0'; g.fillText(tx, x, y - 14); }
-      if (this.mapZ >= 2) for (const n of npcSpots(ctx)) { const [x, y] = P(n.x, n.y); g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.name, x, y - 8); g.fillStyle = '#ffc48a'; g.fillText(n.name, x, y - 8); } }   // 당겨 보면 사람 이름도
+      if (this.mapZ >= 4) for (const n of npcSpots(ctx)) { const [x, y] = P(n.x, n.y); g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.name, x, y - 8); g.fillStyle = '#ffc48a'; g.fillText(n.name, x, y - 8); } }   // 당겨 보면 사람 이름도
     g.restore();
   }
   riftOnMap(px, py) { return (this.mapRifts || []).find((r) => Math.hypot(r.x - px, r.y - py) < 16) || null; }   // 큰 지도에서 가리킨 찾은 입구

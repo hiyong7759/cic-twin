@@ -26,7 +26,7 @@ with sync_playwright() as p:
     if page.query_selector("#msg.bad"): print("✗ 게임을 불러오지 못함:", page.inner_text("#msg .lt")); sys.exit(1)
     js = page.evaluate
     def until(expr, limit=40):
-        t = time.time()
+        t = time.time(); limit *= 8 if soft else 1   # 그래픽 장치가 없으면 한 장에 몇 초씩 걸린다
         while time.time() - t < limit:
             if js(expr): return True
             time.sleep(0.1)
@@ -56,7 +56,8 @@ with sync_playwright() as p:
     key("i"); check("가방을 닫으면 새 물건 표시가 사라짐", until("document.querySelector('.menus [data-panel=inv]').dataset.n === '0'", 10))
 
     # ── 싸움 중 알림 ──
-    key("q"); key("q"); check("같은 알림은 쌓지 않고 몇 번인지 셈", js("[...document.querySelectorAll('#toasts div')].filter(e => e.textContent.includes('안전지대')).length") == 1 and "×2" in js("document.querySelector('#toasts').textContent"), js("document.querySelector('#toasts').textContent"))
+    seen = js("(() => { for (const t of ['keydown', 'keyup', 'keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code: 'KeyQ', key: 'q' })); return [...document.querySelectorAll('#toasts div')].map(e => e.textContent).filter(t => t.includes('안전지대')); })()")   # 안내는 2.6초 뒤 사라지므로 그 자리에서 읽는다
+    check("같은 알림은 쌓지 않고 몇 번인지 셈", len(seen) == 1 and "×2" in seen[0], seen)
     key("Escape"); js("[...document.querySelectorAll('#menu .mrow')].find(e => e.textContent.includes('지난 알림')).click()"); frames()
     check("멈춤 메뉴에서 지난 알림을 다시 봄", "안전지대" in js("document.querySelector('.loglist').textContent")); key("Escape"); key("Escape"); frames()
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.mode === 'rift'"); time.sleep(0.5)
@@ -90,7 +91,7 @@ with sync_playwright() as p:
     leave(); y = js("window.__dungeon.state.runner.y"); page.keyboard.down("z"); moved = until(f"window.__dungeon.state.runner.y > {y} + 0.5", 8); page.keyboard.up("z")
     check("바꾼 키로 걷고, 바꾼 키로 가방이 열림", moved and (key("b") or js("!document.querySelector('#panelR').hidden")), moved)
     check("화면의 키 표시도 바뀐 키로 나옴", js("document.querySelector('.menus [data-panel=inv] .kc').textContent") == "B"); key("b")
-    key("Shift"); page.keyboard.down("z"); time.sleep(0.6); slow = js("window.__dungeon.state.runner.moving"); page.keyboard.up("z"); key("Shift"); page.keyboard.down("z"); time.sleep(0.6); fast = js("window.__dungeon.state.runner.moving"); page.keyboard.up("z")
+    key("Shift"); MV = "window.__dungeon.state.runner.moving"; page.keyboard.down("z"); until(f"{MV} > 0", 5); time.sleep(0.4); slow = js(MV); page.keyboard.up("z"); until(f"!{MV}", 5); key("Shift"); page.keyboard.down("z"); until(f"{MV} > 3", 5); fast = js(MV); page.keyboard.up("z")
     check("걷기를 누를 때마다 바꾸게 둘 수 있음", 0 < slow < 3 < fast, (slow, fast))
     tab("화면"); js(f"({ROW % '적·위험 표시 색'}).querySelectorAll('button')[1].click()"); check("적·위험 표시 색을 바꾸면 화면에도 먹음", js("getComputedStyle(document.documentElement).getPropertyValue('--foe')") == '#ffe600' and js("window.__dungeon.view.instances.teleF.material.color.getHex()") == 0xffc400)
     if os.environ.get("SHOT4"):

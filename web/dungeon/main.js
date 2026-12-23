@@ -195,7 +195,7 @@ let walkOn = false;   // 걷기를 「누를 때마다 바꾸기」로 두었을
 const WALK = 0.28;   // 걷기 = 달리기의 몇 배(6 m/s → 1.7 m/s, 걷는 동작의 발이 미끄러지지 않는 빠르기). 패드는 스틱을 살짝 기울이면 걷는다
 const typing = () => !$('#center').hidden && $('#center').dataset.kind === 'start';
 // 조금 일찍 누른 것도 받아 준다: 구르는 중에 누른 구르기, 톡 누르고 뗀 스킬은 0.25초 안에 할 수 있게 되면 나간다(누름이 씹힌 느낌이 없게)
-const EARLY = 250; const tap = { k: null, t: 0 };
+const EARLY = 5; const tap = { k: null, t: -99 };   // 0.25초(틱 다섯). 게임 시간으로 재야 화면이 느린 컴퓨터에서도 누른 것을 놓치지 않는다
 const cannot = (R) => R.roll > 0 || R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
 function curInput(first) {
   let x = 0, y = 0;
@@ -204,9 +204,9 @@ function curInput(first) {
   const l = Math.hypot(x, y), pace = (opt.walkT ? walkOn : keys.has(bind.walk)) ? WALK : 1; if (l) { x *= pace / l; y *= pace / l; }   // Shift 를 누르는 동안 걷기(FLD-02). 기본은 달리기
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
-  const now = performance.now(), k = held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
+  const now = state.t, k = held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null, auto: isRush(state), stick: pad.aiming && pad.stick };   // 폭주에서는 기본 공격이 저절로 나가고 스킬은 몰린 쪽을 스스로 겨눈다(CBT-01). 오른쪽 스틱을 기울이면 그쪽
-  if (first) { if (pendDodge && !cannot(state.runner)) { inp.dodge = true; pendDodge = false; SFX.roll(); } else if (now - pendDodge > EARLY) pendDodge = false;  if (pendFlask !== null) inp.flask = pendFlask; pendFlask = null; }
+  if (first) { if (pendDodge !== false && !cannot(state.runner)) { inp.dodge = true; pendDodge = false; SFX.roll(); } else if (pendDodge !== false && now - pendDodge > EARLY) pendDodge = false;  if (pendFlask !== null) inp.flask = pendFlask; pendFlask = null; }
   return inp;
 }
 // 칸 번호 → 스킬. 0 = 기본 공격, 1.. = 장착 순서(SKL-09). 장착 칸 수(skl.slots)를 넘는 칸은 잠김
@@ -334,7 +334,7 @@ function pollPad() {
       else { const g = gatesOf(state).find((r) => r.id === view.hoverRift); setMark(g && !(view.mark && view.mark.x === g.x && view.mark.y === g.y) ? { x: g.x, y: g.y } : null); }
       continue;
     }
-    if (a === 'dodge') pendDodge = performance.now();
+    if (a === 'dodge') pendDodge = state.t;
     else if (a) { pushHeld(a); if (a !== 'LMB') noFight(); }
     else if (i === 11) view.altShow = opt.namesT ? !view.altShow : true;
     else if ((i === 14 || i === 15) && view.bigMap && state.mode === 'field') mapPick(i === 14 ? -1 : 1);
@@ -512,7 +512,7 @@ function bindInput() {
     if ($('#center').dataset.kind === 'quick' && !openL && /^Digit[1-9]$/.test(c)) { const t = $('#center').querySelector(`[data-tier="${c[5]}"]`); if (t) t.click(); return; }   // 바로 입장: 숫자로 등급 고르기
     const b = bindOf(c);
     if (b && 'QERT'.includes(b) && b.length === 1) { pushHeld(b); noFight(); }
-    else if (b === 'dodge') { pendDodge = performance.now(); e.preventDefault(); }
+    else if (b === 'dodge') { pendDodge = state.t; e.preventDefault(); }
     else if (b === 'flask0') pendFlask = 0;
     else if (b === 'flask1') pendFlask = 1;
     else if (b === 'pick') pickKey();
@@ -563,7 +563,7 @@ async function fullscreen() {
 }
 document.addEventListener('fullscreenchange', () => { if (menu.on) menu.paint(); });
 function noFight() { if (state?.mode === 'field') toast('도시는 안전지대 — 싸움은 불 켜진 문 안에서만'); }   // 스킬 키가 고장 난 줄 알지 않게(FLD-01)
-function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); tap.k = k; tap.t = performance.now(); refuse(k); }
+function pushHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); tap.k = k; tap.t = state ? state.t : -99; refuse(k); }
 // 아직 못 쓰는 스킬을 눌렀을 때: 칸이 움찔하고, 마나가 모자라면 마나 구슬이 번쩍인다 — 왜 안 나가는지 눈으로 알게
 function refuse(k) {
   const i = SLOT_KEYS.indexOf(k), id = slotSkill(i); if (!id || id === '기본 공격' || state.mode !== 'rift') return;
