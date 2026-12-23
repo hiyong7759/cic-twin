@@ -21,12 +21,14 @@ export function playPinball({ state, data, fx, audio, title }) {
   let W = 1, H = 1; const size = () => { W = view.clientWidth; H = view.clientHeight; cv.width = W * DPR; cv.height = H * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0); };
   size(); addEventListener("resize", size);
   // 핀 그림 = 그 건물의 카드 그림
-  const pics = bd.pins.map((p) => { const id = state.buildings[p.ids[0]].cardId, im = new Image(); im.src = "data:image/svg+xml;utf8," + encodeURIComponent(art(id, COL.common).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="184" height="176"')); return im; });
+  const made = new Map(), pics = bd.pins.map((p) => { // 그림을 한 번만 풀어 판에 옮겨 둔다 — svg 를 장마다 그리면 그때마다 새로 푼다
+    const id = state.buildings[p.ids[0]].cardId; if (made.has(id)) return made.get(id);
+    const im = new Image(), c = document.createElement("canvas"); c.width = 184; c.height = 176; made.set(id, c); im.onload = () => c.getContext("2d").drawImage(im, 0, 0, 184, 176); im.src = "data:image/svg+xml;utf8," + encodeURIComponent(art(id, COL.common).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="184" height="176"')); return c; });
   const glow = bd.pins.map(() => 0), pegGlow = bd.pegs.map(() => 0), pops = [];
   let cam = Math.max(-0.12, bd.L - H / W + 0.06), ball = null, trail = [], aim = 0.5, aiming = false, dead = false, slotGlow = -1, lastSlot = 0;
   const pop = (b, big) => { b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); if (big) fx.shake(big > 1); };
   // 작은 전체 판: 판이 화면보다 길면 내 건물 핀이 아래에 숨어 감으로 떨어뜨리게 된다. 고르는 동안만 오른쪽에 통째로 보여 준다(MGM-05)
-  const mini = () => { const m = Math.min(W * 0.27, (H * 0.92) / bd.L); return bd.L * W > H * 1.1 ? { m, x: W - m - 10, y: (H - m * bd.L) / 2, h: m * bd.L } : null; };
+  const mini = () => { const m = Math.min(W * 0.17, (H * 0.92) / bd.L); return bd.L * W > H * 1.1 ? { m, x: W - m - 10, y: (H - m * bd.L) / 2, h: m * bd.L } : null; };
   let miniA = 0, wasF = performance.now(), K = 1;                              // K = 이번 장이 1/60초의 몇 배인가. 불빛·숫자·카메라가 화면 주사율과 상관없이 같은 빠르기
   const ease = (v) => 1 - Math.pow(1 - v, K);
   function drawMini(o) {
@@ -51,7 +53,7 @@ export function playPinball({ state, data, fx, audio, title }) {
       if (glow[i] > 0.03) { const q = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.3); q.addColorStop(0, c); q.addColorStop(1, "transparent"); g.globalAlpha = glow[i]; g.fillStyle = q; g.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8); g.globalAlpha = 1; }
       g.fillStyle = "rgba(10,12,40,.45)"; g.beginPath(); g.arc(x, y + r * 0.16, r * k, 0, 7); g.fill();
       g.fillStyle = c; g.beginPath(); g.arc(x, y, r * k, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, r * k * 0.82, 0, 7); g.fill();
-      const im = pics[i], q = r * k * 1.5; if (im.complete && im.naturalWidth) g.drawImage(im, x - q / 2, y - q * 0.53, q, q * 0.96);
+      const im = pics[i], q = r * k * 1.5; g.drawImage(im, x - q / 2, y - q * 0.53, q, q * 0.96);
       if (p.n > 1) { g.fillStyle = c; g.beginPath(); g.arc(x + r * 0.75, y - r * 0.7, r * 0.36, 0, 7); g.fill(); g.fillStyle = "#fff"; g.font = `900 ${r * 0.42}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("×" + p.n, x + r * 0.75, y - r * 0.68); }
     });
     // 바닥 배수 칸
@@ -119,6 +121,6 @@ export function playPinball({ state, data, fx, audio, title }) {
     addEventListener("keydown", key);
     el.querySelector('[data-k="skip"]').onclick = () => { if (skipped) return; skipped = true; finish(); };
     // 먼저 판을 바닥에서 위로 훑는다 — 내 건물이 어디 있는지 보고 떨어뜨릴 자리를 고르게
-    dots(); hint.classList.add("hidden"); wait(500).then(() => rise(Math.min(1800, 600 + bd.L * 350))).then(() => { if (dead || skipped) return; aiming = true; hint.classList.remove("hidden"); });
+    dots(); hint.classList.add("hidden"); wait(500).then(() => rise(Math.min(1800, 600 + bd.L * 350))).then(() => { if (dead || skipped) return; aiming = true; hint.style.marginLeft = mini() ? -(mini().m + 16) / 2 + "px" : ""; hint.classList.remove("hidden"); });
   });
 }

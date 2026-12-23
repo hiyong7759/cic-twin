@@ -181,7 +181,7 @@ def plan(p):
 
 def late1(p):
     print("SCN-08 연말 결산"); b, pg = resume(p, "y1"); js(pg, '[data-m="1"]')
-    pg.wait_for_selector(".pbwrap", timeout=20000); pg.wait_for_function("getComputedStyle(document.querySelector('.pbhint')).display !== 'none' && !document.querySelector('.pbhint').classList.contains('hidden')"); [pg.keyboard.press("ArrowLeft") for _ in range(6)]; pg.keyboard.press("Space"); pg.wait_for_timeout(500)
+    pg.wait_for_selector(".pbwrap", timeout=20000); pg.wait_for_function("getComputedStyle(document.querySelector('.pbhint')).display !== 'none' && !document.querySelector('.pbhint').classList.contains('hidden')"); [pg.keyboard.press("ArrowLeft") for _ in range(6)]; pg.wait_for_timeout(700); pg.screenshot(path=f"{OUT}/23_pinball.png"); pg.keyboard.press("Space"); pg.wait_for_timeout(500)
     want, none = pg.evaluate("""(async () => { const E = await import('/game/engine/index.js'), s = structuredClone(__sim.state), c = E.ctxOf(s), f = (d) => E.pinball(s, c, s.pinball, d).score; document.querySelector('.pbskip').click(); let a = 0.5; for (let i = 0; i < 6; i++) a -= 0.05; return [f([a]), f([])]; })()"""); pg.wait_for_selector(".pbwrap", state="detached")
     kept = pg.evaluate("(() => { const m = __sim.state.yearScores.at(-1).mini.at(-1); return m?.score ?? m; })()"); need(abs(want - kept) <= 1 and want != none, f"MGM-08 떨어지는 중에 건너뛰어도 그 공은 고른 자리대로 센다({want} = {kept}, 안 고른 셈 {none})")
     pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(200); pg.screenshot(path=f"{OUT}/12_year.png")

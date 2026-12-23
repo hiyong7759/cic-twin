@@ -186,7 +186,18 @@ export function createWorld(map, data, { fx, onChance }) {
     const mx = Math.max(1, ...m.values()); for (const [k, v] of m) m.set(k, Math.sqrt(v / mx));
     return m;
   }
-  function setLens(k, state) { const was = lens; lens = k && k !== "money" && k !== "agg" ? k : null; share = lens ? blockShare(state, lens) : null; tints.clear(); if (was !== lens || lens) { map.bld.repaintAll(); map.touch(); } }
+  /** 건물 색을 보는 곳에서 바깥으로 번지듯 바꾼다. 만 오천 동을 한 번에 칠하면 휴대폰에서 0.4초 멈춘다(SCN-11) → 한 장에 6ms 씩 */
+  let sweepN = 0;
+  function sweep() {
+    const me = ++sweepN, { B, paintBuilding } = map.bld, t = map.controls.target, L = [];
+    B.forEach((o, i) => { if (o) L.push([Math.hypot(o.b.c[0] - t.x, o.b.c[1] + t.z), i]); }); L.sort((a, b) => a[0] - b[0]);
+    let k = 0; (function go() {
+      if (me !== sweepN) return;
+      const t0 = performance.now(); while (k < L.length && performance.now() - t0 < 6) for (let n = 0; n < 40 && k < L.length; n++) paintBuilding(L[k++][1]);
+      map.touch(60); if (k < L.length) requestAnimationFrame(go);
+    })();
+  }
+  function setLens(k, state) { const was = lens; lens = k && k !== "money" && k !== "agg" ? k : null; share = lens ? blockShare(state, lens) : null; tints.clear(); if (was !== lens || lens) sweep(); }
 
   // ---------- 블록 바닥 칠: 그때 필요한 것만(SCN-06) ----------
   const rgb = (x) => { const c = C(x); return [c.r, c.g, c.b]; };

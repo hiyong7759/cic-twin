@@ -303,10 +303,23 @@ export async function createApp(map, data) {
     world.paint({ state: stagedState ?? S(), heat: pick ? heat : null, sel: sel?.id ?? null, zones, hint });
   }
   // 지금 손패로 지으면 입지가 좋은 블록 세 곳(SCN-13)
+  // 손패 × 둘레 블록을 다 따져 무겁다 → 판이 바뀌었을 때만, 화면이 멈추지 않게 조금씩 나눠 셈하고 다 되면 다시 칠한다. 그동안은 앞의 자리를 보여 준다
+  let spots = { st: null, set: null }, spotJob = null;
   function goodSpots() {
-    const st = stagedState, near = new Set(); for (const b of Object.values(st.buildings)) { near.add(b.blockId); for (const n of world.blockMap.get(b.blockId).nbr) near.add(n); }
+    const st = stagedState; if (spots.st === st || spotJob === st) return spots.set;
+    spotJob = st; const it = spotsOf(st);
+    (function go() {
+      if (spotJob !== st) return;                                            // 그새 판이 바뀌었다
+      const t0 = performance.now(); let r; do r = it.next(); while (!r.done && performance.now() - t0 < 5);
+      if (!r.done) return setTimeout(go, 0);
+      spots = { st, set: r.value }; spotJob = null; if (hud && S() && !busy) paint();
+    })();
+    return spots.set;
+  }
+  function* spotsOf(st) {
+    const near = new Set(); for (const b of Object.values(st.buildings)) { near.add(b.blockId); for (const n of world.blockMap.get(b.blockId).nbr) near.add(n); }
     const cs = st.deck.map(card).filter((c) => c.kind === "build" && c.tier !== "L"), out = [];
-    for (const id of near) { const b = world.blockMap.get(id); let m = 1; for (const c of cs) { if (!world.empties(st, b, c).length) continue; m = Math.max(m, E.preview(st, { type: "build", cardId: c.id, blockId: id, parcelId: world.empties(st, b, c)[0].id }).scoreParts?.synergy ?? 1); } if (m > 1.02) out.push([m, id]); }
+    for (const id of near) { const b = world.blockMap.get(id); let m = 1; for (const c of cs) { if (!world.empties(st, b, c).length) continue; m = Math.max(m, E.preview(st, { type: "build", cardId: c.id, blockId: id, parcelId: world.empties(st, b, c)[0].id }).scoreParts?.synergy ?? 1); } if (m > 1.02) out.push([m, id]); yield; }
     return new Set(out.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]));
   }
 

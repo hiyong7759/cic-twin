@@ -115,11 +115,13 @@ function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProje
 addEventListener("resize", resize); applyQuality(); resize();
 
 // ---------- 땅 높이: 조각의 고도 격자(h_*.bin)를 직접 읽는다(빛 쏘기보다 싸다) ----------
+let hitT = null;                                                           // 이어서 묻는 점은 거의 같은 조각이다 — 앞서 찾은 조각부터 본다
 function heightAt(x, n) {
   const jj = ((x + W / 2) / W) * (nx - 1), ii = ((-n + D / 2) / D) * (ny - 1);
-  for (const T of tiles.all) {
-    const [jx0, jx1, ix0, ix1] = T.m.ext;
-    if (!T.hb || jj < jx0 || jj > jx1 - 1 || ii < ix0 || ii > ix1 - 1) continue;
+  const has = (T) => { const [a, b, c, d] = T.m.ext; return T.hb && jj >= a && jj <= b - 1 && ii >= c && ii <= d - 1; };
+  const T = hitT && has(hitT) ? hitT : tiles.all.find(has);
+  if (T) {
+    hitT = T; const [jx0, jx1, ix0] = T.m.ext;
     const w = jx1 - jx0 + 1, j = Math.floor(jj), i = Math.floor(ii), fj = jj - j, fi = ii - i;
     const h = (a, b) => T.hb[(b - ix0) * w + (a - jx0)];
     return h(j, i) * (1 - fj) * (1 - fi) + h(j + 1, i) * fj * (1 - fi) + h(j, i + 1) * (1 - fj) * fi + h(j + 1, i + 1) * fj * fi;
@@ -156,13 +158,13 @@ const vRange = [], lRange = [];         // 블록 번호 → [시작 꼭짓점, 
     const ring = b.poly.map(([x, n]) => new THREE.Vector2(x, n));
     const tris = THREE.ShapeUtils.triangulateShape(ring, []);
     const v0 = P.length / 3;
-    const hy = (x, n) => Y(heightAt(x, n)) + 2.5;
-    for (const t of tris) { for (const k of t) { const [x, n] = b.poly[k]; P.push(x, hy(x, n), -n); } }
+    const hy = b.poly.map(([x, n]) => Y(heightAt(x, n)) + 2.5);
+    for (const t of tris) for (const k of t) P.push(b.poly[k][0], hy[k], -b.poly[k][1]);
     vRange[bi] = [v0, P.length / 3 - v0];
     const l0 = L.length / 3;
     for (let k = 0; k < b.poly.length; k++) {
-      const [x1, n1] = b.poly[k], [x2, n2] = b.poly[(k + 1) % b.poly.length];
-      L.push(x1, hy(x1, n1) + 0.6, -n1, x2, hy(x2, n2) + 0.6, -n2);
+      const m = (k + 1) % b.poly.length, [x1, n1] = b.poly[k], [x2, n2] = b.poly[m];
+      L.push(x1, hy[k] + 0.6, -n1, x2, hy[m] + 0.6, -n2);
     }
     lRange[bi] = [l0, L.length / 3 - l0];
   });
@@ -203,8 +205,9 @@ blocks.forEach((b, bi) => {
 });
 const inside = (ring, x, n) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, ni] = ring[i], [xj, nj] = ring[j]; if ((ni > n) !== (nj > n) && x < ((xj - xi) * (n - ni)) / (nj - ni) + xi) c = !c; } return c; };
 /** 점(x, 북쪽 n)이 든 블록. 없으면 null(도로·판 밖) */
+const boxes = blocks.map((b) => { let x0 = Infinity, x1 = -Infinity, n0 = Infinity, n1 = -Infinity; for (const [x, n] of b.poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); n0 = Math.min(n0, n); n1 = Math.max(n1, n); } return [x0, x1, n0, n1]; }); // 테두리를 다 따지기 전에 네모로 거른다
 function blockOfPoint(x, n) {
-  for (const bi of grid.get(cellKey(x, n)) ?? []) if (inside(blocks[bi].poly, x, n)) return blocks[bi];
+  for (const bi of grid.get(cellKey(x, n)) ?? []) if (x >= boxes[bi][0] && x <= boxes[bi][1] && n >= boxes[bi][2] && n <= boxes[bi][3] && inside(blocks[bi].poly, x, n)) return blocks[bi];
   return null;
 }
 

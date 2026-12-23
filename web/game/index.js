@@ -43,11 +43,13 @@ export function replay(data, saved) {
   return run;
 }
 const adopt = (run, old) => ({ ...structuredClone(run.state), ...structuredClone(old), ctx: run.state.ctx });
-/** 이어하기(RUN-12). 규칙·값이 바뀌어 다시 밟은 결과가 저장한 판과 다르면, 저장한 상태를 지금 규칙으로 이어받는다 — 업데이트했다고 하던 판을 잃지 않게.
+/** 이어하기(RUN-12). 규칙·값이 바뀌었으면(고정 자료 번호가 다르면) 저장한 상태를 지금 규칙으로 이어받는다 — 업데이트했다고 하던 판을 잃지 않게.
  *  이어받을 수도 없으면(없어진 카드·블록 등) 오류를 던진다 */
 export function restore(data, saved) {
-  try { const r = replay(data, saved); if (!saved.state || E.stateHash(r.state) === E.stateHash(saved.state)) return { run: r, moved: false }; } catch (e) { if (!saved.state) throw e; }
-  const run = createRun(data, saved), s = adopt(run, saved.state), ctx = E.ctxOf(s);
+  if (!saved.state) return { run: replay(data, saved), moved: false };
+  const run = createRun(data, saved);
+  if (saved.state.ctx === run.state.ctx) return { run: Object.assign(run, { state: structuredClone(saved.state), base: saved.base, actions: [...saved.actions] }), moved: false }; // 규칙이 그대로면 저장한 상태를 바로 쓴다 — 처음부터 다시 밟으면 마흔 달 넘은 판은 휴대폰에서 2초쯤 멈춘다
+  const s = adopt(run, saved.state), ctx = E.ctxOf(s);
   const lost = [...(s.deck ?? []), ...Object.values(s.buildings).map((b) => b.cardId), ...s.projects.map((p) => p.cardId)].find((id) => id && !ctx.cardMap.has(id)) ?? Object.values(s.buildings).map((b) => b.blockId).find((id) => id && !ctx.blockMap.has(id));
   if (lost) throw new Error("지금은 없는 카드나 블록이 든 판: " + lost);
   if (s.phase === "run") { E.report(s); E.advance(s, 1); }                    // 한 달을 돌려 보아 지금 규칙으로 굴러가는지 본다(결과는 버린다)
