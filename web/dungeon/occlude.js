@@ -89,9 +89,9 @@ export class Occluder {
   }
   // (x, y, 높이 h)에서 (dx, dy) 쪽으로 rise 기울기로 뻗은 눈길이 건물 벽면에 닿기까지의 거리(m). 뒤따라가는 카메라가 벽 앞에 멈추는 데 쓴다(chase.js)
   // 1 m 칸이 아니라 실제 벽면을 재므로 비스듬한 벽을 따라 걸어도 거리가 계단처럼 튀지 않는다
-  free(x, y, h, dx, dy, rise, max) {
+  free(x, y, h, dx, dy, rise, max, U = [-0.8, -0.4, 0, 0.4, 0.8]) {   // U: 옆까지 넓게 보아 기둥·모서리에 닿기 전에 미리 물러난다
     const ids = new Set(); for (let q = 0; q <= max + 0.5; q += 0.5) { const b = this.owner(x + dx * q, y + dy * q, LOW + 1); if (b) ids.add(b); }
-    let best = max; const U = [-0.8, -0.4, 0, 0.4, 0.8];   // 옆까지 넓게 보아 기둥·모서리에 닿기 전에 미리 물러난다
+    let best = max;
     for (const b of ids) for (const { all: ix, at, w } of this.parts) {
       for (let t = at[b] * 3; t < at[b + 1] * 3; t += 3) {
         const i = ix[t] * 3, j = ix[t + 1] * 3, k = ix[t + 2] * 3;

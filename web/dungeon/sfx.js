@@ -20,7 +20,8 @@ export function setMono(v) { one = !!v; mono(); }                        // 왼�
 export function setAway(here) { heard = !!here; if (main) main.gain.setTargetAtTime(heard ? LOUD * vol : 0, ac.currentTime, 0.08); }   // 다른 창을 보는 동안 조용히
 export function setSfx(v) { on = !!v; save('dungeon.sfx', v ? '1' : '0'); }
 export function setMusic(v) { music = !!v; save('dungeon.music', v ? '1' : '0'); if (!v) MUSIC.stop(); }
-function ready() {
+// 소리 장치를 켜고 울림을 만드는 데 0.1초 남짓 걸린다. 첫 단추를 누르는 순간 하면 화면이 멈칫하므로 불러오는 동안 미리 해 둔다(main.js boot). 소리는 첫 누름 뒤에야 난다
+export function prime() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); const sr = ac.sampleRate;
     const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.knee.value = 10; lim.ratio.value = 8; lim.attack.value = 0.002; lim.release.value = 0.16; lim.connect(ac.destination);   // 여러 소리가 겹쳐도 찢어지지 않게
@@ -30,6 +31,10 @@ function ready() {
     const rev = ac.createConvolver(); rev.buffer = ir; wet = ac.createGain(); wet.gain.value = 0.5; wet.connect(rev); rev.connect(master);   // 빈 창고의 울림
     band = ac.createGain(); band.gain.value = 0.0001; band.connect(main);
   }
+  return true;
+}
+function ready() {
+  if (!prime()) return false;
   if (ac.state === 'suspended') ac.resume();   // 브라우저는 첫 누름 뒤에야 소리를 허락한다
   return ac.state !== 'closed';
 }

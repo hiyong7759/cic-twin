@@ -100,10 +100,9 @@ export class Doors {
   }
   // 외벽에 튀어나온 것(차양·간판)이 있으면 그 앞으로 내어 단다: 앞에서 벽 쪽으로 빛을 쏘아 가장 앞에 있는 면을 찾는다
   proud(p) {
-    const v = this.view; v.wallMeshes ||= (() => { const a = []; v.cityG.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.name.startsWith('far')) a.push(o); }); return a; })();
-    const dir = new THREE.Vector3(-p.nx, 0, p.ny); let best = 0;
-    for (const w of [-2.4, 0, 2.4]) for (const h of [1.6, 4.2]) { v.ray.set(new THREE.Vector3(p.x + p.nx * 2.5 - p.ny * w, h, -(p.y + p.ny * 2.5 + p.nx * w)), dir); v.ray.near = 0; v.ray.far = 2.5; const hit = v.ray.intersectObjects(v.wallMeshes, false)[0]; if (hit) best = Math.max(best, 2.5 - hit.distance); }
-    v.ray.far = Infinity; return Math.min(best, 1.6);
+    let best = 0;   // 건물별로 추려 둔 벽면만 본다(occlude.js): 도시의 모든 면을 훑으면 싸움터에서 나와 새 문이 켜지는 순간 화면이 0.5초 멈췄다
+    for (const w of [-2.4, 0, 2.4]) for (const h of [1.6, 4.2]) best = Math.max(best, 2.5 - this.view.occ.free(p.x + p.nx * 2.5 - p.ny * w, p.y + p.ny * 2.5 + p.nx * w, h, -p.nx, -p.ny, 0, 2.5, [0]));
+    return Math.min(best, 1.6);
   }
 }
 

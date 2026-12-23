@@ -9,7 +9,7 @@ import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
-import { SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
+import { prime, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
@@ -73,7 +73,7 @@ async function boot() {
   view = new View($('#view'), $('#over'), $('#minimap'));
   window.__dungeon = { ver, get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
-  loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); loading.set(100);
+  loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); if (sfxOn()) prime(); loading.set(100);
   view.onZoom = (k, v) => setOpt(k, Math.round(v * 100)); onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); document.body.classList.toggle('bare', menu.on && menu.page !== 'opt' && menu.page !== 'first'); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const back = await readSaves();
   if (!stage.saved) { const i = back.map((q, k) => [stage.saves[k] ? q.at || 1 : 0, k]).sort((a, b) => b[0] - a[0])[0]; if (i[0]) useSlot(i[1]); }   // 예전 저장(도시에 몹이 있던 때)은 새 모양으로 바꿔 잇는다
