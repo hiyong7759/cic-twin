@@ -133,6 +133,8 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 #minimap { width: 220px; height: 220px; border-radius: 50%; display: block; }
 #lookHint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 7px 14px; background: rgba(6,3,16,.85); border: 1px solid #6a56b8; color: #e6e4ff; font-size: 14px; pointer-events: none; }
 .objective { margin-top: 20px; text-align: right; font-size: 14px; line-height: 1.5; text-shadow: 0 0 3px #000, 0 0 6px #000, 0 1px 0 #000; }
+/* 밝은 가게 앞에서도 읽히게 글 뒤에 옅은 그늘. 가장자리는 풀어서 상자로 보이지 않게 */
+.objective { position: relative; isolation: isolate; } .objective::before { content: ""; position: absolute; z-index: -1; inset: -12px -20px -14px -46px; background: linear-gradient(90deg, transparent, rgba(6,3,20,.68) 42%); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 16px), transparent); } .objective:empty::before { display: none; }
 .objective .h { color: var(--gold); font-weight: 700; font-size: 16px; padding-bottom: 4px; margin-bottom: 5px; border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, #c8a24a) 1; }
 .objective .s { color: #c9c3ec; font-size: 13px; }
 
