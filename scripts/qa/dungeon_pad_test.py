@@ -71,6 +71,8 @@ with sync_playwright() as p:
     page.evaluate("() => window.__dungeon.patch(st => { st.gear.skin = null; st.gear.bag.push({id:'t1', slot:'skin', grade:1, up:0, chips:[], w:2, h:2}); return st; })")
     press(12, done="!document.querySelector('#panelR').hidden"); until("!!document.querySelector('#padcur') && !document.querySelector('#padcur').hidden", 20)
     check("방향키 ↑ 로 가방 열림 + 커서 표시", page.evaluate("!document.querySelector('#panelR').hidden && !document.querySelector('#padcur').hidden"))
+    first = until("(() => { const c = document.querySelector('#padcur'), e = document.elementFromPoint(parseFloat(c.style.left), parseFloat(c.style.top)); return !!e?.closest('#panelR .eq .item') && !document.querySelector('#tip').hidden && document.querySelector('#legend').textContent.includes('강화'); })()", 10)
+    check("가방을 열면 커서가 끼운 부품 위에서 시작해 설명과 강화 단추가 바로 보임", first)
     t_bag = page.evaluate("window.__dungeon.state.t")
     check("가방을 열어도 게임은 흐름(멈추지 않음)", until(f"window.__dungeon.state.t > {t_bag}", 20))
     def goto(t):

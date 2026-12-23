@@ -276,7 +276,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box
 .picker .pkh { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #d6d0f4; padding-bottom: 2px; } .picker .slot.now { outline: 2px solid var(--gold); outline-offset: 1px; } .picker .slot .key { position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); }
 .picker .none { grid-column: 1 / -1; font-size: 13px; }
 
-.centerbox[data-kind="npc"] { top: auto; bottom: 64px; transform: translateX(-50%); }   /* 대화: 말하는 사람의 얼굴이 보이게 아래에 */
+.centerbox[data-kind="npc"] { top: auto; bottom: 64px; transform: translateX(-50%); } body.lg .centerbox[data-kind="npc"] { bottom: 84px; } body.lg .centerbox.start { padding-bottom: 84px; }   /* 대화: 말하는 사람의 얼굴이 보이게 아래에 */
 body:has(.centerbox[data-kind="npc"]:not([hidden])) .menus { visibility: hidden; }
 #toasts { position: fixed; left: min(250px, calc(30 * var(--vw))); right: min(250px, calc(30 * var(--vw))); top: 19%;   /* 양옆을 비워 작은 지도를 덮지 않게 — 길면 두 줄로 접는다 */
   display: grid; justify-items: center; gap: 4px; pointer-events: none; z-index: 8; }

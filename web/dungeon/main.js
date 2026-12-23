@@ -460,7 +460,7 @@ function padBox(i) {
 function boxOk() { if (early()) return; if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
 // 아래 가운데 단추 안내(패드를 쥐고 창·상자·큰 지도를 볼 때)
 function legend() {
-  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? `{dpad} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기${view.mapZ > 1 ? ' · {rs} 옮기기' : ''} · {back} 닫기` : '';
+  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? `{ok} 고르기${state.mode === 'field' && pcur.hover?.closest?.('.item') ? ' · {boost} 강화 · {lock} 잠그기' : ''} · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기` : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? `{dpad} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기${view.mapZ > 1 ? ' · {rs} 옮기기' : ''} · {back} 닫기` : '';
   const e = $('#legend'); if (e.dataset.t === k) return; e.dataset.t = k; e.hidden = !k; e.replaceChildren(...rich(k)); document.body.classList.toggle('lg', !!k);
 }
 // 조준 자리: 오른쪽 스틱이 있으면 그 방향 8 m, 아니면 가까운 몹(14 m 안), 없으면 가는 쪽
@@ -525,11 +525,15 @@ function padCursorStep(ry = 0) {
   const now = performance.now(), dt = Math.min(0.1, (now - pcur.t) / 1000); pcur.t = now;
   if (!pcur.el) { pcur.el = el('div', { id: 'padcur' }); document.body.append(pcur.el); }
   const on = padCursorOn(); pcur.el.hidden = !on;
-  if (!on) { if (pcur.hover) { padFire(pcur.hover, 'mouseleave'); pcur.hover = null; } pcur.fresh = false; return false; }
-  if (!pcur.fresh) { pcur.fresh = true; const p = (openR ? $('#panelR') : $('#panelL')).getBoundingClientRect(); pcur.x = p.left + p.width / 2; pcur.y = p.top + 120; }
+  if (!on) { if (pcur.hover) { padFire(pcur.hover, 'mouseleave'); pcur.hover = null; } pcur.fresh = false; pcur.seen = {}; return false; }
+  // 커서는 빈 곳이 아니라 처음 고를 만한 것 위에서 시작한다(가방 = 끼운 부품) — 설명이 바로 뜨고 강화·잠그기 단추가 바로 듣는다. LB·RB 로 돌아온 창에서는 있던 자리로
+  if (!pcur.fresh) {
+    pcur.fresh = true; const P = openR ? $('#panelR') : $('#panelL'), p = P.getBoundingClientRect(), was = (pcur.seen ||= {})[openR || openL]; [pcur.x, pcur.y] = [p.left + p.width / 2, p.top + 120];
+    const e = !was && [...P.querySelectorAll('.eq .item'), ...P.querySelectorAll('.item, .skrow, .can, g.n, .card button, button:not(.x)')].find((q) => { const b = q.getBoundingClientRect(); return b.width > 4 && b.top >= p.top && b.bottom <= p.bottom; }); if (was) { P.scrollTop = was[2]; [pcur.x, pcur.y] = was; } else if (e) [pcur.x, pcur.y] = mid(e);
+  }
   pcur.x = Math.max(0, Math.min(innerWidth - 2, pcur.x + pad.mx * 700 * dt)); pcur.y = Math.max(0, Math.min(innerHeight - 2, pcur.y - pad.my * 700 * dt));
   if (ry) { const p = document.elementFromPoint(pcur.x, pcur.y)?.closest('.panel') || (openL ? $('#panelL') : $('#panelR')); p.scrollTop += ry * 1100 * dt; }
-  pcur.el.style.left = pcur.x + 'px'; pcur.el.style.top = pcur.y + 'px';
+  pcur.seen[openR || openL] = [pcur.x, pcur.y, (openR ? $('#panelR') : $('#panelL')).scrollTop]; pcur.el.style.left = pcur.x + 'px'; pcur.el.style.top = pcur.y + 'px';
   const t = document.elementFromPoint(pcur.x, pcur.y);
   if (t !== pcur.hover) {
     const chain = (n) => { const a = []; for (; n; n = n.parentElement) a.push(n); return a; };
@@ -931,7 +935,8 @@ function renderHud(force) {
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
   const pr = $('#prompt'); const ptx = door ? `${PLACE_NAME[door.kind]} · ${door.tier}등급 · ${C['rsh.time_s']}초 · ${fitOf(state, ctx, door.tier)} — 걸어 들어가거나 ${pk}` : boxHere() ? `보상 상자 · ${tap}${pk} 로 열기` : rushOut() ? (leftOver().length ? `줍지 않은 것 ${leftOver().length}개 · 두고 나가려면 ${pk} 두 번` : `${pk} 도시로 나가기${canQuick() ? ' · {quick} 한 판 더' : ''}`) : '';
   const who = !ptx && !near && !out && state.mode === 'field' && !lootNear() && npcNear();   // 앞에 선 동네 사람: 문과 같이 키를 알려 준다
-  pr.hidden = !(near || out || ptx || who) || !$('#center').hidden;
+  pr.hidden = !(near || out || ptx || who) || (dev.pad && panelOpen()) ||   // 창이 열려 있으면 같은 단추(A)가 창에서 쓰인다
+    !$('#center').hidden;
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : who ? `${who.name} · ${tap}${pk} 로 말 걸기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
   $('#view').style.cursor = mapDrag?.on ? 'grabbing' : riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
@@ -1031,7 +1036,7 @@ function npcSay(n) {
   if (n.role === '쉼터') { const R = state.runner, F = ctx.C['cbt.flask_max'], hp = maxHp(state, ctx), [a, b] = (R.flasks || [0, 0]).map(Math.floor); return R.hp >= hp && a >= F && b >= F ? '지금은 체력도 물약도 다 차 있네.' : `지금 체력 ${Math.floor(R.hp)} / ${hp}, 물약은 ${a}모금과 ${b}모금 남았네.`; }
   if (n.role !== '공방') return '';
   const on = ['arm', 'skin', 'nerve'].filter((k) => state.gear[k]), can = on.filter((k) => canUp(state.gear[k])).map((k) => PART_NAME[k]), bag = allItems().filter(canUp).length;
-  if (can.length || bag) return `지금 강화할 수 있는 것: ${[...(can.length ? [`끼운 ${can.join('·')}`] : []), ...(bag ? [`가방의 ${bag}개`] : [])].join(', ')}.`;
+  if (can.length || bag) return `지금 강화할 수 있는 것: ${[...(can.length ? [`끼운 ${can.join(', ')}`] : []), ...(bag ? [`가방의 ${bag}개`] : [])].join(' / ')}.`;
   const c = on.map((k) => state.gear[k]).filter((it) => it.up < ctx.C['ger.max_upgrade']).map((it) => upgradeCost(state, ctx, it)).sort((p, q) => p.credit - q.credit)[0]; if (!c) return '';
   return `지금은 모자라. 가장 싼 강화가 크롬 ${c.credit}, 재료 ${c.mat}개야. (가진 것 크롬 ${Math.floor(state.credit)}, 재료 ${Object.values(state.materials).reduce((m, v) => m + Math.floor(v), 0)}개)`;
 }
