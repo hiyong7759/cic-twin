@@ -119,9 +119,11 @@ function startScreen() {
 const kb = (k) => el('kbd', {}, k);
 function keyHelp() {   // 짧은 안내(시작 화면·메뉴). 내용은 manual.js 한 곳에서 온다
   const row = (names) => names.map((n) => { const m = MANUAL.find((x) => x.name === n); return [m.name, m.kb[0], m.pad[0]]; });
+  // 지금 쥔 기기의 단추만 보인다(body.pad 가 바뀌면 그 자리에서 바뀐다)
+  const two = (a, b) => [el('span', { class: 'k1' }, a), el('span', { class: 'p1' }, b)];
   return el('div', { class: 'keys' }, '키보드·마우스와 컨트롤러(Xbox·PlayStation·Switch) 모두 됩니다 — ',
-    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p]) => [n + ' ', kb(boundLabel(k)), ' / ', padWord(p) || kb(p), ' · ']),
-    kb('H'), ' 도움말(전체 조작표)');
+    ...row(['이동', '구르기(회피)', '기본 공격']).flatMap(([n, k, p]) => [n + ' ', ...two(kb(boundLabel(k)), padWord(p) || kb(p)), ' · ']),
+    ...two(kb('H'), padWord('Start')), ' 전체 조작표');
 }
 const COACH_G = '처음 안내', help = { tab: '전체', q: '' };
 function helpPanel() { return [head('도움말', () => { openL = null; renderPanels(); }), ...helpBody(help.tab, true)]; }
@@ -377,7 +379,9 @@ function pollPad() {
   const cur = padCursorStep(ry), box = menu.on || boxOpen(); if (menu.on && ry) menu.scroll(ry * 18);   // 창이 열려 있으면 스틱은 커서(걷지 않는다)
   if (box) boxStick(lx, ly, now);
   if (cur || box) { pad.mx = pad.my = 0; rx = ry = 0; }
-  if (looking()) { view.chase.turn(rx * 18 * opt.sensP / 100, ry * 11 * opt.sensP / 100 * (opt.invY ? -1 : 1)); rx = ry = 0; }   // 도시에서 뒤따라갈 때 오른쪽 스틱은 둘러보기
+  const fr = Math.min(6, (now - (pad.t || now)) / (1000 / 60)); pad.t = now;   // 1초에 그리는 장 수가 달라도(60·144 Hz, 장 수 제한) 스틱으로 도는 빠르기는 같게
+  if (view.bigMap && state?.mode === 'field' && !cur && !box) { if (rx || ry) view.mapPan(-rx * 13 * fr, -ry * 13 * fr); rx = ry = 0; }   // 큰 지도에서 오른쪽 스틱은 지도 옮기기
+  else if (looking()) { view.chase.turn(rx * 18 * fr * opt.sensP / 100, ry * 11 * fr * opt.sensP / 100 * (opt.invY ? -1 : 1)); rx = ry = 0; }   // 도시에서 뒤따라갈 때 오른쪽 스틱은 둘러보기
   if (rx || ry) { const n = Math.hypot(rx, ry); pad.ax = rx / n; pad.ay = -ry / n; pad.stick = true; } else pad.stick = false;
   for (let i = 0; i < 17; i++) {
     const down = !!gp.buttons[i]?.pressed, was = !!pad.btn[i]; pad.btn[i] = down;
@@ -392,6 +396,8 @@ function pollPad() {
     if (!state || state.mode === 'start') continue;
     if (photoOn) { if (i === 0) shoot(); else if (i === 1 || i === 9) photo(false); continue; }
     if (i === padOf('quick') && state.mode === 'field') { quickBox(); continue; }   // 도시에서는 스킬을 못 쓰므로 그 단추로 바로 입장(테스트 기간)
+    if (view.bigMap && i === 1) { toggleMap(); continue; }   // B 는 어디서나 닫기
+    if (view.bigMap && state.mode === 'field' && i >= 12 && i <= 15) { mapPick(i === 14 ? -1 : i === 15 ? 1 : 0, i === 12 ? 1 : i === 13 ? -1 : 0); continue; }
     if (view.bigMap && state.mode === 'field' && (i === 2 || i === 10)) {   // 지도에서 X = 고른 문까지 길 표시, 왼쪽 스틱 누르기 = 당겨 보기
       if (i === 10) { const R = state.runner; view.mapC = [R.x, R.y]; view.mapZoom(view.mapZ > 3 ? 1 : view.mapZ * 2, -1, -1); }
       else { const g = gatesOf(state).find((r) => r.id === view.hoverRift); setMark(g && !(view.mark && view.mark.x === g.x && view.mark.y === g.y) ? { x: g.x, y: g.y } : null); }
@@ -400,7 +406,6 @@ function pollPad() {
     if (a === 'dodge') pendDodge = state.t;
     else if (a) { pushHeld(a); if (a !== 'LMB') noFight(); }
     else if (i === 11) view.altShow = opt.namesT ? !view.altShow : true;
-    else if ((i === 14 || i === 15) && view.bigMap && state.mode === 'field') mapPick(i === 14 ? -1 : 1);
     else if (i === 14) pendFlask = 0; else if (i === 15) pendFlask = 1;
     else if (i === 12) togglePanel('inv');
     else if (i === 13) togglePanel('skills');
@@ -451,7 +456,7 @@ function padBox(i) {
 function boxOk() { if ($('#center').dataset.kind === 'grow') return takeCard(cardI); if (show.skip()) return; (focusList().find((e) => e.classList.contains('pf')) || focusList()[0])?.click(); }
 // 아래 가운데 단추 안내(패드를 쥐고 창·상자·큰 지도를 볼 때)
 function legend() {
-  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? '{lr} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기 · {map} 닫기' : '';
+  const k = menu.on ? menu.legend : !dev.pad ? '' : panelOpen() ? (TABS.includes(openL || 'inv') ? '{ok} 고르기 · {back} 닫기 · {tabL}{tabR} 다른 창 · {rs} 굴리기' : '{ok} 고르기 · {back} 닫기 · {rs} 굴리기') : boxOpen() ? ($('#center').dataset.kind === 'grow' ? '{lr} 고르기 · {ok} 정하기' : `{dpad} 고르기 · {ok} 누르기${BACK[$('#center').dataset.kind] ? ' · {back} 닫기' : ''}`) : view.bigMap && state?.mode === 'field' ? `{dpad} 문 고르기 · {ok} 바로 이동 · {lock} 길 표시 · {zoom} 당겨 보기${view.mapZ > 1 ? ' · {rs} 옮기기' : ''} · {back} 닫기` : '';
   const e = $('#legend'); if (e.dataset.t === k) return; e.dataset.t = k; e.hidden = !k; e.replaceChildren(...rich(k)); document.body.classList.toggle('lg', !!k);
 }
 // 조준 자리: 오른쪽 스틱이 있으면 그 방향 8 m, 아니면 가까운 몹(14 m 안), 없으면 가는 쪽
@@ -499,8 +504,14 @@ function markAt(px, py) {
 }
 const mapTravelOn = () => view.bigMap && state?.mode === 'field' && !!view.hoverRift;
 function travel(id) { if (!id) return; view.bigMap = false; view.hoverRift = null; prevPos = new Map(); act({ t: 'travel', place: id, rift: id }); }
-function toggleMap() { view.bigMap = !view.bigMap; view.hoverRift = null; }   // 쓰는 법은 지도 위 글과 아래 단추 안내에 있다
-function mapPick(d) { const L = gatesOf(state).filter((r) => r.found); if (!L.length) return; const i = L.findIndex((r) => r.id === view.hoverRift); view.hoverRift = L[(i + d + L.length) % L.length].id; }
+function toggleMap() { view.bigMap = !view.bigMap; view.hoverRift = null; mapDrag = null; if (view.bigMap && dev.pad && state?.mode === 'field') mapPick(0, 0); }   // 쓰는 법은 지도 위 글과 아래 단추 안내에 있다
+// 방향키로 문 고르기: 고른 문에서 누른 쪽으로 가장 곧고 가까운 문. 고른 것이 없으면 나에게 가장 가까운 문
+function mapPick(dx, dy) {
+  const L = gatesOf(state).filter((r) => r.found), R = state.runner, on = L.find((r) => r.id === view.hoverRift); let best = null, bs = 1e9;
+  for (const r of L) { if (r === on) continue; const p = on || R, a = r.x - p.x, b = r.y - p.y, f = a * dx + b * dy, v = on ? f + Math.abs(a * dy - b * dx) * 2.2 : Math.hypot(a, b); if ((!on || f > 1) && v < bs) { bs = v; best = r; } }
+  if (best) { view.hoverRift = best.id; view.mapShow(best.x, best.y); if (on) SFX.ui(); }
+}
+let mapDrag = null;   // 큰 지도에서 누른 채 끄는 중 — 움직였으면 옮겨 보기, 그대로 떼면 누른 것
 
 // 창(가방·스킬 등)이 열려 있으면 왼쪽 스틱이 화면 커서가 되고 A 가 마우스 왼쪽 단추, B 가 창 닫기다.
 // 새 창을 만들어도 마우스 이벤트만 쓰면 패드로 저절로 된다(커서가 같은 이벤트를 보낸다).
@@ -547,7 +558,7 @@ function bindInput() {
     if (armedUpgrade) { armedUpgrade = false; renderPanels(); }
     hidePicker();
     if (looking() && !view.bigMap) { lookLock(); if (k === 'LMB' && lookLocked() && (npcNear() || doorHere() || lootNear())) pickKey(); return; }   // 도시에서 뒤따라갈 때 클릭은 앞의 사람·문·물건
-    if (view.bigMap && state.mode === 'field') { const r = k === 'LMB' && view.riftOnMap(e.clientX, e.clientY); if (r) { travel(r.id); return; } if (markAt(e.clientX, e.clientY)) return; }
+    if (view.bigMap && state.mode === 'field' && view.mapAt(e.clientX, e.clientY)) { mapDrag = { k, x: e.clientX, y: e.clientY, on: false }; cv.setPointerCapture(e.pointerId); return; }
     if (k === 'LMB' && exitUnderCursor()) { exitBox(); return; }
     if (k === 'RMB') noFight();
     const gate = k === 'LMB' && riftUnderCursor();                 // 균열 입구를 누르면 등급 고르기(RFT-03)
@@ -559,6 +570,15 @@ function bindInput() {
     const door = k === 'LMB' && !gi && doorUnderCursor(); if (door) { if (atDoor(state, ctx, door)) goIn(door); else toast('불 켜진 문 앞으로 걸어가서 누르기'); return; }
     if (gate) { if (Math.hypot(gate.x - state.runner.x, gate.y - state.runner.y) <= ctx.C['rft.enter_r'] * 2) riftBox(gate); else toast('균열 입구로 걸어가서 누르기'); return; }
     pushHeld(k); cv.setPointerCapture(e.pointerId);
+  });
+  addEventListener('pointermove', (e) => {   // 큰 지도 끌어서 옮겨 보기
+    const d = mapDrag; if (!d) return; if (!view.bigMap || !e.buttons) { mapDrag = null; return; }
+    if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) { d.on = true; d.px = d.x; d.py = d.y; } if (d.on) { view.mapPan(e.clientX - d.px, e.clientY - d.py); d.px = e.clientX; d.py = e.clientY; }
+  });
+  addEventListener('pointercancel', () => { mapDrag = null; });
+  addEventListener('pointerup', (e) => {
+    const d = mapDrag; mapDrag = null; if (!d || d.on || !view.bigMap || state?.mode !== 'field' || BTN[e.button] !== d.k) return;
+    const r = d.k === 'LMB' && view.riftOnMap(d.x, d.y); if (r) travel(r.id); else markAt(d.x, d.y);
   });
   addEventListener('pointerup', (e) => { const k = BTN[e.button]; if (k) dropHeld(k); if (drag) endDrag(e); });
   addEventListener('contextmenu', (e) => e.preventDefault());
@@ -608,7 +628,7 @@ function bindInput() {
     else if (!b && c === 'Slash' && e.shiftKey) togglePanel('help');
     else if (b === 'names') { e.preventDefault(); view.altShow = opt.namesT ? !view.altShow : true; }   // 누르는 동안 모든 몹 이름·체력 보기
     else if (b === 'map') { e.preventDefault(); toggleMap(); }   // 큰 지도 겹쳐 보기
-    else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else togglePanel('esc'); }
+    else if (c === 'Escape') { if (!$('#picker').hidden) hidePicker(); else if (openL || openR) closePanels(); else if (view.bigMap) toggleMap(); else togglePanel('esc'); }
   });
   addEventListener('keyup', (e) => { keys.delete(norm(e.code)); const b = bindOf(e.code); if (b === 'names' && !opt.namesT) view.altShow = false; if (b && b.length === 1) dropHeld(b); });
   addEventListener('focus', () => setAway(true));
@@ -750,7 +770,7 @@ function coachTick() {
   const now = performance.now(), box = $('#coach'), busy = menu.on || !$('#center').hidden || openL || openR || view.bigMap;
   const gone = now - (coach.at || now); coach.at = now; if (!box.hidden && busy) coach.until += gone;   // 창이나 카드에 가려 못 읽는 동안은 시간이 가지 않는다
   if (!box.hidden && (now > coach.until || !opt.coach || coach.mode !== state.mode)) { box.hidden = true; if (coach.mode !== state.mode) coach.next = now + 1500; }   // 도시 안내를 싸움터까지 들고 가지 않는다
-  box.classList.toggle('wait', !$('#center').hidden);
+  box.classList.toggle('wait', !$('#center').hidden || view.bigMap);
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
     low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
@@ -888,7 +908,7 @@ function renderHud(force) {
   pr.hidden = !(near || out || ptx) || !$('#center').hidden;
   const say = ptx || (near ? `균열 — ${near.type} · ${tap}${pk} 로 들어가기` : out ? `입구 · ${tap}${pk} 로 나가기` : '');
   if (say && pr.dataset.t !== say) { pr.dataset.t = say; pr.replaceChildren(...rich(say)); }
-  $('#view').style.cursor = riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
+  $('#view').style.cursor = mapDrag?.on ? 'grabbing' : riftUnderCursor() || doorUnderCursor() || boxUnderCursor() || npcUnderCursor() || exitUnderCursor() || (view.bigMap && view.hoverRift) ? 'var(--cur-hit, pointer)' : 'var(--cur-aim, crosshair)';
   edgeMarks(); coachTick(); heldBanner();
   if (view.mark && state.mode === 'field' && Math.hypot(view.mark.x - R.x, view.mark.y - R.y) < 5) { setMark(null); toast('찍은 곳에 도착'); }
   if (openL || openR) renderPanelsLive();

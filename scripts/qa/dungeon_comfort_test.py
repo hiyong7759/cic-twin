@@ -117,6 +117,10 @@ with sync_playwright() as p:
     page.mouse.move(px, py); page.mouse.wheel(0, -300); frames(); frames(); at = js(f"{V}.mapAt({px}, {py})")
     check("휠로 당겨도 가리킨 곳이 그 자리에 있음", js(f"{V}.mapZ") > 1 and abs(at[0] - far[0]) < 2 and abs(at[1] - far[1]) < 2, at)
     if os.environ.get("SHOT5"): page.screenshot(path=os.environ["SHOT5"])
+    c0 = js(f"[{V}.mapC, {V}.mark, {V}.mapZ, {V}.mapBox]"); page.mouse.move(px, py); page.mouse.down(); page.mouse.move(px - 20, py + 12); page.mouse.move(px - 40, py + 25); c1 = js(f"[{V}.mapC, {V}.mark]"); page.mouse.up(); q = c0[3]["span"] / c0[3]["W"]
+    check("당겨 본 지도를 끌면 그만큼 옮겨지고, 표시는 찍히지 않음", abs(c1[0][0] - c0[0][0] - 40 * q) < 1 and abs(c1[0][1] - c0[0][1] - 25 * q) < 1 and js(f"{V}.mark") == c0[1], (c0[:3], c1))
+    key("Escape"); shut = js(f"[{V}.bigMap, document.querySelector('#menu').hidden]"); key("Tab"); frames(); frames(); over = js(f"{V}.mapNames.filter((a, i, L) => L.some((b, j) => j > i && Math.abs(a[0] - b[0]) < a[2] + b[2] - 8 && Math.abs(a[1] - b[1]) < 12)).length")
+    check("Esc 는 메뉴보다 먼저 큰 지도를 닫고, 문 이름은 서로 겹치지 않음", shut == [False, True] and over == 0, (shut, over))
     key("Tab"); frames(); frames()
     if os.environ.get("SHOT6"): page.screenshot(path=os.environ["SHOT6"])
     js(f"window.__dungeon.patch(st => {{ st.runner.x = {far[0]}; st.runner.y = {far[1]}; return st; }})")

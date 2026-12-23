@@ -449,7 +449,7 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       const W = Math.min(this.oW, this.oH) * 0.8, ox = (this.oW - W) / 2, oy = (this.oH - W) / 2 - 20;
       const span = inRift ? this.plan.w * 2 + 6 : ctx.city.n / this.mapZ, mid = inRift ? [this.plan.cx, this.plan.cy] : this.mapC; this.mapBox = inRift ? null : { ox, oy, W, span, mid, half: ctx.city.half };
       this.mapInto(this.og, ox, oy, W, W, span, s, ctx, rx, ry, inRift, mobs, 0.8, mid); if (!inRift && ox > 236) this.mapKey(ox - 222, oy);
-      const g = this.og, tx = rush ? PLACE_NAME.rush : inRift ? '변형된 거리' : this.mapRifts.length ? 'NEON-V 구역 — 문을 누르면 바로 이동, 빈 곳을 누르면 길 표시, 휠로 당겨 보기' : 'NEON-V 구역 — 누르면 길 표시, 휠로 당겨 보기';
+      const g = this.og, tx = rush ? PLACE_NAME.rush : inRift ? '변형된 거리' : document.body.classList.contains('pad') ? 'NEON-V 구역' : `NEON-V 구역 — ${this.mapRifts.length ? '문을 누르면 바로 이동, 빈 곳을 누르면 길 표시' : '누르면 길 표시'}, 휠로 당겨 보기${this.mapZ > 1 ? ', 끌어서 옮기기' : ''}`;   // 컨트롤러를 쥐면 쓰는 법은 아래 단추 안내가 맡는다
       g.strokeStyle = '#6a56b8'; g.lineWidth = 1.5; g.strokeRect(ox, oy, W, W); g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 4; g.strokeText(tx, this.oW / 2, oy - 8); g.fillStyle = '#ffd6f6'; g.fillText(tx, this.oW / 2, oy - 8);
     }
   }
@@ -462,6 +462,10 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     const at = this.mapAt(px, py), b = this.mapBox; if (!b) return; px /= this.ui; py /= this.ui; this.mapZ = Math.max(1, Math.min(6, z)); const n = b.half * 2, span = n / this.mapZ, q = (n - span) / 2, lim = (v) => Math.max(-q, Math.min(q, v));
     this.mapC = at ? [lim(at[0] - (px - b.ox - b.W / 2) * span / b.W), lim(at[1] + (py - b.oy - b.W / 2) * span / b.W)] : this.mapC.map(lim);
   }
+  // 큰 지도 옮겨 보기: 당겨 본 지도를 화면 거리만큼 끈다. 도시 밖으로는 나가지 않는다
+  mapPan(dx, dy) { const b = this.mapBox; if (!b) return; const n = b.half * 2, q = (n - n / this.mapZ) / 2, k = n / this.mapZ / b.W / this.ui, lim = (v) => Math.max(-q, Math.min(q, v)); this.mapC = [lim(this.mapC[0] - dx * k), lim(this.mapC[1] + dy * k)]; }
+  // 고른 문이 당겨 본 지도 밖에 있으면 그 문이 가운데 오게
+  mapShow(x, y) { const b = this.mapBox; if (!b) return; const r = b.half / this.mapZ * 0.86; if (Math.abs(x - this.mapC[0]) > r || Math.abs(y - this.mapC[1]) > r) { this.mapC = [x, y]; this.mapPan(0, 0); } }
   // 큰 지도 옆의 기호 풀이
   mapKey(x, y) {
     const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문(90초 폭주)'], ['ring', '지금은 벅찬 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물']];
@@ -634,9 +638,11 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
       const [x, y] = P(rx, ry); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#19f0ff'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(7, 0); g.lineTo(-4.5, 4.5); g.lineTo(-2, 0); g.lineTo(-4.5, -4.5); g.closePath(); g.stroke(); g.fill(); g.restore(); }
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
-      const put = [];                                       // 이름이 지도 밖으로 잘리지 않게 안으로 밀고, 서로 겹치면 위로 쌓는다
-      for (const r of gatesOf(s)) { if (!r.found) continue; const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
-        const hw = g.measureText(tx).width / 2 + 4, lx = Math.max(hw, Math.min(W - hw, x)); let ly = Math.max(16, y - 14); for (let i = 0; i < 8; i++) { const o = put.find((q) => Math.abs(q[0] - lx) < q[2] + hw && Math.abs(q[1] - ly) < 14); if (!o) break; ly = o[1] - 14; } put.push([lx, ly, hw]);
+      // 이름은 문의 위 → 아래 → 오른쪽 → 왼쪽 중 다른 이름과 문 표시를 덜 가리는 곳에 둔다. 고른 문이 먼저 자리를 잡고, 지도 밖으로 잘리지 않게 안으로 민다
+      const put = this.mapNames = [], G = gatesOf(s).filter((r) => r.found), dots = G.map((r) => [...P(r.x, r.y), r.id]);
+      for (const r of G.sort((p, q) => (q.id === this.hoverRift) - (p.id === this.hoverRift))) { const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
+        const hw = g.measureText(tx).width / 2 + 4, bad = ([a, b]) => put.reduce((n, q) => n + (Math.abs(q[0] - a) < q[2] + hw && Math.abs(q[1] - b) < 15 ? 3 : 0), 0) + dots.reduce((n, q) => n + (q[2] !== r.id && Math.abs(q[0] - a) < hw + 8 && Math.abs(q[1] - (b - 7)) < 15 ? 1 : 0), 0);
+        const cx = Math.max(hw, Math.min(W - hw, x)), at = [[cx, y - 14], [cx, y + 28], [x + 14 + hw, y + 7], [x - 14 - hw, y + 7]].filter(([a, b]) => b >= 16 && b <= H - 2 && a >= hw && a <= W - hw), [lx, ly] = at.reduce((p, q) => (bad(q) < bad(p) ? q : p)); put.push([lx, ly, hw]);
         g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, lx, ly); g.fillStyle = hot ? '#ffffff' : fit === '벅참' ? '#a99dd8' : '#ff8ef0'; g.fillText(tx, lx, ly); }
       if (this.mapZ >= 4) for (const n of npcSpots(ctx)) { const [x, y] = P(n.x, n.y); g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.name, x, y - 8); g.fillStyle = '#ffc48a'; g.fillText(n.name, x, y - 8); } }   // 당겨 보면 사람 이름도
     g.restore();

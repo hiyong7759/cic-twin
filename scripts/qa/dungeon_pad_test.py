@@ -122,11 +122,16 @@ with sync_playwright() as p:
     # 찾은 문으로 바로 이동: 큰 지도(Select) → 방향키 → 로 고르고 A(FLD-05)
     page.evaluate("document.querySelectorAll('.panel .x').forEach(b => b.click())"); time.sleep(0.4)
     page.evaluate("window.__dungeon.patch(st => { st.places.forEach((p, i) => { p.found = i === 2; }); st.runner.hp = 1e6; return st; })")
-    press(8, done="window.__dungeon.view.bigMap"); press(15, done="!!window.__dungeon.view.hoverRift")
+    press(8, done="window.__dungeon.view.bigMap"); until("!!window.__dungeon.view.hoverRift", 10)
+    first = page.evaluate("window.__dungeon.view.hoverRift")
     press(2, done="!!window.__dungeon.view.mark"); marked = page.evaluate("!!window.__dungeon.view.mark"); press(2, done="!window.__dungeon.view.mark")
     check("큰 지도에서 X 로 고른 문까지 길을 찍고 지움", marked and page.evaluate("!window.__dungeon.view.mark"))
     press(10, done="window.__dungeon.view.mapZ >= 2"); check("큰 지도에서 왼쪽 스틱 누르기로 당겨 봄", page.evaluate("window.__dungeon.view.mapZ") >= 2)
-    if page.evaluate("window.__dungeon.view.hoverRift !== window.__dungeon.state.places[2].id"): press(15, done="window.__dungeon.view.hoverRift === window.__dungeon.state.places[2].id")   # 옆에 다른 문이 있으면 그것도 찾은 문이 된다
+    m0 = page.evaluate("[...window.__dungeon.view.mapC, window.__dungeon.view.chase.yaw]"); page.evaluate("window.__pad.axes[2] = -1"); time.sleep(0.5); page.evaluate("window.__pad.axes[2] = 0"); m1 = page.evaluate("[...window.__dungeon.view.mapC, window.__dungeon.view.chase.yaw]")
+    check("큰 지도를 열면 가까운 문이 골라져 있고, 오른쪽 스틱은 시점 대신 지도를 옮김", bool(first) and m1[0] < m0[0] - 5 and abs(m1[2] - m0[2]) < 0.01)
+    press(1, done="!window.__dungeon.view.bigMap"); check("큰 지도에서 B 는 구르지 않고 지도를 닫음", page.evaluate("!window.__dungeon.view.bigMap && document.querySelector('#menu').hidden && !(window.__dungeon.state.runner.dodge > 0)"))
+    press(8, done="window.__dungeon.view.bigMap"); IS = "window.__dungeon.view.hoverRift === window.__dungeon.state.places[2].id"   # 옆에 다른 문이 있으면 그것도 찾은 문이 된다 — 그 문 쪽 방향키로 옮긴다
+    if not until(IS, 1): press(page.evaluate("(() => { const s = window.__dungeon.state, a = [...s.places, ...(s.rifts || [])].find(r => r.id === window.__dungeon.view.hoverRift), b = s.places[2], x = b.x - a.x, y = b.y - a.y; return Math.abs(x) > Math.abs(y) ? (x > 0 ? 15 : 14) : y > 0 ? 12 : 13; })()"), done=IS)
     press(0, done="!window.__dungeon.view.bigMap")
     check("큰 지도에서 찾은 문을 골라 바로 이동", page.evaluate("(()=>{const s=window.__dungeon.state,r=s.places[2];return Math.hypot(r.x-s.runner.x,r.y-s.runner.y)<8})()"))
     press(0, done="window.__dungeon.state.mode === 'rift'")
