@@ -451,8 +451,8 @@ export async function createApp(map, data) {
     await lookBack(); busy = false; hud.classList.remove("busy"); const n = S().month - m0, note = all.filter((x) => x.kind === "noticeClose"), cancel = all.filter((x) => x.kind === "cancel").length, stall = all.filter((x) => x.kind === "stall").length;
     toast([`${n}개월 지남`, done && `완공 ${done}`, stall && `공사 중단 ${stall}`, cancel && `해지 ${cancel}`, ...note.map((x) => (x.met ? `국비 +${fmt(x.amount)}` : "국비 놓침"))].filter(Boolean).join(" · "), stall || cancel ? "warn" : "time");
     if (note.some((x) => x.met)) { fx.coins(innerWidth / 2, innerHeight * 0.35, 80); audio.play("coin"); }
-    render(); await after(all);
-    if (hud && S().phase === "run") coach.refresh();
+    telling = true; render(); await after(all);                                     // 연출을 다 본 뒤에 도움말 — 집적이 터지는 화면 위로 설명 창이 겹치지 않게
+    if (hud && S().phase === "run") { coach.refresh(); coach.noticeNew(); }
   }
   // 멈춘 까닭을 하나씩 보여 주고 고르게 한다(RUN-07)
   async function after(stops) {

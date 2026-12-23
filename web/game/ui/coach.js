@@ -91,14 +91,15 @@ export function createCoach(a) {
   }
   /** 한 달 화면에 들어올 때 */
   async function entered() {
-    if (!on()) return; const st = a.S(), lensAt = (k) => () => ui.querySelector(`.lensb[data-l="${k}"]`);
+    if (!on()) return; const st = a.S();
     if (st.taskId === "t1" && st.month === 0 && !st.projects.length && !tut().basic) return tutorial();
-    if (a.F("lens")) await tip("lens", { title: "부문 살펴보기", text: "여기를 누르면 그 부문이 <b>어디에 몰려 있는지</b> 지도에 색으로 보여요. 고리가 짧을수록 모자란 부문이에요.", target: () => ui.querySelector(".lens") });
-    if (a.F("agg")) await tip("agg", { title: "모으면 터져요", text: "같은 부문 건물을 <b>이웃한 땅</b>에 모으면 「집적」이 선언되고 보상을 받아요. 얼마나 모였는지 여기서 봐요.", target: lensAt("agg") });
-    if (a.F("borrow")) await tip("borrow", { title: "돈이 모자라면", text: "여기서 <b>빌리고 갚을</b> 수 있어요. 다달이 이자가 나가요.", target: lensAt("money") });
-    if (a.F("recruit")) await tip("recruit", { title: "기업 데려오기", text: "후보가 오면 여기서 <b>협상</b>해요. 감면을 많이 줄수록 잘 오지만 해마다 돈이 나가요.", target: lensAt("recruit") });
+    if (a.F("lens") && !tut().lens) { tipMonth = st.month; await tip("lens", { title: "부문 살펴보기", text: "여기를 누르면 그 부문이 <b>어디에 몰려 있는지</b> 지도에 색으로 보여요. 고리가 짧을수록 모자란 부문이에요.", target: () => ui.querySelector(".lens") }); }
   }
+  const lensAt = (k) => () => ui.querySelector(`.lensb[data-l="${k}"]`);
   const TIPS = {
+    agg: { title: "모으면 터져요", text: "같은 부문 건물을 <b>이웃한 땅</b>에 모으면 「집적」이 선언되고 보상을 받아요. 얼마나 모였는지 여기서 봐요.", target: lensAt("agg") },
+    borrow: { title: "돈이 모자라면", text: "여기서 <b>빌리고 갚을</b> 수 있어요. 다달이 이자가 나가요.", target: lensAt("money") },
+    recruit: { title: "기업 데려오기", text: "후보가 오면 여기서 <b>협상</b>해요. 감면을 많이 줄수록 잘 오지만 해마다 돈이 나가요.", target: lensAt("recruit") },
     plan: { title: "예산 100점 나누기", text: "점수를 많이 준 부문은 <b>싸게 짓고 점수도 커져요</b>. 잘 모르겠으면 이 단추 중 하나를 고르고 확정하세요.", target: () => ui.querySelector("[data-win] .presets") },
     deck: { title: "쓸 카드 20장 고르기", text: "<b>「추천 덱」</b>을 누르면 계획에 맞춰 골라 드려요.", target: () => ui.querySelector('.deckwin [data-k="auto"]') },
     era: { title: "이번 판의 바깥 사정", text: "순풍은 도움이 되고 역풍은 어려워져요. 마음에 안 들면 <b>「다시 뽑기」</b>를 누르세요.", target: () => ui.querySelector("[data-win] .cond") },
@@ -195,10 +196,18 @@ export function createCoach(a) {
     el.innerHTML = `<span class="gface">${FACE}</span><span class="gt"><small>지금 할 일</small><b>${n.t}</b>${n.s ? `<em>${n.s}</em>` : ""}</span><button class="gbtn sm" data-g="do">${n.b}</button>`;
     el.querySelector('[data-g="do"]').onclick = () => { if (a.usable()) n.do(); };
   }
-  /** 다시 그릴 때 새로 보인 것이 있으면 한 번 짚어 준다 */
+  /** 다시 그릴 때, 지금 쓸 일이 생긴 것 하나만 짚어 준다(SCN-12). 한 달에 하나 — 한꺼번에 띄우면 읽지 않고 닫는다 */
+  let tipMonth = -1;
   function noticeNew() {
-    if (!on() || steps || !tut().basic && a.S().taskId === "t1") return;
-    if (ui.querySelector('.bubble[data-key="ev:notice"]')) hint("notice"); else if (ui.querySelector(".chance")) hint("chance");
+    const st = a.S(); if (!on() || steps || waiting.length || !st || st.phase !== "run" || a.busy() || tipMonth === st.month || (!tut().basic && st.taskId === "t1") || (a.F("lens") && !tut().lens)) return;
+    const t = tut(), k = [
+      ["borrow", () => a.F("borrow") && st.month > 0 && E.available(st, coef) < 300],
+      ["recruit", () => a.F("recruit") && (st.recruits ?? []).some((c) => c.st === "open")],
+      ["notice", () => !!ui.querySelector('.bubble[data-key="ev:notice"]')],
+      ["chance", () => !!ui.querySelector(".chance")],
+      ["agg", () => a.F("agg") && st.month > 1 && E.report(st).agg.some((x) => !x.done && x.size > 0)],
+    ].find(([k, f]) => !t[k] && f())?.[0];
+    if (k) { tipMonth = st.month; hint(k); }
   }
   return { entered, hint, refresh, noticeNew, stop: () => steps && finish(true), get active() { return !!steps; }, reset: () => { a.profile().tut = {}; a.profile().help = true; a.save(); } };
 }

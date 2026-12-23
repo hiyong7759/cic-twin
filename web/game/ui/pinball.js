@@ -14,7 +14,7 @@ export function playPinball({ state, data, fx, audio, title }) {
     <div class="pbrow"><div class="pbbox chips"><small>칩</small><b class="num">0</b></div><i>×</i><div class="pbbox mult"><small>배수</small><b class="num">1.00</b></div><i>=</i><div class="pbbox sum"><small>점수</small><b class="num">0</b></div></div>
     <div class="pbview"><canvas id="pb"></canvas><div class="pbhint">${ic("down")} 떨어뜨릴 자리를 고르세요</div></div>
     <div class="pbfoot"><span class="pblegend"><i style="--c:${KIND_COL.chip}"></i>칩 <i style="--c:${KIND_COL.mult}"></i>배수 <i style="--c:${KIND_COL.kick}"></i>튕김</span><button class="gbtn white sm pbskip" data-k="skip">건너뛰기</button></div></div></div>`);
-  document.getElementById("ui").append(el);
+  document.getElementById("ui").append(el); document.querySelectorAll(".toast, .floaty").forEach((e) => e.remove());   // 「한 달 지남」·「완공」 글자가 배수 칸을 가리지 않게
   const cv = el.querySelector("canvas"), g = cv.getContext("2d"), view = el.querySelector(".pbview"), hint = el.querySelector(".pbhint");
   const chipsEl = el.querySelector(".chips b"), multEl = el.querySelector(".mult b"), sumEl = el.querySelector(".sum b"), ballsEl = el.querySelector(".pballs");
   const DPR = Math.min(2, devicePixelRatio || 1);

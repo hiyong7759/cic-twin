@@ -253,8 +253,13 @@ def tips(p):
     print("SCN-12 처음 볼 때 한 번"); b, pg = page(p, hash="#task=t3&seed=5", help=True); js(pg, '[data-win] [data-k="go"]')
     def tip(t): pg.wait_for_function("t => document.querySelector('.coach .ctext b')?.textContent.includes(t)", arg=t, timeout=30000); pg.wait_for_timeout(200); js(pg, '.coach [data-c="next"]'); pg.wait_for_function("t => !document.querySelector('.coach .ctext b')?.textContent.includes(t)", arg=t)
     tip("예산 100점"); need(True, "SCN-12 계획을 처음 볼 때 한 번 알려 준다"); js(pg, '[data-win] [data-k="go"]'); tip("쓸 카드 20장"); js(pg, '[data-k="auto"]'); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud")
-    for t in ("부문 살펴보기", "모으면 터져요", "돈이 모자라면"): tip(t)
-    need(True, "SCN-12 새 단추(렌즈·집적·차입)를 처음 볼 때 한 번씩"); pg.wait_for_timeout(400); need(vis(pg, ".guide"), "SCN-14 다른 과제에서도 「지금 할 일」")
+    tip("부문 살펴보기"); pg.wait_for_timeout(1200); need(not vis(pg, ".coach") and S(pg, "state.month") == 0, "SCN-12 들어가자마자는 하나만 알려 준다"); seen = []; place_one(pg, "daycare") or place_one(pg, "careCtr"); js(pg, '[data-k="commit"]'); pg.wait_for_timeout(900)
+    for _ in range(6):                                                               # 달을 넘기며 뜨는 안내를 모은다
+        js(pg, '[data-k="adv"]'); pg.wait_for_timeout(200); idle(pg); pg.wait_for_timeout(900); n = 0
+        while vis(pg, ".coach") and n < 5: seen.append(pg.inner_text(".coach .ctext b >> nth=0")); n += 1; js(pg, '.coach [data-c="next"]'); pg.wait_for_timeout(900)
+        if vis(pg, ".pbskip"): js(pg, ".pbskip"); pg.wait_for_selector(".pbwrap", state="detached"); pg.wait_for_timeout(1500); n = 0; seen = [x for x in seen if "핀볼" not in x]
+        need(n <= 1, f"SCN-12 한 달에 안내는 많아야 하나 ({S(pg, 'state.month')}월째 {n})")
+    need("모으면 터져요" in seen and "돈이 모자라면" not in seen, f"SCN-12 쓸 일이 생긴 것만 짚는다 {seen}"); need(vis(pg, ".guide"), "SCN-14 다른 과제에서도 「지금 할 일」")
     js(pg, '.corner [data-k="help"]'); pg.wait_for_timeout(200); need(pg.locator(".helpwin .gloss div").count() >= 6, "SCN-12 「?」를 누르면 하는 법"); js(pg, '.helpwin [data-k="back"]')
     js(pg, '.corner [data-k="set"]'); js(pg, '.setwin [data-ql="0"]'); need(S(pg, "map.quality.mode") == 0, "SCN-11 설정에서 화질을 고른다"); js(pg, '.setwin [data-k="help"]'); js(pg, '.setwin [data-k="back"]'); pg.wait_for_timeout(500)
     need(not vis(pg, ".guide") and not vis(pg, ".coach"), "SCN-14 도움말을 끄면 사라진다")
