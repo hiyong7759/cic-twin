@@ -325,12 +325,13 @@ body.calm #vig, body.calm #vig.low, body.calm .rays, body.calm .centerbox.grow .
 
 /* 화면 가장자리 붉은 기운: 맞을 때 번쩍, 체력이 낮으면 계속(장르 관례) */
 #vig { position: fixed; inset: 0; pointer-events: none; z-index: 5; box-shadow: inset 0 0 160px 40px rgba(200,0,30,0); transition: box-shadow .4s; }
-#vig.low { box-shadow: inset 0 0 180px 50px rgba(200,0,30,.45); animation: vigpulse 1.2s ease-in-out infinite; }
+/* 가장자리만 물들인다 — 가운데까지 붉으면 붉은 몹과 노란 예고가 가장 급할 때 안 보인다 */
+#vig.low { box-shadow: inset 0 0 90px 12px rgba(200,0,30,.6); animation: vigpulse 1.2s ease-in-out infinite; }
 #vig.dead { animation: vigdead 2.6s ease-out; }
 @keyframes vigdead { 0% { background: rgba(60,0,10,.75); } 60% { background: rgba(40,0,8,.5); } 100% { background: transparent; } }
 #vig.hit { animation: vighit .35s ease-out; }
-@keyframes vighit { from { box-shadow: inset 0 0 140px 50px rgba(255,20,40,.55); } to { box-shadow: inset 0 0 160px 40px rgba(200,0,30,0); } }
-@keyframes vigpulse { 50% { box-shadow: inset 0 0 220px 70px rgba(220,0,30,.6); } }
+@keyframes vighit { from { box-shadow: inset 0 0 110px 26px rgba(255,20,40,.6); } to { box-shadow: inset 0 0 160px 40px rgba(200,0,30,0); } }
+@keyframes vigpulse { 50% { box-shadow: inset 0 0 120px 20px rgba(220,0,30,.75); } }
 
 /* 도움말 표 */
 .manual .mrow { display: grid; grid-template-columns: 8.5em 1fr; gap: 4px 14px; align-items: center; min-height: 0; padding: 10px 0; border: 0; border-top: 1px solid #3a2c74; font-size: 13px; cursor: var(--cur-arrow, default); }
