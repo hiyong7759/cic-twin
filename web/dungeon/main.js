@@ -845,8 +845,10 @@ function banner(title, sub, small, kind = '', icon = '') {
 }
 // 글자·표시 크기를 크게 했거나 화면이 낮으면 상자를 줄여 한 화면에 다 담는다(고를 것과 단추가 화면 밖에 있지 않게)
 function fitBox(c) {
-  c.style.removeProperty('--tx'); c.style.top = ''; const room = innerHeight / UI * 0.84, tx = opt.text / 100;
-  for (let k = tx, i = 0; i < 8 && c.scrollHeight > room && k > 0.6; i++) { k = Math.max(0.6, k * Math.min(0.97, room / c.scrollHeight)); c.style.setProperty('--tx', k); }
+  c.style.removeProperty('--tx'); c.style.maxHeight = 'none'; const room = innerHeight / UI * (c.dataset.kind === 'grow' ? 0.94 : 0.84), tx = opt.text / 100;
+  const tall = () => c.offsetHeight;   // 카드가 날아 들어오는 움직임은 빼고 잰다(scrollHeight 로 재면 필요보다 훨씬 작아진다)
+  for (let k = tx, i = 0; i < 12 && tall() > room && k > 0.6; i++) { k = Math.max(0.6, k * Math.min(0.98, (1 + room / tall()) / 2)); c.style.setProperty('--tx', k); }
+  c.style.maxHeight = '';
 }
 function center(kind, ...kids) { const c = $('#center'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; show.stop(); view.focusBox = false; }

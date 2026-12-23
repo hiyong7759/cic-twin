@@ -207,8 +207,16 @@ with sync_playwright() as p:
 
     # ── 낮은 화면에서 글자를 가장 크게 ──
     page.set_viewport_size({"width": 1024, "height": 600}); tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 130; q.dispatchEvent(new Event('input')); }})()"); leave(); key("g"); frames()
-    box = js("(() => { const c = document.querySelector('#center'), r = c.getBoundingClientRect(); return [c.scrollHeight - c.clientHeight, r.top, r.bottom]; })()"); check("낮은 화면에 큰 글자여도 상자가 한 화면에 다 들어옴", box[0] <= 2 and box[1] >= 0 and box[2] <= 600, box); key("Escape")
+    box = js("(() => { const c = document.querySelector('#center'), r = c.getBoundingClientRect(); return [c.scrollHeight - c.clientHeight, r.top, r.bottom]; })()"); check("낮은 화면에 큰 글자여도 상자가 한 화면에 다 들어옴", box[0] <= 2 and box[1] >= 0 and box[2] <= 600 and box[2] - box[1] > 300, box); key("Escape")
     tab("게임"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); page.set_viewport_size({"width": 1440, "height": 810}); frames()
+
+    # ── 카드 상자: 큰 글자에서 넘치지도, 필요보다 작아지지도 않게 ──
+    page.set_viewport_size({"width": 1280, "height": 720}); js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 130); o.setOpt('ui', 150); })()"); frames()
+    js("window.__dungeon.act({ t: 'quick', tier: 1 })"); n = 0
+    while js("document.querySelector('#center').dataset.kind") != "grow" and n < 240: js("window.__dungeon.state.mode === 'rift' && window.__dungeon.patch(s => { s.runner.hp = 1e4; return s; })"); page.wait_for_timeout(500); n += 1
+    page.wait_for_timeout(1500); cb = js("(() => { const R = [...document.querySelectorAll('#center .fam, #center h2, #center p')].map(e => e.getBoundingClientRect()); return [Math.min(...R.map(r => r.top)), Math.max(...R.map(r => r.bottom)), innerHeight]; })()")
+    check("큰 글자에서 카드가 화면 안에 다 들어오고 화면을 넉넉히 씀", cb[0] >= 0 and cb[1] <= cb[2] and cb[1] - cb[0] > cb[2] * 0.75, cb)
+    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 100); o.setOpt('ui', 0); })()"); page.set_viewport_size({"width": 1440, "height": 810}); key("1"); page.wait_for_timeout(800); js("window.__dungeon.act({ t: 'leave' })"); frames()
 
     # ── 이번 판 요약 ──
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.run?.gave", 60)
