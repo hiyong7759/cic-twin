@@ -18,7 +18,7 @@ export function validate(state) {
     const sum = Object.values(state.plan).reduce((a, b) => a + b, 0);
     if (sum !== 100) bad(`배분 합 ${sum} != 100`);
   }
-  if (state.phase !== "plan" && state.phase !== "deck" && !state.small && state.deck.length !== 20) bad("덱이 20종이 아니다");
+  if (state.phase !== "plan" && state.phase !== "deck" && ctx.task.deck !== "fixed" && state.deck.length !== 20) bad("덱이 20종이 아니다");
   for (const s of state.sectorsOn) {
     const e = state.sector[s];
     if (!e || !isNum(e.fill) || e.fill < 0) bad(`판정 충족률 ${s} 가 음수이거나 수가 아니다`);

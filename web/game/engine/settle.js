@@ -3,10 +3,13 @@
 import { ctxOf } from "./ctx.js";
 import { newYear } from "./init.js";
 import { stockScore } from "./score.js";
-import { upgradeCard } from "./cards.js";
+import { upgradeCard, cardUsable } from "./cards.js";
 import { rng } from "./rng.js";
 import { pledgeRate, evalGoals, failLine } from "./judge.js";
+import { openPinball, miniShare } from "./mini.js";
+import { evalReplan, applyReplan } from "./actions.js";
 
+const FULL_TERM = 48; // 등급은 온 임기의 잣대라 짧은 과제의 기록에는 메달을 적는다(RUN-02 · RUN-03)
 const GRADES = ["SA", "A", "B", "C", "D"];
 const overMax = (state, coef) => Object.values(state.over).some((v) => v > coef.get("yearMult").supplyCtrlMax);
 
@@ -14,7 +17,7 @@ const overMax = (state, coef) => Object.values(state.over).some((v) => v > coef.
 export function yearMults(state, coef) {
   const ym = coef.get("yearMult");
   const out = {};
-  // 집적효과: 집적이 꺼져 있어 이 판에서는 성립하지 않는다
+  // 집적효과: 그 해에 집적을 하나라도 선언
   if (state.features.agg && state.year.aggDeclared) out.agg = ym.agg;
   // 공급 조절: 그 해 12개월 동안 주거·상권·산업 어느 것도 공급과잉 > 상한인 달이 없음
   if (state.year.overMonths === 0) out.supplyCtrl = ym.supplyCtrl;
@@ -52,6 +55,7 @@ export function termMults(state, coef) {
 
 // SCR-10 등급 — 문턱은 실행기가 정해 coef 의 grades 에 적는다. 아직 없으면 null.
 export function gradeOf(coef, score, reason) {
+  if (reason === "fgrade") return "F"; // FAL-01
   const g = coef.has("grades") ? coef.entries.grades.value : null;
   if (!g || GRADES.some((k) => typeof g[k] !== "number")) return null;
   let grade = GRADES.find((k) => score >= g[k]) ?? "D";
@@ -60,32 +64,44 @@ export function gradeOf(coef, score, reason) {
 }
 
 // 그 해를 닫는다: 연차 배수 확정 → 연점수. 진행 중인 해라면 그 시점까지의 조건으로(FAL-04).
-function settleYear(state, ctx) {
+function settleYear(state, ctx, pin = false) {
   const coef = ctx.coef;
   const mults = yearMults(state, coef);
   const base = yearBase(state, coef);
   const w = coef.get("score.yearWeight")[state.year.n - 1];
   const mult = Object.values(mults).reduce((a, b) => a * b, 1);
-  const score = base * mult * w;
-  state.yearScores.push({ n: state.year.n, base, mults, weight: w, score });
-  return { base, mults, weight: w, score, checks: Object.keys(mults).length };
+  const checks = Object.keys(mults).length;
+  if (pin) openPinball(state, ctx, "year", checks); // MGM-02 큰 판
+  const raw = base * mult * w, mini = [...state.year.mini], share = miniShare(coef, mini, raw);
+  state.yearScores.push({ n: state.year.n, base, mults, weight: w, raw, mini, miniShare: share, score: raw + share });
+  return { base, mults, weight: w, raw, miniShare: share, score: raw + share, checks };
 }
+
+// 연말·끝의 핀볼을 플레이어가 떨어뜨린 뒤 — 닫은 해의 점수를 다시 낸다(MGM-03)
+export function resettle(state, ctx) {
+  const y = state.yearScores[state.yearScores.length - 1];
+  y.miniShare = miniShare(ctx.coef, y.mini, y.raw);
+  y.score = y.raw + y.miniShare;
+  if (state.settle) Object.assign(state.settle, { miniShare: y.miniShare, score: y.score });
+  if (state.phase === "ended") finish(state, ctx, endReason(state), true);
+}
+const endReason = (state) => (state.mode === "task" ? null : "term");
 
 // 12의 배수 달이면 연말 대기(yearEnd), 마지막 달이면 끝. 돌려주는 것 = 멈춤 사유 한 건.
 export function closeYear(state, ctx) {
-  const st = settleYear(state, ctx);
+  const st = settleYear(state, ctx, true);
   if (state.month >= state.length) {
-    finish(state, ctx, state.mode === "task" ? null : "term", st);
+    finish(state, ctx, endReason(state), st);
     return { kind: "end" };
   }
   // SCR-08 보상: 금고 + 600 × 성립 개수 · 카드 업그레이드 = 성립 개수 · 새 카드 1종(해금 안 된 희귀 3종 중)
   const offer = ctx.cards
-    .filter((c) => c.rarity === "rare" && !state.unlocked.includes(c.id))
+    .filter((c) => c.rarity === "rare" && !state.unlocked.includes(c.id) && cardUsable(ctx.task, c))
     .map((c) => [rng(state.seed, "table", "reward", state.year.n, c.id), c.id])
     .sort((a, b) => a[0] - b[0])
     .slice(0, 3)
     .map((x) => x[1]);
-  state.settle = { ...st, reward: { cash: coef_(ctx, "reward.cashPerCheck") * st.checks, upgrades: st.checks, newCardOffer: offer } };
+  state.settle = { ...st, reward: { cash: coef_(ctx, "reward.cashPerCheck") * st.checks, upgrades: st.checks, newCardOffer: offer }, next: state.events.table[state.month]?.era ?? null }; // 내년 여건을 미리 보여 준다(EVT-03)
   state.phase = "yearEnd";
   return { kind: "yearEnd" };
 }
@@ -100,7 +116,7 @@ export function finish(state, ctx, reasonIn, settled = null) {
   const termMult = Object.values(tm).reduce((a, b) => a * b, 1);
   const score = sum * termMult;
   let reason = reasonIn;
-  const lossy = ["crisis", "extinct", "taskFail"].includes(reason);
+  const lossy = ["crisis", "extinct", "taskFail", "fgrade"].includes(reason);
   const grade = gradeOf(coef, score, reason);
   const goals = evalGoals(state, ctx, score, grade);
   if (reason === null) reason = goals.bronze === false ? "taskFail" : goals.bronze === true ? "taskDone" : "term";
@@ -109,18 +125,23 @@ export function finish(state, ctx, reasonIn, settled = null) {
   state.ended = {
     reason, month: state.month, score, sum, termMult, termMults: tm, grade, medals,
     unlock: medals.gold === true ? [...(ctx.task.unlock?.gold ?? [])] : [],
-    line: reason === "term" || reason === "taskDone" ? `${state.month}개월차 · 임기 종료 · ${grade ?? "—"}` : failLine(state, ctx, reason, grade),
+    line: reason === "term" || reason === "taskDone" ? `${state.month}개월차 · 임기 종료 · ${state.length < FULL_TERM ? (medals.gold ? "🥇" : medals.silver ? "🥈" : "🥉") : grade ?? "—"}` : failLine(state, ctx, reason, grade),
   };
 }
 
 // 결산에서 고른 것을 반영하고 다음 해로 넘긴다(SCR-08).
-// choices = { upgrade:[카드 id…], newCard:{ id, replace } | null }
+// choices = { upgrade:[카드 id…], newCard:{ id, replace } | null, replan: 계획 | null }
 export function yearEnd(state, choices = {}) {
   if (state.phase !== "yearEnd") throw new Error("SCR-08: 연말이 아니다");
   const ctx = ctxOf(state);
   const next = structuredClone(state);
   const r = next.settle.reward;
   next.cash += r.cash;
+  if (choices.replan) {
+    const p = evalReplan(next, ctx, choices.replan);
+    if (!p.ok) throw new Error("PLN-07: " + p.reasons.join(", "));
+    applyReplan(next, ctx, choices.replan, p);
+  }
   const ups = choices.upgrade ?? [];
   if (ups.length > r.upgrades) throw new Error("SCR-08: 업그레이드는 성립한 연차 배수 개수까지");
   for (const id of ups) {
@@ -134,7 +155,9 @@ export function yearEnd(state, choices = {}) {
     next.unlocked.push(id); // 그 판 한정(프로필에는 안 쌓는다)
     next.deck = next.deck.map((x) => (x === replace ? id : x));
   }
+  if (next.settle.next) next.conditions = structuredClone(next.settle.next);
   next.settle = null;
+  next.pinball = null;
   next.year = newYear(next);
   next.phase = "run";
   return next;

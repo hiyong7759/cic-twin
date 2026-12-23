@@ -15,13 +15,14 @@ export async function loadData() {
 }
 
 // ---------- 판 하나 = 판 번호 + 행동 목록. 상태는 언제든 행동을 다시 재생해 만들 수 있다(RUN-12) ----------
-export function createRun(data, { seed, taskId = "t1", mode = "task" }) {
+// unlocked = 그때까지 연 카드. 판에 같이 적어 둬야 나중에 더 열려도 이어하기가 같은 판이 된다
+export function createRun(data, { seed, taskId = "t1", mode = null, unlocked = [] }) {
   const task = structuredClone(data.tasks.find((t) => t.id === taskId));
-  const run = { v: 1, seed, mode, taskId, actions: [], state: null };
-  run.state = E.newGame({ seed, mode, task, coef: data.coef, cards: data.cards, start: data.start, blocks: data.blocks });
+  const run = { v: 2, seed, mode: mode ?? task.mode ?? "task", taskId, unlocked: [...unlocked], actions: [], state: null };
+  run.state = E.newGame({ seed, mode: run.mode, task, coef: data.coef, cards: data.cards, start: data.start, blocks: data.blocks, profile: { unlocked } });
   return run;
 }
-// 한 걸음: {t:"plan",plan} · {t:"deck",ids} · {t:"commit",actions} · {t:"advance",how} · {t:"yearEnd",choices}
+// 한 걸음: {t:"plan",plan} · {t:"deck",ids} · {t:"commit",actions} · {t:"advance",how} · {t:"yearEnd",choices} · {t:"renew",seed}
 export function step(run, a) {
   let out = null;
   const s = run.state;
@@ -30,6 +31,7 @@ export function step(run, a) {
   else if (a.t === "commit") { out = E.commit(s, a.actions); run.state = out.state; }
   else if (a.t === "advance") { out = E.advance(s, a.how); run.state = out.state; }
   else if (a.t === "yearEnd") run.state = E.yearEnd(s, a.choices);
+  else if (a.t === "renew") run.state = E.renew(s, a.seed); // RUN-10 연임
   else throw new Error("모르는 걸음 " + a.t);
   run.actions.push(a);
   return out;
@@ -56,21 +58,45 @@ async function kv(mode, fn) {
     tx.oncomplete = () => res(q?.result); tx.onerror = () => rej(tx.error);
   });
 }
-export const saveRun = (run) => kv("readwrite", (s) => s.put({ v: run.v, seed: run.seed, mode: run.mode, taskId: run.taskId, actions: run.actions, state: run.state }, "run")).catch(() => {});
+export const saveRun = (run) => kv("readwrite", (s) => s.put({ v: run.v, seed: run.seed, mode: run.mode, taskId: run.taskId, unlocked: run.unlocked, actions: run.actions, state: run.state }, "run")).catch(() => {});
 export const loadRun = () => kv("readonly", (s) => s.get("run")).catch(() => null);
 export const clearRun = () => kv("readwrite", (s) => s.delete("run")).catch(() => {});
-export const loadProfile = async () => (await kv("readonly", (s) => s.get("profile")).catch(() => null)) ?? { unlocked: [], best: {}, records: [] };
+// 프로필: 연 카드 · 판 번호별 최고 점수 · 기록 · 사다리(과제 → 메달) · 도감 · 퍼즐로 연 단계
+const EMPTY = { unlocked: [], best: {}, records: [], ladder: {}, codex: [], puzzle: 1, skip: false };
+export const loadProfile = async () => ({ ...structuredClone(EMPTY), ...((await kv("readonly", (s) => s.get("profile")).catch(() => null)) ?? {}) });
 export const saveProfile = (p) => kv("readwrite", (s) => s.put(p, "profile")).catch(() => {});
+
+export const LADDER = ["t1", "t2", "t3", "std", "free"];
+/** 열린 칸인가(RUN-15): 앞 칸에서 🥉 이상, 또는 사다리 건너뛰기(정규 과제까지) */
+export const rungOpen = (p, id) => { const i = LADDER.indexOf(id); return i === 0 || !!p.ladder[LADDER[i - 1]] || (p.skip && i <= LADDER.indexOf("std")); };
+
+/** 도감(RUN-16): 처음 만난 것을 적고, codexStep 개 찰 때마다 해금 안 된 희귀 카드를 카드 목록 차례로 하나 연다. 돌려주는 것 = 새로 열린 카드 */
+export function meet(data, p, keys) {
+  const step = data.coef.get("unlock.codexStep"), had = new Set(p.codex), before = Math.floor(p.codex.length / step);
+  for (const k of keys) if (!had.has(k)) { had.add(k); p.codex.push(k); }
+  const open = [], start = new Set([...data.coef.get("unlock.start"), ...p.unlocked]);
+  for (let i = before; i < Math.floor(p.codex.length / step); i++) {
+    const c = data.cards.find((x) => x.rarity === "rare" && !start.has(x.id));
+    if (c) { start.add(c.id); p.unlocked.push(c.id); open.push(c.id); }
+  }
+  return open;
+}
+
 // 판이 끝나면 기록을 쌓는다(RUN-13). 같은 판 번호로 다시 해도 따로 쌓인다
+const RANK = { bronze: 1, silver: 2, gold: 3 };
 export async function record(run) {
-  const p = await loadProfile(), e = run.state.ended, key = `${run.seed}:${run.mode}`;
-  p.records.push({ date: new Date().toISOString().slice(0, 10), seed: run.seed, mode: run.mode, taskId: run.taskId, score: Math.round(e.score), grade: e.grade, line: e.line, medals: e.medals });
-  const best = p.best[key];
-  const isBest = best === undefined || e.score > best;
-  if (isBest) p.best[key] = Math.round(e.score);
-  for (const id of e.unlock) if (!p.unlocked.includes(id)) p.unlocked.push(id);
+  const p = await loadProfile(), e = run.state.ended, key = `${run.taskId}:${run.state.seed}`;
+  p.records.push({ date: new Date().toISOString().slice(0, 10), seed: run.state.seed, mode: run.mode, taskId: run.taskId, score: Math.round(e.score), grade: e.grade, line: e.line, medals: e.medals });
+  const top = p.best[run.taskId], isBest = top === undefined || e.score > top; // 과제마다 최고 기록 하나 + 판 번호별 기록
+  if (isBest) p.best[run.taskId] = Math.round(e.score);
+  if (p.best[key] === undefined || e.score > p.best[key]) p.best[key] = Math.round(e.score);
+  const m = ["gold", "silver", "bronze"].find((k) => e.medals?.[k] === true) ?? null, was = p.ladder[run.taskId];
+  const opened = m && !was ? LADDER[LADDER.indexOf(run.taskId) + 1] ?? null : null;
+  if (m && (!was || RANK[m] > RANK[was])) p.ladder[run.taskId] = m;
+  const cards = [];
+  for (const id of e.unlock) if (!p.unlocked.includes(id)) { p.unlocked.push(id); cards.push(id); }
   await saveProfile(p);
-  return { isBest, prev: best };
+  return { isBest, prev: top, medal: m, opened, cards, profile: p };
 }
 
 export { E };
@@ -87,7 +113,8 @@ export function advanceMonths(run, how) {
     s = r.state;
     if (s.phase !== "run") break;
     if (how === "complete" && r.stops.some((x) => x.kind === "complete")) break;
-    if (typeof how !== "number" && r.stops.length) break;
+    if (r.stops.some((x) => E.HARD.includes(x.kind))) break;
+    if (typeof how !== "number" && r.stops.some((x) => !x.soft)) break;
   }
   run.state = s;
   run.actions.push({ t: "advance", how });

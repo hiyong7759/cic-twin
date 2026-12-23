@@ -11,6 +11,15 @@ export function smallDeck(ctx, sectorsOn, unlocked) {
     .map((c) => c.id);
 }
 
+// 이 과제에서 쓸 수 있는 카드인가 — 꺼진 부문에 기여하거나 꺼진 기능의 카드는 덱에 못 넣는다(RUN-15)
+export function cardUsable(task, card) {
+  const ss = card.kind === "policy" ? card.effect?.sectors ?? (card.effect?.sector ? [card.effect.sector] : []) : Object.keys(card.w).filter((s) => card.w[s] > 0);
+  if (!ss.every((s) => task.sectorsOn.includes(s))) return false;
+  if (card.kind === "landmark") return !!task.features.landmark;
+  if (card.kind === "recruit" || card.effect?.type === "recruitProb") return !!task.features.recruit;
+  return true;
+}
+
 // DCK-07 지은 횟수 → Lv (lvAt = [3,5] → 3번째에 Lv2, 5번째에 Lv3)
 export function lvFor(coef, total) {
   const at = coef.get("cost.lvAt");

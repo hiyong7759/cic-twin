@@ -1,7 +1,6 @@
 {
  "v": 1,
  "fixed": {
-  "agg.types": null,
   "block": {
    "landmarkMinHa": 2,
    "landmarkMinRoad": 12,
@@ -55,8 +54,6 @@
    "lab",
    "hall"
   ],
-  "era": null,
-  "outside": null,
   "plan.min": 1,
   "cost.buildUnit.housing": 0.0455,
   "cost.buildUnit.edu": 0.1,
@@ -66,7 +63,6 @@
   "cost.buildUnit.industry": 0.0722,
   "cost.buildUnit.tech": 0.0775,
   "cost.buildUnit.culture": 0.1079,
-  "grades": null,
   "display.m2PerUnit": {
    "housing": 85,
    "edu": 70,

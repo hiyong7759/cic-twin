@@ -1,6 +1,6 @@
 // 봇 — 사람 없이 수천 판을 돌려 밸런스를 재려고 만든 가짜 플레이어. 사람과 같은 길(미리보기 → 확정)로만 행동한다.
 // 규칙: BAL-11(봇 목록) · ENG-04 · ENG-02(봇 난수는 줄기 「bot」 만).
-import { preview } from "../../web/game/engine/index.js";
+import { preview, evenPlan as fixedPlan, cardUsable, aggPickable } from "../../web/game/engine/index.js";
 import { rng } from "../../web/game/engine/rng.js";
 import { ctxOf } from "../../web/game/engine/ctx.js";
 import { taskNum } from "../../web/game/engine/judge.js";
@@ -30,10 +30,22 @@ export function freeParcels(state, data, want, u, key) {
 
 // 카드마다 후보 필지 몇 곳을 미리보기해 확정 가능한 행동 목록을 만든다
 export function candidates(state, data, u, key, filter = () => true) {
-  const out = [];
+  const out = [], laws = [];
   const parcels = freeParcels(state, data, 60, u, key);
   for (const id of state.deck) {
     const card = data.cardMap.get(id);
+    if (card.kind === "policy" && !state.policies[id]) { // 제도는 노리는 부문에 거는 것만(점수로 못 견줘서 봇이 따로 고른다)
+      const a = { type: "policy", cardId: id }, pv = preview(state, a);
+      if (pv.ok && (card.effect.sectors ?? []).length) laws.push({ a, pv, card });
+      continue;
+    }
+    if (card.kind === "landmark" && filter(card)) {
+      for (const b of data.blocks) {
+        if (b.kind !== "landmark" || (b.existing.length && id !== "redevLM")) continue;
+        for (const scale of ["xl", "large", "mid"]) { const a = { type: "landmark", cardId: id, blockId: b.id, scale }, pv = preview(state, a); if (pv.ok) { out.push({ a, pv, card }); break; } }
+      }
+      continue;
+    }
     if (card.kind !== "build" || !filter(card)) continue;
     let n = 0;
     for (const p of parcels) {
@@ -44,6 +56,7 @@ export function candidates(state, data, u, key, filter = () => true) {
       if (++n >= TRIES) break;
     }
   }
+  out.laws = laws;
   return out;
 }
 
@@ -75,6 +88,23 @@ function monthLoop(state, data, u, month, pickFn, filterFn) {
   return pickFn(candidates(state, data, u, [month, state.projects.length], filterFn));
 }
 
+// 덱 고르기 — 노리는 부문 카드 먼저, 다음은 켜진 부문을 돌아가며 싼 것부터 20종(DCK-01)
+export function botDeck(state, data, focus) {
+  const task = data.tasks.find((t) => t.id === state.taskId);
+  if (task.deck === "fixed") return null;
+  const pool = state.unlocked.map((id) => data.cardMap.get(id)).filter((c) => cardUsable(task, c));
+  const sec = (c) => (c.kind === "policy" ? c.effect.sectors?.[0] ?? null : mainOf(c));
+  const pick = [];
+  const add = (c) => { if (c && !pick.includes(c.id) && pick.length < 20) pick.push(c.id); };
+  if (focus) pool.filter((c) => sec(c) === focus).forEach(add);
+  const by = state.sectorsOn.map((s) => pool.filter((c) => c.kind === "build" && sec(c) === s).sort((a, b) => a.cost - b.cost));
+  for (let i = 0; i < 8; i++) for (const l of by) add(l[i]);
+  for (const c of pool) add(c);
+  return pick;
+}
+// 계획을 정해 주는 과제(t1)는 봇도 그 계획을 쓴다(RUN-15)
+const planFor = (state, data, make) => (data.tasks.find((t) => t.id === state.taskId).features.plan ? make() : fixedPlan(state.sectorsOn));
+
 export function makeBots(data) {
   const rngOf = (state) => (...k) => rng(state.seed, "bot", ...k);
 
@@ -82,8 +112,10 @@ export function makeBots(data) {
   function focusLike(name, s, topK) {
     return {
       name,
-      plan: (state) => evenPlan(state.sectorsOn, s, 30),
-      deck: () => null,
+      plan: (state) => planFor(state, data, () => evenPlan(state.sectorsOn, s, 30)),
+      deck: (state) => botDeck(state, data, s),
+      yearEnd: (state) => ({ upgrade: state.deck.filter((id) => (data.cardMap.get(id).w[s] ?? 0) > 0.5 && (state.built[id]?.lv ?? 1) < 3).slice(0, state.settle.reward.upgrades) }),
+      picks: (state, ctx) => state.aggPicks.map((tag) => ({ type: "aggPick", tag, cardId: aggPickable(state, ctx, tag)[0] })).filter((a) => a.cardId),
       // 확정할 행동 하나(없으면 null). runner 가 확정하고 다시 부른다.
       next(state, ix) {
         const u = rngOf(state);
@@ -97,7 +129,10 @@ export function makeBots(data) {
           list = candidates(state, data, u, key, (c) => low.includes(mainOf(c))).sort((a, b) => a.pv.cost - b.pv.cost);
           if (list.length) return list[0].a;
         }
-        list = candidates(state, data, u, key, (c) => c.w[s] > 0)
+        list = candidates(state, data, u, key, (c) => c.w[s] > 0);
+        const law = list.laws.find((l) => l.card.effect.sectors.includes(s));
+        if (law && state.month >= 2) return law.a;
+        list = list
           .map((c) => ({ ...c, v: (c.pv.fillDelta[s] ?? 0) / c.pv.cost }))
           .sort((a, b) => b.v - a.v);
         if (!list.length) return null;
@@ -112,8 +147,8 @@ export function makeBots(data) {
     normal: (s) => focusLike(`normal(${s})`, s, data.balance["bot.topK"]),
     greedy: {
       name: "greedy",
-      plan: (state) => evenPlan(state.sectorsOn, state.sectorsOn[0], Math.round(100 / state.sectorsOn.length)),
-      deck: () => null,
+      plan: (state) => planFor(state, data, () => evenPlan(state.sectorsOn, state.sectorsOn[0], Math.round(100 / state.sectorsOn.length))),
+      deck: (state) => botDeck(state, data, null),
       next(state, ix) {
         const u = rngOf(state);
         const list = candidates(state, data, u, [state.month, ix])
@@ -122,7 +157,7 @@ export function makeBots(data) {
         return list.length ? list[0].a : null;
       },
     },
-    idle: { name: "idle", plan: (state) => evenPlan(state.sectorsOn, state.sectorsOn[0], Math.round(100 / state.sectorsOn.length)), deck: () => null, next: () => null },
+    idle: { name: "idle", plan: (state) => evenPlan(state.sectorsOn, state.sectorsOn[0], Math.round(100 / state.sectorsOn.length)), deck: (state) => botDeck(state, data, null), next: () => null },
     random: {
       name: "random",
       plan(state) {
@@ -141,9 +176,9 @@ export function makeBots(data) {
           const over = on.find((x) => plan[x] > cap);
           if (over) { plan[over] -= 1; plan[on.reduce((x, y) => (plan[y] < plan[x] ? y : x))] += 1; }
         }
-        return plan;
+        return planFor(state, data, () => plan);
       },
-      deck: () => null,
+      deck: (state) => botDeck(state, data, null),
       // 가능한 행동 중 무작위 하나. 한 달에 한 건까지 확정할지도 무작위
       next(state, ix) {
         const u = rngOf(state);

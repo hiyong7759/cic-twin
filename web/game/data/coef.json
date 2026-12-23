@@ -1,13 +1,86 @@
 {
  "v": 1,
  "coef": {
-  "agg.types": {
-   "value": null,
-   "lever": false,
+  "agg.at": {
+   "value": {
+    "edu": 5,
+    "food": 5,
+    "industry": 4,
+    "tech": 4,
+    "green": 6,
+    "traffic": 5,
+    "care": 4,
+    "culture": 5
+   },
+   "lever": true,
+   "min": {
+    "edu": 2.5,
+    "food": 2.5,
+    "industry": 2,
+    "tech": 2,
+    "green": 3,
+    "traffic": 2.5,
+    "care": 2,
+    "culture": 2.5
+   },
+   "max": {
+    "edu": 10,
+    "food": 10,
+    "industry": 8,
+    "tech": 8,
+    "green": 12,
+    "traffic": 10,
+    "care": 8,
+    "culture": 10
+   },
+   "why": "modules/agg.md · AGG-03 임계. 정수"
+  },
+  "agg.greenFill": {
+   "value": 1.3,
+   "lever": true,
+   "min": 0.65,
+   "max": 2.6,
+   "why": "modules/agg.md · AGG-03 전원도시: 녹지환경 판정 조건"
+  },
+  "agg.fx": {
+   "value": {
+    "edu": {
+     "inflow": 1.2
+    },
+    "food": {
+     "income": 1.05,
+     "q": -0.05
+    },
+    "industry": {
+     "day": 1.1,
+     "green": -0.03
+    },
+    "tech": {
+     "score": 1.2,
+     "inflow": 1.1
+    },
+    "green": {
+     "q": 0.1,
+     "inflow": 0.9
+    },
+    "traffic": {
+     "recruit": 0.1,
+     "absorbShop": 1.2
+    },
+    "care": {
+     "inflow": 1.1,
+     "outflow": 0.9
+    },
+    "culture": {
+     "visit": 1.3,
+     "culture": 1.2
+    }
+   },
+   "lever": true,
    "min": null,
    "max": null,
-   "why": "modules/agg.md",
-   "pending": "AGG-03 표"
+   "why": "modules/agg.md · AGG-03 지속 효과. 교육 카드 비용 ×0.8 은 AGG-04 ③ 과 같은 것이라 한 번만 건다",
+   "range": "범위 없음 — 실행기는 움직이지 않는다"
   },
   "agg.cash": {
    "value": 500,
@@ -408,20 +481,99 @@
    "why": "modules/dck.md · 처음 해금"
   },
   "era": {
-   "value": null,
-   "lever": false,
-   "min": null,
-   "max": null,
-   "why": "modules/evt.md",
-   "pending": "EVT-03 표"
+   "value": {
+    "income": [
+     1.1,
+     1,
+     0.9
+    ],
+    "cost": [
+     1.05,
+     1,
+     0.95
+    ],
+    "fund": [
+     1.5,
+     1,
+     0.5
+    ],
+    "score": 1.3,
+    "absorb": 1.3
+   },
+   "lever": true,
+   "min": {
+    "income": [
+     0.55,
+     0.5,
+     0.45
+    ],
+    "cost": [
+     0.525,
+     0.5,
+     0.475
+    ],
+    "fund": [
+     0.75,
+     0.5,
+     0.25
+    ],
+    "score": 0.65,
+    "absorb": 0.65
+   },
+   "max": {
+    "income": [
+     2.2,
+     2,
+     1.8
+    ],
+    "cost": [
+     2.1,
+     2,
+     1.9
+    ],
+    "fund": [
+     3,
+     2,
+     1
+    ],
+    "score": 2.6,
+    "absorb": 2.6
+   },
+   "why": "modules/evt.md · EVT-03 시대 네 축. 순풍 · 평범 · 역풍 차례. 인구 축은 `pop.era`"
   },
   "outside": {
-   "value": null,
-   "lever": false,
+   "value": {
+    "park": {
+     "recruit": -0.15,
+     "absorbInd": 0.8
+    },
+    "mall": {
+     "shopNeed": 0.85
+    },
+    "rule": {
+     "lmCost": 1.2,
+     "lmMonths": 2
+    },
+    "none": {
+     "none": 0
+    },
+    "rail": {
+     "traffic": 1.3,
+     "inflow": 1.1
+    },
+    "road": {
+     "recruit": 0.1,
+     "absorbInd": 1.2
+    },
+    "exodus": {
+     "inflow": 1.2
+    }
+   },
+   "lever": true,
    "min": null,
    "max": null,
-   "why": "modules/evt.md",
-   "pending": "EVT-03 표"
+   "why": "modules/evt.md · EVT-03 외부 일곱",
+   "range": "범위 없음 — 실행기는 움직이지 않는다"
   },
   "windBias": {
    "value": 0,
@@ -992,17 +1144,17 @@
    "why": "modules/mgm.md · MGM-02"
   },
   "mini.pinball.chipShare": {
-   "value": 0.05,
+   "value": 0.03,
    "lever": true,
-   "min": 0.025,
-   "max": 0.1,
+   "min": 0.015,
+   "max": 0.06,
    "why": "modules/mgm.md · MGM-05"
   },
   "mini.pinball.multStep": {
-   "value": 1.1,
+   "value": 1.05,
    "lever": true,
-   "min": 0.55,
-   "max": 2.2,
+   "min": 1.01,
+   "max": 1.3,
    "why": "modules/mgm.md · MGM-05"
   },
   "mini.pinball.lenPerPin": {
@@ -1020,10 +1172,10 @@
    "why": "modules/mgm.md · MGM-06"
   },
   "mini.dice.chipPerPip": {
-   "value": 20,
+   "value": 8,
    "lever": true,
-   "min": 10,
-   "max": 40,
+   "min": 4,
+   "max": 16,
    "why": "modules/mgm.md · MGM-07"
   },
   "mini.puzzle.chip": {
@@ -1097,6 +1249,92 @@
     ]
    ],
    "why": "modules/mgm.md · MGM-07"
+  },
+  "mini.puzzle.hints": {
+   "value": [
+    7,
+    16,
+    38
+   ],
+   "lever": true,
+   "min": [
+    3.5,
+    8,
+    19
+   ],
+   "max": [
+    14,
+    32,
+    76
+   ],
+   "why": "modules/mgm.md · MGM-07 단계 기본 힌트 수(4×4 · 6×6 · 9×9). 정수"
+  },
+  "mini.chancePerYear": {
+   "value": 3,
+   "lever": true,
+   "min": 1.5,
+   "max": 6,
+   "why": "modules/mgm.md · MGM-06 한 해에 나타나는 기회 수. 정수"
+  },
+  "mini.chanceBlocks": {
+   "value": 120,
+   "lever": true,
+   "min": 60,
+   "max": 240,
+   "why": "modules/mgm.md · MGM-06 기회가 뜨는 블록 = 판 가운데에서 가까운 차례로 이만큼 안. 정수"
+  },
+  "mini.pinball.baseChip": {
+   "value": 6,
+   "lever": true,
+   "min": 3,
+   "max": 12,
+   "why": "modules/mgm.md · MGM-05 칩 핀에 닿을 때 기본 칩"
+  },
+  "mini.pinball.slots": {
+   "value": [
+    1,
+    2,
+    3,
+    2,
+    1
+   ],
+   "lever": true,
+   "min": [
+    0.5,
+    1,
+    1.5,
+    1,
+    0.5
+   ],
+   "max": [
+    2,
+    4,
+    6,
+    4,
+    2
+   ],
+   "why": "modules/mgm.md · MGM-05 끝 칸 배수"
+  },
+  "mini.pinball.phys": {
+   "value": {
+    "pull": 0.0016,
+    "bounce": 0.55,
+    "kick": 1.25,
+    "jitter": 0.12,
+    "maxV": 0.055
+   },
+   "lever": true,
+   "min": null,
+   "max": null,
+   "why": "modules/mgm.md · MGM-04 공 움직임(끄는 힘 · 튕김 · 교통 핀 튕김 · 흔들림 · 가장 빠른 속도). 판 너비 = 1",
+   "range": "범위 없음 — 실행기는 움직이지 않는다"
+  },
+  "mini.pinball.pegChip": {
+   "value": 2,
+   "lever": true,
+   "min": 1,
+   "max": 4,
+   "why": "modules/mgm.md · MGM-05 판에 원래 박힌 작은 못에 닿을 때 칩"
   },
   "cost.planA": {
    "value": 1.3,
@@ -1265,10 +1503,10 @@
    "why": "modules/pop.md · 시대 보정"
   },
   "absorb.housingPeople": {
-   "value": 48,
+   "value": 240,
    "lever": true,
    "min": 24,
-   "max": 96,
+   "max": 480,
    "why": "modules/pop.md · 한 달 15호 × 2.1명"
   },
   "assist.catchUp": {
@@ -1617,7 +1855,7 @@
    "why": "modules/rec.md · REC-02"
   },
   "goal.t1.bronzeFill": {
-   "value": 1.0,
+   "value": 0.85,
    "lever": true,
    "min": 0.8,
    "max": 1.2,
@@ -1643,6 +1881,55 @@
    "min": 2,
    "max": 6,
    "why": "modules/run.md · 축소판 실패: 연속 달 수(FAL-06). 정수"
+  },
+  "goal.t1.goldScore": {
+   "value": 11000,
+   "lever": true,
+   "min": 0,
+   "max": 1000000000,
+   "why": "modules/run.md · 축소판 🥇 점수(BAL-16). 실행기가 정함, 100 단위"
+  },
+  "goal.t2.bronzeFill": {
+   "value": 0.9,
+   "lever": true,
+   "min": 0.8,
+   "max": 1.2,
+   "why": "modules/run.md · t2 🥉 녹지환경 충족률. 0.05 단위"
+  },
+  "goal.t2.silverAll": {
+   "value": 0.75,
+   "lever": true,
+   "min": 0.6,
+   "max": 1.2,
+   "why": "modules/run.md · t2 🥈 켜진 부문 전부의 충족률. 0.05 단위"
+  },
+  "goal.t2.goldScore": {
+   "value": 18000,
+   "lever": true,
+   "min": 0,
+   "max": 1000000000,
+   "why": "modules/run.md · t2 🥇 점수(BAL-16)"
+  },
+  "goal.t3.bronzeFill": {
+   "value": 0.9,
+   "lever": true,
+   "min": 0.7,
+   "max": 1.4,
+   "why": "modules/run.md · t3 🥉 의료복지 충족률. 0.05 단위"
+  },
+  "goal.t3.silverAgg": {
+   "value": 2,
+   "lever": true,
+   "min": 1,
+   "max": 3,
+   "why": "modules/run.md · t3 🥈 집적 선언 수. 정수"
+  },
+  "goal.t3.goldScore": {
+   "value": 54000,
+   "lever": true,
+   "min": 0,
+   "max": 1000000000,
+   "why": "modules/run.md · t3 🥇 점수(BAL-16)"
   },
   "unlock.codexStep": {
    "value": 8,
@@ -1996,12 +2283,18 @@
    "why": "modules/scr.md · 연차 배수 ✓ 하나당 금고"
   },
   "grades": {
-   "value": null,
-   "lever": false,
+   "value": {
+    "SA": 2000000,
+    "A": 1600000,
+    "B": 930000,
+    "C": 460000,
+    "D": 0
+   },
+   "lever": true,
    "min": null,
    "max": null,
-   "why": "modules/scr.md · SCR-10",
-   "pending": "{SA:…,A:…,B:…,C:…,D:0}"
+   "why": "modules/scr.md · SCR-10 · BAL-15. 실행기가 계산",
+   "range": "범위 없음 — 실행기는 움직이지 않는다"
   },
   "fill.bands": {
    "value": [

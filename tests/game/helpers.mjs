@@ -14,8 +14,12 @@ export const data = {
 export const coef = makeCoef(data.coefJson, data.design);
 export const task = (id) => structuredClone(data.tasks.find((t) => t.id === id));
 
-export function open({ seed = 1, taskId = "t1", coefOverride, mode = "task", unlocked = [] } = {}) {
-  return newGame({ seed, mode, task: task(taskId), coef: coefOverride ?? coef, cards: data.cards, start: data.start, blocks: data.blocks, profile: { unlocked } });
+// 정규 과제는 여건·돌발·미니게임이 판마다 다르게 끼어든다. 규칙 하나만 재는 시험은 그것을 끈 판(기본)에서, 전부 켠 판은 full 로 잰다
+const calm = (t) => { if (t.id === "std") Object.assign(t.features, { era: false, shock: false, mini: [] }); return t; };
+export function open({ seed = 1, taskId = "t1", coefOverride, mode = "task", unlocked = [], full = false, features = null } = {}) {
+  const tk = full ? task(taskId) : calm(task(taskId));
+  if (features) Object.assign(tk.features, features);
+  return newGame({ seed, mode, task: tk, coef: coefOverride ?? coef, cards: data.cards, start: data.start, blocks: data.blocks, profile: { unlocked } });
 }
 // 계획·덱까지 확정한 축소판(t1)
 export const PLAN3 = { housing: 40, shop: 30, traffic: 30 };
@@ -30,7 +34,7 @@ import { ctxOf } from "../../web/game/engine/ctx.js";
 export const STD_PLAN = { housing: 12, edu: 12, care: 11, green: 11, traffic: 11, shop: 11, industry: 11, tech: 11, culture: 10 };
 // 정규 과제 판 — 시험하려는 카드를 덱에 넣는다(덱 20종)
 export function readyStd(extra = [], opts = {}) {
-  const s0 = open({ taskId: "std", seed: opts.seed ?? 1, unlocked: extra });
+  const s0 = open({ taskId: "std", unlocked: extra, ...opts });
   const ids = [...new Set([...extra, ...s0.unlocked])].slice(0, 20);
   return sd(sp(s0, opts.plan ?? STD_PLAN), ids);
 }

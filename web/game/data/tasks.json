@@ -3,7 +3,7 @@
  "tasks": [
   {
    "id": "t1",
-   "title": "첫 임기 — 혁신도시 기반 다지기",
+   "title": "첫 임기",
    "length": 12,
    "sectorsOn": [
     "housing",
@@ -16,7 +16,17 @@
     "recruit": false,
     "replan": false,
     "landmark": false,
-    "fgrade": false
+    "fgrade": false,
+    "era": false,
+    "shock": false,
+    "plan": false,
+    "crown": false,
+    "lens": false,
+    "deckPick": false,
+    "borrow": false,
+    "mini": [
+     "pinballYear"
+    ]
    },
    "deck": "fixed",
    "goals": {
@@ -41,7 +51,7 @@
      {
       "t": "score",
       "op": ">=",
-      "v": "balance"
+      "v": "coef:goal.t1.goldScore"
      }
     ]
    },
@@ -56,11 +66,153 @@
     "gold": [
      "eduZone"
     ]
+   },
+   "sub": "혁신도시 기반 다지기"
+  },
+  {
+   "id": "t2",
+   "title": "두 번째 해",
+   "sub": "배움과 초록",
+   "length": 12,
+   "sectorsOn": [
+    "housing",
+    "edu",
+    "green",
+    "traffic",
+    "shop"
+   ],
+   "features": {
+    "main": false,
+    "agg": false,
+    "recruit": false,
+    "replan": false,
+    "landmark": false,
+    "fgrade": false,
+    "era": false,
+    "shock": false,
+    "plan": true,
+    "crown": true,
+    "lens": true,
+    "deckPick": false,
+    "borrow": false,
+    "mini": [
+     "pinballYear",
+     "pinballQuarter",
+     "dice"
+    ]
+   },
+   "deck": "fixed",
+   "goals": {
+    "bronze": [
+     {
+      "t": "fill",
+      "s": "green",
+      "op": ">=",
+      "v": "coef:goal.t2.bronzeFill",
+      "at": "end"
+     }
+    ],
+    "silver": [
+     {
+      "t": "all",
+      "op": ">=",
+      "v": "coef:goal.t2.silverAll",
+      "at": "end"
+     }
+    ],
+    "gold": [
+     {
+      "t": "score",
+      "op": ">=",
+      "v": "coef:goal.t2.goldScore"
+     }
+    ]
+   },
+   "fail": [
+    {
+     "t": "belowFloor",
+     "count": "coef:goal.t1.failCount",
+     "months": "coef:goal.t1.failMonths"
+    }
+   ],
+   "unlock": {
+    "gold": [
+     "stream"
+    ]
+   }
+  },
+  {
+   "id": "t3",
+   "title": "도시의 틀",
+   "sub": "일자리와 돌봄",
+   "length": 24,
+   "sectorsOn": [
+    "housing",
+    "edu",
+    "care",
+    "green",
+    "traffic",
+    "shop",
+    "industry"
+   ],
+   "features": {
+    "main": false,
+    "agg": true,
+    "recruit": false,
+    "replan": false,
+    "landmark": false,
+    "fgrade": false,
+    "era": false,
+    "shock": false,
+    "plan": true,
+    "crown": true,
+    "lens": true,
+    "deckPick": true,
+    "borrow": true,
+    "mini": [
+     "pinballYear",
+     "pinballQuarter",
+     "dice",
+     "puzzle"
+    ]
+   },
+   "deck": "pick20",
+   "goals": {
+    "bronze": [
+     {
+      "t": "fill",
+      "s": "care",
+      "op": ">=",
+      "v": "coef:goal.t3.bronzeFill",
+      "at": "end"
+     }
+    ],
+    "silver": [
+     {
+      "t": "agg",
+      "op": ">=",
+      "v": "coef:goal.t3.silverAgg",
+      "at": "end"
+     }
+    ],
+    "gold": [
+     {
+      "t": "score",
+      "op": ">=",
+      "v": "coef:goal.t3.goldScore"
+     }
+    ]
+   },
+   "fail": [],
+   "unlock": {
+    "gold": [
+     "hospital"
+    ]
    }
   },
   {
    "id": "std",
-   "title": "정규 과제 — 48개월",
+   "title": "정규 과제",
    "length": 48,
    "sectorsOn": [
     "housing",
@@ -79,7 +231,20 @@
     "recruit": true,
     "replan": true,
     "landmark": true,
-    "fgrade": true
+    "fgrade": true,
+    "era": true,
+    "shock": true,
+    "plan": true,
+    "crown": true,
+    "lens": true,
+    "deckPick": true,
+    "borrow": true,
+    "mini": [
+     "pinballYear",
+     "pinballQuarter",
+     "dice",
+     "puzzle"
+    ]
    },
    "deck": "pick20",
    "goals": {
@@ -89,11 +254,73 @@
       "v": "C"
      }
     ],
+    "silver": [
+     {
+      "t": "grade",
+      "v": "B"
+     }
+    ],
+    "gold": [
+     {
+      "t": "grade",
+      "v": "A"
+     }
+    ]
+   },
+   "fail": [],
+   "unlock": {
+    "gold": [
+     "transit"
+    ]
+   },
+   "sub": "48개월, 도시 전부"
+  },
+  {
+   "id": "free",
+   "title": "자유 판",
+   "length": 48,
+   "sectorsOn": [
+    "housing",
+    "edu",
+    "care",
+    "green",
+    "traffic",
+    "shop",
+    "industry",
+    "tech",
+    "culture"
+   ],
+   "features": {
+    "main": true,
+    "agg": true,
+    "recruit": true,
+    "replan": true,
+    "landmark": true,
+    "fgrade": true,
+    "era": true,
+    "shock": true,
+    "plan": true,
+    "crown": true,
+    "lens": true,
+    "deckPick": true,
+    "borrow": true,
+    "mini": [
+     "pinballYear",
+     "pinballQuarter",
+     "dice",
+     "puzzle"
+    ]
+   },
+   "deck": "pick20",
+   "goals": {
+    "bronze": [],
     "silver": [],
     "gold": []
    },
    "fail": [],
-   "unlock": {}
+   "unlock": {},
+   "sub": "목표는 내가 정한다",
+   "mode": "free"
   }
  ]
 }

@@ -6,18 +6,21 @@ import { dirname, join } from "node:path";
 import { makeCoef } from "../../web/game/engine/coef.js";
 import { newGame, setPlan, setDeck, commit, advance, yearEnd } from "../../web/game/engine/index.js";
 import { makeBots, hasMove } from "./bots.mjs";
+import { ctxOf } from "../../web/game/engine/ctx.js";
 import { rng } from "../../web/game/engine/rng.js";
 
 const D = join(dirname(fileURLToPath(import.meta.url)), "../../web/game/data");
 const J = (p) => JSON.parse(readFileSync(join(D, p), "utf8"));
 
-export function loadData() {
+// real = 지도에서 만든 자료(web/data/game, 저장소에 없음)로 재기. 기본은 합성 자료(BLK-09)
+export function loadData({ real = false } = {}) {
   const coefJson = J("coef.json"), design = J("coef.design.json");
   const cards = J("cards.json").cards;
-  const blocks = J("fixture/blocks.json").blocks;
+  const at = real ? "../../data/game/" : "fixture/";
+  const blocks = J(at + "blocks.json").blocks;
   const coef = makeCoef(coefJson, design);
   return {
-    coefJson, design, coef, cards, tasks: J("tasks.json").tasks, balance: J("balance.json").balance, start: J("fixture/start.json"), blocks,
+    coefJson, design, coef, cards, tasks: J("tasks.json").tasks, balance: J("balance.json").balance, start: J(at + "start.json"), blocks,
     cardMap: new Map(cards.map((c) => [c.id, c])), parcelMin: coef.get("parcelMin"),
   };
 }
@@ -36,7 +39,9 @@ export function playGame(data, { seed, taskId = "t1", bot, coef = data.coef, tas
   const stat = { months: 0, idleMonths: 0, used: new Set(), actions: 0 };
   let guard = 0;
   while (s.phase !== "ended" && guard++ < 1000) {
-    if (s.phase === "yearEnd") { s = yearEnd(s, {}); continue; }
+    if (s.phase === "yearEnd") { s = yearEnd(s, bot.yearEnd?.(s) ?? {}); continue; }
+    const picks = bot.picks?.(s, ctxOf(s)) ?? [];
+    if (picks.length) s = commit(s, picks).state;
     stat.months++;
     if (!hasMove(s, data, u, [s.month, "m"])) stat.idleMonths++; // BAL-01: 쓸 수 있는 돈으로 놓을 수 있는 카드가 0개인 달
     for (let ix = 0; ix < data.balance["bot.maxPerMonth"]; ix++) {

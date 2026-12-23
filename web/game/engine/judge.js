@@ -19,6 +19,12 @@ export function judgeStep(state, ctx, stops) {
     f.floor = below >= taskNum(coef, r.count) ? f.floor + 1 : 0;
     if (f.floor >= taskNum(coef, r.months)) state.pendingEnd ??= "taskFail";
   }
+  // FAL-01 F등급: 주력 부문을 뺀 켜진 부문 중 fCut 아래가 둘 이상인 달이 fMonths 연속
+  if (state.features.fgrade && state.month >= coef.get("judge.fFrom")) {
+    const low = state.sectorsOn.filter((s) => s !== state.mainSector && state.sector[s].fill < coef.get("judge.fCut")).length;
+    f.f = low >= 2 ? f.f + 1 : 0;
+    if (f.f >= coef.get("judge.fMonths")) state.pendingEnd ??= "fgrade";
+  }
   if (f.debt >= coef.get("crisis.months")) state.pendingEnd ??= "crisis";
   if (f.pop >= coef.get("crisis.months")) state.pendingEnd ??= "extinct";
 }
@@ -58,7 +64,9 @@ function condMet(state, c0, finalScore, grade, ctx) {
     case "pop": return cmp(state.pop.night / state.pop0.night, c.v);
     case "score": return typeof c.v === "number" ? cmp(finalScore, c.v) : null;
     case "noStall": return (state.stalls ?? 0) === 0;
-    case "declared": return false; // 주력산업은 꺼져 있다
+    case "all": return state.sectorsOn.every((s) => cmp(state.sector[s].fill, c.v));
+    case "agg": return cmp(Object.keys(state.aggs).length, c.v);
+    case "declared": return state.main.declared && (!c.s || c.s === state.main.sector);
     case "grade": return grade === null ? null : ["SA", "A", "B", "C", "D", "F"].indexOf(grade) <= ["SA", "A", "B", "C", "D", "F"].indexOf(c.v);
     default: return false;
   }

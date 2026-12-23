@@ -12,7 +12,7 @@
 ### ENG-02 난수
 
 `rng(seed, stream, ...keys)` → `[0,1)` 하나. FNV-1a 32비트로 `seed:stream:keys` 를 해시해 mulberry32 시드로 쓴다.
-줄기: `table`(사건표) · `era` · `news` · `shock` · `recruit` · `roll`(협상 굴림) · `biz`(화면 업종) · `bot`(봇 전용).
+줄기: `table`(사건표) · `era` · `news` · `shock` · `recruit` · `roll`(협상 굴림) · `biz`(화면 업종) · `bot`(봇 전용) · `mini`(핀볼 흔들림 · 주사위 눈 · 퍼즐 판 · 기회가 뜨는 달과 블록).
 **판정에는 난수를 쓰지 않는다**(GEN-06). 난수가 들어가는 곳은 사건표 전개(EVT-01), 협상 굴림(REC-03), 화면 업종(BLK-08)뿐이다.
 
 ### ENG-03 함수

@@ -1,7 +1,7 @@
 // 난수 — 같은 (판 번호, 줄기, 열쇠)면 늘 같은 값. 재생·재도전이 같은 결과가 되게 하는 바탕이다.
 // 규칙: ENG-02 (FNV-1a 32비트 → mulberry32 첫 값). 판정에는 쓰지 않는다(GEN-06).
 
-export const STREAMS = ["table", "era", "news", "shock", "recruit", "roll", "biz", "bot"];
+export const STREAMS = ["table", "era", "news", "shock", "recruit", "roll", "biz", "bot", "mini"];
 
 const enc = new TextEncoder();
 

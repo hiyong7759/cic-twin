@@ -89,7 +89,9 @@
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `agg.types` | AGG-03 표 | 임계(`at`)만 ✓ | |
+| `agg.at` | `{edu:5,food:5,industry:4,tech:4,green:6,traffic:5,care:4,culture:5}` | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-03 임계. 정수 |
+| `agg.greenFill` | 1.3 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-03 전원도시: 녹지환경 판정 조건 |
+| `agg.fx` | `{edu:{inflow:1.2},food:{income:1.05,q:-0.05},industry:{day:1.1,green:-0.03},tech:{score:1.2,inflow:1.1},green:{q:0.1,inflow:0.9},traffic:{recruit:0.1,absorbShop:1.2},care:{inflow:1.1,outflow:0.9},culture:{visit:1.3,culture:1.2}}` | ✓ | AGG-03 지속 효과. 교육 카드 비용 ×0.8 은 AGG-04 ③ 과 같은 것이라 한 번만 건다 |
 | `agg.cash` | 500 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-04 ① |
 | `agg.incomeMult` | 1.1 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-04 ④ |
 | `agg.costMult` | 0.8 | ✓ 각 ×0.5~×2(범위 근거 없음) | AGG-04 ③ |

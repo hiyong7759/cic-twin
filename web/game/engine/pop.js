@@ -1,6 +1,7 @@
 // 인구·공실 — 지은 것의 결과로 사람이 오고 가게가 찬다. 사람을 한 명씩 돌리지 않고 도시 단위로 계산한다.
 // 규칙: POP-02(일자리) · POP-03(정주여건) · POP-04(유입·이탈) · POP-05(주간) · POP-07(공실) · POP-08(공급과잉) · POP-10(따라잡기).
 import { felt } from "./fill.js";
+import { modsOf } from "./mods.js";
 
 const PRIVATE_FULL = ["housing", "shop", "industry"]; // 차 있는 비율이 따로 있는 부문(POP-07)
 
@@ -29,13 +30,13 @@ export function jobsTotal(state, coef) {
   return sum;
 }
 
-// POP-03 정주여건 Q = 평균(min(체감,1)) × 집적 보정(집적은 꺼져 있어 1)
-export function livability(state) {
+// POP-03 정주여건 Q = 평균(min(체감,1)) + 집적 보정(AGG-03). 선포한 부문도 원래 체감으로 본다
+export function livability(state, bonus = 0) {
   const ss = ["housing", "edu", "care"];
-  return ss.reduce((a, s) => a + Math.min(felt(state, s), 1), 0) / ss.length;
+  return ss.reduce((a, s) => a + Math.min(felt(state, s, true), 1), 0) / ss.length + bonus;
 }
 
-// 시대 보정(POP-04). 시대 정보는 EVT-03(2차)이라 지금은 보통.
+// 시대 보정(POP-04 · EVT-03 인구 축)
 function eraMult(state, coef) {
   const e = coef.get("pop.era");
   const t = state.conditions.era.popTrend;
@@ -44,37 +45,39 @@ function eraMult(state, coef) {
 
 // 한 달 인구를 굴린다(POP-04 → POP-07 → POP-05). state 를 직접 고친다(호출하는 쪽이 복제본을 넘긴다).
 export function popStep(state, coef) {
+  const M = modsOf(state, coef);
   const cap = state.sector.housing.m2 / coef.get("pop.m2PerResident");
   const jobs = jobsTotal(state, coef);
   const working = Math.min(state.pop.night * coef.get("pop.laborRate"), jobs);
   const slack = jobs - working; // 일자리 여유
-  const Q = livability(state);
+  const Q = Math.max(0, livability(state, M.q));
   const labor = state.events.mods.labor && slack > 0 ? coef.get("news.labor") : 1;
   const wish =
-    (slack * coef.get("pop.inflowRate") * Q + state.pop0.night * coef.get("pop.settleRate") * Q) *
-    eraMult(state, coef) * labor * (state.pop.inflowMult ?? 1) *
+    (slack * coef.get("pop.inflowRate") * Q + state.pop0.night * coef.get("pop.settleRate") * M.settle * Q) *
+    eraMult(state, coef) * M.inflow * labor * (state.pop.inflowMult ?? 1) *
     (state.pop.night < state.pop0.night ? coef.get("assist.catchUp") : 1); // POP-10 따라잡기
-  const inflow = Math.max(0, Math.min(cap - state.pop.night, coef.get("absorb.housingPeople"), wish));
-  const outflow = state.pop.night * coef.get("pop.outflowRate") * (Q < coef.get("judge.floor") ? coef.get("pop.outflowLowQ") : 1);
-  const lim = state.pop.night * coef.get("pop.clamp");
+  const inflow = Math.max(0, Math.min(cap - state.pop.night, coef.get("absorb.housingPeople") * M.absorb.housing, wish));
+  const outflow = state.pop.night * coef.get("pop.outflowRate") * (Q < coef.get("judge.floor") ? coef.get("pop.outflowLowQ") : 1) * M.outflow;
+  const lim = state.pop.night * M.clamp;
   const delta = Math.max(-lim, Math.min(lim, inflow - outflow));
   state.pop.night += delta;
 
   // POP-07 가게가 차고 공실이 생긴다
   const shop = state.sector.shop;
   const stores = shop.m2 / coef.get("shop.m2PerStore");
-  const need = (state.pop.night + state.pop.day * coef.get("shop.dayWeight")) / coef.get("shop.backPerStore");
-  const absorbShop = coef.get("absorb.shopStores") * (state.pop.shopAbsorbMult ?? 1);
+  const need = (state.pop.night + state.pop.day * coef.get("shop.dayWeight")) / coef.get("shop.backPerStore") * M.shopNeed;
+  const absorbShop = coef.get("absorb.shopStores") * M.absorb.shop;
   const dShop = need > shop.filled ? Math.min(absorbShop, need - shop.filled, stores - shop.filled) : -Math.min(absorbShop, shop.filled - need);
   shop.filled = Math.max(0, Math.min(stores, shop.filled + dShop));
   const ind = state.sector.industry;
-  const dInd = Math.min(coef.get("absorb.industryM2"), Math.max(0, ind.m2 - ind.filled));
+  const dInd = Math.min(coef.get("absorb.industryM2") * M.absorb.industry, Math.max(0, ind.m2 - ind.filled));
   ind.filled += dInd;
 
-  // POP-05 주간 = 야간 × dayBase + 일하는 거주민 + 못 채운 일자리 × commuteRate (+ 방문: 문화관광 집적, 꺼짐)
+  // POP-05 주간 = 야간 × dayBase + 일하는 거주민 + 못 채운 일자리 × commuteRate + 방문(이 판에서 늘어난 문화관광 연면적 ÷ 한 사람 몫)
   const jobs2 = jobsTotal(state, coef);
   const work2 = Math.min(state.pop.night * coef.get("pop.laborRate"), jobs2);
-  state.pop.day = state.pop.night * coef.get("pop.dayBase") + work2 + (jobs2 - work2) * coef.get("pop.commuteRate");
+  state.pop.visit = (state.sector.culture.m2 / coef.get("display.m2PerUnit").culture) * M.visit;
+  state.pop.day = (state.pop.night * coef.get("pop.dayBase") + work2 + (jobs2 - work2) * coef.get("pop.commuteRate")) * M.day + state.pop.visit;
   state.pop.jobs = jobs2;
   state.pop.Q = Q;
   // 소진속도(실제 한 달에 찬 양): 주거는 호, 상권은 점포, 산업은 연면적(POP-08)

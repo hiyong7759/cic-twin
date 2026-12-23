@@ -12,8 +12,15 @@ export function bucket(coef, x) {
 }
 
 // SEC-04 체감 = 판정 × 기준 인구(야간) ÷ 현재 인구(야간)
-export function felt(state, s) {
-  return (state.sector[s].fill * state.pop0.night) / state.pop.night;
+// 주력산업이 선포된 부문은 전국이 수요라 분모가 커진다(MAI-03 ②). raw = 그 확대를 뺀 값(정주여건용)
+export function felt(state, s, raw = false) {
+  const f = (state.sector[s].fill * state.pop0.night) / state.pop.night;
+  return !raw && state.main?.declared && state.main.sector === s ? f / state.main.ext : f;
+}
+// 충족률 보정 — 선포한 부문은 과잉 보정이 풀린다(×1.0 이상 고정, MAI-03 ①)
+export function bandMult(state, coef, s) {
+  const m = bucket(coef, felt(state, s));
+  return state.main?.declared && state.main.sector === s ? Math.max(1, m) : m;
 }
 
 // SEC-02 카드의 몫(판정 단위). 기준 비용 × Lv × gainPerCost_s × w_s × 동수. 음수 기여는 충족률에서만 뺀다.

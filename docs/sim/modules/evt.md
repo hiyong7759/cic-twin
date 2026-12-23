@@ -142,7 +142,8 @@
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `era` · `outside` | EVT-03 표 | 효과 크기만 ✓ | |
+| `era` | `{income:[1.1,1,0.9],cost:[1.05,1,0.95],fund:[1.5,1,0.5],score:1.3,absorb:1.3}` | ✓ 각 ×0.5~×2(범위 근거 없음) | EVT-03 시대 네 축. 순풍 · 평범 · 역풍 차례. 인구 축은 `pop.era` |
+| `outside` | `{park:{recruit:-0.15,absorbInd:0.8},mall:{shopNeed:0.85},rule:{lmCost:1.2,lmMonths:2},none:{none:0},rail:{traffic:1.3,inflow:1.1},road:{recruit:0.1,absorbInd:1.2},exodus:{inflow:1.2}}` | ✓ | EVT-03 외부 일곱 |
 | `windBias` | 0 | ✓ −0.3~0.3 | 역풍 확률 치우침 |
 | `news.count` | `[0.7,0.3]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | 한두 줄 |
 | `news.kinds` | `{material:35,offer:30,notice:15,labor:10,rate:10}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-04 |

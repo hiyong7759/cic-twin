@@ -55,7 +55,7 @@ test("ENG-06 lever:false 값을 바꾼 계수는 거부한다(design 과 불일�
   e.coef["plan.min"].value = 2;
   assert.throws(() => makeCoef(e, data.design), /설계 기준/);
   assert.throws(() => withLevers(coef, { "plan.min": 2 }), /설계 기준/);
-  assert.throws(() => withLevers(coef, { "absorb.housingPeople": 99 }), /범위 밖/);
+  assert.throws(() => withLevers(coef, { "absorb.housingPeople": 9999 }), /범위 밖/);
   assert.equal(withLevers(coef, { "absorb.housingPeople": 48 }).get("absorb.housingPeople"), 48);
   assert.throws(() => withLevers(coef, { "money.perPop": 99 }), /범위 밖/);
   const ok = withLevers(coef, { "money.perPop": 0.02 });

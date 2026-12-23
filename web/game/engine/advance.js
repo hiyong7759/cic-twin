@@ -4,6 +4,8 @@ import { ctxOf } from "./ctx.js";
 import { tickMonth } from "./tick.js";
 import { closeYear, finish } from "./settle.js";
 
+// 사람이 골라야 하는 일 — 3개월 진행 중에도 그 달 끝에서 멈춘다(RUN-07)
+export const HARD = ["shock", "expire", "recruit", "agg", "main", "chance", "mini"];
 const MAX_STRETCH = 12; // RUN-07 「최대 12개월」은 문서 값이라 상수가 아니라 이 이름으로 읽는다
 
 // how = 1 | 3 | "complete" | "event"
@@ -23,7 +25,8 @@ export function advance(state, how) {
     stops.push(...s.map((x) => ({ ...x, month: next.month })));
     if (next.phase !== "run") break;
     if (how === "complete" && s.some((x) => x.kind === "complete")) break;
-    if (typeof how !== "number" && s.length) break; // "event" 와 "complete" 는 어떤 사건이든 멈춘다
+    if (s.some((x) => HARD.includes(x.kind))) break; // 고를 것이 생기면 언제나 멈춘다
+    if (typeof how !== "number" && s.some((x) => !x.soft)) break; // "event" 와 "complete" 는 어떤 사건이든 멈춘다
   }
   return { state: next, stops };
 }

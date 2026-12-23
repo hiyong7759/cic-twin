@@ -1,21 +1,24 @@
 // 재정 — 돈이 무엇을 몇 개 동시에 벌일 수 있는지를 제약한다. 수입·유지비·이자·예약·차질.
 // 규칙: FIN-01~05 · FIN-07(채무비율) · FIN-08(경상 수지).
 import { occRatio } from "./pop.js";
+import { modsOf } from "./mods.js";
+import { taxCutMonthly } from "./recruit.js";
 
 const PRIVATE = ["housing", "shop", "industry", "tech", "culture"];
 
-// FIN-01 월 수입
+// FIN-01 월 수입 = (인구 + 민간 연면적) × 경기·집적 보정 − 감면 월액
 export function monthlyIncome(state, coef) {
   let sum = state.pop.night * coef.get("money.perPop");
-  for (const s of PRIVATE) sum += state.sector[s].m2 * occRatio(state, coef, s) * coef.get("money.perM2");
-  return sum * (state.events.mods.incomeMult ?? 1);
+  const M = modsOf(state, coef);
+  for (const s of PRIVATE) sum += state.sector[s].m2 * occRatio(state, coef, s) * coef.get("money.perM2") * (s === "culture" ? M.cultureIncome : 1);
+  return sum * M.income - taxCutMonthly(state);
 }
 
 // FIN-02 월 유지비 = 이 판에서 지은 것의 원가 × upkeepRate (빈 건물이면 ×vacantUpkeepMult) × 제도 보정 + 제도 월 운영비
 export function monthlyUpkeep(state, coef) {
   let sum = 0;
   for (const b of Object.values(state.buildings)) sum += b.cost * coef.get("money.upkeepRate") * (b.vacant ? coef.get("money.vacantUpkeepMult") : 1);
-  sum *= state.policyUpkeepMult ?? 1;
+  sum *= modsOf(state, coef).upkeep;
   for (const p of Object.values(state.policies)) sum += p.monthly;
   return sum;
 }

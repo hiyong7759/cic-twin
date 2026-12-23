@@ -240,7 +240,7 @@ test("SCR-09 최종 점수 = 연점수 합 × 임기 배수, 판이 끝나고 �
   near(e.sum, s.yearScores.reduce((a, y) => a + y.score, 0));
   assert.equal(e.reason, "taskDone");
   assert.equal(e.medals.bronze, true);
-  assert.equal(e.grade, null); // 등급 문턱은 실행기가 정한다(BAL-15)
+  assert.equal(e.grade, gradeOf(coef, e.score, e.reason)); // 문턱은 실행기가 정한 값(BAL-15)
 });
 
 test("SCR-10 등급: 문턱 비교로 SA·A·B·C·D, 재정위기·소멸위험은 최고 D", () => {
@@ -253,7 +253,8 @@ test("SCR-10 등급: 문턱 비교로 SA·A·B·C·D, 재정위기·소멸위험
   assert.equal(gradeOf(c, 0, "term"), "D");
   assert.equal(gradeOf(c, 5000, "crisis"), "D");
   assert.equal(gradeOf(c, 5000, "extinct"), "D");
-  assert.equal(gradeOf(coef, 5000, "term"), null);
+  assert.equal(gradeOf(c, 5000, "fgrade"), "F"); // FAL-01
+  assert.equal(gradeOf(coefWithGrades(null), 5000, "term"), null); // 문턱이 아직 없으면 등급도 없다
   let s = ready({ coefOverride: c });
   s = to(s, 12);
   assert.ok(["SA", "A", "B", "C", "D"].includes(s.ended.grade));
@@ -264,6 +265,7 @@ test("RUN-03 목표 3단: 🥉 기본 · 🥈 + 조건 · 🥇 + 점수(문턱�
   const ctx = ctxOf(s);
   s.sector.housing.fill = FILL_OK;
   s.pop.night = s.pop0.night * (POP_OK + 0.01);
+  ctx.task.goals.gold[0].v = "balance";
   let g = evalGoals(s, ctx, 1e9, null);
   assert.deepEqual([g.bronze, g.silver, g.gold], [true, true, null]); // balance 가 아직 숫자가 아니다
   ctx.task.goals.gold[0].v = 500;
@@ -290,11 +292,14 @@ test("RUN-03 🥇 이면 과제의 희귀 카드를 해금한다", () => {
   assert.ok(s.ended.medals.bronze);
 });
 
-test("RUN-04 축소판: 12개월 · 켜진 세 부문 · 기능 전부 꺼짐 · F등급 없음", () => {
+test("RUN-04 축소판: 12개월 · 켜진 세 부문 · 끄는 목록 전부 꺼짐 · F등급 없음 · 연말 핀볼만(RUN-15)", () => {
   const s = ready();
   assert.equal(s.length, 12);
   assert.deepEqual(s.sectorsOn, ["housing", "shop", "traffic"]);
-  assert.ok(Object.values(s.features).every((v) => v === false));
+  const { mini, ...rest } = s.features;
+  assert.ok(Object.values(rest).every((v) => v === false));
+  for (const k of ["main", "agg", "recruit", "replan", "landmark", "fgrade"]) assert.equal(rest[k], false);
+  assert.deepEqual(mini, ["pinballYear"]);
   assert.equal(s.small, true);
   assert.equal(s.fail.f, 0);
 });

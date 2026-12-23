@@ -1,3 +1,4 @@
+import { modsOf } from "../../web/game/engine/mods.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ready, readyStd, data, coef, findParcel, build, runMonths, task } from "./helpers.mjs";
@@ -257,7 +258,7 @@ test("PRJ-04 제도는 즉시 발효하고 판 끝까지 간다, 같은 제도�
   near(afterLaw.score / noLaw.score, 1.3, 1e-9);
   // 유지비 ×0.9 제도
   const f = commit(s, [{ type: "policy", cardId: "fiscal" }]).state;
-  assert.equal(f.policyUpkeepMult, 0.9);
+  assert.equal(modsOf(f, coef).upkeep, 0.9);
 });
 
 test("PRJ-05 행사는 규모 ×1·×2·×4 로 비용·점수가 커지고 쓴 달 점수에 바로 더한다", () => {
@@ -419,6 +420,18 @@ test("SCR-02 입지: 같은 블록·이웃 블록 완공 건물과의 궁합 —
   s.buildings.g91 = { ...Object.values(s.buildings)[0] };
   s.buildings.g92 = { ...Object.values(s.buildings)[0] };
   if (w2) near(preview(s, a2).scoreParts.synergy, 0.5);
+});
+
+test("SCR-02 입지: 그 블록의 동네 성격(남은 기존 건물 연면적이 가장 큰 부문)도 이웃 하나로 센다", () => {
+  const s = ready(), ctx = ctxOf(s), w = findParcel(s, { minArea: 1500, road: true }), b = ctx.blockMap.get(w.blockId), was = b.existing;
+  const a = { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId };
+  const top = (list) => { b.existing = list; delete b.town; return preview(s, a); };
+  try {
+    near(top([{ bid: "x1", sector: "shop", m2: 900 }, { bid: "x2", sector: "housing", m2: 100 }]).scoreParts.synergy, 0.6);
+    assert.equal(preview(s, a).why.at(-1).town, true);
+    assert.equal(top([{ bid: "x1", sector: "shop", m2: 100 }, { bid: "x2", sector: "housing", m2: 900 }]).scoreParts.synergy, 1);
+    const gone = structuredClone(s); gone.removedExisting = ["x2"]; near(preview(gone, a).scoreParts.synergy, 0.6);
+  } finally { b.existing = was; delete b.town; }
 });
 
 test("SCR-02 도시단계: 적정 인구가 없으면 1, 있으면 현재 ÷ 적정(최저 0.3)", async () => {
