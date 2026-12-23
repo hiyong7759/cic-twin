@@ -178,7 +178,10 @@ def plan(p):
     b.close()
 
 def late1(p):
-    print("SCN-08 연말 결산"); b, pg = resume(p, "y1"); js(pg, '[data-m="1"]'); pinball(pg)
+    print("SCN-08 연말 결산"); b, pg = resume(p, "y1"); js(pg, '[data-m="1"]')
+    pg.wait_for_selector(".pbwrap", timeout=20000); pg.wait_for_function("getComputedStyle(document.querySelector('.pbhint')).display !== 'none' && !document.querySelector('.pbhint').classList.contains('hidden')"); [pg.keyboard.press("ArrowLeft") for _ in range(6)]; pg.keyboard.press("Space"); pg.wait_for_timeout(500)
+    want, none = pg.evaluate("""(async () => { const E = await import('/game/engine/index.js'), s = structuredClone(__sim.state), c = E.ctxOf(s), f = (d) => E.pinball(s, c, s.pinball, d).score; document.querySelector('.pbskip').click(); let a = 0.5; for (let i = 0; i < 6; i++) a -= 0.05; return [f([a]), f([])]; })()"""); pg.wait_for_selector(".pbwrap", state="detached")
+    kept = pg.evaluate("(() => { const m = __sim.state.yearScores.at(-1).mini.at(-1); return m?.score ?? m; })()"); need(abs(want - kept) <= 1 and want != none, f"MGM-08 떨어지는 중에 건너뛰어도 그 공은 고른 자리대로 센다({want} = {kept}, 안 고른 셈 {none})")
     pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(200); pg.screenshot(path=f"{OUT}/12_year.png")
     ys = S(pg, "state.yearScores.at(-1)"); need(f"{round(ys['score']):,}" == pg.inner_text(".yearwin .bigscore"), "SCR-08 화면의 연점수 = 엔진 연점수")
     need(pg.locator(".yearwin .mbig").count() == len(ys["mults"]) + (ys["weight"] != 1), "SCR-04 연차 배수가 하나씩 켜진다"); need(pg.locator(".yearwin .cond .tile").count() == 2, "EVT-03 내년 여건 예고")

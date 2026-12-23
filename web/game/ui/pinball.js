@@ -67,13 +67,13 @@ export function playPinball({ state, data, fx, audio, title }) {
   requestAnimationFrame(frame);
 
   return new Promise((done) => {
-    const drops = []; let total = 0, i = 0, skipped = false, release = null, speedUp = 1;
+    const drops = []; let total = 0, i = 0, skipped = false, flying = null, release = null, speedUp = 1;
     const dots = () => { ballsEl.innerHTML = Array.from({ length: pend.balls }, (_, k) => `<i class="${k < i ? "used" : k === i ? "now" : ""}"></i>`).join(""); };
     const finish = async () => {
-      if (dead) return; aiming = false; hint.classList.add("hidden");
-      sumEl.textContent = fmt(E.pinball(state, ctx, pend, drops).score); pop(sumEl.parentNode, year ? 2 : 1);
+      if (dead) return; aiming = false; hint.classList.add("hidden"); const all = flying == null ? [...drops] : [...drops, flying]; // 떨어지는 중에 건너뛰어도 그 공은 고른 자리대로 센다
+      sumEl.textContent = fmt(E.pinball(state, ctx, pend, all).score); pop(sumEl.parentNode, year ? 2 : 1);
       if (!skipped) { audio.play(year ? "big" : "good"); if (year) { fx.show(5, 1.1); fx.confetti(120); } await wait(year ? 1500 : 850); }
-      dead = true; removeEventListener("resize", size); removeEventListener("keydown", key); el.remove(); done(drops);
+      dead = true; removeEventListener("resize", size); removeEventListener("keydown", key); el.remove(); done(all);
     };
     const run = (drop) => new Promise((res) => {
       const b = E.pinball(state, ctx, { ...pend, balls: i + 1 }, [...drops, drop]).balls[i];
@@ -98,8 +98,9 @@ export function playPinball({ state, data, fx, audio, title }) {
         }
         const k = Math.min(N - 2, Math.floor(t)), f = t - k, at2 = (o) => b.path[k * 2 + o] + (b.path[k * 2 + 2 + o] - b.path[k * 2 + o]) * f; ball = [at2(0), at2(1)]; // 두 점 사이를 이어 그려 느린 구간도 매끄럽게 trail.push(ball); if (trail.length > 14) trail.shift();
         const vis = H / W; cam += (Math.max(-0.12, Math.min(bd.L - vis + 0.06, ball[1] - vis * 0.42)) - cam) * ease(0.16);
+        if (dead || skipped) return;
         if (t < N - 1) return requestAnimationFrame(go);
-        slotGlow = b.slot; ball = null; trail = []; total += b.score; drops.push(drop); release = null;
+        slotGlow = b.slot; ball = null; trail = []; total += b.score; drops.push(drop); flying = null; release = null;
         if (!skipped) { audio.play("slot"); pops.push({ x: (b.slot + 0.5) / bd.slots.length, y: bd.L - 0.14, t: 0, text: "+" + fmt(b.score), c: "#ffd95a", s: 30 }); pop(sumEl.parentNode, b.slotMult >= 2 ? 2 : 1); }
         sumEl.textContent = fmt(total); setTimeout(res, skipped ? 0 : 650);
       })();
@@ -108,7 +109,7 @@ export function playPinball({ state, data, fx, audio, title }) {
     const drop = async () => {
       if (!aiming) { release?.(); return; }
       aiming = false; hint.classList.add("hidden"); audio.play("drop"); chipsEl.textContent = "0"; multEl.textContent = "1.00"; slotGlow = -1; speedUp = 1;
-      await run(aim); i++; dots(); if (skipped) return;
+      flying = aim; await run(aim); if (skipped) return; flying = null; i++; dots();
       if (i >= pend.balls) return finish();
       await rise(420); aiming = true;
     };
