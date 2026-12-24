@@ -37,13 +37,13 @@ function close(s, ctx, { pts, mobs }) {
   s.cb.tele = s.cb.tele.filter((t) => !ids.includes(t.src));
   const hold = sec(ctx, C['skl.pen_hold']), burn = penHas(s, '불타는 울타리') ? sec(ctx, C['skl.pen_burn_s']) : 0;
   run.pens.push({ pts, ids, n, x, y, t: 0, hold, burst: penHas(s, '터뜨리기') ? sec(ctx, C['skl.pen_burst_at']) : -1, end: Math.max(hold, burn), burn });
-  run.line = []; run.rest = sec(ctx, C['skl.pen_rest']); run.penWait = sec(ctx, 0.5);
+  run.line = []; run.rest = sec(ctx, C['skl.pen_rest'] * (penHas(s, '긴 줄') ? C['skl.pen_long_rest'] : 1)); run.penWait = sec(ctx, 0.5);
   s.pen.n += n; note(s, 'pen', { pts, n, x, y });
 }
 // 한꺼번에 터뜨리기: 많이 가둘수록 세다. 엘리트는 덜 받는다
 function burst(s, ctx, p, mobs) {
   const C = ctx.C, B = C['skl.pen_burst'], q = Math.min(1, B['처음'] + B['한 마리마다'] * (p.n - 1)), all = penHas(s, '통째 봉인') && p.n >= C['skl.pen_all'], out = []; let sealed = 0;
-  for (const m of mobs) { const at = [m.x, m.y]; drain(s, ctx, m, m.max * (m.elite ? q * B['엘리트'] : all ? 1 : q), '터뜨리기'); if (m.sealed || m.weak) { sealed++; out.push(at); } }
+  for (const m of mobs) { const at = [m.x, m.y]; drain(s, ctx, m, m.max * (m.elite ? q * (all ? C['skl.pen_all_elite'] : B['엘리트']) : all ? 1 : q), '터뜨리기'); if (m.sealed || m.weak) { sealed++; out.push(at); } }
   note(s, 'penBurst', { x: p.x, y: p.y, n: p.n, sealed, all });
   if (!penHas(s, '연쇄 터짐')) return;
   const K = C['skl.pen_chain'], hit = new Map();                // 안에서 봉인된 몹마다 한 번 더: 한 몹이 여러 번 휘말려도 몇 번까지만

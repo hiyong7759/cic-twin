@@ -30,6 +30,11 @@
  "cbt.heat_fast": 2.0,
  "cbt.heat_max": 100.0,
  "cbt.heat_per_hit": 25.0,
+ "cbt.hit_max": {
+  "엘리트": 0.3,
+  "잘 듣는 속성": 0.8,
+  "졸개": 0.6
+ },
  "cbt.infect_frac": 0.15,
  "cbt.infect_s": 3.0,
  "cbt.link_r": 4.0,
@@ -554,6 +559,7 @@
  },
  "skl.max_level": 10.0,
  "skl.pen_all": 4.0,
+ "skl.pen_all_elite": 0.5,
  "skl.pen_area": 5.0,
  "skl.pen_burn": 0.25,
  "skl.pen_burn_s": 4.0,
@@ -566,8 +572,8 @@
  "skl.pen_burst_at": 0.6,
  "skl.pen_chain": {
   "겹침": 3.0,
-  "몫": 0.2,
-  "반경": 2.4
+  "몫": 0.3,
+  "반경": 4.0
  },
  "skl.pen_edge": 2.0,
  "skl.pen_hold": 2.5,
@@ -575,6 +581,7 @@
  "skl.pen_learn": 40.0,
  "skl.pen_line": 6.0,
  "skl.pen_long": 1.5,
+ "skl.pen_long_rest": 0.4,
  "skl.pen_need": [
   4,
   14,

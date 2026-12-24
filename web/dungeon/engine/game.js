@@ -1246,6 +1246,9 @@ function hitFx(s, ctx, id, m, dmg, attr) {
 export const attrFit = (attr, trait) => (!attr ? 0 : D.TRAIT_ATTR[trait] === attr ? 1 : D.TRAIT_RESIST[trait] === attr ? -1 : 0);
 const attrMult = (ctx, attr, trait) => { const f = attrFit(attr, trait); return f > 0 ? ctx.C['cbt.weak_mult'] : f < 0 ? ctx.C['cbt.resist_mult'] : 1; };
 const openMult = (ctx, m) => (m.mode === 'tired' || m.mode === 'caught' ? ctx.C['cbt.open_mult'] : 1);   // 큰 동작 뒤 지쳐 멈춘 몹은 빈틈이라 더 아프다(RSH-07)
+// 한 번에 깎을 수 있는 몫(CBT-13). 왜: 큰 스킬 하나에 멀쩡하던 몹이 사라져 상성도 빈틈도 볼 일이 없었다(사용자 2026-12-23 "스킬이 한 번에 너무 데미지가 팍 들어가").
+//   작은 무리는 한 번에 쓸려도 된다. 나머지는 잘 듣는 속성이면 더, 빈틈이거나 가둬 두면 다 들어간다
+export const hitMax = (ctx, m, eff, open) => { const H = ctx.C['cbt.hit_max']; return open || m.type === '무리' && !m.elite && !m.boss ? Infinity : m.elite || m.boss ? H['엘리트'] : eff > 0 ? H['잘 듣는 속성'] : H['졸개']; };
 // 멈춤·꺼짐: 풀린 뒤 cbt.calm_s 초 동안은 다시 걸리지 않는다. 왜: 빠른 공격으로 계속 걸어 몹이 한 번도 움직이지 못했다
 function halt(s, ctx, m, k, t) { if (m.boss && k === 'stun' || m.free > s.t) return false; m.st[k] = sec(ctx, t); m.free = s.t + m.st[k] + sec(ctx, ctx.C['cbt.calm_s']); return true; }
 // 감전: 풀린 뒤 cbt.shock_calm 초 동안은 다시 걸리지 않고, 전기가 덜 듣는 몸은 아예 걸리지 않는다.
@@ -1256,6 +1259,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   const C = ctx.C, eff = attrFit(attr, m.trait), open = m.mode === 'tired' || m.mode === 'caught', raw = dmg * C['cbt.chain_dmg'];   // raw: 옮겨 가는 피해. 옮겨 간 몹의 상성은 그 몹이 따로 셈한다
   dmg *= attrMult(ctx, attr, m.trait) * openMult(ctx, m);
   if (m.mark > 0) dmg *= 1 + C['skl.job_mark']['피해'];   // 표시(스캐너 계열): 약점이 드러난 몹은 무엇에 맞든 더 아프다
+  dmg = Math.min(dmg, m.max * hitMax(ctx, m, eff, open));
   if (m.g) { const g = s.run.groups.find((x) => x.id === m.g); if (g && !g.chasing && !g.returning && !g.cleared) wake(s, g); }   // 멀리서 맞혀도 알아챈다(RFT-05)
   let react = null;
   const reveal = () => { if (!s.traitSeen.includes(m.kind)) { s.traitSeen.push(m.kind); note(s, 'reveal', { kind: m.kind, trait: m.trait }); } };
