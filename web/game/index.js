@@ -3,7 +3,14 @@
 // 규칙: RUN-12(IndexedDB cic-sim · run 하나 · 행동 목록 재생으로 이어하기) · RUN-13(기록) · RUN-03(과제).
 import * as E from "./engine/index.js";
 
-const J = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${r.status} ${u}`); return r.json(); });
+// 휴대폰 회선은 잠깐씩 끊긴다 → 세 번까지 다시 받는다. 그래도 안 되면 오류를 넘겨 boot.js 가 알린다
+export async function getJson(u, tries = 3) {
+  for (let i = 1; ; i++) {
+    try { const r = await fetch(u); if (!r.ok) throw new Error(`${r.status} ${u}`); return await r.json(); }
+    catch (e) { if (i >= tries) throw e; await new Promise((f) => setTimeout(f, 500 * i)); }
+  }
+}
+const J = getJson;
 
 // 판의 고정 자료. 블록·시작 상태는 지도 조각에서 만든 것(web/data/game, BLK-04)
 export async function loadData() {

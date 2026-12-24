@@ -12,6 +12,7 @@ import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
 import { createApp } from "./game/ui/app.js";
 import { createPace } from "./game/ui/pace.js";
+import { getJson } from "./game/index.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
@@ -40,7 +41,7 @@ Object.assign(sun.shadow.camera, { left: -2200, right: 2200, top: 2200, bottom: 
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
 scene.add(hemi, sun, sun.target);
 
-const index = await (await fetch("./data/tiles/index.json")).json();
+const index = await getJson("./data/tiles/index.json");
 const { width: W, depth: D, nx, ny, minH } = index;
 const Y = (h) => h - minH;
 
@@ -56,7 +57,7 @@ sky.setWeather("맑음"); sky.setSun(13.5);
 // 그늘진 벽이 갈색으로 죽지 않게 하늘빛을 올리고 땅에서 되비치는 빛을 밝게(SCN-06 「밝은 3D 미니어처」)
 hemi.intensity = 1.75; hemi.groundColor.set(0xe9e6f2); sun.intensity = 2.1; sun.color.set(0xfff4e0);
 scene.fog.near = 5000; scene.fog.far = 14000;
-await addOuterTerrain({ scene, Y, minH });
+await addOuterTerrain({ scene, Y, minH }).catch((e) => console.error("먼 산", e));   // 배경이라 없어도 판은 할 수 있다
 // 바닥 조각이 아직 안 온 자리: 하늘이 비쳐 구멍처럼 보이지 않게 같은 풀색 판을 맨 아래 깔아 둔다(SCN-11). 계절 색도 같이 간다
 const under = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial()), GRASS = new THREE.Color(0x7f9a5c);
 under.renderOrder = 1; /* 땅을 다 그린 뒤에 — 이미 땅이 있는 곳은 칠하지 않는다 */ under.position.y = -3; under.material.color.copy(GRASS).multiply(ground); scene.add(under);
@@ -119,6 +120,8 @@ function measure(dt) {                                                   // 움�
 }
 function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dprNow = 0; setDpr(LEVELS[quality.level].rest); touch(); }
 addEventListener("resize", resize); applyQuality(); resize();
+// 휴대폰은 다른 앱에 갔다 오면 그래픽 장치를 거두었다 돌려주기도 한다. 돌려받은 화면은 비어 있으므로 바뀐 것이 없어도 다시 그린다(그림자까지)
+canvas.addEventListener("webglcontextrestored", () => touch(300, true)); document.addEventListener("visibilitychange", () => { if (!document.hidden) touch(); });
 
 // ---------- 땅 높이: 조각의 고도 격자(h_*.bin)를 직접 읽는다(빛 쏘기보다 싸다) ----------
 let hitT = null;                                                           // 이어서 묻는 점은 거의 같은 조각이다 — 앞서 찾은 조각부터 본다

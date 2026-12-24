@@ -2,7 +2,7 @@
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
   coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
-  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · rough = 끊김·그래픽 초기화 같은 궂은 상황
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
 import json, os, subprocess, sys, time
@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -208,6 +208,23 @@ def late2(p):
     js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
     need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png")
     js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(300); need(any(c["st"] == "talk" for c in S(pg, "state.recruits")), "REC-02 제안하면 다음 달에 답이 온다"); b.close()
+
+def rough(p):
+    print("SCN-11 그래픽 장치를 돌려받음"); b, pg = page(p, 390, 780, "#task=t1&seed=5"); pg.evaluate("__sim.map.setQuality(0)"); pg.wait_for_function("!__sim.map.tiles.all.some((T) => T.gLoading || T.data === 1)"); pg.wait_for_timeout(3000)
+    n = pg.evaluate("""(async () => { const r = __sim.map.renderer, x = r.getContext().getExtension('WEBGL_lose_context'), wait = (ms) => new Promise((f) => setTimeout(f, ms)); x.loseContext(); await wait(800);
+      const f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; x.restoreContext(); await wait(2500); r.render = f; return n; })()"""); need(n > 0, f"SCN-11 다른 앱에 갔다 와도 지도가 빈 채로 남지 않는다 (다시 그림 {n})"); b.close()
+    print("SCN-11 못 여는 까닭을 알려 준다")
+    def broken(args, route=None):
+        b = p.chromium.launch(args=args); pg = b.new_page(viewport={"width": 390, "height": 780}); pg.set_default_timeout(60000)
+        if route: pg.route(*route)
+        pg.goto(URL); return b, pg
+    gl = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]; stop = lambda r: r.abort()
+    for what, args, route, word in (("3D 를 못 그리는 브라우저", ["--disable-gpu", "--disable-software-rasterizer", "--disable-3d-apis"], None, "3D"), ("자료를 못 받음", gl, ("**/blocks.json", stop), "끊겼"), ("코드를 못 받음", gl, ("**/game/ui/app.js", stop), "끊겼")):
+        b, pg = broken(args, route); pg.wait_for_selector("#boot.bad"); need(word in pg.inner_text("#boot") and vis(pg, "#boot button"), f"SCN-11 {what} → 까닭과 「다시 시도」"); b.close()
+    n = [0]
+    def twice(r): n[0] += 1; r.abort() if n[0] <= 2 else r.continue_()
+    b, pg = broken(gl, ("**/blocks.json", twice)); ready(pg); need(not pg.query_selector("#boot"), "SCN-11 잠깐 끊긴 것은 스스로 다시 받는다"); b.close()
+    b, pg = broken(gl, ("**/outer.json", stop)); ready(pg); need(not pg.query_selector("#boot"), "SCN-11 먼 배경을 못 받아도 판은 열린다"); b.close()
 
 def ending(p):
     print("SCR-07 올해 배수"); b, pg = resume(p, "agg", 390, 780, has_touch=True, is_mobile=True); x = "__sim.E.report(__sim.state).expected"
