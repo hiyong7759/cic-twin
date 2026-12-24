@@ -15,15 +15,25 @@ function keep(k, run, n) {
   for (const a of run.actions.slice(0, n)) G.step(r, a);
   got.add(k); writeFileSync(`${out}/${k}.json`, JSON.stringify(r));
 }
+// 자유 판의 마지막 달(연임 확인). 위 판들과 따로 굴린다 — 섞으면 다른 저장판이 다른 씨앗으로 바뀐다
+if (want.includes("free_last")) {
+  const run = G.createRun(data, { seed: 1, taskId: "free", unlocked: data.cards.map((c) => c.id) }), bot = bots.normal("tech");
+  G.step(run, { t: "plan", plan: bot.plan(run.state) }); G.step(run, { t: "deck", ids: bot.deck(run.state) });
+  while (run.state.month < 47 && run.state.phase !== "ended") {
+    if (run.state.phase === "yearEnd") { G.step(run, { t: "yearEnd", choices: bot.yearEnd?.(run.state) ?? {} }); continue; }
+    for (let i = 0; i < 8; i++) { const a = bot.next(run.state, i); if (!a || !E.commit(run.state, [a]).results[0].ok) break; G.step(run, { t: "commit", actions: [a] }); }
+    G.step(run, { t: "advance", how: 1 });
+  }
+  if (run.state.phase === "run") keep("free_last", run, run.actions.length);
+}
 for (let seed = 1; seed <= 20 && got.size < want.length; seed++) {
-  const free = !got.has("free_last") && want.includes("free_last"), run = G.createRun(data, { seed, taskId: free ? "free" : "std", unlocked: data.cards.map((c) => c.id) }), bot = bots.normal(["shop", "tech", "culture", "industry"][seed % 4]);
+  const run = G.createRun(data, { seed, taskId: "std", unlocked: data.cards.map((c) => c.id) }), bot = bots.normal(["shop", "tech", "culture", "industry"][seed % 4]);
   G.step(run, { t: "plan", plan: bot.plan(run.state) }); G.step(run, { t: "deck", ids: bot.deck(run.state) });
   for (let g = 0; run.state.phase !== "ended" && g < 400; g++) {
     if (run.state.phase === "yearEnd") { G.step(run, { t: "yearEnd", choices: bot.yearEnd?.(run.state) ?? {} }); continue; }
     const p = bot.picks?.(run.state, E.ctxOf(run.state)) ?? []; if (p.length) G.step(run, { t: "commit", actions: p });
     for (let i = 0; i < 8; i++) { const a = bot.next(run.state, i); if (!a || !E.commit(run.state, [a]).results[0].ok) break; G.step(run, { t: "commit", actions: [a] }); }
     const n = run.actions.length, m = run.state.month;
-    if (free) { if (m === 47) keep("free_last", run, n); if (m >= 47) break; G.step(run, { t: "advance", how: 1 }); continue; }   // 자유 판은 연임 확인에만 쓴다
     for (const c of run.state.chances) keep("has_" + c.kind, run, n);
     if (run.state.recruits.some((c) => c.st === "open")) keep("recruit_open", run, n);
     if (m === 11) keep("y1", run, n); if (m === 47) keep("last", run, n);

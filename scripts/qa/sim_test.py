@@ -243,7 +243,7 @@ def rough(p):
 
 def ending(p):
     print("SCR-07 올해 배수"); b, pg = resume(p, "agg", 390, 780, has_touch=True, is_mobile=True); x = "__sim.E.report(__sim.state).expected"
-    need(f"×{pg.evaluate(x + '.yearMult')}" == pg.inner_text(".ymult b") and pg.locator(".ymult i.ok").count() == pg.evaluate(f"Object.keys({x}.year).length"), f"SCR-07 올해 배수가 엔진 값과 같다 {pg.inner_text('.ymult b')}"); n = pg.locator(".ymult i.ok").count()
+    need(float(pg.inner_text(".ymult b")[1:]) == pg.evaluate(x + '.yearMult') and pg.locator(".ymult i.ok").count() == pg.evaluate(f"Object.keys({x}.year).length"), f"SCR-07 올해 배수가 엔진 값과 같다 {pg.inner_text('.ymult b')}"); n = pg.locator(".ymult i.ok").count()
     pg.tap(".ymult"); pg.wait_for_selector(".ymwin .win"); need(pg.locator(".ymrows > div").count() == 3 and "아직" in pg.inner_text(".ymrows"), "SCN-03 누르면 조건 셋의 상태와 채우는 법"); js(pg, '.ymwin [data-k="ok"]')
     js(pg, '[data-k="adv"]'); pg.wait_for_function("() => __sim.state.year.aggDeclared"); pg.wait_for_function("(n) => document.querySelectorAll('.ymult i.ok').length === n + 1", arg=n); need(True, "SCR-07 집적을 선언하면 바로 켜진다"); b.close()
     print("SCN-08 끝 화면"); b, pg = resume(p, "last", 390, 780, has_touch=True, is_mobile=True)
