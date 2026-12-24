@@ -4,7 +4,7 @@
 //       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
 // 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
 import { loadData, createRun, step, advanceMonths, restore, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
-import { h, ic, fmt, sgn, pct, ym, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND } from "./base.js";
+import { h, ic, fmt, sgn, pct, ym, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND, MULT_NAME, MULT_ICON } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
 import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
@@ -234,8 +234,29 @@ export async function createApp(map, data) {
     return out.sort((a, b) => a.p - b.p);
   }
   let feedAll = false;
+  // 올해 배수(SCR-07): 연말 점수에 곱해질 값을 한 해 내내 보여 준다. 새로 켜지면 살짝 반짝인다(SCN-08)
+  let chipWas = null;
+  function yearChip() {
+    const st = S(), x = E.report(st).expected, key = `${run.seed}:${st.year?.n}`, on = x.checks.filter((c) => c.st === "ok").map((c) => c.k), won = chipWas?.key === key ? on.filter((k) => !chipWas.on.includes(k)) : []; chipWas = { key, on };
+    const e = h(`<button class="ymult" title="올해 배수"><small>올해 배수</small><b class="num">×${x.yearMult.toFixed(x.yearMult % 1 ? 2 : 1).replace(/(\.\d)0$/, "$1")}</b>${x.checks.map((c) => `<i class="${c.st} ${won.includes(c.k) ? "won" : ""}">${ic(MULT_ICON[c.k])}</i>`).join("")}</button>`);
+    e.onclick = () => { audio.play("click"); yearWin(); };
+    if (won.length && !calm()) setTimeout(() => { const r = e.getBoundingClientRect(); if (r.width) { fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, "#ff7d94", 26); audio.play("good"); } }, 60);
+    return e;
+  }
+  function yearWin() {
+    const st = S(), R = E.report(st), left = 12 - (st.month % 12), floor = coef.get("judge.floor"), near = R.agg.filter((x) => !x.done).sort((x, y) => (x.need - x.size) - (y.need - y.size))[0];
+    const say = { ok: "성립", wait: "아직", lost: "놓침", none: "해당 없음" }, how = {
+      agg: (c) => (c.st === "ok" ? "올해 집적을 선언했어요" : near && near.size >= near.need ? `${TAG[near.tag]} ${near.size}/${near.need} · 다음 달에 선언돼요` : near ? `같은 부문을 이웃한 땅에 · 가장 가까운 것 ${TAG[near.tag]} ${near.size}/${near.need}` : "같은 부문을 이웃한 땅에 모으세요"),
+      supplyCtrl: (c) => (c.st === "ok" ? "연말까지 넘치게 짓지 않으면 지켜요" : "올해 넘치게 지은 달이 있어요. 내년에 다시"),
+      fillGap: (c) => (c.st === "none" ? "연초에 모자란 부문이 없었어요" : c.st === "ok" ? "연말까지 이대로면 받아요" : c.low.map((s) => `${SEC[s]} ${Math.floor(st.sector[s].fill * 100)}% → ${pct(floor)}`).join(" · ")) };   // 내림: 69.6% 를 70% 로 적으면 다 찬 것처럼 보인다
+    const el = win({ ribbon: `${ic("star")} 올해 배수 ×${R.expected.yearMult.toFixed(1)}<small>결산까지 ${left}개월</small>`, width: 460, cls: "ymwin",
+      body: `<p>연말 점수에 곱해지는 값이에요.</p><div class="ymrows">${R.expected.checks.map((c) => `<div class="${c.st}"><i>${ic(MULT_ICON[c.k])}</i><span><b>${MULT_NAME[c.k]}</b><small>${how[c.k](c)}</small></span><b class="num">×${c.m}</b><em>${say[c.st]}</em></div>`).join("")}</div>`,
+      foot: `<span class="grow"></span>${R.expected.checks.some((c) => c.k === "agg" && c.st === "wait") ? `<button class="gbtn white" data-k="agg">집적 보기</button>` : ""}<button class="gbtn" data-k="ok">알았다</button>` });
+    el.querySelector('[data-k="ok"]').onclick = () => { audio.play("click"); closeWin(); }; const g = el.querySelector('[data-k="agg"]'); if (g) g.onclick = () => { closeWin(); setLens("agg"); };
+  }
   function renderFeed() {
     const el = Q("feed"); el.innerHTML = ""; if (lens || pick || sel || !Q("vp").classList.contains("hidden")) return;
+    if (F("lens")) el.append(yearChip()); el.classList.toggle("ym", F("lens"));
     const list = bubbles(), n = feedAll ? list.length : 4;
     for (const b of list.slice(0, n)) { const e = h(`<button class="bubble p${b.p} ${b.on ? "" : "flat"} ${b.key && fresh(b.key) ? "fresh" : ""}" data-key="${b.key ?? ""}"><span class="bic" style="--c:${b.col}">${ic(b.icon)}</span><span><b>${b.t}</b>${b.s ? `<small>${b.s}</small>` : ""}</span></button>`); e.onclick = () => { if (b.key) met(b.key); if (b.on) { audio.play("click"); b.on(); } else render(); }; el.append(e); }
     if (list.length > 4) { const e = h(`<button class="morefeed">${feedAll ? "접기" : `+${list.length - 4}`}</button>`); e.onclick = () => { feedAll = !feedAll; renderFeed(); }; el.append(e); }

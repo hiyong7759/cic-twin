@@ -13,20 +13,22 @@ const FULL_TERM = 48; // 등급은 온 임기의 잣대라 짧은 과제의 기�
 const GRADES = ["SA", "A", "B", "C", "D"];
 const overMax = (state, coef) => Object.values(state.over).some((v) => v > coef.get("yearMult").supplyCtrlMax);
 
-// SCR-04 연차 배수 — 그 해 안에서 판정, 연말에 확정. 성립하는 것만 {이름: 값} 으로.
-export function yearMults(state, coef) {
-  const ym = coef.get("yearMult");
-  const out = {};
+// SCR-04 연차 배수 — 그 해 안에서 판정, 연말에 확정. 조건마다 지금 상태를 준다(SCR-07: 한 해 동안 미리 보인다).
+// st: ok = 지금 성립 · wait = 아직 할 수 있다 · lost = 올해는 놓쳤다 · none = 올해는 해당 없음. low = 하한선까지 채워야 할 부문
+export function yearChecks(state, coef) {
+  const ym = coef.get("yearMult"), out = [];
   // 집적효과: 그 해에 집적을 하나라도 선언
-  if (state.features.agg && state.year.aggDeclared) out.agg = ym.agg;
+  if (state.features.agg) out.push({ k: "agg", m: ym.agg, st: state.year.aggDeclared ? "ok" : "wait" });
   // 공급 조절: 그 해 12개월 동안 주거·상권·산업 어느 것도 공급과잉 > 상한인 달이 없음
-  if (state.year.overMonths === 0) out.supplyCtrl = ym.supplyCtrl;
+  out.push({ k: "supplyCtrl", m: ym.supplyCtrl, st: state.year.overMonths === 0 ? "ok" : "lost" });
   // 부족한 걸 채움: 연초에 하한선 아래였던 부문이 있었고, 연말에 그 부문이 전부 하한선 이상
   const floor = coef.get("judge.floor");
-  const low = Object.entries(state.year.startFill).filter(([, f]) => f < floor).map(([s]) => s);
-  if (low.length && low.every((s) => state.sector[s].fill >= floor)) out.fillGap = ym.fillGap;
+  const was = Object.entries(state.year.startFill).filter(([, f]) => f < floor).map(([s]) => s), low = was.filter((s) => state.sector[s].fill < floor);
+  out.push({ k: "fillGap", m: ym.fillGap, st: !was.length ? "none" : low.length ? "wait" : "ok", low });
   return out;
 }
+// 성립하는 것만 {이름: 값} 으로
+export const yearMults = (state, coef) => Object.fromEntries(yearChecks(state, coef).filter((c) => c.st === "ok").map((c) => [c.k, c.m]));
 
 // SCR-03 그 해 기본점수 = 완공 점수 합 + 도시 재고 점수 × 재고 몫 − 감점
 export function yearBase(state, coef) {

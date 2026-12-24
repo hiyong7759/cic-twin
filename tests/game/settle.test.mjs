@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ready, readyStd, open, data, coef, findParcel, build, runMonths, task } from "./helpers.mjs";
 import { makeCoef, advance, yearEnd, commit, stateHash, validate } from "../../web/game/engine/index.js";
-import { yearMults, yearBase, termMults, gradeOf, finish } from "../../web/game/engine/settle.js";
+import { yearMults, yearChecks, yearBase, termMults, gradeOf, finish } from "../../web/game/engine/settle.js";
 import { pledgeRate, evalGoals } from "../../web/game/engine/judge.js";
 import { buildTable, noticeMet } from "../../web/game/engine/events.js";
 import { ctxOf } from "../../web/game/engine/ctx.js";
@@ -133,6 +133,13 @@ test("PLN-06 재정비 구간은 구간 계획으로 따로 평가해 기간 가
   near(pledgeRate(s), (6 * 100 + 6 * 100) / 12);
   s.pledge[3] = { seg: 1, c: 10, w: { shop: 1 } };
   near(pledgeRate(s), (6 * 100 + 6 * 0) / 12);
+});
+
+test("SCR-07 연차 조건의 지금 상태: 성립 · 아직 · 놓침 · 해당 없음", () => {
+  const floor = coef.get("judge.floor"), at = (over, start, now, declared) => Object.fromEntries(yearChecks({ features: { agg: true }, sector: { edu: { fill: now } }, year: { overMonths: over, startFill: { edu: start }, aggDeclared: declared } }, coef).map((c) => [c.k, c.st]));
+  assert.deepEqual(at(0, floor - 0.1, floor - 0.05, false), { agg: "wait", supplyCtrl: "ok", fillGap: "wait" });
+  assert.deepEqual(at(1, floor - 0.1, floor, true), { agg: "ok", supplyCtrl: "lost", fillGap: "ok" });
+  assert.equal(at(0, floor, floor - 0.1, false).fillGap, "none");
 });
 
 test("SCR-04 연차 배수: 공급 조절(과잉 달 없음) ×1.5 · 부족한 걸 채움(연초 미달 → 연말 충족) ×1.5 · 집적은 꺼짐", () => {

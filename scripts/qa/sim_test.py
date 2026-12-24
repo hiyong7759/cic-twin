@@ -2,7 +2,7 @@
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
   coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
-  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
 import json, os, subprocess, sys, time
@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -208,6 +208,23 @@ def late2(p):
     js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
     need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png")
     js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(300); need(any(c["st"] == "talk" for c in S(pg, "state.recruits")), "REC-02 제안하면 다음 달에 답이 온다"); b.close()
+
+def ending(p):
+    print("SCR-07 올해 배수"); b, pg = resume(p, "agg", 390, 780, has_touch=True, is_mobile=True); x = "__sim.E.report(__sim.state).expected"
+    need(f"×{pg.evaluate(x + '.yearMult')}" == pg.inner_text(".ymult b") and pg.locator(".ymult i.ok").count() == pg.evaluate(f"Object.keys({x}.year).length"), f"SCR-07 올해 배수가 엔진 값과 같다 {pg.inner_text('.ymult b')}"); n = pg.locator(".ymult i.ok").count()
+    pg.tap(".ymult"); pg.wait_for_selector(".ymwin .win"); need(pg.locator(".ymrows > div").count() == 3 and "아직" in pg.inner_text(".ymrows"), "SCN-03 누르면 조건 셋의 상태와 채우는 법"); js(pg, '.ymwin [data-k="ok"]')
+    js(pg, '[data-k="adv"]'); pg.wait_for_function("() => __sim.state.year.aggDeclared"); pg.wait_for_function("(n) => document.querySelectorAll('.ymult i.ok').length === n + 1", arg=n); need(True, "SCR-07 집적을 선언하면 바로 켜진다"); b.close()
+    print("SCN-08 끝 화면"); b, pg = resume(p, "last", 390, 780, has_touch=True, is_mobile=True)
+    pg.evaluate("""() => { window.__covered = []; new MutationObserver((L) => { for (const m of L) for (const n of m.addedNodes) if (n.matches?.('[data-win], .pbwrap')) window.__covered.push(!!document.querySelector('.toast')); }).observe(document.getElementById('ui'), { childList: true }); }""")
+    for _ in range(120):
+        if pg.query_selector(".endwin"): break
+        pg.evaluate("""() => { const v = (e) => e.getBoundingClientRect().width > 1 && !e.disabled, q = (s) => [...document.querySelectorAll(s)].filter(v).at(-1);
+          (q('.pbskip') || q('[data-win] [data-k=ok]') || q('[data-win] [data-k=go]') || q('[data-win] .card, [data-win] .opt') || q('[data-k=adv]'))?.click(); }"""); pg.wait_for_timeout(500)
+    c = pg.evaluate("__covered"); need(len(c) > 0 and not any(c), f"SCN-08 창이 열릴 때 지난 달 알림이 덮고 있지 않다 {c}")
+    pg.wait_for_selector(".endwin .opened", timeout=60000); pg.wait_for_timeout(1500); pg.screenshot(path=f"{OUT}/21_end_phone.png")
+    hit = pg.evaluate("""() => { const r = (e) => e.getBoundingClientRect(), s = r(document.querySelector('.endwin .stamp')); return [...document.querySelectorAll('.endwin .years div, .endwin .mbig, .endwin .bigscore, .endwin .medals div')].filter((e) => { const x = r(e); return x.left < s.right && x.right > s.left && x.top < s.bottom && x.bottom > s.top; }).map((e) => e.textContent); }""")
+    need(not hit, f"SCN-08 등급 도장이 점수·메달을 가리지 않는다 {hit}"); need(pg.evaluate("(() => { const t = (s) => new Set([...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().top))).size; return t('.endwin .years > div') === 1 && t('.endwin .mbig') === 1; })()"), "SCN-09 연차 점수와 배수가 한 줄에 든다")
+    need(pg.evaluate("(() => { const o = document.querySelector('.endwin .opened').getBoundingClientRect(), f = document.querySelector('.endwin .foot').getBoundingClientRect(); return o.bottom <= f.top + 2; })()"), "SCN-08 새 카드·새 과제가 단추 뒤로 숨지 않는다"); b.close()
 
 def late3(p):
     print("MGM 주사위·퍼즐"); b, pg = resume(p, "has_dice"); n = len(S(pg, "state.year.mini")); pg.evaluate("document.querySelector('.chance.dice').parentNode.click()"); pg.wait_for_selector('[data-k="roll"]')

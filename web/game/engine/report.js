@@ -4,7 +4,7 @@ import { ctxOf } from "./ctx.js";
 import { felt, bucket } from "./fill.js";
 import { available, reserved, monthlyIncome, monthlyUpkeep, monthlyInterest, debtRatio } from "./money.js";
 import { occRatio } from "./pop.js";
-import { yearMults, termMults, yearBase } from "./settle.js";
+import { yearMults, yearChecks, termMults, yearBase } from "./settle.js";
 import { pledgeRate } from "./judge.js";
 import { clusters, aggNeed } from "./agg.js";
 import { mainGate } from "./main.js";
@@ -60,7 +60,7 @@ export function report(state) {
     head: { month: state.month, length: state.length, left: state.length - state.month }, supply, money, share, agg, main,
     pop: { ...state.pop, delta: H.length > 1 ? H[H.length - 1].night - H[H.length - 2].night : state.pop.night - state.pop0.night },
     projects: live.map((p) => ({ id: p.id, cardId: p.cardId, kind: p.kind, blockId: p.blockId, done: p.elapsed, months: p.months, total: p.total, monthly: p.total / p.months, stall: p.stall > 0 })),
-    expected: { year, term, yearMult: prod(year), termMult: prod(term), pledge: state.plan ? pledgeRate(state) : null, soFar, now, ifEndNow: (soFar + now) * prod(term) },
+    expected: { year, checks: yearChecks(state, coef), term, yearMult: prod(year), termMult: prod(term), pledge: state.plan ? pledgeRate(state) : null, soFar, now, ifEndNow: (soFar + now) * prod(term) },
     mods: modsOf(state, coef), warnings, advice,
   };
 }
