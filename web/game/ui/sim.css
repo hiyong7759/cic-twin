@@ -101,6 +101,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:25px;heigh
 .gate{display:grid;gap:5px}.gate div{display:flex;gap:7px;align-items:center;font-weight:700;color:var(--sub)}.gate .ok{color:#0b7345}
 .clist{display:grid;gap:7px;margin-top:6px}.cand{display:flex;gap:9px;align-items:center;text-align:left;border:2px solid #dfe6f4;background:#fff;border-radius:14px;padding:5px 9px;cursor:pointer}.cand small{display:block;color:var(--sub);font-weight:600}.cand.won{border-color:var(--ok);background:#e8faf1}.cand.talk{opacity:.65;cursor:default}.oart{width:48px;height:44px;flex:none;display:grid;place-items:center}
 /* 소식 */
+.speedwin{text-align:center}.speedwin small{color:var(--sub);line-height:1.6}.speedwin p{margin:4px 0 12px}
 /* 올해 배수(SCR-07) */
 .ymult{border:0;align-self:flex-end;display:flex;align-items:center;gap:5px;background:var(--panel);border-radius:999px;box-shadow:var(--sh);padding:5px 9px 5px 13px;cursor:pointer}.ymult small{color:var(--sub);font-weight:700;font-size:11.5px}.ymult b{color:#d92e63;font-size:16px;margin-right:3px}.ymult i{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#e6ebf5;color:#a3aec6;font-size:12px}
 .ymult i.ok,.ymrows .ok i{background:linear-gradient(180deg,#ff7d94,#d92e63);color:#fff}.ymult i.wait{box-shadow:inset 0 0 0 2px #ffb9c6;color:#e0718b;background:#fff}.ymult i.lost,.ymult i.none{opacity:.55}.ymult i.won{animation:slam .5s cubic-bezier(.2,1.7,.4,1)}

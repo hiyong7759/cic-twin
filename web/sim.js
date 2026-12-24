@@ -331,5 +331,5 @@ renderer.setAnimationLoop((t) => {
 
 initCredits(); bright();
 $("boot").remove(); rises = calm.matches ? null : [];
-const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
+const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, gpuName, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);

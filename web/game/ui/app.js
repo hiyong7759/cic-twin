@@ -615,6 +615,15 @@ export async function createApp(map, data) {
   // 검수 약속(scripts/qa/sim_test.py)
   window.__sim = { get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get sites() { return world.sites; }, get planned() { return world.planned; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
   const q = new URLSearchParams(location.hash.slice(1)); if (location.hash) history.replaceState(null, "", location.pathname);
-  if (LADDER.includes(q.get("task"))) brief(q.get("task"), +q.get("seed") || newSeed()); else if (+q.get("seed")) brief("t1", +q.get("seed")); else if (q.has("ladder")) ladder(); else home();
+  // 주소 끝에 #speed 를 붙여 열면 저절로 재고 크게 보여 준다(SCN-11) — 실제 기기 값은 그 기기에서만 나오므로, 링크 한 번으로 끝나게. 값은 어디에도 보내지 않는다
+  async function speedPage() {
+    map.orbit(false); map.flyTo(map.home[0], map.home[1], map.homeDist, 0); toast("이 기기의 속도를 재고 있어요", "time");
+    for (let i = 0; i < 40 && map.tiles.all.some((T) => T.gLoading || T.data === 1); i++) await new Promise((f) => setTimeout(f, 250));
+    const r = await map.speedTest(9000, 3000); if (!r) return home();
+    const el = win({ ribbon: `${ic("time")} 이 기기의 속도`, width: 420, cls: "speedwin", body: `<div class="bigscore num">${r.fps}</div><p>1초에 그리는 장수 · <b>${r.fps >= 50 ? "아주 부드러워요" : r.fps >= 28 ? "할 만해요" : "느려요"}</b></p><small class="num">가장 느릴 때 ${r.low}장 · 화질 ${["낮음", "보통", "높음"][r.level]} · 화면 ${innerWidth}×${innerHeight} (${devicePixelRatio}배)<br><span data-k="gpu"></span></small>`,
+      foot: `<button class="gbtn white" data-k="again">다시 재기</button><span class="grow"></span><button class="gbtn" data-k="go">게임하기${ic("play")}</button>` });
+    el.querySelector('[data-k="gpu"]').textContent = map.gpuName(); el.querySelector('[data-k="again"]').onclick = () => reopen("speed"); el.querySelector('[data-k="go"]').onclick = () => { closeWin(); home(); };
+  }
+  if (q.has("speed")) speedPage(); else if (LADDER.includes(q.get("task"))) brief(q.get("task"), +q.get("seed") || newSeed()); else if (+q.get("seed")) brief("t1", +q.get("seed")); else if (q.has("ladder")) ladder(); else home();
 }
 createApp.loadData = loadData;

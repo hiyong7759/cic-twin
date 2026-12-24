@@ -213,6 +213,8 @@ def rough(p):
     print("SCN-11 그래픽 장치를 돌려받음"); b, pg = page(p, 390, 780, "#task=t1&seed=5"); pg.evaluate("__sim.map.setQuality(0)"); pg.wait_for_function("!__sim.map.tiles.all.some((T) => T.gLoading || T.data === 1)"); pg.wait_for_timeout(3000)
     n = pg.evaluate("""(async () => { const r = __sim.map.renderer, x = r.getContext().getExtension('WEBGL_lose_context'), wait = (ms) => new Promise((f) => setTimeout(f, ms)); x.loseContext(); await wait(800);
       const f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; x.restoreContext(); await wait(2500); r.render = f; return n; })()"""); need(n > 0, f"SCN-11 다른 앱에 갔다 와도 지도가 빈 채로 남지 않는다 (다시 그림 {n})"); b.close()
+    b, pg = page(p, 390, 780, "#speed"); pg.wait_for_selector(".speedwin .bigscore", timeout=60000); pg.wait_for_timeout(500); pg.screenshot(path=f"{OUT}/22_speed.png"); need(int(pg.inner_text(".speedwin .bigscore")) > 0 and "화질" in pg.inner_text(".speedwin"), f"SCN-11 #speed 로 열면 저절로 재서 보여 준다 ({pg.inner_text('.speedwin .bigscore')}장)")
+    js(pg, '.speedwin [data-k="go"]'); pg.wait_for_selector('[data-k="start"], .title'); need(not vis(pg, ".speedwin .win"), "SCN-11 재고 나면 바로 게임으로"); b.close()
     print("SCN-11 못 여는 까닭을 알려 준다")
     def broken(args, route=None):
         b = p.chromium.launch(args=args); pg = b.new_page(viewport={"width": 390, "height": 780}); pg.set_default_timeout(60000)
