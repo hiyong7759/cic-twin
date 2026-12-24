@@ -357,7 +357,9 @@ def flat(p):
     out = lambda sel: pg.evaluate("""(sel) => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 2 || r.left < -2 || r.bottom > innerHeight + 2 || r.top < -2); }).map(e => e.className)""", sel)
     need(not out(".win"), "SCN-09 눕혀도 부임 창이 화면 안"); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".coach"); pg.wait_for_timeout(700); js(pg, '.coach [data-c="next"]')
     for t in ["①", "②", "③", "④", "⑤"]:                                              # 상자가 눌러야 할 땅을 덮어 더 나아가지 못하던 곳
-        pg.wait_for_function("t => document.querySelector('.coach .ctext b')?.textContent.startsWith(t)", arg=t, timeout=30000); pg.wait_for_timeout(900)
+        try: pg.wait_for_function("t => document.querySelector('.coach .ctext b')?.textContent.startsWith(t)", arg=t, timeout=30000)
+        except Exception: print("    멈춘 때", r, pg.evaluate("[document.querySelector('.coach')?.innerText, document.querySelector('.cfocus')?.style.cssText, document.querySelector('.toast')?.textContent, !!document.querySelector('.hand .pick'), __sim.busy, __sim.ghost, document.querySelector('[data-win]')?.className, __sim.map.camera.position.toArray().map(Math.round)]")); raise
+        pg.wait_for_timeout(900)
         lap = pg.evaluate("(() => { const a = document.querySelector('.cfocus').getBoundingClientRect(), b = document.querySelector('.coach').getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; })()")
         need(not lap and not out(".coach"), f"SCN-12 {t} 따라 하기 상자가 누를 곳을 덮지 않는다"); t == "③" and pg.screenshot(path=f"{OUT}/23_flat.png"); r = pg.locator(".cfocus").bounding_box(); pg.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
     pg.wait_for_function("document.querySelector('.coach .ctext b')?.textContent.startsWith('이제')", timeout=30000); need(S(pg, "state.month") == 1, "SCN-12 눕혀도 따라 하기로 한 달이 지난다"); js(pg, '.coach [data-c="next"]')
@@ -365,6 +367,9 @@ def flat(p):
     b, pg = resume(p, "y1", W, H, has_touch=True, is_mobile=True); pg.wait_for_timeout(500)
     hid = pg.evaluate("[...document.querySelectorAll('.lensb, .rbtn, .adv')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)"); need(not hid, f"SCN-09 눕혀도 단추를 다 누를 수 있다 {hid}")
     js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(300); need(pg.locator(".lenspanel").bounding_box()["height"] > 250 and not out(".lenspanel"), "SCN-04 눕혀도 렌즈 설명이 보인다"); js(pg, '.lensb[data-l="money"]')
+    js(pg, '.hand .card[data-id="villa"], .hand .card.k-build'); pg.wait_for_timeout(900); at = pg.evaluate("__sim.blockScreen(__sim.bestBlock().id)")
+    road = pg.evaluate("""([x0, y0]) => { const m = __sim.map, id = m.blockAt(x0, y0)?.id; for (let k = 0; k < 24; k++) for (let r = 4; r < 160; r += 2) { const x = x0 + r * Math.cos(k * Math.PI / 12), y = y0 + r * Math.sin(k * Math.PI / 12), b = m.blockAt(x, y); if (b?.id === id) continue; if (!b && document.elementFromPoint(x, y) === m.canvas) return [x, y]; break; } return null; }""", at)
+    pg.mouse.click(*road); pg.wait_for_timeout(500); need(vis(pg, ".vp"), f"SCN-09 도로에 살짝 걸려도 곁의 땅이 골라진다 {[round(v) for v in road]}"); js(pg, '.hand .card.pick'); pg.wait_for_timeout(300)
     js(pg, '[data-k="adv"]'); pg.wait_for_selector(".pbwrap", timeout=60000); box = lambda: pg.evaluate("(() => { const r = document.querySelector('.pbpanel').getBoundingClientRect(); return [r.top, r.bottom, document.querySelector('.pbview').getBoundingClientRect().height].map(Math.round); })()"); first = box()
     pg.wait_for_function("document.querySelector('.pbpanel').getAnimations().every((a) => a.playState === 'finished')", timeout=30000); now = box()   # 창이 튀어 오르는 동안 재면 아래로 처져 있다
     need(now[2] > 280 and now[0] >= 0 and now[1] <= H, f"MGM-05 눕혀도 핀볼 판이 크다 (뜨는 중 {first} → 다 뜬 뒤 {now})"); pg.screenshot(path=f"{OUT}/24_flatball.png"); js(pg, ".pbskip")

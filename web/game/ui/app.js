@@ -365,13 +365,21 @@ export async function createApp(map, data) {
   }
   addEventListener("pointerup", (e) => {
     const d = down; down = null; if (!d || e.target !== map.canvas || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 7 || !usable()) return;
-    Q("menu").classList.add("hidden"); const b = map.blockAt(e.clientX, e.clientY);
-    if (pick && heat) { if (b && heat.has(b.id)) choose(b); else if (b) { toast("이 블록에는 놓을 자리가 없다", "warn"); audio.play("undo"); } return; }
+    Q("menu").classList.add("hidden"); let b = map.blockAt(e.clientX, e.clientY);
+    if (pick && heat) {
+      if (!b || !heat.has(b.id)) b = coach.aim(e.clientX, e.clientY) ?? nearSpot(e.clientX, e.clientY, b ? [16] : [16, 30]) ?? b;
+      else b = coach.aim(e.clientX, e.clientY) ?? b;
+      if (b && heat.has(b.id)) choose(b); else if (b) { toast("이 블록에는 놓을 자리가 없다", "warn"); audio.play("undo"); } return; }
     if (pick) return cancelPick();
     if (lens) return setLens(null);
     if (!b || sel?.id === b.id) { sel = null; Q("vp").classList.add("hidden"); render(); return; }
     sel = b; audio.play("click"); blockPanel(b); render();
   });
+  // 손가락은 굵다: 도로나 옆 땅에 살짝 걸리면 바로 곁의 지을 수 있는 땅으로 친다(SCN-09). 못 짓는 땅 한가운데를 누른 것은 그대로 둔다
+  function nearSpot(x, y, reach) {
+    for (const r of reach) for (let k = 0; k < 8; k++) { const b = map.blockAt(x + r * Math.cos((k * Math.PI) / 4), y + r * Math.sin((k * Math.PI) / 4)); if (b && heat.has(b.id)) return b; }
+    return null;
+  }
   function choose(b, count = null) { sel = b; opt = { ...opt, ix: 0, ...(count ? { count } : {}) }; const a = actionAt(b); if (!a) return; audio.play("drop"); showValue(a); render(); if (innerHeight <= 500) { const q = map.screenOf(b.centroid[0], b.centroid[1], 0); if (!q || q[0] > innerWidth - 330) map.flyTo(...b.centroid, 1100); } else if (innerWidth <= 700) map.flyTo(b.centroid[0], b.centroid[1] - 120, 1100); }
 
   // ---------- 블록 살펴보기: 지금 있는 것 · 빈 자리 · 내 건물 철거(PRJ-09) ----------

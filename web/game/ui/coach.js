@@ -75,19 +75,22 @@ export function createCoach(a) {
   // ================= 첫 과제 따라 하기 =================
   const Q = (k) => ui.querySelector(`[data-hud] [data-k="${k}"]`), stagedN = () => a.staged().length, vpOpen = () => !!Q("vp") && !Q("vp").classList.contains("hidden");
   const blockRect = (id) => { const p = id && world.near(id); return p ? { left: p[0] - 46, top: p[1] - 40, right: p[0] + 46, bottom: p[1] + 40, width: 92, height: 80 } : null; };
+  let mark2 = null;                                                          // 따라 하기 ②에서 짚은 땅
+  /** 「표시된 땅」 동그라미 안을 눌렀으면 그 땅 — 지도가 움직이는 중에 눌러도 옆 땅이 잡히지 않게(SCN-12) */
+  const aim = (x, y) => { const r = mark2 && steps && focus?.style.display !== "none" && focus.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? mark2 : null; };
   async function tutorial() {
     let block = null, m0 = a.S().month; const cardId = recommend("housing", 6)?.id ?? a.S().deck[0], cardAt = () => ui.querySelector(`.hand .card[data-id="${cardId}"]`), name = cardName(a.card(cardId));
     const lost = () => (!a.pick() && !stagedN() ? 1 : null);
     const skipped = await run([
       { title: "안녕하세요, 시장님!", text: () => `1년 동안 <b>주거를 ${pct(E.taskNum(coef, a.goals().bronze[0].v))}</b>까지 채우면 합격이에요. 지금은 ${pct(a.S().sector.housing.fill)}, 집이 모자란 상태예요.`, target: () => Q("res")?.querySelector(".gl"), next: "시작해요" },
       { title: "① 카드 고르기", text: `<b>${name}</b> 카드를 누르세요. 카드 왼쪽 위 숫자가 짓는 비용이에요.`, enter: () => cardAt()?.scrollIntoView({ inline: "center", block: "nearest" }), target: cardAt, until: () => !!a.pick(), pad: 10 },
-      { title: "② 땅 고르기", text: `<b>표시된 땅</b>을 누르세요.<br>어두운 땅은 못 지어요. <b class="ok">초록</b>은 점수를 더 받고 <b class="bad">빨강</b>은 덜 받아요.`, enter: () => { block = a.bestBlock(); if (block) map.flyTo(...block.centroid, 1250, 600); }, target: () => blockRect(block?.id), round: true, light: true, until: () => vpOpen() && !!a.sel(), back: lost },
-      { title: "③ 계획에 넣기", text: "비용과 걸리는 달수, 충족률이 얼마나 오르는지 보고 넣으세요.", light: true, beside: () => Q("vp"), target: () => Q("vp")?.querySelector('[data-k="add"]'), until: () => stagedN() > 0, back: () => (!vpOpen() ? (a.pick() ? 2 : lost()) : null) },
+      { title: "② 땅 고르기", text: `<b>표시된 땅</b>을 누르세요.<br>어두운 땅은 못 지어요. <b class="ok">초록</b>은 점수를 더 받고 <b class="bad">빨강</b>은 덜 받아요.`, enter: () => { block = mark2 = a.bestBlock(); if (block) map.flyTo(...block.centroid, 1250, 600); }, target: () => blockRect(block?.id), round: true, light: true, until: () => vpOpen() && !!a.sel(), back: lost },
+      { title: "③ 계획에 넣기", text: "비용과 걸리는 달수, 충족률이 얼마나 오르는지 보고 넣으세요.", enter: () => (mark2 = null), light: true, beside: () => Q("vp"), target: () => Q("vp")?.querySelector('[data-k="add"]'), until: () => stagedN() > 0, back: () => (!vpOpen() ? (a.pick() ? 2 : lost()) : null) },
       { title: "④ 확정", text: "확정하면 돈이 나가고 <b>공사가 시작</b>돼요. 여러 채를 넣고 한 번에 확정해도 돼요.", target: () => Q("commit"), until: () => a.S().projects.length > 0, back: lost },
       { title: "⑤ 진행", text: "<b>한 달</b>이 지나가요. 공사가 끝나야 충족률이 올라요. 기다리는 동안 또 지어도 돼요.", target: () => Q("adv"), until: () => a.S().month > m0 && !a.busy() },
       { title: "이제 혼자 할 수 있어요", text: "막히면 <b>「지금 할 일」</b>을 보세요. 오른쪽 단추를 누르면 추천대로 해 드려요.", enter: () => mark("basic"), guide: true, target: () => Q("guide"), next: "좋아요" },
     ]);
-    if (skipped) mark("basic"); refresh();
+    mark2 = null; if (skipped) mark("basic"); refresh();
   }
   /** 한 달 화면에 들어올 때 */
   async function entered() {
@@ -209,5 +212,5 @@ export function createCoach(a) {
     ].find(([k, f]) => !t[k] && f())?.[0];
     if (k) { tipMonth = st.month; hint(k); }
   }
-  return { entered, hint, refresh, noticeNew, stop: () => steps && finish(true), get active() { return !!steps; }, reset: () => { a.profile().tut = {}; a.profile().help = true; a.save(); } };
+  return { entered, hint, refresh, noticeNew, aim, stop: () => steps && finish(true), get active() { return !!steps; }, reset: () => { a.profile().tut = {}; a.profile().help = true; a.save(); } };
 }
