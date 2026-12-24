@@ -798,7 +798,7 @@ function handleFx(fx) {
       case 'phase2': SFX.elite(); toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': SFX.dodge(); num(state.runner.x, state.runner.y, '피함'); break;
       case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e', false, 'me');   // 내가 맞은 피해 숫자(붉은색, 크게)
- if (isRush(state)) lost(HIT_SAID[f.src] || f.src, f.v);   // 무엇에 얼마나 맞았는지(RSH-10)
+ if (isRush(state)) lost(HIT_SAID[f.act] || HIT_SAID[f.src] || f.src, f.v);   // 무엇에 얼마나 맞았는지(RSH-10)
  const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); if (f.x !== undefined) hitFrom(f); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
       case 'noMana': SFX.no(); replay($('#manaOrb'), 'no'); toast('마나가 모자라다'); break;
       case 'flaskEmpty': { const n = f.k === 0 ? '체력' : '마나', on = state.runner.heal?.some((h) => h.k === f.k); if (!on) SFX.no(); replay($('#flask' + f.k), 'no'); toast(on ? `${n} 물약이 아직 듣는 중이다` : `${n} 물약이 비었다 — 몹을 봉인하면 찬다`); break; }
@@ -1090,7 +1090,8 @@ const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} 
 // 힘 단계 칸 다섯. next = 고르면 켜질 칸이 깜빡인다
 const stagePips = (st, next) => el('span', { class: 'pips' }, Array.from({ length: STAGES }, (_, k) => el('i', { class: k < st ? 'has' : next && k === st ? 'new' : '' })));
 // 맞은 까닭(RSH-10): 체력 구슬 위에 「누구에게 얼마」를 두 줄까지. 사용자 2026-12-24 "피가 왜 다는지 잘 모르겠고 안 보여. 내가 맞는 건지도"
-const HIT_SAID = { 무리: '무리에게 물림', 추격: '추격이 덮침', '날아온 탄': '날아온 탄에 맞음', 돌진: '돌진에 받힘', '엘리트 추격의 내려치기': '엘리트가 내려침', '위험한 바닥': '위험한 바닥을 밟음' };
+const HIT_SAID = { 무리: '무리에게 물림', 추격: '추격이 덮침', '날아온 탄': '날아온 탄에 맞음', 돌진: '돌진에 받힘', '위험한 바닥': '위험한 바닥을 밟음',
+  '떼로 달리기': '무리가 떼로 달려듦', 조여들기: '무리가 조여듦', '되돌아 덮치기': '추격이 되돌아 덮침', 할퀴기: '추격이 할큄', '따라 떨구기': '떨어진 것에 맞음', '튕겨 달리기': '튕겨 온 돌진에 받힘', '발 구르기': '돌진의 발 구르기', 내려치기: '엘리트가 내려침', '안팎 치기': '엘리트의 안팎 치기', '십자 치기': '엘리트의 십자 치기' };   // 공격 이름(RSH-11)이 있으면 그것부터
 function lost(text, v) {
   const box = $('#lost'), last = box.lastElementChild; if (last?.dataset.t === text && performance.now() - last.at < 2200) { last.v += v; last.at = performance.now(); last.lastChild.textContent = '-' + Math.max(1, Math.round(last.v)); clearTimeout(last.off); last.off = setTimeout(() => last.remove(), 2600); replay(last, 'hop'); }
   else { while (box.childElementCount > 1) box.firstChild.remove(); const e = el('div', {}, el('span', {}, text), el('b', {}, '-' + Math.max(1, Math.round(v)))); e.dataset.t = text; e.v = v; e.at = performance.now(); e.off = setTimeout(() => e.remove(), 2600); box.append(e); }

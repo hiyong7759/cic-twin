@@ -1407,7 +1407,7 @@ export function hurtRunner(s, ctx, dmg, attr, src, from) {   // from: 때린 것
   // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
   const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
   R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
-  note(s, 'hurt', from ? { v: dmg, attr, src, x: from.x, y: from.y } : { v: dmg, attr, src });
+  note(s, 'hurt', from ? { v: dmg, attr, src, act: from.act, x: from.x, y: from.y } : { v: dmg, attr, src });   // act = 어떤 공격에 맞았는지(RSH-11)
 }
 function statusTick(s, ctx, b, isRunner) {
   const st = b.st;
@@ -1437,9 +1437,12 @@ function shotsTick(s, ctx, mobs) {
   }
   s.cb.shots = keep;
 }
-function inTele(t, x, y, pad) {
+export function inTele(t, x, y, pad) {
   if (t.kind === 'circle') return len(x - t.x, y - t.y) < t.r + pad;
-  const px = x - t.x, py = y - t.y, along = px * t.dx + py * t.dy, side = Math.abs(px * t.dy - py * t.dx);
+  const px = x - t.x, py = y - t.y;
+  if (t.kind === 'ring') { const d = len(px, py); return d < t.r + pad && d > t.r0 - pad; }                 // 고리: 바짝 붙으면 안전하다(RSH-11)
+  if (t.kind === 'cone') { const d = len(px, py); return d < t.r + pad && px * t.dx + py * t.dy > d * t.cos - pad * 0.8; }   // 부채꼴: 뒤나 옆은 안전하다
+  const along = px * t.dx + py * t.dy, side = Math.abs(px * t.dy - py * t.dx);
   return along > -pad && along < t.l + pad && side < t.w / 2 + pad;
 }
 function teleTick(s, ctx, mobs) {
@@ -1451,12 +1454,12 @@ function teleTick(s, ctx, mobs) {
     if (inside) t.wasIn = true;
     if (--t.t > 0) { keep.push(t); continue; }
     // 터지는 순간: 안에 있으면 맞고, 들어갔다 빠져나왔으면 「피한 예고」(SKL-02, 같은 공격은 한 번)
-    if (inside && t.dmg > 0) hurtRunner(s, ctx, t.dmg, t.attr, t.by || (own ? srcOf(own) + '의 내려치기' : '범위 공격'), { x: t.x, y: t.y });
-    else if (t.wasIn && !inside) { addAct(s, ctx, '피한 예고', 1); grow(s, ctx, '피하기', 1); note(s, 'dodge', { x: R.x, y: R.y }); }
+    if (inside && t.dmg > 0) hurtRunner(s, ctx, t.dmg, t.attr, t.by || (own ? srcOf(own) + '의 내려치기' : '범위 공격'), { x: t.both ? own?.x ?? t.x : t.x, y: t.both ? own?.y ?? t.y : t.y, act: t.act });
+    else if (t.wasIn && !inside && !t.more) { addAct(s, ctx, '피한 예고', 1); grow(s, ctx, '피하기', 1); note(s, 'dodge', { x: R.x, y: R.y }); }
     if (t.kind === 'line' && t.dmg === 0) {   // 돌진 줄: 맞았는지는 돌진하는 몸이 판정. 피함만 여기서 센다
       const m = mobs.find((x) => x.id === t.src); if (m) m._lineIn = inside;
     }
-    note(s, 'boom', { kind: t.kind, x: t.x, y: t.y, r: t.r });
+    note(s, 'boom', { kind: t.kind, x: t.x, y: t.y, r: t.r, r0: t.r0, dx: t.dx, dy: t.dy, l: t.l, w: t.w, cos: t.cos, hit: t.dmg > 0 });
   }
   s.cb.tele = keep;
 }

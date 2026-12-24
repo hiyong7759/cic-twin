@@ -182,7 +182,11 @@ export class Vfx {
   // 러너가 맞음(RSH-10): 붉은 충격과 조각. 때린 쪽에서 밀려오듯 튄다
   ouch(x, y, f) { const c = 0xff2a3c, a = f.x === undefined ? 0 : Math.atan2(y - f.y, x - f.x); this.bit(FLARE, [x, y, 1.1], [0, 0, 0], 0.12, 2, 0xffffff); this.bit(FLARE, [x, y, 1.1], [0, 0, 0], 0.26, 2.8, c); this.mark(WAVE, x, y, 2.4, 2.4, 0.35, c, { from: 0.2, k: 1.2 }); this.spray(x, y, 1.1, 22, 9, c, { dir: a, wide: 0.9, up: 4, life: 0.45, size: 0.07 }); }
   // 예고가 끝나 때린 자리: 붉은 물결 한 번. 노란 고리로 남기지 않는다 — 새 예고로 보인다(RSH-10)
-  slam(f) { const r = f.r || 2, c = 0xff3a2a; this.mark(WAVE, f.x, f.y, r, r, 0.22, c, { from: 0.5, k: 0.9 }); this.spray(f.x, f.y, 0.2, r > 2 ? 26 : 9, r * 3, c, { r: r * 0.7, up: 3, life: 0.35, size: 0.06 }); }
+  slam(f) { const c = 0xff3a2a;
+    if (f.kind === 'line' && !f.hit) return this.spray(f.x, f.y, 0.2, 5, 4, c, { r: 0.4, up: 2, life: 0.25, size: 0.05 });   // 달려들기의 시작: 발밑만 튄다
+    if (f.kind === 'line') { for (let i = 0; i < 7; i++) this.spray(f.x + f.dx * f.l * (i + 0.5) / 7, f.y + f.dy * f.l * (i + 0.5) / 7, 0.2, 7, 4, c, { r: f.w * 0.4, up: 5, life: 0.4, size: 0.06 }); this.mark(STRIPE, f.x + f.dx * f.l / 2, f.y + f.dy * f.l / 2, f.w / 2, f.l / 2, 0.3, c, { rot: Math.atan2(-f.dx, f.dy), k: 0.9 }); return; }
+    if (f.kind === 'cone') { const a = Math.atan2(f.dy, f.dx), w = Math.acos(f.cos); for (let i = 0; i < 3; i++) this.spray(f.x + f.dx * f.r * (0.35 + i * 0.25), f.y + f.dy * f.r * (0.35 + i * 0.25), 0.5, 9, 9, c, { dir: a, wide: w, up: 2, life: 0.3, size: 0.06, wait: i * 0.03 }); return; }
+    const r = f.r || 2; this.mark(WAVE, f.x, f.y, r, r, f.r0 ? 0.34 : 0.22, c, { from: f.r0 ? f.r0 / r : 0.5, k: 0.9 }); this.spray(f.x, f.y, 0.2, r > 2 ? 26 : 9, r * 3, c, { r: r * 0.7, up: 3, life: 0.35, size: 0.06 }); }
   // 가두기(SKL-17): 줄이 이어진 순간 — 줄을 따라 불티가 솟는다. pull 이면 둘레에서 가운데로 빛이 빨려 든다
   pen(f, pull) {
     const c = 0x2fe0ff, P = f.pts, step = Math.max(1, Math.floor(P.length / 26)); this.mark(GLOW, f.x, f.y, 5, 5, 0.4, c, { k: 0.9 });

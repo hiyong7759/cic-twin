@@ -6,6 +6,7 @@ import { makeCtx, newGame, step, advance, landOf, mobsOf, skillCd, maxHp, castSi
 import { doorFront, fitOf, fitRatio, rushEdge, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { penTry } from '../../web/dungeon/engine/pen.js';
 import { TRAIT_ATTR, TRAIT_RESIST, PEN_TREE } from '../../web/dungeon/engine/data.js';
+import { dodge } from './dodge.mjs';
 import { len } from '../../web/dungeon/engine/core.js';
 const J = (f) => JSON.parse(fs.readFileSync(new URL('../../web/dungeon/data/' + f, import.meta.url)));
 const coef = J('coef.json'); for (const a of process.argv.slice(3)) { const [k, v] = a.split('='); if (!(k in coef)) throw new Error('없는 계수 ' + k); coef[k] = JSON.parse(v); }   // 고치기 전에 값만 바꿔 재 보기
@@ -16,6 +17,9 @@ const BUILDS = { 처음: [0, 0, []], '1등급 뒤': [0, 3, [['휩쓸기', 1], ['
   끝까지: [2, 5, [['휩쓸기', 10], ['반격막', 9], ['디지털 비', 7]], 18, 1, [['레인메이커', 3], ['실드', 2]]], '다 키움': [2, 5, [['씨앗비', 10], ['전력망', 10], ['중계 사슬', 10], ['데이터', 10], ['휩쓸기', 10]], 40, 1, [['레인메이커', 4], ['아카이버', 4], ['하드와이어', 4], ['링커', 4], ['브로드캐스터', 4], ['클라우드 시더', 3], ['그리드 위버', 3], ['릴레이', 3]]] };
 // FAM=충격: 팔 계열을 바꿔 재기(기본 공격 마무리가 계열마다 달라 치우치지 않는지)
 const PEN = process.env.PEN === undefined ? null : +process.env.PEN;   // PEN=<수>: 가두기 나무에서 익힌 수(0 = 없음)
+const EYES = process.env.EYES === undefined ? null : +(process.env.EYES || 0.3);   // EYES=0.3: 예고가 뜨고 이만큼 뒤부터 걸어서 비키는 손, MISS=0.33: 셋에 하나는 놓침(RSH-11). 사람에 가까운 기준은 EYES=0.45 MISS=0.35
+const ACTS = {};   // 몹이 어떤 공격을 몇 번 했는지(ACTS=1 이면 끝에 보여 준다)
+let PENON = null;   // 가두기 나무에서 이것만 익힌 러너(PENS 로 잴 때)
 let ring = null; const RING = +(process.env.RING || 3.5), LOOP = !!process.env.LOOP;   // LOOP=1: 몹 둘레를 돌며 가두는 손(SKL-17)
 const CHIP = process.env.CHIP;   // CHIP=맞음|틀림: 팔 칩의 상성까지 재기. 비우면 칩 없음
 export function begin(seed, tier, build, force = {}) {   // force: { attr, trait } 건물 몹, chip 팔 칩 속성
@@ -23,7 +27,7 @@ export function begin(seed, tier, build, force = {}) {   // force: { attr, trait
   for (const k of ['arm', 'skin']) { s.gear[k].grade = g; s.gear[k].up = up; } for (const [id, l] of L) { s.skills[id] = sk(l); s.equipped.push(id); }
   s.grow = {}; for (const k of GROW) s.grow[k] = act * ctx.C['skl.grow_unit'][k]; for (const [j, q] of jobs) s.jobs[j] = q; if (build === '다 키움') s.rank = 5;
   const p = s.places.find((q) => q.tier === tier); [s.runner.x, s.runner.y] = doorFront(p); if (force.trait) { p.attr = force.attr; p.trait = force.trait; }
-  { const T = PEN_TREE.map((q) => q.id), k = PEN ?? Math.max(0, tier * 2 - 2); s.pen = { n: k ? ctx.C['skl.pen_need'][k - 2] || 0 : 0, on: T.slice(0, k), walk: 0 }; }   // 가두기 나무(SKL-17): 등급마다 둘씩 더 익힌 러너
+  { const T = PEN_TREE.map((q) => q.id), k = PEN ?? Math.max(0, tier * 2 - 2); s.pen = { n: k ? ctx.C['skl.pen_need'][k - 2] || 0 : 0, on: T.slice(0, k), walk: 0 }; if (PENON) s.pen = { n: 0, on: [...PENON], walk: PENON.length ? 0 : -1e9 }; }   // 가두기 나무(SKL-17): 등급마다 둘씩 더 익힌 러너
   if (force.chip) { s.chips.push({ id: 'cx', attr: force.chip }); s.gear.arm.chips = ['cx']; }
   if (CHIP) { const T = p.trait || '쇠 몸', a = CHIP === '맞음' ? TRAIT_ATTR[T] : TRAIT_RESIST[T]; s.chips.push({ id: 'cx', attr: a }); s.gear.arm.chips = ['cx']; if (know) s.knowledge.push(a + '#1'); }
   const fit = `${fitOf(s, ctx, tier)}(${fitRatio(s, ctx, tier).toFixed(2)})`;
@@ -46,7 +50,7 @@ function hand(s, good) {
     if (!ring || !s.run.line.length || s.t - ring.t > 130) ring = near6.length < 2 ? null : (() => { let cx = near6.reduce((q, m) => q + m.x, 0) / near6.length, cy = near6.reduce((q, m) => q + m.y, 0) / near6.length, d = len(cx - R.x, cy - R.y) || 1; const r = RING; cx = R.x + (cx - R.x) / d * r; cy = R.y + (cy - R.y) / d * r; return { cx: Math.max(e + r - H.w / 2, Math.min(H.w / 2 - e - r, cx)), cy: Math.max(e + r - H.h / 2, Math.min(H.h / 2 - e - r, cy)), r, t: s.t }; })();
     if (ring) { const dx = R.x - ring.cx, dy = R.y - ring.cy, d = len(dx, dy) || 1, k = Math.max(-1, Math.min(1, (ring.r - d) / 1.5)); x = dx / d * k - dy / d; y = dy / d * k + dx / d; const T = penTry(s, ctx, 4); if (T) { x = T.pts[0][0] - R.x; y = T.pts[0][1] - R.y; } const l = len(x, y) || 1; x /= l; y /= l; }
   } else ring = null;
-  if (!good) { x *= 0.25; y *= 0.25; }
+  if (!good) { x *= 0.25; y *= 0.25; } else if (EYES !== null) { const w = dodge(s, ctx, EYES, +(process.env.MISS || 0)); if (w) [x, y] = w; }
   const n = mobs.filter((m) => len(m.x - R.x, m.y - R.y) < 6).length, id = s.equipped.find((q) => reaches(s, q, mobs) && (!OWN || OWN.includes(q)) && !(R.cds[q] > 0) && R.mp >= ctx.skills[q]['마나'] && n >= 3) || '기본 공격';
   const inp = { x, y, ax: near ? near.x : R.x + 1, ay: near ? near.y : R.y, auto: true, cast: near && nd < 11 ? id : null };
   if (good && n > 9 && R.roll <= 0 && s.t % 24 === 0) inp.dodge = true;
@@ -55,7 +59,7 @@ function hand(s, good) {
 }
 export function run(seed, tier, build, good, force) {
   let [s, fit] = begin(seed, tier, build, force), peak = 0, late = 0, ln = 0, flasks = 0, pens = 0, caught = 0; const hits = {}, big = [];
-  while (s.run.phase !== 'loot' && !s.run.dead) { if (s.run.phase === 'pick') s = step(s, { t: 'grow', i: s.run.cards[0].node ? 0 : Math.max(0, OWN ? s.run.cards.findIndex((c) => OWN.includes(c.id)) : HOW ? pickHow(s.run.cards) : 0) }, ctx); { const inp = hand(s, good); if (inp.flask === 0) flasks++; s = advance(s, [inp], ctx); } for (const f of s.fx) if (f.k === 'hit') hits[f.id] = (hits[f.id] || 0) + 1; else if (f.k === 'pen') { pens++; caught += f.n; } peak = Math.max(peak, s.cb.mobs.length); if (s.run.time * ctx.dt > 65) { late += s.cb.mobs.length; ln++; } }
+  while (s.run.phase !== 'loot' && !s.run.dead) { if (s.run.phase === 'pick') s = step(s, { t: 'grow', i: s.run.cards[0].node ? 0 : Math.max(0, OWN ? s.run.cards.findIndex((c) => OWN.includes(c.id)) : HOW ? pickHow(s.run.cards) : 0) }, ctx); { const inp = hand(s, good); if (inp.flask === 0) flasks++; s = advance(s, [inp], ctx); if (process.env.ACTS) for (const m of s.cb.mobs) if (m.act && m.did !== m._d) { m._d = m.did; const k = (m.elite ? '엘리트' : m.type) + ' ' + m.act; ACTS[k] = (ACTS[k] || 0) + 1; } } for (const f of s.fx) if (f.k === 'hit') hits[f.id] = (hits[f.id] || 0) + 1; else if (f.k === 'pen') { pens++; caught += f.n; } peak = Math.max(peak, s.cb.mobs.length); if (s.run.time * ctx.dt > 65) { late += s.cb.mobs.length; ln++; } }
   const gave = s.run.gave || {}, all = Object.values(gave).reduce((q, w) => q + w, 0) || 1; return { share: Object.fromEntries(Object.entries(gave).map(([k, v]) => [k, v / all])), fit, attr: s.run.attr, trait: s.run.trait, pens, caught, live: !s.run.dead, t: s.run.time * ctx.dt, seals: s.run.seals, hp: Math.max(0, s.runner.hp) / maxHp(s, ctx) * 100, flasks, hits: Object.values(hits).reduce((a, b) => a + b, 0) / Math.max(1, s.run.seals), took: Object.values(s.run.took || {}).reduce((a, b) => a + b, 0) / maxHp(s, ctx) * 100, peak, late: ln ? late / ln : 0, acts: s.acts['처치:날'] || 0, drops: s.ground.filter((d) => d.where === 'rift').length, by: s.run.dead ? s.lastHit?.src : '' };
 }
 if (process.env.BY) {   // BY=<등급>: 건물 속성·몹 성질마다 버티는 비율(장비 두 단계) — 이름표와 상관없이 갈리는 것이 있는지
@@ -71,6 +75,11 @@ if (process.env.SKILLS) {   // SKILLS=<등급>: 스킬 하나만 숙련 5로 끼
   const T = +process.env.SKILLS; console.log(`스킬(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`); const L = ['없음', ...Object.keys(ctx.skills).filter((k) => k !== '기본 공격' && ctx.skills[k]['모양'] !== '덮어쓰기')];
   for (const id of L) { OWN = [id]; BUILDS._ = [1, 3, id === '없음' ? [] : [[id, 5]], 5]; line(id, Array.from({ length: N }, (_, i) => run('s' + i, T, '_', true))); } process.exit(0);
 }
+if (process.env.PENS) {   // PENS=<등급>: 가두기 나무의 갈래마다 견준다 — 고르는 것마다 값을 하는지. LOOP=1 과 함께 쓴다
+  const T = +process.env.PENS, bd = process.env.BD || ['처음', '1등급 뒤', '마법', '희귀', '끝까지'][T - 1], P = '가두기'; ctx.C['skl.pen_need'] = ctx.C['skl.pen_need'].map(() => 1e9);
+  console.log(`가두기 나무(${bd}, ${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫(줄 앞은 가둔 번과 한 번에 가둔 마리)`);
+  for (const on of [[], [P], [P, '모으기'], [P, '터뜨리기'], [P, '긴 줄'], [P, '모으기', '한 몸'], [P, '터뜨리기', '연쇄 터짐'], [P, '긴 줄', '불타는 울타리'], [P, '모으기', '터뜨리기'], [P, '모으기', '한 몸', '터뜨리기', '연쇄 터짐'], [P, '모으기', '한 몸', '터뜨리기', '연쇄 터짐', '통째 봉인'], PEN_TREE.map((q) => q.id)]) { PENON = on; ring = null; const g = Array.from({ length: N }, (_, i) => run('p' + i, T, bd, true)); process.stdout.write(`${(g.reduce((a, r) => a + r.pens, 0) / N).toFixed(1)}번 ${(g.reduce((a, r) => a + r.caught, 0) / Math.max(1, g.reduce((a, r) => a + r.pens, 0))).toFixed(1)}마리 | `); line(on.length ? on.slice(1).join('+') || '가두기만' : '없음', g); } process.exit(0);
+}
 if (process.env.FIT) {   // FIT=<등급>: 몹 성질 넷 × 팔 칩 다섯(없음 포함) — 상성이 실제로 얼마나 가르는지, 성질끼리 어려움이 치우치지 않는지
   const T = +process.env.FIT; console.log(`몹/칩(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`);
   for (const [trait, attr] of [['쇠 몸', '전기'], ['드러난 회로', '물'], ['냉각 약함', '열'], ['연결됨', '바이러스']]) for (const chip of [null, '전기', '물', '열', '바이러스']) line(`${trait}/${chip || '없음'}${chip === TRAIT_ATTR[trait] ? ' ▲' : chip === TRAIT_RESIST[trait] ? ' ▼' : ''}`, Array.from({ length: N }, (_, i) => run('f' + i, T, process.env.BD || '1등급 뒤', true, { attr, trait, chip }))); process.exit(0);
@@ -84,3 +93,4 @@ for (const bd of Object.keys(BUILDS).filter((k) => !only || k === only)) for (le
   const live = g.filter((r) => r.live), dead = g.filter((r) => !r.live);
   if (N) console.log(`${bd} | ${t} | ${g[0].fit} | ${Math.round(live.length / N * 100)}% / ${Math.round(w.filter((r) => r.live).length / w.length * 100)}% | ${avg(dead, (r) => r.t)}초 ${[...new Set(dead.map((r) => r.by))].join('·')} | ${avg(g, (r) => r.seals)} | ${avg(live, (r) => r.hp)} | ${avg(g, (r) => r.flasks * 10) / 10} | ${avg(g, (r) => r.took)} | ${avg(g, (r) => r.hits * 10) / 10} | ${avg(live, (r) => r.late)}/${avg(g, (r) => r.peak)} | ${avg(g, (r) => r.drops * 10) / 10} | ${avg(g, (r) => r.pens * 10) / 10}/${avg(g, (r) => r.caught)}`);
 }
+if (process.env.ACTS) console.log('공격마다 판당 몇 번:', Object.entries(ACTS).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / N / 1.5).toFixed(1)}`).join(' · '));

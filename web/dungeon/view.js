@@ -13,6 +13,7 @@ import { SIDE, setFoe } from './rim.js';
 import { holoize, holoTime } from './holo.js';
 import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift } from './engine/game.js';
 import { isRush, rushPlan, rushEdge, fitOf, RUSH_ROOM } from './engine/rush.js';
+import { aimRays } from './engine/moves.js';
 import { PLACE_NAME } from './engine/data.js';
 import { Doors, RushRoom, RoomBoxes, PLACE_COLOR, borrow } from './place.js';
 import { RunnerAnim } from './runner_anim.js';
@@ -215,6 +216,11 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   else if (vC.y < 1.5) { float y = vP.y * 0.5 + 0.5, x = abs(vP.x), tip = 1.0 - x * 0.5 * vC.z; if (y > tip) discard; float in1 = step(y, k * tip), rim = max(smoothstep(0.86, 0.90, x), smoothstep(0.05, 0.03, (tip - y) / max(vC.z, 0.05) * 0.5)), chev = step(0.5, fract((y + x * 0.5 * vC.z) / max(vC.z, 0.05) * 0.8));
     a = 0.14 + in1 * (0.26 + 0.14 * chev); c = mix(core, edge, rim); a = max(a, rim * 0.9); }
   else if (vC.y < 2.5) { float y = vP.y * 0.5 + 0.5, x = abs(vP.x), f = smoothstep(1.0, 0.75, y); a = (smoothstep(1.0, 0.8, x) * 0.16 + smoothstep(1.0 - k * 0.98, 1.05 - k, 1.0 - x) * 0.4) * f; c = mix(core, edge, 0.25); }
+  else if (vC.y > 3.5 && vC.y < 4.5) { float r = length(vP), aa = fwidth(r), q = (r - vC.z) / (1.0 - vC.z); if (r > 1.0 || r < vC.z) discard; float in1 = smoothstep(k + aa * 2.0, k - aa * 2.0, q), rim = max(smoothstep(0.93, 0.95, r), smoothstep(vC.z + 0.035, vC.z + 0.015, r)), front = smoothstep(0.12, 0.0, abs(q - k)) * step(q, k + aa);   // 고리: 안에서 밖으로 차오른다. 비어 있는 가운데가 안전한 자리
+    a = 0.16 + in1 * 0.32 + front * 0.3; c = mix(core, edge, max(rim, front * 0.7)); a = max(a, rim * 0.95); }
+  else if (vC.y > 4.5 && vC.y < 5.5) { float r = length(vP), aa = fwidth(r), g = r > 0.001 ? vP.y / r : 1.0; if (r > 1.0 || g < vC.z) discard; float away = r * sin(acos(clamp(vC.z, -1.0, 1.0)) - acos(clamp(g, -1.0, 1.0))), in1 = smoothstep(k + aa, k - aa, r), rim = max(smoothstep(0.92, 0.95, r), smoothstep(0.045, 0.02, away)), claw = step(0.62, fract(acos(clamp(g, -1.0, 1.0)) * 4.0 + 0.3)) * in1;   // 부채꼴: 앞만 위험하다
+    a = 0.16 + in1 * 0.28 + claw * 0.12; c = mix(core, edge, rim); a = max(a, rim * 0.95); }
+  else if (vC.y > 5.5) { float x = abs(vP.x), y = abs(vP.y), in1 = step(x, k), rim = max(smoothstep(0.86, 0.90, x), smoothstep(0.985, 0.99, y)); a = 0.14 + in1 * 0.36; c = mix(core, edge, rim); a = max(a, rim * 0.9); }   // 십자: 가운데 줄에서 양옆으로 차오른다
   else { float y = vP.y * 0.5 + 0.5, x = abs(vP.x); a = pow(max(0.0, 1.0 - x), 1.4) * y * y * 0.75; last = 0.0; }
   c = mix(c, vec3(1.0, 0.9, 0.55), last * (a > 0.8 ? 0.9 : 0.25)); gl_FragColor = vec4(c * (a > 0.8 ? 1.0 + last * 0.5 : 1.0), a); }` }), 96).renderOrder = 2;
     mk('box', new THREE.BoxGeometry(0.8, 0.6, 0.6), glow(0xffc04a), 64);
@@ -409,9 +415,9 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x, b.y, 1), Q.identity(), S.setScalar(b.r * 2.3))); im.setColorAt(i, C.setHex(SIDE.hot).multiplyScalar(1.6)); }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // 바닥 예고(CBT-05·RSH-10): 원·줄, 원거리가 겨누는 줄, 날아오는 탄이 지나온 자리
-    { const im = this.instances.tele, col = new THREE.Color(); let n = 0; const put = (x, y, w, l, dx, dy, k, kind, mid) => { if (n > 95) return; Q.setFromEuler(new THREE.Euler(0, Math.atan2(-dx, dy), 0)); im.setMatrixAt(n, M.compose(V(x + dx * l * mid, y + dy * l * mid, 0.05 + n * 0.0004), Q, S.set(w / 2, 1, l / 2))); im.setColorAt(n++, col.setRGB(k, kind, w / l)); };
-      for (const e of s.cb.tele) { const k = Math.min(1, 1 - (e.t - a) / (e.T || ctx.C['cbt.telegraph_s'] / ctx.dt)); if (e.kind === 'circle') put(e.x, e.y, e.r * 2, e.r * 2, 0, 1, k, 0, 0); else put(e.x, e.y, e.w, e.l, e.dx, e.dy, k, 1, 0.5); }
-      if (rush) { const T = ctx.C['rsh.shooter']['겨눔 초'] / ctx.dt; for (const m of mobsOf(s)) if (m.mode === 'aim' && !m.weak) put(m.x, m.y, 1, Math.min(m.range, 14), m.dx, m.dy, Math.min(1, 1 - (m.timer - a) / T), 2, 0.5); }
+    { const im = this.instances.tele, col = new THREE.Color(); let n = 0; const put = (x, y, w, l, dx, dy, k, kind, mid, more = w / l) => { if (n > 95) return; Q.setFromEuler(new THREE.Euler(0, Math.atan2(-dx, dy), 0)); im.setMatrixAt(n, M.compose(V(x + dx * l * mid, y + dy * l * mid, 0.05 + n * 0.0004), Q, S.set(w / 2, 1, l / 2))); im.setColorAt(n++, col.setRGB(k, kind, more)); };
+      for (const e of s.cb.tele) { const k = Math.min(1, 1 - (e.t - a) / (e.T || ctx.C['cbt.telegraph_s'] / ctx.dt)); if (e.kind === 'circle') put(e.x, e.y, e.r * 2, e.r * 2, 0, 1, k, 0, 0); else if (e.kind === 'ring') put(e.x, e.y, e.r * 2, e.r * 2, 0, 1, k, 4, 0, e.r0 / e.r); else if (e.kind === 'cone') put(e.x, e.y, e.r * 2, e.r * 2, e.dx, e.dy, k, 5, 0, e.cos); else if (e.both) put(e.x, e.y, e.w, e.l, e.dx, e.dy, k, 6, 0.5); else put(e.x, e.y, e.w, e.l, e.dx, e.dy, k, 1, 0.5); }
+      if (rush) { const T = ctx.C['rsh.shooter']['겨눔 초'] / ctx.dt; for (const m of mobsOf(s)) if (m.mode === 'aim' && !m.weak) for (const [ax, ay] of aimRays(m, ctx)) put(m.x, m.y, 1, Math.min(m.range, 14), ax, ay, Math.min(1, 1 - (m.timer - a) / T), 2, 0.5); }
       for (const b of s.cb.shots) { const v = Math.hypot(b.vx, b.vy) || 1; put(b.x, b.y, 0.9, 2.6, b.vx / v, b.vy / v, 0, 3, -0.42); }
       im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     this.fxv.update(dt, bx, by, rh); this.fxv.areas(s.cb.areas, ctx);   // 싸움 효과와 바닥에 남은 장판(vfx.js)

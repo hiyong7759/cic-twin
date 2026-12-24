@@ -88,7 +88,7 @@ export const SFX = {
     play(k, { ...at(f), g: (n ? 0.5 : big ? 0.7 : 1) * (0.82 + Math.random() * 0.3), late: n * 0.017, vary: 0.08, send: k === 'hit' ? 0.1 : 0.2 }); if (!n && free('elHit', f.eff < 0 ? 0.7 : 0.42)) el(f.attr, { ...at(f), g: f.eff < 0 ? 0.2 : f.eff > 0 ? 0.6 : 0.4, late: 0.008, vary: 0.12 });
   },
   chain: (f) => { if (free('chain', 0.05)) play('chain', { x: f.x1, y: f.y1, g: 0.8, vary: 0.12 }); },   // 옮겨 붙음
-  boom: (f) => { if (free('boom', 0.09)) play('boom', { ...at(f), g: f ? Math.min(1, 0.45 + (f.r || 2) * 0.14) : 1, send: 0.35 }); },   // 예고한 바닥이 터짐
+  boom: (f) => { if (f?.kind === 'line' && !f.hit) return; if (f?.kind === 'cone') { if (free('claw', 0.1)) play('claw', { ...at(f), send: 0.15 }); return; } if (f?.kind === 'ring') { if (free('quake', 0.2)) play('quake', { ...at(f), send: 0.35, deep: true }); return; } if (free('boom', 0.09)) play('boom', { ...at(f), g: f ? Math.min(1, 0.45 + (f.r || 2) * 0.14) : 1, send: 0.35 }); },   // 예고한 바닥이 터짐
   hurt: () => { if (free('hurt', 0.16)) { play('hurt', { deep: true, send: 0.12 }); duck(0.6, 0.12); } },
   roll: () => { if (free('roll', 0.2)) play('roll', { send: 0.08 }); }, dodge: () => { if (free('dodge', 0.25)) play('dodge', { send: 0.3 }); },
   flask: (k = 0) => { if (free('flask', 0.3)) play('flask', { i: k, deep: true }); },
@@ -144,8 +144,10 @@ function place(w, again) {
 }
 // ── 듣는 귀 ── 규칙 엔진이 따로 알리지 않는 것(걸음, 몹의 예고, 낮은 체력)을 상태를 보고 튼다. 틱마다 한 번
 // 몹이 하려는 일이 바뀐 순간의 소리. 겨눔·예고·내지름은 규칙의 상태에서 안다. 가까이 온 것만으로는 소리를 내지 않는다 — 소리가 나면 곧 때린다는 뜻이어야 피할 수 있다(RSH-10)
+// 공격마다 다른 예고 소리(RSH-11): 떼가 부르는 소리, 떨어지는 휘파람, 힘을 모으는 울림
+const cue = (name, gap, o) => (m) => { if (free(name, gap)) play(name, { ...at(m), ...o }); }, VOICE = { '떼로 달리기': cue('call', 0.5, { send: 0.2 }), 조여들기: cue('call', 0.5, { send: 0.2 }), '따라 떨구기': cue('drop', 0.3, { send: 0.25 }), '발 구르기': cue('stomp', 0.3, { send: 0.25, deep: true }) };
 function voice(m, k, was) {
-  if (k === 'windup') (m.elite ? SFX.slamUp : m.type === '돌진' ? SFX.rev : SFX.warn)(m); else if (k === 'aim') SFX.aim(m); else if (k === 'dash') (m.type === '돌진' ? SFX.ram : m.type === '추격' ? SFX.dive : SFX.dash)(m);
+  if (k === 'windup' && VOICE[m.act]) VOICE[m.act](m); else if (k === 'windup') (m.elite ? SFX.slamUp : m.type === '돌진' ? SFX.rev : SFX.warn)(m); else if (k === 'aim') SFX.aim(m); else if (k === 'dash') (m.type === '돌진' ? SFX.ram : m.type === '추격' ? SFX.dive : SFX.dash)(m);
   else if (was === 'aim') SFX.mshot(m); else if (was === 'windup' && !m.elite) (m.type === '원거리' ? SFX.mshot : m.type === '무리' ? SFX.skit : SFX.dash)(m);
 }
 let px = 0, py = 0, walked = 0, modes = new Map(), beatAt = 0;

@@ -8,6 +8,7 @@ import * as D from './data.js';
 import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 import { stageOf } from './stage.js';
 import { penTick, penReset, penPick } from './pen.js';
+import { MOVES, movesOpen, nextMove, packMove, clawAt, pounceAt, shootAt, aimRays, chargeAt, stompAt, bigAt, windupTick, dashTick } from './moves.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -143,40 +144,40 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
     moveBody(s, ctx, m, vx / l * spd * q, vy / l * spd * q, m.r); if (len(m.x - x, m.y - y) < spd * q * 0.4) m.turn = -w;
   };
   // 덤빌 차례: 한꺼번에 덤비는 수를 묶어 예고가 겹치지 않게 한다. 예고 없이 닿기만 해서 아픈 몹은 없다(RSH-10)
-  const turn1 = () => s.cb.mobs.filter((q) => (q.mode === 'windup' || q.mode === 'aim' || q.mode === 'dash') && !q.elite && !q.weak).length < C['rsh.at_once'][third(s, ctx)];
+  const busy = () => s.cb.mobs.filter((q) => (q.mode === 'windup' || q.mode === 'aim' || q.mode === 'dash') && !q.elite && !q.weak), herd = (L) => L.some((q) => q.type === '무리' && q.act !== '물기');
+  const turn1 = () => { const L = busy(); return !herd(L) && L.length < C['rsh.at_once'][third(s, ctx)]; }, alone = () => busy().length <= third(s, ctx);   // 떼로 덤비는 동안은 다른 몹이 끼어들지 않고, 떼는 덤비는 몹이 거의 없을 때만 나선다
   if (m.mode === 'caught') return;   // 울타리에 갇혔다: 풀릴 때까지 아무것도 못 한다(SKL-17)
   if (m.mode === 'tired') { if (--m.timer <= 0) m.mode = 'chase'; return; }
-  if (m.mode === 'dash') {
-    const st = C['cbt.dash_speed'] * dt, x = m.x, y = m.y; moveBody(s, ctx, m, m.dx * st, m.dy * st, m.r); m.timer -= st;
-    if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
-    if (m.timer <= 0 || len(m.x - x, m.y - y) < st * 0.3) { m.mode = 'tired'; m.timer = sec(ctx, C[m.type === '추격' ? 'rsh.hunter' : 'rsh.charger']['지침 초']); m.cd = m.cdMax; } return;
-  }
-  if (m.mode === 'windup') { if (--m.timer <= 0) { if (m.elite) { m.mode = 'tired'; m.timer = sec(ctx, C['rsh.slam']['지침 초']); m.cd = m.cdMax; } else if (m.type === '무리') { m.mode = 'chase'; m.cd = m.cdMax; m.away = sec(ctx, C['rsh.swarm']['물러남 초']); } else { m.mode = 'dash'; m.timer = m.run || m.range * 1.3; m.hitOnce = false; } } return; }
+  if (m.mode === 'dash') return dashTick(s, ctx, m);
+  if (m.mode === 'windup') return windupTick(s, ctx, m);
   if (m.mode === 'aim') {
     if (m.timer > sec(ctx, C['rsh.shooter']['굳힘 초'])) { m.dx = ux; m.dy = uy; }   // 쏘기 조금 전부터는 방향을 굳힌다 — 그때 옆으로 걸으면 빗나간다
-    if (--m.timer <= 0) { m.mode = 'chase'; m.cd = m.cdMax; s.cb.shots.push({ x: m.x, y: m.y, vx: m.dx * C['rsh.shot_speed'], vy: m.dy * C['rsh.shot_speed'], r: C['cbt.shot_r'], dmg: m.dmg, attr: m.attr, t: sec(ctx, m.range * 1.5 / C['rsh.shot_speed']) }); }
+    if (--m.timer <= 0) { m.mode = 'chase'; m.cd = m.cdMax; for (const [x, y] of aimRays(m, ctx)) s.cb.shots.push({ x: m.x, y: m.y, vx: x * C['rsh.shot_speed'], vy: y * C['rsh.shot_speed'], r: C['cbt.shot_r'], dmg: m.dmg, attr: m.attr, t: sec(ctx, m.range * 1.5 / C['rsh.shot_speed']) }); }
     return;
   }
   if (hidden) return;
-  if (m.elite) {                                 // 엘리트: 천천히 곧장 다가와 크게 내려친다
+  const act = nextMove(s, ctx, m);   // 이번에 할 공격(RSH-11)
+  if (m.elite) {                                 // 엘리트: 천천히 곧장 다가와 크게 친다
     const P = C['rsh.slam'];
-    if (d < P['반경 m'] * 0.8 && m.cd <= 0) { m.mode = 'windup'; m.timer = sec(ctx, C['cbt.telegraph_s']); addTele(s, ctx, { kind: 'circle', x: m.x, y: m.y, r: P['반경 m'], t: m.timer, dmg: m.dmg * P['피해 배'], attr: m.attr, src: m.id }); return; }
+    if (d < P['반경 m'] * (act === '십자 치기' ? 1.5 : 0.8) && m.cd <= 0) return bigAt(s, ctx, m, ux, uy, act);
     if (d > 1.8) go(R.x, R.y, 1); return;
   }
   if (m.type === '원거리') {
     const P = C['rsh.shooter'], see = !blocked(s, ctx, m.x, m.y, R.x, R.y);
-    if (see && d <= m.range && m.cd <= 0 && turn1()) { m.mode = 'aim'; m.timer = sec(ctx, P['겨눔 초']); m.dx = ux; m.dy = uy; return; }
+    if (see && d <= m.range && m.cd <= 0 && turn1()) return shootAt(s, ctx, m, ux, uy, act);
     if (!see || d > P['거리 m'] + 4) go(R.x, R.y, 1.2); else around(P['거리 m'], P['도는 배']); return;
   }
   if (m.type === '돌진') {
     const P = C['rsh.charger'];
-    if (d < m.range && m.cd <= 0 && turn1() && !blocked(s, ctx, m.x, m.y, R.x, R.y)) { m.mode = 'windup'; m.timer = sec(ctx, C['cbt.telegraph_s']); m.dx = ux; m.dy = uy; addTele(s, ctx, { kind: 'line', x: m.x, y: m.y, dx: ux, dy: uy, l: m.range * 1.3, w: m.r * 2 + C['cbt.runner_r'] * 2, t: m.timer, dmg: 0, src: m.id, follow: true }); return; }
+    if (act === '발 구르기' && m.cd <= 0) { if (d < C['rsh.stomp']['다가오는 m'] && turn1()) return stompAt(s, ctx, m); go(R.x, R.y, 1.5); return; }   // 바짝 다가와 발을 구른다
+    if (d < m.range && m.cd <= 0 && turn1() && !blocked(s, ctx, m.x, m.y, R.x, R.y)) return chargeAt(s, ctx, m, ux, uy, act);
     if (d > m.range) go(R.x, R.y, 1.4); else around(P['거리 m'], P['도는 배']); return;
   }
   if (m.type === '추격') {                       // 추격: 러너가 가는 앞쪽 옆으로 돌아가다가 가까워지면 덮치고, 그대로 지나쳐 다시 돈다
     const P = C['rsh.hunter'];
     if (d < P['덮치는 m']) {   // 웅크리며 짧은 줄을 긋고, 그 줄로만 덮친다. 옆으로 비키면 지나가서 잠깐 지친다
-      if (m.cd <= 0 && turn1() && !blocked(s, ctx, m.x, m.y, R.x, R.y)) { m.mode = 'windup'; m.timer = sec(ctx, P['웅크림 초']); m.dx = ux; m.dy = uy; m.run = d + P['지나침 m']; addTele(s, ctx, { kind: 'line', x: m.x, y: m.y, dx: ux, dy: uy, l: m.run, w: m.r * 2 + C['cbt.runner_r'], t: m.timer, dmg: 0, src: m.id, follow: true }); return; }
+      if (act === '할퀴기' && m.cd <= 0) { if (d < C['rsh.claw']['다가오는 m'] && turn1()) return clawAt(s, ctx, m, ux, uy); go(R.x, R.y, 1.2); return; }
+      if (m.cd <= 0 && turn1() && !blocked(s, ctx, m.x, m.y, R.x, R.y)) return pounceAt(s, ctx, m, d, ux, uy, act);
       around(P['덮치는 m'] - 0.6, 0.8); return;
     }
     const w = P['옆 m'] * side * Math.min(1, (d - P['덮치는 m']) / 5); go(R.x + s.run.v[0] * P['앞지름 초'] - uy * w, R.y + s.run.v[1] * P['앞지름 초'] + ux * w, 1.15); return;
@@ -184,9 +185,14 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
   // 무리: 한 떼가 박자를 맞춰 뛰다 멈추고, 뱀처럼 구불거리며 다가와 둘레에 벌려 선 뒤 한꺼번에 덤빈다
   const P = C['rsh.swarm'], beat = P['뛰는 초'] + P['쉬는 초'], b = (T + m.pack * 0.37) % beat, run = b < P['뛰는 초'], turn = Math.floor((T + m.pack * 0.37) / beat);
   if (m.away > 0) { m.away--; go(R.x - ux * 6, R.y - uy * 6, 1); return; }
-  if (d > P['둘러싸는 m'] + 2.5) { const w = dsin(T * 2.2 + m.pack * 1.7) * P['흔들 m'], l = Math.min(1, d / 10); go(R.x - uy * w * l * 2, R.y + ux * w * l * 2, run ? P['뛰는 배'] : 0.2); return; }
-  if ((turn + m.pack) % 3 === 0 && run) {   // 세 박자에 한 번 덤빈다: 앞발을 들고 발밑에 작은 원을 채운 뒤 문다
-    if (d > m.range + m.r + C['cbt.runner_r']) go(R.x, R.y, P['뛰는 배']); else if (m.cd <= 0 && turn1()) { m.mode = 'windup'; m.timer = sec(ctx, P['무는 초']); addTele(s, ctx, { kind: 'circle', x: m.x + ux * 0.8, y: m.y + uy * 0.8, r: P['무는 m'], t: m.timer, dmg: m.dmg, attr: m.attr, src: m.id, by: srcOf(m) }); } return;
+  const how = MOVES['무리'][(m.pack + Math.floor(turn / 3)) % Math.min(3, movesOpen(s, ctx))], call = () => how !== '물기' && m.cd <= 0 && turn1() && alone() && !blocked(s, ctx, m.x, m.y, R.x, R.y) && packMove(s, ctx, m, how);   // 같은 떼는 같은 박자에 같은 것을 한다
+  if (d > P['둘러싸는 m'] + 2.5) {
+    if (how === '떼로 달리기' && d < C['rsh.pack_run']['부르는 m'] && call()) return;
+    const w = dsin(T * 2.2 + m.pack * 1.7) * P['흔들 m'], l = Math.min(1, d / 10); go(R.x - uy * w * l * 2, R.y + ux * w * l * 2, run ? P['뛰는 배'] : 0.2); return; }
+  if ((turn + m.pack) % 3 === 0 && run) {
+    if (call()) return;
+      // 세 박자에 한 번 덤빈다: 앞발을 들고 발밑에 작은 원을 채운 뒤 문다
+    if (d > m.range + m.r + C['cbt.runner_r']) go(R.x, R.y, P['뛰는 배']); else if (m.cd <= 0 && turn1()) { m.act = '물기'; m.did = (m.did || 0) + 1; m.mode = 'windup'; m.timer = sec(ctx, P['무는 초']); addTele(s, ctx, { kind: 'circle', x: m.x + ux * 0.8, y: m.y + uy * 0.8, r: P['무는 m'], t: m.timer, dmg: m.dmg, attr: m.attr, src: m.id, by: srcOf(m) }); } return;
   }
   const a = m.pack * 2.4 + m.nth * 2 * PI / C['rsh.pack']['무리'] + T * 0.5 * side; go(R.x + dcos(a) * P['둘러싸는 m'], R.y + dsin(a) * P['둘러싸는 m'], run ? 1.2 : 0.3);
 }
