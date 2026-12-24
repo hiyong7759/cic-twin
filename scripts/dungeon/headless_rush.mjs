@@ -69,7 +69,7 @@ export function run(seed, tier, build, good, force) {
   const gave = s.run.gave || {}, all = Object.values(gave).reduce((q, w) => q + w, 0) || 1; return { swept: holds.reduce((q, h) => q + h.done, 0), share: Object.fromEntries(Object.entries(gave).map(([k, v]) => [k, v / all])), fit, attr: s.run.attr, trait: s.run.trait, pens, caught, live: !s.run.dead, t: s.run.time * ctx.dt, seals: s.run.seals, hp: Math.max(0, s.runner.hp) / maxHp(s, ctx) * 100, flasks, hits: Object.values(hits).reduce((a, b) => a + b, 0) / Math.max(1, s.run.seals), took: Object.values(s.run.took || {}).reduce((a, b) => a + b, 0) / maxHp(s, ctx) * 100, peak, late: ln ? late / ln : 0, acts: s.acts['처치:날'] || 0, drops: s.ground.filter((d) => d.where === 'rift').length, by: s.run.dead ? s.lastHit?.src : '' };
 }
 if (process.env.BY) {   // BY=<등급>: 건물 속성·몹 성질마다 버티는 비율(장비 두 단계) — 이름표와 상관없이 갈리는 것이 있는지
-  const T = {}; for (const bd of (process.env.BD || '1등급 뒤').split(',')) for (let i = 0; i < 20; i++) { const r = run('b' + i, +process.env.BY, bd, true), k = `${r.attr}/${r.trait} ${bd}`; const q = (T[k] ||= { n: 0, live: 0, seals: 0, t: 0, by: {} }); q.n++; q.live += r.live; q.seals += r.seals; q.t += r.t; if (r.by) q.by[r.by] = (q.by[r.by] || 0) + 1; }
+  const T = {}; for (const bd of (process.env.BD || '1등급 뒤').split(',')) for (let i = 0; i < 90; i++) { const r = run('b' + i, +process.env.BY, bd, true), k = `${r.attr}/${r.trait} ${bd}`; const q = (T[k] ||= { n: 0, live: 0, seals: 0, t: 0, by: {} }); q.n++; q.live += r.live; q.seals += r.seals; q.t += r.t; if (r.by) q.by[r.by] = (q.by[r.by] || 0) + 1; }
   for (const [k, q] of Object.entries(T).sort()) console.log(k, `${q.live}/${q.n}`, '봉인', Math.round(q.seals / q.n), Math.round(q.t / q.n) + '초', JSON.stringify(q.by)); process.exit(0);
 }
 const line = (name, g) => { const n = g.length, m = (f) => g.reduce((p, q) => p + f(q), 0) / n; console.log(`${name} | ${Math.round(m((r) => r.live) * 100)}% | ${Math.round(m((r) => r.t))} | ${Math.round(m((r) => r.seals / r.t * 90))} | ${m((r) => r.hits).toFixed(1)} | ${Math.round(m((r) => r.took))} | ${[...new Set(g.flatMap((r) => Object.keys(r.share)))].map((k) => [k, m((r) => r.share[k] || 0)]).sort((p, q) => q[1] - p[1]).slice(0, 4).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ')}`); };
@@ -78,7 +78,7 @@ if (process.env.CARDS) {   // CARDS=<등급>: 카드를 늘 한 가지로만 골
   for (const id of ['기본 공격', ...BUILDS[bd][2].map((q) => q[0])]) for (const how of ['크게', '빠르게', '세게']) { HOW = { id, how }; line(`${id} ${how}`, Array.from({ length: N }, (_, i) => run('c' + i, T, bd, true))); } process.exit(0);
 }
 if (process.env.SKILLS) {   // SKILLS=<등급>: 스킬 하나만 숙련 5로 끼우고 견준다 — 너무 세거나 쓸모없는 스킬이 있는지. 상성을 빼려고 칩은 없다
-  const T = +process.env.SKILLS; console.log(`스킬(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`); const L = ['없음', ...Object.keys(ctx.skills).filter((k) => k !== '기본 공격' && ctx.skills[k]['모양'] !== '덮어쓰기')];
+  const T = +process.env.SKILLS; console.log(`스킬(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`); const L = ['없음', ...Object.keys(ctx.skills).filter((k) => k !== '기본 공격' && ctx.skills[k]['모양'] !== '덮어쓰기')].filter((k) => !process.env.PICK || process.env.PICK.split(',').includes(k));   // PICK=회로,잔상: 이 스킬만
   for (const id of L) { OWN = [id]; BUILDS._ = [1, 3, id === '없음' ? [] : [[id, 5]], 5]; line(id, Array.from({ length: N }, (_, i) => run('s' + i, T, '_', true))); } process.exit(0);
 }
 if (process.env.PENS) {   // PENS=<등급>: 가두기 나무의 갈래마다 견준다 — 고르는 것마다 값을 하는지. LOOP=1 과 함께 쓴다
