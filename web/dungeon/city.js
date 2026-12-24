@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder_reference.js';   // 웹어셈블리를 쓰지 않는 풀기: 사이트 보안 규칙(CSP)을 느슨하게 하지 않으려고
 import { loadLook, patchLook, lampCones, WetMirror, nightEnv, CityProps, splitStatic, nearFirst, depthFirst, loadRooms, loadWalls, envFit } from './city_look.js';
+import { dressFolk } from './folk.js';
 
 const ENV = 0.4;
 async function unzip(buf) { const a = new Uint8Array(buf, 0, 2); return a[0] === 31 && a[1] === 139 ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : buf; }   // 서버가 이미 풀어 보냈으면 그대로
@@ -30,7 +31,7 @@ export class City {
     this.G.add(root, (this.cones = lampCones(look, { strength: 0.06 }))); before(this.G);
     splitStatic(root); this.r.setOpaqueSort(nearFirst(this.cam));
     this.props = new CityProps(root, { ...traffic, walk: [], paths: traffic.paths.filter((p) => p.z > 3) }, null, look); this.props.lights.material.uniforms.tail.value.set(1, 0.12, 0.5);
-    this.props.addCars(cars); await this.props.addProps(stalls, look); this.props.addNear(folk, look);
+    this.props.addCars(cars); await this.props.addProps(stalls, look); this.props.addNear(folk, look); dressFolk(this.props);
     this.mirror = new WetMirror(look); this.mirror.collect(root);
     // 하늘: 위는 짙은 남색, 지평선은 안개색이라 먼 건물이 이음 없이 녹는다
     const c = (h) => ({ value: new THREE.Color(h) });
