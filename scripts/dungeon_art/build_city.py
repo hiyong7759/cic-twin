@@ -249,13 +249,19 @@ def edges(ring):
 nrng = random.Random(2077)      # 네온시티 장식만 쓰는 난수. 따로 두어야 두 버전의 건물 배치가 같다(게임의 벽 자료를 같이 쓴다)
 
 
+def glowline(mb, mat, a, b, w):
+    """가는 빛줄: 네모난 막대(면 넷) 대신 십자로 겹친 판 둘. 스스로 빛나는 단색이라 똑같이 보이고 삼각형은 절반이다. 폭은 막대의 평균 굵기에 맞춘다."""
+    a, b = Vector(a), Vector(b); d = (b - a).normalized(); s = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized() * (w * .7); u = d.cross(s)
+    for k in (s + u, s - u): k = k.normalized() * (w * .7); mb.quad(mat, [a - k, b - k, b + k, a + k])
+
+
 def stitch(mb, mat, a, b, w=.10, on=.9, gap=.62, n=(0, 0), off=.10):
     """바느질 솔기: 작가가 건물에 옷감을 꿰맨 자리. 가는 점선 네온(면 아님). a, b = 3차원 두 점, n = 벽 바깥 방향."""
     A, B = Vector((a[0] + n[0] * off, a[1] + n[1] * off, a[2])), Vector((b[0] + n[0] * off, b[1] + n[1] * off, b[2])); d = B - A; L = d.length
     if L < 1: return
     d /= L; q = .3
     while q < L - on * .5:
-        mb.beam(mat, A + d * q, A + d * min(L, q + on), w); q += on + gap
+        glowline(mb, mat, A + d * q, A + d * min(L, q + on), w); q += on + gap
 
 
 def seams(mb, ring, z0, z1, acc, k=.6):
@@ -278,7 +284,7 @@ def unravel(mb, ring, z, acc, amount):
         P = lambda u, v: (x + t[0] * u * s_ / 2, y + t[1] * u * s_ / 2, zz + v * s_ / 2)
         if nrng.random() < .30: mb.quad("trim_d", [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)]); mb.quad("trim_d", [P(1, -1), P(-1, -1), P(-1, 1), P(1, 1)])
         m = acc[nrng.random() < .5]; w = .05
-        for u0, v0, u1, v1 in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)): mb.beam(m, P(u0, v0), P(u1, v1), w * 1.6)
+        for u0, v0, u1, v1 in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)): glowline(mb, m, P(u0, v0), P(u1, v1), w * 1.6)
 
 
 def street_level(mb, info, setback, top, d):
@@ -721,13 +727,24 @@ for s in range(0, 28, two(1, 4)):
     a = 2 * math.pi * s / 28
     MBN.box("neon_blu", (C0[0] + CR * .98 * math.cos(a), C0[1] + CR * .98 * math.sin(a), (HZ0 + HZ1) / 2), (.07, .07, HZ1 - HZ0), a)
 MBN.ring("neon_vio", C0, HZ0, CR * .98, .12, 28)
+def merged(segs, tol):
+    """짧은 토막으로 이어진 등고선에서 거의 곧은 곳을 tol 오차 안에서 한 토막으로 합친다."""
+    from shapely.geometry import LineString, MultiLineString
+    from shapely.ops import linemerge
+    R = lambda v: round(v, 5); L = [LineString([(R(a), R(b)), (R(c), R(d))]) for a, b, c, d in segs if (R(a), R(b)) != (R(c), R(d))]
+    if not L: return
+    m = linemerge(MultiLineString(L))
+    for g in getattr(m, "geoms", [m]):
+        q = list(g.simplify(tol).coords); yield from ((*a, *b) for a, b in zip(q, q[1:]))
+
+
 if NEON:
     # 홀로그램 인물 NEON-V: 외투를 입은 사람을 가로로 썬 등고선(assets/holo.json, build_holo.py). 얼굴과 손은 파랑, 외투는 분홍
     FIG_H = min(104.0, HZ1 - HZ0 - 14); FZ = HZ0 + 5; FA = math.atan2(-70 - C0[1], -120 - C0[0]) + math.pi / 2      # 큰길 쪽을 바라본다
     _c, _s = math.cos(FA), math.sin(FA); FK = min(FIG_H, CR * .90 / .275)
     for zk, segs in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "holo.json"))):
         zz = FZ + zk * FK * (FIG_H / FK); m = "neon_cya" if zk > .84 or zk < .03 else "neon_mag" if int(zk * 150) % 5 else "neon_vio"
-        for x0, y0, x1, y1 in segs:
+        for x0, y0, x1, y1 in merged(segs, .04 / FK):
             if zk <= .84 and abs(x0) > .15 and zk > .74: m_ = "neon_cya"
             else: m_ = m
             p, q = [(C0[0] + (x * _c - y * _s) * FK, C0[1] + (x * _s + y * _c) * FK) for x, y in ((x0, y0), (x1, y1))]
