@@ -45,6 +45,12 @@ const CAST = [
   ["npc_miro", "정비공 미로", "동네 사람 · 공방", "용접면을 쓰고, 등에 진 기계 팔 두 개로 일한다.", 4, 1.8],
   ["npc_harang", "쉼터지기 하랑", "동네 사람 · 쉼터", "연꽃이 피는 우산 아래에서 차를 내준다.", 4, 1.9],
   ["npc_vito", "소식꾼 비토", "동네 사람 · 소식", "두건 속 화면에 소식이 흐른다. 네온 종이비행기가 소식 글자를 끌고 곁을 맴돈다.", 4, 1.8],
+  ["npc_tori", "꼬마 배달부 토리", "동네 사람 · 새 얼굴", "제 몸보다 큰 상자 탑을 지고 골목을 누비는 아이.", 4, 1.15],
+  ["npc_manbok", "국숫집 주인 만복", "동네 사람 · 새 얼굴", "배가 나온 큰 몸집. 멜대 한쪽에 국수 솥, 한쪽에 찬장을 메고 다닌다.", 4, 1.75],
+  ["npc_buni", "꽃 할머니 분이", "동네 사람 · 새 얼굴", "허리가 굽은 작은 할머니. 등에 진 화분에서 네온 꽃이 머리 위로 자란다.", 4, 1.3],
+  ["npc_taesan", "짐꾼 태산", "동네 사람 · 새 얼굴", "2.3미터 거인. 넓은 어깨에 커다란 짐 상자를 얹고 다닌다.", 4, 2.3],
+  ["npc_sol", "등지기 솔", "동네 사람 · 새 얼굴", "가는 몸에 긴 쇠다리. 높은 데서 꺼진 등을 하나씩 켠다.", 4, 2.6],
+  ["npc_raon", "거리 악사 라온", "동네 사람 · 새 얼굴", "떠다니는 의자에 앉아 네온 줄 악기를 탄다. 등 뒤의 나팔 두 개에서 소리가 난다.", 4, 1.55],
 ];
 const TINT = [["분홍", 0xff2bd6, 0x19f0ff], ["하늘", 0x19d8ff, 0xff4be0], ["보라", 0x9a5bff, 0x19f0ff], ["주황", 0xff7a3a, 0x19f0ff], ["초록", 0x5dff6a, 0x19f0ff], ["은빛", 0xa9b8e8, 0x19f0ff]];
 const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0 };
@@ -74,7 +80,7 @@ let cur = null;
 function runner(o, name) { const n = (ME.find((m) => m[0] === name) || ME[0])[2]; if (o.run.act?.n === "down") o.run.reset(); if (["idle", "walk", "run"].includes(n)) { o.run.locomote(n); o.gait = name; } else o.run.fire(n); }
 function play(name) { const list = cur ? [all[cur]] : Object.values(all); for (const o of list) { if (o.run) { runner(o, name); continue; } const c = o.clips.find((x) => x.name === name) || o.clips[0]; if (!c) continue; o.mx.stopAllAction(); const a = o.mx.clipAction(c); if (name === "Death") { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } a.reset().play(); } document.querySelectorAll("#act button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === name)); }
 function look(id, az = 35, el = 14, k = 1, aim = null) {
-  const o = all[id], h = o ? o.h : 2.2, d = o ? Math.max(h * 1.15, o.w * 1.5, 1.1) / Math.tan(16 * Math.PI / 180) * .62 * k * Math.max(1, .95 / cam.aspect) : 17 * k * Math.max(1, 1.45 / cam.aspect), a = az * Math.PI / 180, e = el * Math.PI / 180, ty = o ? h * .5 : 1.7;
+  const o = all[id], h = o ? o.h : 2.2, d = o ? Math.max(h * 1.15, o.w * 1.5, 1.1) / Math.tan(16 * Math.PI / 180) * .62 * k * Math.max(1, .95 / cam.aspect) : 19 * k * Math.max(1, 1.45 / cam.aspect), a = az * Math.PI / 180, e = el * Math.PI / 180, ty = o ? h * .5 : 1.7;
   const [ox, oy, oz] = aim || [0, ty, 0]; ctl.target.set(ox, oy, oz); cam.position.set(ox + Math.sin(a) * Math.cos(e) * d, oy + Math.sin(e) * d, oz + Math.cos(a) * Math.cos(e) * d); ctl.update();
 }
 const btn = (box, txt, fn, k) => { const b = document.createElement("button"); b.textContent = txt; b.dataset.k = k ?? txt; b.onclick = fn; $(box).append(b); return b; };
@@ -86,7 +92,7 @@ function part(k, on) { slot(k).forEach((o) => (o.visible = on)); if (k === "boot
 function show(id) {
   cur = id; const ids = Object.keys(all);
   if (id) { for (const k of ids) { all[k].root.visible = k === id; all[k].root.position.set(0, k === id && isMe(id) && !worn("boots") ? DROP[id] : 0, 0); } }
-  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_lantern: [-1.75, .6], mob_lotus: [1.8, .5], mob_glyph: [.2, 2.0], npc_miro: [-5.6, .4], npc_harang: [5.6, .5], npc_vito: [-4, 1.5], runner: [-1.9, 3.0], runner_m: [-.9, 3.1] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
+  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_lantern: [-1.75, .6], mob_lotus: [1.8, .5], mob_glyph: [.2, 2.0], npc_miro: [-5.9, .7], npc_harang: [5.6, .5], npc_vito: [-4.7, 1.3], npc_tori: [-3.3, 2.3], npc_manbok: [3.9, 1.6], npc_buni: [.9, 3.2], npc_taesan: [-7.6, -.2], npc_sol: [-9.2, -.6], npc_raon: [2.2, 2.7], runner: [-1.9, 3.0], runner_m: [-.9, 3.1] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
   const c = CAST.find((x) => x[0] === id); $("#name").textContent = c ? `${c[1]} — ${c[2]}` : "NEON-V 러너·적·동네 사람"; $("#desc").textContent = c ? c[3] : "빨강 = 적, 주황 = 동네 사람. 아래에서 하나를 골라 돌려 보세요.";
   $("#act").innerHTML = ""; const names = id ? all[id].clips.map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", (id && all[id].clips.find((x) => x.name === n)?.text) || ACT[n] || n, () => play(n), n);
   $("#tone").innerHTML = ""; if (isMe(id)) { btn("#tone", "모두 떼기", () => has().forEach(([k]) => part(k, false)), "-"); btn("#tone", "모두 입기", () => has().forEach(([k]) => part(k, true)), "+"); for (const [k, t] of has()) btn("#tone", t, () => part(k, !worn(k)), k); has().forEach(([k]) => part(k, worn(k))); }

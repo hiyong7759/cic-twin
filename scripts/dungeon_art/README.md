@@ -114,7 +114,7 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 
 1. Mesh2Motion 파일은 압축돼 있어 한 번 푼다: `node scripts/dungeon_art/unpack_meshopt.mjs scripts/dungeon_art/out/motion_src/m2m`
 2. `.venv/bin/python scripts/dungeon_art/build_runner_motion.py` → 두 npz 를 만들고 `preview/runner.glb` 의 동작을 갈아 끼운다. 남자는 `--male`(`runner_m_clips.npz`, `preview/runner_m.glb`). 구간·길이는 `build()`, 무게 옮기기와 둘러보는 때는 `ALIVE` 표에서 고친다.
-3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito`. 러너 모델을 새로 만들면(`build_runner_sheet.py`·`build_runner_male.py`) 저장된 동작이 저절로 들어간다. 두 경우 모두 마지막에 `slim()` 이 모양은 그대로 두고 겹치는 윤곽선 꼭짓점을 합쳐 파일을 줄인다.
+3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito` 와 `build_folk.py`. 러너 모델을 새로 만들면(`build_runner_sheet.py`·`build_runner_male.py`) 저장된 동작이 저절로 들어간다. 두 경우 모두 마지막에 `slim()` 이 모양은 그대로 두고 겹치는 윤곽선 꼭짓점을 합쳐 파일을 줄인다.
 
 ## 적과 동네 사람 (2026-12-22)
 글리치 = **간판에서 뜯겨 나온 홀로그램.** NEON-V 작품에 되풀이되는 용·연꽃과 거리의 등·비행차·네온 글자가 부서진 간판 틀과 전선을 매단 채 떠돈다. **적은 실제 동물을 닮게 만들지 않는다**(CBT-02. 쓰러뜨리는 적이 동물로 보이면 동물 애호가가 불편해할 수 있다 — 사용자 2026-12-22). 눈·입·이빨·지느러미를 붙이지 않는다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다. 간판 글자는 획을 조합한 가짜 글자다(실제 상호 없음).
@@ -130,6 +130,14 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | `mob_giant` | 투영 거인 | 엘리트 | 3.1 |
 | `mob_dragon` | 간판 용 | 보스 | 6.5(뿔 끝), 머리 4.8 |
 | `npc_miro` `npc_harang` `npc_vito` | 정비공 미로·쉼터지기 하랑·소식꾼 비토 | 공방·쉼터·소식 | 1.8 안팎 |
+| `npc_tori` | 꼬마 배달부 토리: 제 몸보다 큰 상자 탑을 진 아이 | 미정 | 1.15(깃발까지 1.95) |
+| `npc_manbok` | 국숫집 주인 만복: 배가 나온 큰 몸집, 멜대에 솥과 찬장 | 미정 | 1.75(너비 2.45) |
+| `npc_buni` | 꽃 할머니 분이: 허리가 굽은 노인, 등에 네온 꽃 화분 | 미정 | 1.3(꽃까지 2.0) |
+| `npc_taesan` | 짐꾼 태산: 어깨가 넓은 거인, 어깨 위 짐 상자 | 미정 | 2.25(상자까지 2.65) |
+| `npc_sol` | 등지기 솔: 가는 몸에 긴 쇠다리, 긴 점등 막대 | 미정 | 2.6(등까지 2.9) |
+| `npc_raon` | 거리 악사 라온: 떠다니는 의자에 앉은 사람, 나팔 둘과 줄 악기 | 미정 | 1.55(너비 1.6) |
+
+**동네 사람은 옷보다 몸을 먼저 정한다**(사용자 2026-12-24 "동네 사람이랑 몸을 좀더 다양하게 만들어줘", 정도는 "멀리서도 구분되게"). 까맣게 칠한 그림자만 봐도 누구인지 알 수 있어야 한다. 미로·하랑·비토는 `build_cast.py`, 나머지 여섯은 `build_folk.py` 가 만든다(`.venv/bin/python scripts/dungeon_art/build_folk.py [이름 …]`). 몸은 `frame`(뼈 높이·굽은 정도)과 `trunk`(높이마다 너비·앞뒤 두께) 숫자로 정한다. 동작은 아홉 명 모두 `Idle`·`Talk` 두 개다.
 
 ### 피아식별 색 (사용자 2026-12-22 「피아식별 해결 방법」)
 | 누구 | 몸 | 윤곽선 | 색이 안 보여도 구분되는 것 |

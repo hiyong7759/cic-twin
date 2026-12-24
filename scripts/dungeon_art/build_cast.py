@@ -394,8 +394,9 @@ def inv(q): return A(-q[0], -q[1], -q[2], q[3])
 def ax_ang(q): s = float(np.linalg.norm(q[:3])); return [(tuple(q[:3] / s), 2 * math.atan2(s, float(q[3])))] if s > 1e-7 else []
 
 
-def people(m, who, extra=lambda t: {}, arms=.8, gain=1.0):
-    """사람이 가만히 서 있을 때의 무게 옮기기·숨·고갯짓을 이 사람의 자세 위에 얹는다. 발은 바닥에 붙박고 골반이 움직인 만큼 무릎을 굽힌다. fn(t 0~1) = 8초"""
+def people(m, who, extra=lambda t: {}, arms=.8, gain=1.0, phase=0, flip=False, sit=False):
+    """사람이 가만히 서 있을 때의 무게 옮기기·숨·고갯짓을 이 사람의 자세 위에 얹는다. 발은 바닥에 붙박고 골반이 움직인 만큼 무릎을 굽힌다. fn(t 0~1) = 8초
+    phase = 기록의 어디서부터(0~1), flip = 왼쪽·오른쪽을 바꿔서(같은 기록을 나눠 써도 같아 보이지 않게), sit = 앉은 사람(허리 위만 움직인다)"""
     par = dict(root=None, spine="root", chest="spine", neck="chest", head="neck", arml="chest", forel="arml", armr="chest", forer="armr"); par = {b: p for b, p in par.items() if b in m.bn}; at = lambda b: m.bp[m.bn.index(b)]
     def scaled(q, k): r = ax_ang(q); return quat(r[0][0], r[0][1] * k) if r else A(0, 0, 0, 1)
     def legs(mv, Q):                                                    # 엉덩이가 옮겨 간 자리에서 제자리 발목까지 두 마디로 잇는다
@@ -405,9 +406,13 @@ def people(m, who, extra=lambda t: {}, arms=.8, gain=1.0):
             h = hips[n] - A(0, dn, 0); a, b = L[n]; v = foot[n] - h; d = min(np.linalg.norm(v), (a + b) * .9995); v = nrm(v); f = nrm(A(0, 0, 1) - v * v[2]); c = (a * a + d * d - b * b) / (2 * a * d); k = h + a * (v * c + f * math.sqrt(max(0, 1 - c * c)))
             q1 = between(at("shin" + n) - at("leg" + n), k - h); q2 = between(foot[n] - at("shin" + n), foot[n] - k); out["leg" + n] = dict(r=ax_ang(qmul(inv(Q), q1))); out["shin" + n] = dict(r=ax_ang(qmul(inv(q1), q2)))
         return dn, out
+    def take(key, i):
+        if not flip: return PEOPLE[f"{who}.{key}"][i]
+        key = key[:-1] + {"l": "r", "r": "l"}[key[-1]] if key[:3] in ("arm", "for") else key; v = PEOPLE[f"{who}.{key}"][i]; return v * ((-1, 1, 1) if key == "move" else (1, -1, -1, 1))
     def body(t, k=1.0):
-        x = t * 120; i = min(119, int(x)); f = x - i; g = lambda key: PEOPLE[f"{who}.{key}"][i] * (1 - f) + PEOPLE[f"{who}.{key}"][i + 1] * f
-        W = {b: scaled(g(b), gain * k * (.6 if b == "root" else 1)) for b in par}; mv = A(*g("move")) * gain; dn, out = legs(mv, W["root"])
+        x = ((t + phase) % 1 if phase else t) * 120; i = min(119, int(x)); f = x - i; g = lambda key: take(key, i) * (1 - f) + take(key, i + 1) * f
+        W = {b: scaled(g(b), gain * k * (.6 if b == "root" else 1)) for b in par}; mv = A(*g("move")) * gain; dn, out = (0, {}) if sit else legs(mv, W["root"])
+        if sit: W["root"] = A(0, 0, 0, 1); mv = mv * 0
         for b, p in par.items(): q = qmul(inv(W[p]), W[b]) if p else W[b]; out[b] = dict(r=ax_ang(scaled(q, arms) if b[:3] in ("arm", "for") else q))
         out["root"]["m"] = tuple(mv - A(0, dn, 0)); out["chest"]["s"] = 1 + .006 * sin(4 * pi * t); return out
     m.anim("Idle", 8.0, lambda t: mix(body(t), extra(t * 2 % 1 if t < 1 else 1))); return body
