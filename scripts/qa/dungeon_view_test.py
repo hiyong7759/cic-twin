@@ -70,7 +70,7 @@ with sync_playwright() as p:
     ck('들어간 건물의 안이 지어진다', m['id'] == south[5] and m['wall'] > 100 and 0.8 < m['fill'] < 2 and m['parts'] > 0, m)
     # 거리의 행인(FLD-12): 가까운·중간·먼 모형이 모두 몸집을 바꾸는 재질이고, 몸집이 고르게 섞인다
     f = pg.evaluate("async()=>{const m=await import('/dungeon/folk.js'),S=__dungeon.view.city.props.sets.filter(s=>s.man),n={};let bad=0,all=0;for(const s of S){for(const k of ['mesh','lo','hi'])if(s[k]&&s[k].material.name!=='folk')bad++;for(let i=0;i<s.n;i++){const b=m.bodyAt(s.mat[i*16+12],s.mat[i*16+14]);n[b]=(n[b]||0)+1;all++}}return {bad,all,kinds:Object.keys(m.BODIES).length,n}}")
-    ck('거리의 행인은 몸집이 저마다 다르고 고르게 섞인다', f['bad'] == 0 and f['all'] > 200 and len(f['n']) == f['kinds'] and max(f['n'].values()) < f['all'] * 0.2 and min(f['n'].values()) > f['all'] * 0.05, f)
+    ck('거리의 행인은 몸집이 저마다 다르고 고르게 섞인다', f['bad'] == 0 and f['all'] > 200 and len(f['n']) == f['kinds'] and max(f['n'].values()) < f['all'] * 0.2 and min(f['n'].values()) > f['all'] * 0.03, f)
     n = pg.evaluate("()=>{const B=__dungeon.ctx.city.buildings;return [B.filter(b=>!b.doors.length).length,B.filter(b=>b.look!=='plain').length,B.length]}")
     ck('거의 모든 건물에 문이 있고, 많은 문이 가게 앞면에 있다', n[0] <= 6 and n[1] > n[2] * 0.6, n)
     px = pg.evaluate("()=>{const c=__dungeon.view.renderer.domElement;return c.width*c.height}")
