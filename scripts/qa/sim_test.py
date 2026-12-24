@@ -2,7 +2,7 @@
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
   coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
-  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · rough = 끊김·그래픽 초기화 같은 궂은 상황
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · tablet = 태블릿·작은 모니터에서 단추 겹침 · rough = 끊김·그래픽 초기화 같은 궂은 상황
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
 import json, os, subprocess, sys, time
@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -40,6 +40,8 @@ js = lambda pg, sel: pg.eval_on_selector(sel, "e => e.click()")      # 움직이
 S = lambda pg, x: pg.evaluate("window.__sim." + x)
 idle = lambda pg: pg.wait_for_function("!window.__sim.busy", timeout=60000)
 
+# 보여 줄 것을 다 보여 줬을 때까지(안내 말풍선·핀볼·창이 떠 있으면 그것을 볼 차례). 정해진 시간만 기다리면 느린 기계에서 늦게 뜬 안내를 놓친다
+def rest(pg): pg.wait_for_function("window.__sim.settled || [...document.querySelectorAll('.coach, .pbskip, [data-win]')].some((e) => e.getBoundingClientRect().width)", timeout=60000); pg.wait_for_timeout(300)
 def ready(pg):
     pg.wait_for_function("window.__sim && window.__sim.ready", timeout=240000)
 # 도움말을 끈 프로필을 먼저 넣어 둔다(이미 있으면 그대로)
@@ -222,6 +224,14 @@ def renewed(p):
     t = pg.inner_text(".res.date"); need("2035년" in t and "2임기" in t, f"RUN-10 연임하면 날짜가 이어지고 몇 임기인지 보인다 ({d0.split()[1:3]} → {t.split()})"); n = S(pg, "mine"); need(n > 0, "RUN-10 지은 도시가 그대로 남는다")
     pg.reload(); ready(pg); pg.wait_for_selector('[data-k="resume"]'); js(pg, '[data-k="resume"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(500); need("2임기" in pg.inner_text(".res.date") and S(pg, "mine") == n, "RUN-12 연임한 판도 껐다 켜서 이어한다"); b.close()
 
+def tablet(p):
+    print("SCN-09 태블릿 · 작은 모니터")
+    for w, hh in ((1024, 768), (1180, 820), (820, 1180), (1280, 720)):
+        b, pt = resume(p, "agg", w, hh, help=True); pt.wait_for_timeout(700)
+        for _ in range(4): js(pt, '.coach [data-c="next"]') if vis(pt, ".coach") else None; pt.wait_for_timeout(400)      # 한 번 안내를 닫고 「지금 할 일」이 보일 때 잰다
+        pt.wait_for_selector(".guide .gbtn", timeout=20000); pt.wait_for_timeout(500); hid = pt.evaluate("[...document.querySelectorAll('.lensb, .rbtn, .adv, .guide .gbtn, .bubble')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && [[.5, .5], [.5, .15], [.5, .85]].some(([x, y]) => !e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))); }).map((e) => e.title || e.textContent)")
+        pt.screenshot(path=f"{OUT}/25_{w}.png"); need(not hid, f"SCN-09 {w}×{hh} 에서 단추가 서로 덮지 않는다 {hid}"); b.close()
+
 def rough(p):
     print("SCN-11 그래픽 장치를 돌려받음"); b, pg = page(p, 390, 780, "#task=t1&seed=5"); pg.evaluate("__sim.map.setQuality(0)"); pg.wait_for_function("!__sim.map.tiles.all.some((T) => T.gLoading || T.data === 1)"); pg.wait_for_timeout(3000)
     n = pg.evaluate("""(async () => { const r = __sim.map.renderer, x = r.getContext().getExtension('WEBGL_lose_context'), wait = (ms) => new Promise((f) => setTimeout(f, ms)); x.loseContext(); await wait(800);
@@ -307,9 +317,9 @@ def tips(p):
     tip("예산 100점"); need(True, "SCN-12 계획을 처음 볼 때 한 번 알려 준다"); js(pg, '[data-win] [data-k="go"]'); tip("쓸 카드 20장"); js(pg, '[data-k="auto"]'); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud")
     tip("부문 살펴보기"); pg.wait_for_timeout(1200); need(not vis(pg, ".coach") and S(pg, "state.month") == 0, "SCN-12 들어가자마자는 하나만 알려 준다"); seen = []; place_one(pg, "daycare") or place_one(pg, "careCtr"); js(pg, '[data-k="commit"]'); pg.wait_for_timeout(900)
     for _ in range(6):                                                               # 달을 넘기며 뜨는 안내를 모은다
-        js(pg, '[data-k="adv"]'); pg.wait_for_timeout(200); idle(pg); pg.wait_for_timeout(900); n = 0
-        while vis(pg, ".coach") and n < 5: seen.append(pg.inner_text(".coach .ctext b >> nth=0")); n += 1; js(pg, '.coach [data-c="next"]'); pg.wait_for_timeout(900)
-        if vis(pg, ".pbskip"): js(pg, ".pbskip"); pg.wait_for_selector(".pbwrap", state="detached"); pg.wait_for_timeout(1500); n = 0; seen = [x for x in seen if "핀볼" not in x]
+        js(pg, '[data-k="adv"]'); pg.wait_for_timeout(200); idle(pg); rest(pg); pg.wait_for_timeout(600); n = 0
+        while vis(pg, ".coach") and n < 5: seen.append(pg.inner_text(".coach .ctext b >> nth=0")); n += 1; js(pg, '.coach [data-c="next"]'); rest(pg); pg.wait_for_timeout(600)
+        if vis(pg, ".pbskip"): js(pg, ".pbskip"); pg.wait_for_selector(".pbwrap", state="detached"); rest(pg); pg.wait_for_timeout(1200); n = 0; seen = [x for x in seen if "핀볼" not in x]
         need(n <= 1, f"SCN-12 한 달에 안내는 많아야 하나 ({S(pg, 'state.month')}월째 {n})")
     need("모으면 터져요" in seen and "돈이 모자라면" not in seen, f"SCN-12 쓸 일이 생긴 것만 짚는다 {seen}"); need(vis(pg, ".guide"), "SCN-14 다른 과제에서도 「지금 할 일」")
     js(pg, '.corner [data-k="help"]'); pg.wait_for_timeout(200); need(pg.locator(".helpwin .gloss div").count() >= 6, "SCN-12 「?」를 누르면 하는 법"); js(pg, '.helpwin [data-k="back"]')

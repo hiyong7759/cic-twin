@@ -212,5 +212,5 @@ export function createCoach(a) {
     ].find(([k, f]) => !t[k] && f())?.[0];
     if (k) { tipMonth = st.month; hint(k); }
   }
-  return { entered, hint, refresh, noticeNew, aim, stop: () => steps && finish(true), get active() { return !!steps; }, reset: () => { a.profile().tut = {}; a.profile().help = true; a.save(); } };
+  return { entered, hint, refresh, noticeNew, aim, stop: () => steps && finish(true), get active() { return !!steps; }, get pending() { return !steps && waiting.length > 0; }, reset: () => { a.profile().tut = {}; a.profile().help = true; a.save(); } };
 }
