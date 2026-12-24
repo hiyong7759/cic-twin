@@ -13,7 +13,7 @@ WEB = ROOT / "web"
 OUT = ROOT / "dist/site"
 TOP = re.compile(r"^[\w.-]+\.(html|js|css)$|^fx-config\.json$|^og\.jpg$")   # web/ 바로 아래에서 담는 것
 DIRS = {"vendor": {".js"}, "data": {".json", ".bin", ".jpg"}, "field": {".html"},
-        "dungeon": {".html", ".js", ".css", ".json", ".glb"}}   # dungeon/ = 던전 게임 모드(/dungeon). assets/*.glb 는 scripts/dungeon_art/preview 의 그림을 가리키는 바로가기(복사하면 실제 파일이 담긴다)
+        "dungeon": {".html", ".js", ".css", ".json", ".glb", ".jpg", ".webp", ".gz", ".bin", ".mp3"}}   # dungeon/ = 던전 게임 모드(/dungeon). assets/ 의 그림은 scripts/dungeon_art/preview 의 그림을 가리키는 바로가기(복사하면 실제 파일이 담긴다)
 # 위: 하위 폴더와 담는 확장자. field/ = 현장 입력 들어가는 곳(Access 로 막힘)
 
 ap = argparse.ArgumentParser(); ap.add_argument("--url", default=""); a = ap.parse_args()
@@ -36,6 +36,12 @@ if a.url:
                         f'<meta property="og:type" content="website">\n<meta property="og:url" content="{base}/">'
                         + (f'\n<meta property="og:image" content="{base}/og.jpg">' if (OUT / "og.jpg").exists() else ""))
     (OUT / "index.html").write_text(html)
+# 던전 게임의 판 번호: 게임 파일들의 내용으로 만든 짧은 값. 게임을 켜 둔 사이 새 판이 올라오면 화면이 ver.json 을 보고 알린다(CBT-10)
+dg = OUT / "dungeon"; h = hashlib.sha256()
+for p in sorted(q for q in dg.rglob("*") if q.is_file() and q.suffix in {".html", ".js", ".css", ".json"}): h.update(p.relative_to(dg).as_posix().encode() + p.read_bytes())
+ver = h.hexdigest()[:12]; page = (dg / "index.html").read_text()
+if '<meta name="ver" content="">' not in page: raise SystemExit("web/dungeon/index.html 에 판 번호 자리가 없습니다")
+(dg / "index.html").write_text(page.replace('<meta name="ver" content="">', f'<meta name="ver" content="{ver}">')); (dg / "ver.json").write_text(f'{{"v":"{ver}"}}')
 # 화면 html 안의 <script>(importmap·로딩 오류 표시)는 내용 해시로만 허용 — 바뀌면 이 스크립트를 다시 돌려야 한다
 # 지도(index.html)와 던전 게임(dungeon/index.html)의 importmap 을 모두 담는다(보안 헤더는 사이트 전체에 하나)
 pages = [html] + [q.read_text() for q in sorted(OUT.rglob("*.html")) if q != OUT / "index.html"]
@@ -44,7 +50,8 @@ csp = "; ".join([
     "default-src 'self'",
     "script-src 'self' " + " ".join(f"'sha256-{h}'" for h in hashes),
     "style-src 'self' 'unsafe-inline'",          # 화면이 색(--c 등)을 style 속성으로 넣는다. 스크립트는 막혀 있어 위험이 낮다
-    "img-src 'self' data: blob:", "connect-src 'self'", "worker-src 'self' blob:",
+    # connect-src 의 blob: — 던전 지도 모델의 그림을 three.js 가 blob 주소로 읽는다. 막으면 건물·바닥이 하얗게 나온다(사용자 2026-12-19). blob 은 이 페이지가 만든 것뿐
+    "img-src 'self' data: blob:", "connect-src 'self' blob:", "worker-src 'self' blob:",
     "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ])
 (OUT / "_headers").write_text(f"""/*

@@ -2,32 +2,76 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="ver" content=""><!-- 배포 묶음을 만들 때 채운다(scripts/package_web.py). 비어 있으면 새 판을 살피지 않는다 -->
 <title>NEON-V 균열 — 충북혁신도시 디지털 이세계</title>
 <!-- 던전 게임 모드(/dungeon). 지도(/)와 완전히 나뉜 화면이다(DG-04, DGE-07): 지도 파일을 부르지 않는다.
-     휴대폰 세로·한 손 조작 기준: 위에 체력·스킬, 아래 2/3 어디든 손가락을 대면 그 자리에 스틱이 생긴다(FLD-02). -->
+     PC 키보드·마우스 기준(사용자 2026-12-16 "PC 버전에서 해야 될 것 같고 … UI랑 플레이하는 느낌을 PoE2 처럼"):
+     WASD 이동, 마우스로 조준, 왼쪽·오른쪽 단추와 Q·E·R·T 로 스킬, Space 구르기, 1·2 물약, I 가방, K 스킬, L 지식, Esc 메뉴.
+     아래 왼쪽 틀에 체력 구슬·물약, 아래 오른쪽 틀에 스킬 칸·마나 구슬, 그 사이 메뉴 줄과 정화도 막대, 위 오른쪽 둥근 미니맵·할 일,
+     위 가운데 보스·겨눈 몹 막대(2026-12-22 PoE2 기본 화면과 견줘 다시 배치). 글씨는 사이트 글꼴 그대로, 그림은 icons.js. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23120a2e'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%23ff3fb4' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/jsm/"}}</script>
+<script src="./wait.js"></script><!-- 게임 코드를 못 받아도 까닭이 뜨게 따로 먼저 읽는다 -->
 <script type="module" src="./main.js"></script>
 </head>
 <body>
 <canvas id="view" aria-label="게임 화면"></canvas>
+<canvas id="over" aria-hidden="true"></canvas>
 <div id="hud" hidden>
-  <div class="top">
-    <div class="hp"><div class="hpbar"><i id="hpFill"></i></div><span id="hpText"></span><span id="status"></span></div>
-    <button id="menuBtn" aria-label="메뉴">≡</button>
+  <div id="lowlife" class="lowlife" aria-hidden="true"></div>
+  <div id="buffs" class="buffs"></div>
+  <div id="target" class="target" hidden><div class="tname"></div><div class="tbar"><i></i></div><div class="tsub"></div></div>
+  <div class="mapbox"><div class="mapring"><canvas id="minimap" width="220" height="220"></canvas></div><div id="objective" class="objective"></div></div>
+  <div id="prompt" class="prompt" hidden></div>
+  <div class="bottom">
+    <div class="dock left">
+      <div class="plate"><div class="flasks">
+        <div class="flask life" id="flask0" data-key="1"><span class="btl"><i></i></span><em></em><b>1</b></div>
+        <div class="flask mana" id="flask1" data-key="2"><span class="btl"><i></i></span><em></em><b>2</b></div>
+      </div></div>
+      <div class="orb life" id="lifeOrb"><div class="num" id="lifeNum"></div><div class="glass"><i id="lifeGone"></i><i id="lifeFill"></i></div><div id="lost"></div></div>
+    </div>
+    <div class="mid">
+      <div class="menus">
+        <button data-panel="skills" aria-label="스킬"></button>
+        <button data-panel="inv" aria-label="가방"></button>
+        <button data-panel="know" aria-label="지식·도감"></button>
+        <button data-panel="grow" aria-label="행동 기록"></button>
+        <button data-panel="job" aria-label="직업 지도"></button>
+        <button data-panel="help" aria-label="도움말"></button>
+        <button data-panel="esc" aria-label="메뉴"></button>
+      </div>
+      <div class="xp" id="xpBar"><i></i></div>
+    </div>
+    <div class="dock right">
+      <div class="plate"><div class="skillbar" id="skillBar"></div></div>
+      <div class="orb mana" id="manaOrb"><div class="num" id="manaNum"></div><div class="glass"><i id="manaFill"></i></div></div>
+    </div>
   </div>
-  <div id="skillRow" class="skills"></div>
-  <div id="runBar" class="runbar" hidden><span id="runText"></span><div id="bossBar" class="bossbar" hidden><i id="bossFill"></i><b class="phase"></b></div></div>
-  <div id="riftNear" class="hint" hidden></div>
 </div>
-<div id="notice">가상의 미래 도시 — 실제 장소·자료가 아닙니다</div>
-<div id="stick" hidden><i></i></div>
+<div id="panelL" class="panel left" hidden></div>
+<div id="panelR" class="panel right" hidden></div>
+<div id="center" class="centerbox" hidden></div>
+<div id="picker" class="picker" hidden></div>
+<div id="tip" class="tip" hidden></div>
+<div id="tip2" class="tip cmp" hidden></div>
 <div id="toasts" aria-live="polite"></div>
+<div id="coach" role="status" hidden></div>
+<div id="gains"></div>
+<div id="legend" hidden></div>
+<div id="banner" hidden></div>
+<div id="vig"></div>
+<div id="hits" aria-hidden="true"></div>
+<div id="edges" aria-hidden="true"></div>
+<div id="caps" aria-live="polite"></div>
 <div id="nums"></div>
-<div id="sheet" class="sheet" hidden></div>
-<div id="menu" class="menu" hidden></div>
-<div id="msg">불러오는 중…</div>
+<div id="notice">가상의 미래 도시 — 실제 장소·자료가 아닙니다</div>
+<div id="fade"></div>
+<div id="fps" hidden></div>
+<div id="saved">저장됨</div>
+<div id="msg"><div class="logo"><small>충북혁신도시 디지털 이세계</small><div class="title">NEON-V 균열</div></div><p class="tipline"></p><div class="lb"><i></i></div><div class="lt">불러오는 중</div></div>
 </body>
 </html>
