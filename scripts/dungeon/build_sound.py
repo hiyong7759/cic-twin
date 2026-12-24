@@ -86,6 +86,16 @@ def fire(d=.36):   # 열: 확 붙는 불길 + 타닥
 def virus(d=.26):   # 바이러스: 깨지는 자료 — 음이 계단으로 튀고 거칠게 깎인다
     n = int(d * R); st = int(.018 * R); f = np.repeat(rng.choice([220, 311, 466, 622, 933, 1245], n // st + 1), st)[:n]; x = np.tanh(2 * np.sin(2 * np.pi * np.cumsum(f / 2) / R)) * .4 + .55 * noise(d)
     x = np.repeat(x[::7], 7)[:n]; return env(lp(pad(x, n), sweep(3800, 900, d)), .001, k=3.5)
+# ── 몹의 몸: 맞은 것이 무엇으로 되어 있는지 들린다(CBT-12 의 특성 넷). 속성의 결과 겹쳐도 갈리게 서로 다른 자리(쇠 = 낮은 울림, 회로 = 끊기는 떨림, 냉각 = 높은 김, 연결 = 되돌아오는 음)를 쓴다 ──
+def steel(i): return mix((metal(i, .72), .8), (modal(rng.uniform(330, 460), .5, ((1, 1, 1), (1.52, .7, .8), (2.76, .5, .5), (4.1, .3, .3))), .55), (thump(170 * v(), 70, .08), .4))
+def circuit(i):   # 피복이 벗겨진 전선: 접점이 붙었다 떨어지며 지직 끊긴다
+    d = .26; t = T(d); gate = lp((np.sin(2 * np.pi * rng.uniform(26, 38) * t + rng.uniform(0, 6)) + .7 * np.sin(2 * np.pi * rng.uniform(61, 83) * t) > .15).astype(float), 900); return mix((env(bp(tone(rng.uniform(210, 260), d, "saw", 9), 1500, 1.1) * gate, .001, k=3), 1), *[(snap(4200 * v(.2), .01), .5, rng.uniform(0, d * .7)) for _ in range(5)], (env(tone(sweep(1900 * v(), 900, .05), .05, "tri"), .001), .25))
+def coolant(i): return mix((env(src("ui", f"glass_00{i % 4 + 1}.ogg", 1.5 * v()), .001, k=4), .55), (env(bp(noise(.4), sweep(7600, 4200, .4), 1.3), .012, k=3), .7), *[(env(bp(noise(.01), rng.uniform(3000, 7000), 4), .0005), .5, rng.uniform(.02, .24)) for _ in range(7)], (env(tone(sweep(420, 260, .1), .1, "tri"), .002), .2))
+def linked(i):   # 이어진 기계: 같은 신호가 왼쪽·오른쪽에서 되돌아온다
+    f = note([5, 7, 8, 10][i % 4]) * 2; L = []
+    for j in range(4): x = env(lp(tone(np.repeat([f, f * 1.5], int(.022 * R)), .044, "tri") , 5200), .001, k=2.5); p = [.5, .15, .85, .3][j]; L.append((np.stack([x * p, x * (1 - p)], 1) * 1.6, .8 * .62 ** j, j * .062))
+    return mix(*L, (snap(2600, .012), .35))
+BODY = {"쇠 몸": steel, "드러난 회로": circuit, "냉각 약함": coolant, "연결됨": linked}
 ELEM = {"전기": zap, "물": water, "열": fire, "바이러스": virus}
 
 # ── 효과음 표: 이름 → (벌 수, 세기 dB, 만드는 법) ──
@@ -150,6 +160,7 @@ FX = {
     "hitDown": (4, -21, lambda i: mix((lp(metal(i, .8), 700), .9), (env(lp(noise(.08), 500), .002), .5), (env(tone(sweep(240 * v(), 190, .08), .08, "tri"), .002), .35))),
     "open": (3, -12, lambda i: mix((thump(260, 40, .28, 2.6), .9), (crunch(i, 1.15, .4), .8), (crack(.22, 1100, 3), 1.2), (debris(.32, 10), .5, .02), (env(src("ui", "glass_004.ogg", 1.1 * v()), .001, k=3), .35, .01))),
     **{f"el{k}": (8, -20, (lambda g: lambda i: g())(g)) for k, g in ELEM.items()},
+    **{f"bd{k}": (4, -22, g) for k, g in BODY.items()},
     "chain": (4, -19, lambda i: mix((zap(.16), 1), (env(tone(sweep(2400 * v(.2), 700, .09), .09, "saw"), .001), .14))),
     "weak": (3, -17, lambda i: mix((env(lp(tone(sweep(620 * v(), 130, .3), .3, "saw", 16), sweep(3600, 260, .3)), .002, k=3), .6), (env(src("ui", "glass_004.ogg", .8 * v()), .001, k=3), .5), (thump(130, 50, .16), .6))),
     # 봉인: 나단조 다섯 음. 이어서 할수록 한 계단씩 올라간다
@@ -225,7 +236,29 @@ FX = {
 }
 LOOP = {   # 이음매 없이 도는 배경: 끝을 머리와 겹쳐 녹인다
     "city": (18, -41), "room": (12, -43),
+    "crowd": (8, -33), "grill": (5, -35), "hum": (3, -37),   # 곁의 소리: 다가가면 그쪽에서 들린다(sfx.js around)
 }
+def ringed(x, d, f): m, k = int(d * R), int(f * R); a = np.sin(np.linspace(0, np.pi / 2, k)).reshape(-1, *[1] * (x.ndim - 1)); y = x[:m].copy(); y[:k] = x[:k] * a + x[m:m + k] * a[::-1]; return y
+def crowd(d):   # 웅성거림: 스물두 사람이 저마다 다른 높이와 빠르기로 말한다. 낱말은 들리지 않게 입 모양(거르개 둘)만 흉내 내고 멀리서처럼 높은 데를 깎는다
+    n = int((d + 1) * R); o = np.zeros((n, 2)); t = np.arange(n) / R
+    for q in range(22):
+        f0 = rng.uniform(92, 150) if q % 2 else rng.uniform(165, 240); x = np.zeros(n); at = rng.uniform(-.6, .4)
+        while at < d + 1:
+            for _ in range(int(rng.integers(3, 9))):   # 한 마디 = 음절 몇 개
+                q2 = rng.uniform(.09, .22); m = int(q2 * R); i = int(at * R); at += q2 * rng.uniform(.95, 1.25)
+                if i < 0 or i + m >= n: continue
+                s = tone(sweep(f0 * v(.12), f0 * v(.14), m / R + 1e-6)[:m], m / R + 1e-6, "saw")[:m] + .12 * rng.uniform(-1, 1, m); F = [(700, 1150), (400, 1900), (320, 900), (520, 1000), (430, 1500)][int(rng.integers(0, 5))]
+                x[i:i + m] += (bp(s, F[0] * v(.1), 3) + .5 * bp(s, F[1] * v(.1), 4)) * np.hanning(m) ** .7 * rng.uniform(.5, 1)
+            at += rng.exponential(.7) + .15
+        p = rng.uniform(.12, .88); far = rng.uniform(.35, 1); x = lp(x, 900 + 1700 * far) * far; j = int(rng.uniform(.004, .02) * R); o[:, 0] += x * p + np.roll(x, j) * (1 - p) * .4; o[:, 1] += x * (1 - p) + np.roll(x, j) * p * .4
+    return ringed(o, d, 1.0)
+def grill(d):   # 노점: 지글지글 굽는 소리와 국물이 끓는 방울
+    n = int((d + .8) * R); w = noise(d + .8)[:n]; h = lp(hp(w, 1500), 5200); o = np.stack([h, np.roll(h, 300)], 1) * .5 * (1 + .5 * lp(noise(d + .8)[:n], 6) * 20).clip(.3, 2)[:, None]
+    for _ in range(int(d * 34)): m = int(rng.uniform(.002, .009) * R); i = int(rng.integers(0, n - m)); p = rng.uniform(.2, .8); y = np.convolve(rng.uniform(-1, 1, m), np.ones(5) / 2.4, 'same') * np.exp(-6 * np.arange(m) / m) * rng.uniform(.6, 2.6); o[i:i + m] += y[:, None] * [p, 1 - p]
+    for _ in range(int(d * 9)): f = rng.uniform(240, 620); q = rng.uniform(.03, .08); y = env(tone(sweep(f, f * rng.uniform(1.4, 2), q), q), .004, k=4) * rng.uniform(.3, .9); i = int(rng.integers(0, n - len(y))); p = rng.uniform(.3, .7); o[i:i + len(y)] += y[:, None] * [p, 1 - p]
+    return ringed(o, d, .8)
+def hum(d):     # 자판기: 60Hz 의 배음과 냉각기의 잔떨림. 길이가 정수 초라 그대로 이어진다
+    t = T(d); x = sum(np.sin(2 * np.pi * 60 * k * t + k * k) / k ** .9 for k in (1, 2, 3, 4, 6, 8, 12)) * (1 + .18 * np.sin(2 * np.pi * 7 * t)); y = noise(d + .5); y = ringed(bp(y, 2400, .8), d, .5) * .35; return np.stack([x + y, x * .92 + np.roll(y, 500)], 1)
 def bed(name, d):   # 도시: 먼 찻길의 낮은 울림, 젖은 바람, 네온 웅웅, 이따금 멀리 지나가는 차 / 안: 환풍기와 기계의 낮은 웅웅
     f = 1.5; n = int((d + f) * R); w = np.fft.rfft(rng.normal(size=(2, n))); fr = np.fft.rfftfreq(n, 1 / R)
     sh = 1 / (1 + (fr / (170 if name == "city" else 110)) ** 2) + (.018 * np.exp(-((np.log2(np.maximum(fr, 1) / 1300)) ** 2) / 1.6)); x = np.fft.irfft(w * sh * (fr > 28), n).T; x /= np.abs(x).max()
@@ -294,7 +327,7 @@ def main():
         for i in range(n): x = fn(i); x = trim(level(x if x.ndim == 2 else np.stack([x, x], 1), db)); idx[name].append([round(at, 4), round(len(x) / R, 4)]); parts += [x, GAP]; at += (len(x) + len(GAP)) / R
     loops = {}
     for name, (d, db) in LOOP.items():
-        y = level(bed(name, d), db); k = int(.1 * R); x = np.concatenate([y[-k:], y, y[:k]]); loops[name] = [round(at + .1, 4), d]; parts += [x, GAP]; at += (len(x) + len(GAP)) / R
+        y = level({"crowd": crowd, "grill": grill, "hum": hum}[name](d) if name in ("crowd", "grill", "hum") else bed(name, d), db); k = int(.1 * R); x = np.concatenate([y[-k:], y, y[:k]]); loops[name] = [round(at + .1, 4), d]; parts += [x, GAP]; at += (len(x) + len(GAP)) / R
     p = SRC / "cyber_runer_files/Cyber_runer_files/cyber_runner.wav"; raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", "2", "-ar", str(R), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     m = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float); d = 98.0; m = m[:int(d * R)]; m = m * 10 ** ((-16 - -12.6) / 20); k = int(.1 * R)   # 120 박 49 마디 = 98초. 꼭 맞아떨어져 그대로 돈다
     tail, score, at2 = [m[-k:], m, m[:k]], {"run": [.4, d]}, .4 + d + .1

@@ -13,5 +13,5 @@
 | 12 Coin Sound Effects | StarNinjas | https://opengameart.org/content/12-coin-sound-effects | `3af4ef8dedb4` |
 | Cyber Runner(음악) | ansimuz | https://opengameart.org/content/cyber-runner-music | `6e77afa36edc` |
 
-묶음 원본은 저장소에 넣지 않는다. 폭주 음악은 98초(120박 49마디) 그대로이고 크기만 낮췄다. 악기 겹과 도시 곡은 직접 만들었다.
+묶음 원본은 저장소에 넣지 않는다. 폭주 음악은 98초(120박 49마디) 그대로이고 크기만 낮췄다. 악기 겹과 도시 곡, 거리의 웅성거림·굽는 소리·자판기 소리는 직접 만들었다. 웅성거림에는 사람의 녹음이 들어 있지 않다.
 Cyber Runner 묶음 안의 글은 「개인·상업 게임에 쓰고 고치고 다시 나눠도 된다」이고, 배포 페이지의 표시는 CC0 이다.

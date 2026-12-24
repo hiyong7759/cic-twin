@@ -12,7 +12,7 @@ import { penHas, penPoints, penNext } from './engine/pen.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { wayKey } from './way.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
-import { prime, loadSound, hear, setEar, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
+import { prime, loadSound, hear, setEar, setSpots, SFX, MUSIC, sfxOn, setSfx, sfxVol, setVol, musicOn, setMusic, musVol, setMusVol, fxVol, setFxVol, setMono, setAway } from './sfx.js';
 import { opt, setOpt, onOpt, DEF } from './options.js';
 import { menu } from './menu.js';
 import { dev, BRAND_NAME, brandOf, padBind, setPadBind, padOf, setKeyboardNames, keyEl, rich, refreshKeys, padWord } from './keys.js';
@@ -79,6 +79,7 @@ async function boot() {
   window.__dungeon = { ver, get state() { return state; }, ctx, view, act, mouse, keys, patch: (fn) => { state = fn(structuredClone(state)); renderHud(true); } };   // 화면 검사(playwright)용 엿보기·자리 옮기기(혼자 하는 게임이라 막을 것이 없음)
   if (sfxOn()) prime(); const snd = loadSound(); loading.tips(); await view.load('./', (u, a, b) => loading.file(u, a, b));
   loading.set(90, '도시에 불을 켜는 중'); await new Promise((r) => setTimeout(r, 30)); await view.warm(ctx); await Promise.race([snd, new Promise((r) => setTimeout(r, 4000))]); loading.set(100);   // 소리가 늦으면 기다리지 않고 시작한다
+  { const near = (re) => (view.city?.props?.sets || []).filter((s) => re.test(s.mesh.name)).flatMap((s) => Array.from({ length: s.n }, (_, i) => [s.pos[i * 3], -s.pos[i * 3 + 2]])); setSpots({ crowd: near(/^p_man_/), grill: near(/^p_stall_food/), hum: near(/^p_(vending|kiosk)/) }); }   // 사람·음식 노점·자판기 자리(곁에 가면 소리가 난다)
   setEar((x, y) => { const R = state?.runner; if (!R) return [0, 0]; const [a] = view.chase.toView(x - R.x, y - R.y); return [a / 10, Math.hypot(x - R.x, y - R.y)]; });
   view.onZoom = (k, v) => setOpt(k, Math.round(v * 100)); onOpt(applyOpt); menu.setup(PAGES, (k) => (k === 'ok' ? SFX.menuOk() : k === 'back' ? SFX.panel(false) : SFX.ui()), () => { if (menu.page === 'first') paintShades(opt.bright); document.body.classList.toggle('ontitle', menu.has('title')); document.body.classList.toggle('bare', menu.on && menu.page !== 'opt' && menu.page !== 'first'); if (menu.on !== document.body.classList.contains('onmenu')) { document.body.classList.toggle('onmenu', menu.on); $('#toasts').replaceChildren(); } hideTip(); if (!menu.on) rebinding = rebindPad = null; });
   const back = await readSaves();

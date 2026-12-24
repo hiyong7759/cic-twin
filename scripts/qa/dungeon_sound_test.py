@@ -8,7 +8,7 @@ def check(name, ok, saw=None):
     global fails; print(("✓ " if ok else "✗ ") + name, flush=True)
     if not ok: fails += 1; print("   (본 것)", saw)
 book = json.loads((D / "assets/sound/fx.json").read_text()); fx = book["fx"]; code = (D / "sfx.js").read_text(); main = (D / "main.js").read_text()
-names = set(re.findall(r"play\('([^']+)'", code)) - {"shot", "el", "cast", "fin", "cast둘레"}; built = {*(f"cast{k}{n}" for k in ("둘레", "관통", "장판", "밀침") for n in ("1", "", "3")), *(f"fin{f}{n}" for f in ("날", "충격", "사출", "장치") for n in ("", "2")), "open창", "close창", "open", "hit", "hitUp", "hitDown", "stepIn", "stepWet", "cast둘레", *(f"shot{f}" for f in ("날", "충격", "사출", "장치")), *(f"el{a}" for a in ("전기", "물", "열", "바이러스"))}
+names = set(re.findall(r"play\('([^']+)'", code)) - {"shot", "el", "cast", "fin", "cast둘레", "bd"}; built = {*(f"cast{k}{n}" for k in ("둘레", "관통", "장판", "밀침") for n in ("1", "", "3")), *(f"fin{f}{n}" for f in ("날", "충격", "사출", "장치") for n in ("", "2")), "open창", "close창", "open", "hit", "hitUp", "hitDown", "stepIn", "stepWet", "cast둘레", *(f"shot{f}" for f in ("날", "충격", "사출", "장치")), *(f"el{a}" for a in ("전기", "물", "열", "바이러스")), *(f"bd{t}" for t in ("쇠 몸", "드러난 회로", "냉각 약함", "연결됨"))}
 check("부르는 소리가 모두 파일에 있음", all(n in fx for n in names | built), [n for n in names | built if n not in fx])
 check("화면이 부르는 소리가 모두 만들어져 있음", all(re.search(rf"\b{n}: ", code) for n in set(re.findall(r"SFX\.(\w+)", main))), [n for n in set(re.findall(r"SFX\.(\w+)", main)) if not re.search(rf"\b{n}: ", code)])
 check("자주 나는 소리는 여러 벌", all(len(fx[k]) >= n for k, n in (("hit", 5), ("hitUp", 3), ("hitDown", 3), ("shot날", 3), ("hurt", 3), ("stepWet", 5), ("coin", 4))))
@@ -38,6 +38,7 @@ with sync_playwright() as p:
     R = "window.__dungeon.state.runner"; hit = lambda extra: f"__s.SFX.hit({{ x: {R}.x + 2, y: {R}.y, attr: '전기', {extra} }})"
     a = heard(hit("eff: 1")); quiet(); c = heard(hit("eff: -1")); quiet(); d = heard(hit("eff: 0")); quiet(); e = heard(hit("eff: 0, open: true")); quiet()
     check("잘 듣는 속성·덜 듣는 속성·보통·빈틈이 다른 소리", "hitUp" in a and "hitDown" in c and "hit" in d and "open" in e and "el전기" in a, [a, c, d, e])
+    bd = [[k for k in heard(hit(f"eff: 0, trait: '{t}'")) if k.startswith("bd")] for t in ("쇠 몸", "드러난 회로", "냉각 약함", "연결됨") if not quiet()]; check("맞은 몹의 몸 네 가지가 저마다 다른 소리", bd == [["bd쇠 몸"], ["bd드러난 회로"], ["bd냉각 약함"], ["bd연결됨"]], bd); quiet()
     many = heard(f"for (let i = 0; i < 12; i++) __s.SFX.hit({{ x: {R}.x + 2, y: {R}.y, eff: 0 }})"); check("한꺼번에 열둘을 맞혀도 넷까지만 이어짐", many.count("hit") == 4, many); quiet()
     far = heard(f"__s.SFX.boom({{ x: {R}.x + 300, y: {R}.y, r: 3 }})"); check("아주 먼 소리는 나지 않음", "boom" not in far, far); quiet()
     ch = heard(f"(async () => {{ for (let i = 0; i < 5; i++) {{ __s.SFX.seal({{ x: {R}.x, y: {R}.y }}); await new Promise((r) => setTimeout(r, 90)); }} }})()", 100); at = [q[0] for k, q in zip(ch, js("window.__log")) if k == "seal"]; check("봉인마다 부서지는 소리가 나고, 셋째부터 음이 한 계단씩 올라감", ch.count("break") == 5 and len(at) == 3 and at == sorted(at), [ch, at]); quiet()
@@ -50,10 +51,15 @@ with sync_playwright() as p:
     check("도시에서는 느린 곡이 깔림", until("__s.MUSIC.now().town", 10) and not js("__s.MUSIC.playing()"), js("__s.MUSIC.now()"))
     # 걸으면 발소리, 도시에는 배경 소리
     js("window.__log = []"); pg.keyboard.down("w"); pg.wait_for_timeout(2500); pg.keyboard.up("w"); L = js("window.__log"); st = [q for q in L if any(abs(d - (q[1] or 0)) < 1e-6 for _, d in fx["stepWet"])]; check(f"도시를 걸으면 젖은 발소리({len(st)}번)", 3 <= len(st) <= 16, len(st))
+    # 곁의 소리: 사람들·음식 노점·자판기 곁에서만, 가까울수록 크게
+    amb = js("""async () => { const D = __dungeon, S = D.view.city.props.sets, P = (re) => S.filter((s) => re.test(s.mesh.name)).flatMap((s) => Array.from({ length: s.n }, (_, i) => [s.pos[i * 3], -s.pos[i * 3 + 2]])), out = {}, near = (L, q, r) => L.filter((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < r).length;
+      const M = P(/^p_man_/), F = P(/^p_stall_food/), top = (L, r) => L.reduce((a, q) => (near(L, q, r) > near(L, a, r) ? q : a)), R = { ...D.state.runner }, go = async (x, y) => { D.patch((s) => { s.runner.x = x; s.runner.y = y; return s; }); await new Promise((ok) => setTimeout(ok, 900)); return __s.nearBy(); };
+      const m = top(M, 9), f = top(F, 6); out.crowd = await go(m[0], m[1]); out.food = await go(f[0], f[1]); let far = null; for (let x = -400; x < 400 && !far; x += 20) for (let y = -400; y < 400; y += 20) if (![...M, ...F, ...P(/^p_(vending|kiosk)/)].some((q) => Math.hypot(q[0] - x, q[1] - y) < 40)) { far = [x, y]; break; } out.far = await go(...far); await go(R.x, R.y); return out; }""")
+    check("사람들 곁에서는 웅성거리고, 음식 노점 곁에서는 지글거리고, 멀어지면 조용함", amb["crowd"].get("crowd", 0) > .3 and amb["food"].get("grill", 0) > .3 and not amb["far"], amb)
     # 폭주: 음악이 돌고, 예고 소리가 나고, 나가는 소리가 찢어지지 않는다
     js("window.__log = []; window.__pk = 0; window.__sq = 0; window.__sn = 0; window.__rec = true"); js("window.__dungeon.act({ t: 'quick', tier: 1 })"); until("window.__dungeon.state.cb.mobs.length > 4", 20); js("window.__dungeon.patch(s => { s.runner.hp = s.runner.max = 1e5; return s; })"); pg.wait_for_timeout(9000); js("window.__rec = false")
     L = js("window.__log"); kinds = {k for q in L for k, v in fx.items() for a, d in v if q[1] is not None and abs(d - q[1]) < 1e-6}; pk, sq, sn = js("[__pk, __sq, __sn]"); db = 10 * math.log10(max(sq / max(1, sn), 1e-12))
-    check("폭주에서 음악이 돌고, 때리고 다가오는 소리가 남", js("__s.MUSIC.playing()") and {"boss", "pack"} <= kinds and any(k.startswith("shot") for k in kinds), sorted(kinds))
+    check("건물 안에서는 거리의 소리가 나지 않고 맞은 몸의 소리가 남", not js("__s.nearBy()").keys() and any(k.startswith("bd") for k in kinds), [js("__s.nearBy()"), sorted(kinds)]); check("폭주에서 음악이 돌고, 때리고 다가오는 소리가 남", js("__s.MUSIC.playing()") and {"boss", "pack"} <= kinds and any(k.startswith("shot") for k in kinds), sorted(kinds))
     check(f"나가는 소리가 찢어지지 않고 알맞은 크기(꼭대기 {pk:.2f}, 평균 {db:.0f} dB)", 0.05 < pk < 0.98 and -34 < db < -14, [pk, db])
     now = js("__s.MUSIC.now()"); js("window.__dungeon.patch(s => { s.run.time = 1250; return s; })"); pg.wait_for_timeout(400); late = js("__s.MUSIC.now()"); until("window.__dungeon.state.cb.mobs.length > 0", 20); js("window.__dungeon.patch(s => { Object.assign(s.cb.mobs[0], { elite: true, hp: 1e6, max: 1e6 }); return s; })"); pg.wait_for_timeout(200); el = js("__s.MUSIC.now()")
     check("시간이 갈수록, 엘리트가 나오면 음악에 악기가 더해짐", [now["hats"], now["drums"], now["dread"], now["town"]] == [0, 0, 0, False] and late["hats"] > 0 and late["drums"] > 0 and late["dread"] == 0 and el["dread"] > 0 and late["run"] < now["run"], [now, late, el])
