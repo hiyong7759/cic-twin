@@ -189,7 +189,7 @@ def late1(p):
     pg.wait_for_selector(".pbwrap", timeout=20000); pg.wait_for_function("getComputedStyle(document.querySelector('.pbhint')).display !== 'none' && !document.querySelector('.pbhint').classList.contains('hidden')"); [pg.keyboard.press("ArrowLeft") for _ in range(6)]; pg.wait_for_timeout(700); pg.screenshot(path=f"{OUT}/23_pinball.png"); pg.keyboard.press("Space"); pg.wait_for_timeout(500)
     want, none = pg.evaluate("""(async () => { const E = await import('/game/engine/index.js'), s = structuredClone(__sim.state), c = E.ctxOf(s), f = (d) => E.pinball(s, c, s.pinball, d).score; document.querySelector('.pbskip').click(); let a = 0.5; for (let i = 0; i < 6; i++) a -= 0.05; return [f([a]), f([])]; })()"""); pg.wait_for_selector(".pbwrap", state="detached")
     kept = pg.evaluate("(() => { const m = __sim.state.yearScores.at(-1).mini.at(-1); return m?.score ?? m; })()"); need(abs(want - kept) <= 1 and want != none, f"MGM-08 떨어지는 중에 건너뛰어도 그 공은 고른 자리대로 센다({want} = {kept}, 안 고른 셈 {none})")
-    pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(200); pg.screenshot(path=f"{OUT}/12_year.png")
+    pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(200); pg.screenshot(path=f"{OUT}/12_year.png"); cut = pg.evaluate("[...document.querySelectorAll('.yearwin .card .nm, .yearwin .card .meta')].filter((e) => { const r = document.createRange(), c = e.closest('.card').getBoundingClientRect(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return t.width && (t.left < c.left - 1 || t.right > c.right + 1 || e.scrollWidth > e.clientWidth + 1); }).map((e) => e.textContent)"); need(not cut, f"SCN-08 결산의 카드 글자가 카드 밖으로 넘치지 않는다 {cut}")
     ys = S(pg, "state.yearScores.at(-1)"); need(f"{round(ys['score']):,}" == pg.inner_text(".yearwin .bigscore"), "SCR-08 화면의 연점수 = 엔진 연점수")
     need(pg.locator(".yearwin .mbig").count() == len(ys["mults"]) + (ys["weight"] != 1), "SCR-04 연차 배수가 하나씩 켜진다"); need(pg.locator(".yearwin .cond .tile").count() == 2, "EVT-03 내년 여건 예고")
     js(pg, '.yearwin [data-k="ups"] .card'); js(pg, '.yearwin [data-k="replan"]'); pg.wait_for_timeout(300); need(pg.locator('.plan input[type=range]').count() == 9, "PLN-07 재정비 화면"); js(pg, '[data-win]:last-of-type [data-k="back"]')
@@ -207,8 +207,8 @@ def late2(p):
     pg.wait_for_selector(".choices", timeout=30000); pg.wait_for_timeout(400); pg.screenshot(path=f"{OUT}/14_shock.png"); need(not vis(pg, ".pbwrap"), "SCN-08 돌발 창과 핀볼이 겹치지 않는다"); need(pg.locator(".choices .opt").count() == 3, "EVT-07 기업 철수에 대응 셋")
     js(pg, '.choices [data-c="C"]'); pg.wait_for_timeout(500); need(S(pg, "state.events.pendingShock") is None, "EVT-07 대응하면 풀린다"); b.close()
     print("REC 유치"); b, pg = resume(p, "recruit_open"); js(pg, '.lensb[data-l="recruit"]'); pg.wait_for_timeout(300); need(vis(pg, ".cand.open"), "REC-01 유치 후보 목록")
-    js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
-    need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png")
+    js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); c0 = pg.inner_text('[data-k="taxcost"]'); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
+    need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png"); c1 = pg.inner_text('[data-k="taxcost"]'); need("−" in c0 and "−" not in c1, f"REC-04 감면으로 나가는 돈은 고른 햇수대로 {c0} → {c1}")
     js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(300); need(any(c["st"] == "talk" for c in S(pg, "state.recruits")), "REC-02 제안하면 다음 달에 답이 온다"); b.close()
 
 def renewed(p):
