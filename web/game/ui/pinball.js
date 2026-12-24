@@ -60,7 +60,8 @@ export function playPinball({ state, data, fx, audio, title }) {
     const n = bd.slots.length; bd.slots.forEach((m, i) => { const x = (i / n) * s, w = s / n, y = Yp(bd.L) - 0.085 * s; if (y > H) return; const hot = slotGlow === i; g.fillStyle = hot ? "#fff" : m >= 2 ? "#ffc83d" : m >= 1.5 ? "#ff8a5c" : m >= 1 ? "#4facfe" : "#5d6596"; g.beginPath(); g.roundRect(x + 2, y, w - 4, 0.2 * s, 8); g.fill(); g.fillStyle = hot || m >= 2 ? "#6b3d00" : "#fff"; g.font = `900 ${w * 0.32}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("×" + m, x + w / 2, y + 0.045 * s); });
     const bdraw = (x, y) => { const r = bd.ballR * s, q = g.createRadialGradient(x - r * 0.35, y - r * 0.4, 1, x, y, r); q.addColorStop(0, "#fff"); q.addColorStop(1, "#ffb648"); g.fillStyle = q; g.beginPath(); g.arc(x, y, r * 1.15, 0, 7); g.fill(); };
     if (aiming) { const x = aim * s, y = Yp(0); g.setLineDash([5, 7]); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 0.24 * s); g.stroke(); g.setLineDash([]); bdraw(x, y); }
-    trail.forEach(([x, y], i) => { g.globalAlpha = (i / trail.length) * 0.45; g.fillStyle = "#ffd98a"; g.beginPath(); g.arc(x * s, Yp(y), bd.ballR * s * (i / trail.length), 0, 7); g.fill(); }); g.globalAlpha = 1;
+    // 꼬리: 뒤로 갈수록 가늘고 흐린 빛줄기 한 가닥
+    const tn = performance.now(); g.lineCap = "butt"; for (let i = 1; i < trail.length; i++) { const [x0, y0] = trail[i - 1], [x, y, at] = trail[i], age = Math.max(0, 1 - (tn - at) / 240); g.globalAlpha = age * 0.7; g.strokeStyle = "#ffd98a"; g.lineWidth = bd.ballR * s * (0.3 + age * 1.5); g.beginPath(); g.moveTo(x0 * s, Yp(y0)); g.lineTo(x * s, Yp(y)); g.stroke(); } g.globalAlpha = 1;
     if (ball) bdraw(ball[0] * s, Yp(ball[1]));
     const mm = mini(); miniA += ((aiming ? 1 : 0) - miniA) * ease(0.18); if (mm && miniA > 0.02) drawMini(mm);
     for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.t += 0.022 * K; if (p.t >= 1) { pops.splice(i, 1); continue; } g.globalAlpha = 1 - p.t * p.t; g.fillStyle = p.c; g.strokeStyle = "rgba(20,16,50,.75)"; g.lineWidth = 4; g.font = `900 ${p.s}px sans-serif`; g.textAlign = "center"; const y = Yp(p.y) - p.t * 44; g.strokeText(p.text, p.x * s, y); g.fillText(p.text, p.x * s, y); g.globalAlpha = 1; }
@@ -98,7 +99,8 @@ export function playPinball({ state, data, fx, audio, title }) {
           }
           chips = x.chips; mult = x.mult; chipsEl.textContent = fmt(chips); multEl.textContent = mult.toFixed(2);
         }
-        const k = Math.min(N - 2, Math.floor(t)), f = t - k, at2 = (o) => b.path[k * 2 + o] + (b.path[k * 2 + 2 + o] - b.path[k * 2 + o]) * f; ball = [at2(0), at2(1)]; // 두 점 사이를 이어 그려 느린 구간도 매끄럽게 trail.push(ball); if (trail.length > 14) trail.shift();
+        const k = Math.min(N - 2, Math.floor(t)), f = t - k, at2 = (o) => b.path[k * 2 + o] + (b.path[k * 2 + 2 + o] - b.path[k * 2 + o]) * f; ball = [at2(0), at2(1)];   // 두 점 사이를 이어 그려 느린 구간도 매끄럽게
+        trail.push([...ball, now]); while (now - trail[0][2] > 240) trail.shift();   // 꼬리는 지난 0.24초 — 장 수로 세면 빠른 화면에서 짧아진다
         const vis = H / W; cam += (Math.max(-0.12, Math.min(bd.L - vis + 0.06, ball[1] - vis * 0.42)) - cam) * ease(0.16);
         if (dead || skipped) return;
         if (t < N - 1) return requestAnimationFrame(go);

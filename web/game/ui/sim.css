@@ -217,8 +217,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:25px;heigh
   .endwin .years{gap:6px;flex-wrap:nowrap}.endwin .years>div{padding:5px 9px}.endwin .mults{gap:6px;flex-wrap:nowrap}.endwin .mbig{padding:5px 8px}.endwin .mbig b{font-size:19px}.endwin .mbig span{font-size:11px;white-space:nowrap}.endwin .medals span{white-space:nowrap;font-size:12px}
   .endwin .unlocks{gap:10px}.endwin .unlocks p,.endwin .unlocks .opened{flex:1 0 100%;justify-content:center;text-align:center;margin:0}
   .endwin .foot [data-k="next"],.endwin .foot [data-k="renew"]{order:-1;flex:1 0 100%;justify-content:center;font-size:17px;padding:12px}
-  .bigscore{font-size:44px}.medals{gap:10px}.medals .medal{width:46px;height:56px}.banner b{font-size:30px}.stamp{width:76px;height:76px;font-size:36px}.tart{display:none}.toast{top:auto;bottom:262px;font-size:13px;padding:7px 14px}#credit{bottom:auto;right:auto;top:3px;left:4px;font-size:9px;padding:1px 6px}
+  .bigscore{font-size:44px}.medals{gap:10px}.medals .medal{width:46px;height:56px}.banner b{font-size:30px}.stamp{width:76px;height:76px;font-size:36px}.tart{bottom:1vh;padding:0 2vw}.tart .iso{width:31vw}.tart .iso:nth-child(2){visibility:visible;width:27vw;align-self:flex-end}.toast{top:auto;bottom:262px;font-size:13px;padding:7px 14px}#credit{bottom:auto;right:auto;top:3px;left:4px;font-size:9px;padding:1px 6px}
 }
+/* 손가락으로 쓰는 기기에는 자판 안내를 띄우지 않는다. 낮은 화면에서는 첫 화면 그림이 단추와 겹치므로 뺀다 */
+@media (hover:none) and (pointer:coarse){.keys{display:none}}
+@media (max-width:700px) and (max-height:600px){.tart{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important}}
 /* 키가 작은 휴대폰: 한 줄로는 손패 뒤로 넘어간다 */
 @media (max-width:700px) and (min-height:501px) and (max-height:700px){.lens.two{--bh:34px;grid-template-columns:1fr 1fr}.lens.two .lensb{width:40px}.morefeed{margin-right:46px}}

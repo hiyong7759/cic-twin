@@ -65,7 +65,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
         const t = taskOf(id), on = rungOpen(p, id), m = p.ladder[id], rank = { bronze: 1, silver: 2, gold: 3 }[m] ?? 0;
         return `${i ? `<i class="path ${on ? "on" : ""}"></i>` : ""}<button class="rung ${on ? "" : "locked"} ${id === now ? "now" : ""}" data-t="${id}" ${on ? "" : "disabled"} aria-label="${on ? t.title : "잠긴 과제"}"><div class="rart">${RUNG[id].map((x) => art(x)).join("")}</div>
           ${on ? `<b>${t.title}</b><small>${t.sub}</small><div class="rsec">${t.sectorsOn.map((s) => `<i style="color:${COL[s]}">${ic(s)}</i>`).join("")}</div><div class="rfoot"><span>${ic("time")}${t.length}개월</span>${t.goals.bronze.length ? `<span class="rm">${["bronze", "silver", "gold"].map((k, j) => medal(k, j < rank)).join("")}</span>` : ""}</div>${p.best[id] ? `<div class="best num">${ic("star")}${fmt(p.best[id])}</div>` : ""}` : `<div class="lk">${ic("lock")}</div>`}</button>`; }).join("")}</div>`,
-      foot: `<button class="gbtn white" data-k="back">뒤로</button>${rungOpen(p, "std") ? "" : `<button class="link" data-k="skip">사다리 건너뛰기</button>`}` });
+      foot: `<button class="gbtn white" data-k="back">뒤로</button>${rungOpen(p, "std") ? "" : `<button class="link" data-k="skip">과제 모두 열기</button>`}` });
     el.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { audio.play("click"); onPick(b.dataset.t); }));
     el.querySelector(".rung.now")?.scrollIntoView({ inline: "center", block: "nearest" });
     click(el, "back", onBack); click(el, "skip", onSkip);
