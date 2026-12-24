@@ -366,7 +366,9 @@ def flat(p):
     js(pg, '[data-k="adv"]'); pg.wait_for_selector(".pbwrap", timeout=60000); box = lambda: pg.evaluate("(() => { const r = document.querySelector('.pbpanel').getBoundingClientRect(); return [r.top, r.bottom, document.querySelector('.pbview').getBoundingClientRect().height].map(Math.round); })()"); first = box()
     pg.wait_for_function("document.querySelector('.pbpanel').getAnimations().every((a) => a.playState === 'finished')", timeout=30000); now = box()   # 창이 튀어 오르는 동안 재면 아래로 처져 있다
     need(now[2] > 280 and now[0] >= 0 and now[1] <= H, f"MGM-05 눕혀도 핀볼 판이 크다 (뜨는 중 {first} → 다 뜬 뒤 {now})"); pg.screenshot(path=f"{OUT}/24_flatball.png"); js(pg, ".pbskip")
-    pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000); pg.wait_for_timeout(300); a, f = pg.locator(".bigscore").bounding_box(), pg.locator(".yearwin .foot").bounding_box(); need(a["y"] + a["height"] <= f["y"] and not out(".win"), "SCN-07 눕혀도 연말 총점이 가려지지 않는다"); b.close()
+    pg.wait_for_selector('.yearwin [data-k="go"]:not(.hidden)', timeout=30000)
+    pg.wait_for_function("(() => { const e = document.querySelector('.yearwin .bigscore'); return e.classList.contains('pop') && e.getAnimations().every((a) => a.playState === 'finished'); })()", timeout=30000)   # 총점은 크게 찍혔다가 제자리로 줄어든다. 줄어드는 중에 재면 단추까지 내려와 있다
+    a, f = pg.locator(".bigscore").bounding_box(), pg.locator(".yearwin .foot").bounding_box(); need(a["y"] + a["height"] <= f["y"] and not out(".win"), "SCN-07 눕혀도 연말 총점이 가려지지 않는다"); b.close()
 
 def done(p):
     print("SCN-08 완공을 보여 준다"); b, pg = page(p, hash="#task=t1&seed=5"); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(600)
