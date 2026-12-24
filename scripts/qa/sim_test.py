@@ -228,6 +228,8 @@ def rough(p):
       const f = r.render; let n = 0; r.render = function (...a) { n++; return f.apply(this, a); }; x.restoreContext(); await wait(2500); r.render = f; return n; })()"""); need(n > 0, f"SCN-11 다른 앱에 갔다 와도 지도가 빈 채로 남지 않는다 (다시 그림 {n})"); b.close()
     b, pg = page(p, 390, 780, "#speed"); pg.wait_for_selector(".speedwin .bigscore", timeout=60000); pg.wait_for_timeout(500); pg.screenshot(path=f"{OUT}/22_speed.png"); need(int(pg.inner_text(".speedwin .bigscore")) > 0 and "화질" in pg.inner_text(".speedwin"), f"SCN-11 #speed 로 열면 저절로 재서 보여 준다 ({pg.inner_text('.speedwin .bigscore')}장)")
     js(pg, '.speedwin [data-k="go"]'); pg.wait_for_selector('[data-k="start"], .title'); need(not vis(pg, ".speedwin .win"), "SCN-11 재고 나면 바로 게임으로"); b.close()
+    b, pg = page(p, 390, 780); bad = pg.evaluate("""async () => { const u = document.querySelector('link[rel=manifest]').href, m = await (await fetch(u)).json(), bad = []; const see = async (src, want) => { const i = new Image(); i.src = src; try { await i.decode(); } catch { bad.push(src); return; } if (want && `${i.naturalWidth}x${i.naturalHeight}` !== want) bad.push(src + ' ' + i.naturalWidth); };
+      for (const x of m.icons) await see(new URL(x.src, u), x.sizes); for (const e of document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]')) await see(e.href); await see('/game/app/og.jpg', '1200x630'); if (!m.icons.some((x) => x.purpose === 'maskable') || m.start_url !== '/sim') bad.push('앱 정보'); return bad; }"""); need(not bad, f"SCN-01 홈 화면 아이콘과 공유 그림이 제 크기로 있다 {bad}"); b.close()
     print("SCN-11 못 여는 까닭을 알려 준다")
     def broken(args, route=None):
         b = p.chromium.launch(args=args); pg = b.new_page(viewport={"width": 390, "height": 780}); pg.set_default_timeout(60000)

@@ -1,0 +1,33 @@
+{
+ "name": "충북혁신도시 키우기",
+ "short_name": "도시 키우기",
+ "description": "충북혁신도시 지도 위에서 하는 도시 키우기 게임. 화면의 숫자는 실제 자료가 아닙니다.",
+ "lang": "ko",
+ "id": "/sim",
+ "start_url": "/sim",
+ "scope": "/sim",
+ "display": "standalone",
+ "background_color": "#bfe9ff",
+ "theme_color": "#bfe9ff",
+ "categories": [
+  "games"
+ ],
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
