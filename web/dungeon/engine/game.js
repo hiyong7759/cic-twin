@@ -9,6 +9,7 @@
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity, makeLand, distMap } from './core.js';
 import * as D from './data.js';
 import { isRush, rushMob, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
+import { penShare } from './pen.js';
 import { stageOf, stageSize, echoes, finEvery, finSize } from './stage.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
@@ -1237,14 +1238,14 @@ function extraFx(s, ctx, id, m, dmg, attr) {
 function tally(s, side, id, v) { if (!s.run || !(v > 0)) return; const t = (s.run[side] ||= {}); t[id] = (t[id] || 0) + v; }
 function hitFx(s, ctx, id, m, dmg, attr) {
   s.cb.by = id; extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); s.cb.by = null;
-  if (isRush(s) && !m.elite && !m.weak && !m.sealed) { const dx = m.x - s.runner.x, dy = m.y - s.runner.y, d = len(dx, dy) || 1, q = ctx.C['rsh.push']; moveBody(s, ctx, m, dx / d * q, dy / d * q, m.r); }   // 맞으면 조금 밀린다(RSH-07)
+  if (isRush(s) && !m.elite && !m.weak && !m.sealed && m.mode !== 'caught') { const dx = m.x - s.runner.x, dy = m.y - s.runner.y, d = len(dx, dy) || 1, q = ctx.C['rsh.push']; moveBody(s, ctx, m, dx / d * q, dy / d * q, m.r); }   // 맞으면 조금 밀린다(RSH-07)
 }
 // ───────── 상성(CBT-12) ─────────
 // 존재 이유: 약점이 있어도 피해가 같으면 어떤 칩을 꽂든 상관이 없었다(사용자 2026-12-23 "상성이나 이런 것들이 전혀 지금 고려가 안 돼 있는 것 같아").
 //   성질마다 잘 듣는 속성 하나와 덜 듣는 속성 하나. 칩이 없으면 어느 쪽도 아니다
 export const attrFit = (attr, trait) => (!attr ? 0 : D.TRAIT_ATTR[trait] === attr ? 1 : D.TRAIT_RESIST[trait] === attr ? -1 : 0);
 const attrMult = (ctx, attr, trait) => { const f = attrFit(attr, trait); return f > 0 ? ctx.C['cbt.weak_mult'] : f < 0 ? ctx.C['cbt.resist_mult'] : 1; };
-const openMult = (ctx, m) => (m.mode === 'tired' ? ctx.C['cbt.open_mult'] : 1);   // 큰 동작 뒤 지쳐 멈춘 몹은 빈틈이라 더 아프다(RSH-07)
+const openMult = (ctx, m) => (m.mode === 'tired' || m.mode === 'caught' ? ctx.C['cbt.open_mult'] : 1);   // 큰 동작 뒤 지쳐 멈춘 몹은 빈틈이라 더 아프다(RSH-07)
 // 멈춤·꺼짐: 풀린 뒤 cbt.calm_s 초 동안은 다시 걸리지 않는다. 왜: 빠른 공격으로 계속 걸어 몹이 한 번도 움직이지 못했다
 function halt(s, ctx, m, k, t) { if (m.boss && k === 'stun' || m.free > s.t) return false; m.st[k] = sec(ctx, t); m.free = s.t + m.st[k] + sec(ctx, ctx.C['cbt.calm_s']); return true; }
 // 감전: 풀린 뒤 cbt.shock_calm 초 동안은 다시 걸리지 않고, 전기가 덜 듣는 몸은 아예 걸리지 않는다.
@@ -1252,7 +1253,7 @@ function halt(s, ctx, m, k, t) { if (m.boss && k === 'stun' || m.free > s.t) ret
 function jolt(s, ctx, m) { if (m.jolt > s.t || attrFit('전기', m.trait) < 0) return; m.st.shock = sec(ctx, ctx.C['cbt.shock_s']); m.jolt = s.t + m.st.shock + sec(ctx, ctx.C['cbt.shock_calm']); }
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (m.weak || m.sealed) return;
-  const C = ctx.C, eff = attrFit(attr, m.trait), open = m.mode === 'tired', raw = dmg * C['cbt.chain_dmg'];   // raw: 옮겨 가는 피해. 옮겨 간 몹의 상성은 그 몹이 따로 셈한다
+  const C = ctx.C, eff = attrFit(attr, m.trait), open = m.mode === 'tired' || m.mode === 'caught', raw = dmg * C['cbt.chain_dmg'];   // raw: 옮겨 가는 피해. 옮겨 간 몹의 상성은 그 몹이 따로 셈한다
   dmg *= attrMult(ctx, attr, m.trait) * openMult(ctx, m);
   if (m.mark > 0) dmg *= 1 + C['skl.job_mark']['피해'];   // 표시(스캐너 계열): 약점이 드러난 몹은 무엇에 맞든 더 아프다
   if (m.g) { const g = s.run.groups.find((x) => x.id === m.g); if (g && !g.chasing && !g.returning && !g.cleared) wake(s, g); }   // 멀리서 맞혀도 알아챈다(RFT-05)
@@ -1303,6 +1304,13 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   }
   tally(s, 'gave', s.cb.by || '씨앗', Math.min(dmg, m.hp)); m.hp -= dmg; grow(s, ctx, '때리기', dmg);
   note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react: react || (open ? '빈틈!' : null), eff, open, id: m.id });
+  if (m.mode === 'caught' && depth === 0) penShare(s, ctx, m, dmg);   // 한 몸(SKL-17)
+  if (m.hp <= 0) weaken(s, ctx, m);
+}
+// 상성·속성 없이 그만큼만 깎는다(가두기에서 이어지는 스킬, SKL-17). quiet = 숫자를 띄우지 않는다
+export function drain(s, ctx, m, v, by, quiet = false) {
+  if (m.weak || m.sealed || !(v > 0)) return;
+  tally(s, 'gave', by, Math.min(v, m.hp)); m.hp -= v; if (!quiet) note(s, 'hit', { x: m.x, y: m.y, v: Math.round(v), attr: null, react: null, eff: 0, open: false, id: m.id, by });
   if (m.hp <= 0) weaken(s, ctx, m);
 }
 function steam(s, ctx, m) {                 // 김: 젖음·과열이 서로 풀리고 시야를 가린다(CBT-08 5)

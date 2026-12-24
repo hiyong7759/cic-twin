@@ -37,6 +37,8 @@ export function dsin(x) {
 }
 export const dcos = (x) => dsin(x + PI / 2);
 export const len = (x, y) => Math.sqrt(x * x + y * y);
+// 점이 닫힌 줄 안에 있는지(가두기, SKL-17)
+export const inPoly = (x, y, P) => { let on = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ax, ay] = P[i], [bx, by] = P[j]; if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) on = !on; } return on; };
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // 걸을 수 있는 땅: city.json(scripts/dungeon/build_city_data.py 가 그림에서 만든 1 m 격자)을 푼다

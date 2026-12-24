@@ -183,6 +183,20 @@ export class Vfx {
   ouch(x, y, f) { const c = 0xff2a3c, a = f.x === undefined ? 0 : Math.atan2(y - f.y, x - f.x); this.bit(FLARE, [x, y, 1.1], [0, 0, 0], 0.12, 2, 0xffffff); this.bit(FLARE, [x, y, 1.1], [0, 0, 0], 0.26, 2.8, c); this.mark(WAVE, x, y, 2.4, 2.4, 0.35, c, { from: 0.2, k: 1.2 }); this.spray(x, y, 1.1, 22, 9, c, { dir: a, wide: 0.9, up: 4, life: 0.45, size: 0.07 }); }
   // 예고가 끝나 때린 자리: 붉은 물결 한 번. 노란 고리로 남기지 않는다 — 새 예고로 보인다(RSH-10)
   slam(f) { const r = f.r || 2, c = 0xff3a2a; this.mark(WAVE, f.x, f.y, r, r, 0.22, c, { from: 0.5, k: 0.9 }); this.spray(f.x, f.y, 0.2, r > 2 ? 26 : 9, r * 3, c, { r: r * 0.7, up: 3, life: 0.35, size: 0.06 }); }
+  // 가두기(SKL-17): 줄이 이어진 순간 — 줄을 따라 불티가 솟는다. pull 이면 둘레에서 가운데로 빛이 빨려 든다
+  pen(f, pull) {
+    const c = 0x2fe0ff, P = f.pts, step = Math.max(1, Math.floor(P.length / 26)); this.mark(GLOW, f.x, f.y, 5, 5, 0.4, c, { k: 0.9 });
+    for (let i = 0; i < P.length; i += step) { const [x, y] = P[i], dx = f.x - x, dy = f.y - y; this.bit(FLY, [x, y, 0.2], [0, 0, rnd(3, 7)], rnd(0.3, 0.6), 0.07, c); if (pull) for (const h of [0.4, 1.1]) this.bit(LINE, [x, y, h], [dx / 0.4, dy / 0.4, 0], 0.4, 0.06, 0xb08cff, { wait: rnd(0.12), long: 1.5 }); }
+    if (pull) this.mark(SIGIL, f.x, f.y, 3, 3, 0.7, 0xb08cff, { k: 1.2 });
+  }
+  // 울타리 안이 한꺼번에 터진다: 많이 가둘수록 넓고 높고 불티가 많다. 통째 봉인이면 하얀 기둥이 선다
+  penBurst(f) {
+    const c = 0xff4ad8, n = Math.min(8, f.n), r = 2.2 + n * 0.5, W = [f.x, f.y]; this.bit(FLARE, [...W, 1], [0, 0, 0], 0.12, 1.4 + n * 0.25, 0xffffff, { k: 0.7 }); this.bit(FLARE, [...W, 1], [0, 0, 0], 0.34, 2.2 + n * 0.35, c, { k: 0.8 });
+    this.mark(WAVE, ...W, r, r, 0.5, c, { from: 0.08, k: 1.1 }); if (n > 2) this.mark(WAVE, ...W, r * 1.4, r * 1.4, 0.65, 0x2fe0ff, { from: 0.08, wait: 0.08 }); this.mark(BURN, ...W, r * 0.75, r * 0.75, 1.1 + n * 0.1, c, { k: 0.55 });
+    this.fence(...W, r * 0.8, 1.2 + n * 0.35, 0.45, c, { from: 0.1, k: 1 }); if (f.all) this.fence(...W, 0.9, 7 + n, 0.6, 0xffffff, { from: 0.7, k: 0.6 });
+    this.spray(...W, 0.6, 18 + n * 9, r * 3, c, { up: 6 + n, life: 0.7, size: 0.09 }); this.spray(...W, 0.6, 6 + n * 3, r * 4, 0xffffff, { up: 4, life: 0.35, size: 0.05 });
+  }
+  penChain(f) { const c = 0xff4ad8, W = { wait: 0.12 + rnd(0.12) }; this.bit(FLARE, [f.x, f.y, 0.9], [0, 0, 0], 0.2, 1.8, c, W); this.mark(WAVE, f.x, f.y, f.r, f.r, 0.36, c, { from: 0.12, ...W }); this.spray(f.x, f.y, 0.5, 9, f.r * 3.4, c, { up: 4, life: 0.4, ...W }); }
   pack(f) { this.mark(GLOW, f.x, f.y, 4, 4, 0.7, 0xff7a2a, { k: 0.9 }); this.spray(f.x, f.y, 0.4, 14, 5, 0xff7a2a, { up: 5, life: 0.6 }); }   // 문에서 한 떼가 들어온다
   weak(f) { this.bit(FLARE, [f.x, f.y, 0.9], [0, 0, 0], 0.22, 1.5, 0xffffff); this.spray(f.x, f.y, 0.8, 8, 6, 0xffffff, { up: 4, life: 0.4 }); }
   // 스킬을 키운 순간: 러너를 감싸고 솟는 빛

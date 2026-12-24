@@ -21,6 +21,7 @@ import { Chase, Follow } from './chase.js';
 import { Room, LOOKS, peekMat } from './room.js';
 import { Vfx, SHOT_V } from './vfx.js';
 import { Way, wayKey } from './way.js';
+import { PenView } from './pen_view.js';
 
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
 const ANIM_OF_SKILL = { '기본 공격': 'shot', 파동: 'wave', 잔상: 'trap', 반격막: 'guard', 휩쓸기: 'sweep', 덮어쓰기: 'wave' };
@@ -247,6 +248,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.lines.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 6), 3));
     this.lines.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 6), 3));
     this.lines.frustumCulled = false; this.scene.add(this.lines);
+    this.pen = new PenView(this.scene);   // 가두기 빛줄과 울타리(SKL-17)
     this.fxv = new Vfx(this.scene, (x, y, r) => this.flatAt?.(x, y, r) ?? 0);
     this.flashes = [];   // 스킬 원·봉인 고리 같은 짧은 그림
     this.litCol = new THREE.Color(); this.hitT = new Map(); this.zoom = 1; this.zooms = { camC: 1, camT: 1 }; this.fov = CAM.fov;   // 카메라 거리 배율(0.6~1.5, 시점마다 따로)과 뒤따라가는 시점의 시야각
@@ -413,6 +415,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       for (const b of s.cb.shots) { const v = Math.hypot(b.vx, b.vy) || 1; put(b.x, b.y, 0.9, 2.6, b.vx / v, b.vy / v, 0, 3, -0.42); }
       im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     this.fxv.update(dt, bx, by, rh); this.fxv.areas(s.cb.areas, ctx);   // 싸움 효과와 바닥에 남은 장판(vfx.js)
+    this.pen.update(rush ? s : null, ctx, rx, ry, dt);
     if (inRift && !rush && this.bits) {   // 떠 있는 조각·보스 자리
       this.bits.forEach((q, i) => this.bitMesh.setMatrixAt(i, M.compose(P.set(q.x, q.h + Math.sin(t * 0.7 + q.ph) * 0.25, q.z), Q.setFromEuler(new THREE.Euler(q.e[0], q.e[1] + t * 0.1, q.e[2])), S.setScalar(q.sc)))); this.bitMesh.instanceMatrix.needsUpdate = true;
       const open = s.run.groups.some((g) => g.elite && g.cleared); this.bossRing.visible = s.run.phase === 'go'; this.bossRing.material.opacity = open ? 0.65 + 0.3 * Math.sin(t * 4) : 0.25;
@@ -776,6 +779,10 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'hit') { const dir = away(f), w = this.lateOf(f), fin = this.cast1?.fin, big = f.react || f.open || (this.cast1 && this.cast1.id !== '기본 공격'); this.hitT.set(f.id, { w, dir, hold: big ? 0.1 : fin ? 0.08 : 0.05, amp: f.eff < 0 ? 0.45 : big ? 1.5 : fin ? 1.25 : 0.8 }); this.fxv.hit(f, dir, w); }
       else if (f.k === 'fin') { this.fxv.fin(f); if (f.fam === '장치') { let x0 = f.tx, y0 = f.ty; for (const [x1, y1] of f.to) { this.flashes.push({ kind: 'line', x0, y0, x1, y1, t: 0.14 + 0.02 * f.stage, c: 0x5fffe0 }); x0 = x1; y0 = y1; } } }   // 마무리 한 방(SKL-16)
       else if (f.k === 'echo') { this.fxv.echo(f, ctx); this.litC = this.fxv.colorOf(f.id, ctx); this.lit = Math.max(this.lit || 0, 0.7); }   // 이어치기(SKL-16)
+      else if (f.k === 'pen') { this.fxv.pen(f, !!s?.pen?.on.includes('모으기')); this.litC = 0x2fe0ff; this.lit = 1; }   // 가두기(SKL-17)
+      else if (f.k === 'penBurst') { this.fxv.penBurst(f); this.litC = 0xff4ad8; this.lit = 1 + Math.min(1, f.n * 0.15); }
+      else if (f.k === 'penChain') this.fxv.penChain(f);
+      else if ((f.k === 'penLearn' || f.k === 'penUp') && run) this.fxv.grow(run.x, run.y, 0x2fe0ff);
       else if (f.k === 'warm' && run) this.fxv.warm(run.x, run.y, f.stage);
       else if (f.k === 'pack') this.fxv.pack(f);
       else if (f.k === 'rushGrow' && s?.runner) { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 1.6; this.fxv.grow(s.runner.x, s.runner.y, this.litC); }

@@ -76,6 +76,9 @@ export const SFX = {
   fin: (f, attr) => { if (!free('fin', 0.12)) return; play('fin' + f.fam + (f.stage >= 4 ? '2' : ''), { x: f.x, y: f.y, send: 0.22, vary: 0.05 }); if (f.stage >= 3 && free('elFin', 0.5)) el(attr, { g: 0.55, vary: 0.1, late: 0.02 }); },   // 기본 공격 마무리 한 방
   skill: (shape, attr, st = 3) => { if (!free('skill', 0.06)) return; const n = 'cast' + (book?.fx['cast' + shape] ? shape : '둘레'), k = n + (st >= 4 ? '3' : st < 2 ? '1' : ''); play(book?.fx[k] ? k : n, { deep: true, send: 0.18 + 0.05 * st }); el(attr, { g: 0.7 + 0.13 * st, send: 0.3 }); if (st >= 4) duck(0.6, 0.25); },
   echo: (f) => { if (!free('echo', 0.07)) return; if (f.shape === '관통' || f.shape === '장판') play('echo', { ...at(f), send: 0.3 }); else play('cast' + f.shape + '1', { send: 0.3, rate: 0.94 - 0.06 * f.n, g: 0.95 }); },   // 저절로 한 번 더: 처음보다 가볍고 조금 낮게
+  // 가두기(SKL-17): 줄이 이어지며 조여들고, 0.6초 뒤 안이 터진다. 많이 가둘수록 음이 높아지고 터지는 겹이 두껍다. 터짐을 익히기 전에는 조이는 소리만
+  pen: (f) => { play('penClose', { ...at(f), deep: true, send: 0.35, i: f.n >= 5 ? 2 : f.n >= 3 ? 1 : 0, vary: 0.02 }); duck(0.55, 0.45); },
+  penBurst: (f) => { play('penBurst', { ...at(f), deep: true, send: 0.45, i: f.n >= 5 ? 2 : f.n >= 3 ? 1 : 0, vary: 0.03 }); duck(0.35, 0.6); }, penChain: (f) => { if (free('penChain', 0.05)) play('echo', { ...at(f), g: 0.55, late: 0.14, vary: 0.12, send: 0.3 }); },
   warm: (st) => { if (free('warm', 0.4)) play('warm', { i: Math.max(0, Math.min(3, st - 2)), vary: 0, send: 0.35, deep: true }); },
   ult: (_, attr) => { if (free('ult', 0.3)) { play('ult', { deep: true, send: 0.45 }); el(attr, { g: 1.6, late: 0.26, send: 0.4 }); duck(0.35, 0.7); } },   // 직업 스킬 궁극(SKL-14 Ⅳ)
   // 맞힘: 같은 순간에 여럿이면 넷까지 촤르륵 이어진다. 잘 듣는 속성·빈틈은 묵직하게, 덜 듣는 속성은 둔하게(CBT-12)

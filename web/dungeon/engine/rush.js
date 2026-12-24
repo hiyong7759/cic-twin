@@ -7,6 +7,7 @@ import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
 import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 import { stageOf } from './stage.js';
+import { penTick, penReset, penPick } from './pen.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -78,7 +79,7 @@ export function startRush(s, ctx, p) {
 }
 export function restartRush(s, ctx) {        // 바로 다시: 이 판의 봉인 수와 키운 스킬만 처음으로. 숙련·행동 기록은 그대로(RSH-05)
   s.ground = s.ground.filter((d) => d.where !== 'rift');
-  Object.assign(s.run, { phase: 'fight', time: 0, due: ctx.C['rsh.first'], born: 0, packs: 0, gate: -1, at: [0, 0], v: [0, 0], seals: 0, grown: {}, cards: null, trail: 0, opened: false, startT: s.t, atBoss: false });
+  Object.assign(s.run, { phase: 'fight', time: 0, due: ctx.C['rsh.first'], born: 0, packs: 0, gate: -1, at: [0, 0], v: [0, 0], seals: 0, grown: {}, cards: null, trail: 0, opened: false, startT: s.t, atBoss: false }); penReset(s.run);
   standUp(s, ctx, 0, 0);
 }
 export const rushLeft = (s, ctx) => Math.max(0, ctx.C['rsh.time_s'] - s.run.time * ctx.dt);
@@ -93,6 +94,7 @@ export function rushTick(s, ctx, moved) {
   const k = third(s, ctx), T = run.time * ctx.dt;
   if (T >= C['rsh.time_s']) return endRush(s, ctx);
   if (run.time % sec(ctx, C['rsh.pick_s']) === 0) { clearGroup(s, ctx, run.tier); run.cards = dealCards(s, ctx, k); run.phase = 'pick'; note(s, 'rushPick'); return; }
+  if (penTick(s, ctx, moved)) return;   // 가두기와 이어지는 스킬(SKL-17)
   run.v = [run.v[0] * 0.8 + (R.x - run.at[0]) / ctx.dt * 0.2, run.v[1] * 0.8 + (R.y - run.at[1]) / ctx.dt * 0.2]; run.at = [R.x, R.y];   // 러너가 가는 쪽(추격이 앞지르는 데 쓴다)
   // 몹: 같은 몹끼리 한 떼로, 앞 떼와 다른 문에서. 들어오는 빠르기는 시간에 따라 고르게 는다. 다 치웠으면 다음 떼가 서둘러 온다
   const q = T / C['rsh.pick_s'], rate = C['rsh.rate'][k] + (C['rsh.rate'][k + 1] - C['rsh.rate'][k]) * (q - k), type = pickW(D.RUSH_MIX[k], rng(s.seed, 'mob', run.rift, run.deaths, 'type', run.packs)), n = C['rsh.pack'][type];
@@ -142,6 +144,7 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
   };
   // 덤빌 차례: 한꺼번에 덤비는 수를 묶어 예고가 겹치지 않게 한다. 예고 없이 닿기만 해서 아픈 몹은 없다(RSH-10)
   const turn1 = () => s.cb.mobs.filter((q) => (q.mode === 'windup' || q.mode === 'aim' || q.mode === 'dash') && !q.elite && !q.weak).length < C['rsh.at_once'][third(s, ctx)];
+  if (m.mode === 'caught') return;   // 울타리에 갇혔다: 풀릴 때까지 아무것도 못 한다(SKL-17)
   if (m.mode === 'tired') { if (--m.timer <= 0) m.mode = 'chase'; return; }
   if (m.mode === 'dash') {
     const st = C['cbt.dash_speed'] * dt, x = m.x, y = m.y; moveBody(s, ctx, m, m.dx * st, m.dy * st, m.r); m.timer -= st;
@@ -192,7 +195,7 @@ function endRush(s, ctx) {
   const run = s.run, left = s.cb.mobs.filter((m) => !m.sealed);
   note(s, 'rushEnd', { n: left.length, at: left.map((m) => [m.x, m.y]) });
   s.seals = sealTotal(s) + left.length; run.seals += left.length; run.phase = 'loot'; clearGroup(s, ctx, run.tier);
-  s.cb.mobs = []; s.cb.shots = []; s.cb.tele = []; s.cb.areas = []; s.runner.st = { ...s.runner.st, wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0 };
+  s.cb.mobs = []; s.cb.shots = []; s.cb.tele = []; s.cb.areas = []; penReset(run); s.runner.st = { ...s.runner.st, wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0 };
 }
 export const nearBox = (s, ctx) => isRush(s) && s.run.phase === 'loot' && !s.run.opened && len(RUSH_ROOM.box[0] - s.runner.x, RUSH_ROOM.box[1] - s.runner.y) <= ctx.C['fld.pick_r'];
 // 보상 상자(RSH-05): 재화·재료, 장비는 운 보정과 함께. 이 문은 꺼지고 다른 건물에 켜진다
@@ -220,6 +223,7 @@ function dealCards(s, ctx, k) {
   return out;
 }
 export function pickCard(s, ctx, i) {
+  if (s.run.cards[i].node) return penPick(s, s.run.cards[i].node);   // 가두기에서 이어지는 스킬(SKL-17): 나가도 남는다
   const c = s.run.cards[i], g = (s.run.grown[c.id] ||= {}), was = stageOf(s, ctx, '기본 공격');
   g[c.how] = (g[c.how] || 0) + 1; s.run.cards = null; s.run.phase = 'fight'; s.runner.cds = {}; s.runner.mp = maxMp(s, ctx);
   note(s, 'rushGrow', { id: c.id, how: c.how, n: g[c.how], stage: stageOf(s, ctx, c.id), was, hand: stageOf(s, ctx, '기본 공격') });

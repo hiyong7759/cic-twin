@@ -5,9 +5,10 @@
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
 import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
-import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST, SKILL_DOES, STAGE_DOES, FIN_DOES } from './engine/data.js';
+import { PLACE_NAME, PEN_TREE, PEN_ROOT, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST, SKILL_DOES, STAGE_DOES, FIN_DOES } from './engine/data.js';
 import { stageOf, finEvery, STAGES } from './engine/stage.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
+import { penHas, penPoints, penNext } from './engine/pen.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { wayKey } from './way.js';
 import { art, artColor, growArt, growColor, attrArt, matArt, chipArt, partArt } from './icons.js';
@@ -783,6 +784,11 @@ function handleFx(fx) {
       case 'boss': SFX.boss(); banner(`${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
       case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)} · ${attrSay(state.run)}`, true); break;
       case 'rushPick': pickBox(); break;
+      case 'pen': { SFX.pen(f); rumble(0.2, 0.5, 200); const left = penNext(state, ctx); num(f.x, f.y, `${f.n}마리 가둠`, '#8df0ff', false, 'pen'); if (left && state.pen.n < left) num(state.runner.x, state.runner.y, `다음 스킬까지 ${left - state.pen.n}`, '#8df0ff', false, 'sm'); break; }   // 가두기(SKL-17)
+      case 'penBurst': SFX.penBurst(f); rumble(Math.min(1, 0.4 + f.n * 0.12), 0.7, 260); if (f.sealed > 1) num(f.x, f.y, f.all && f.sealed >= f.n ? `${f.sealed}마리 통째 봉인!` : `${f.sealed}마리 한꺼번에!`, '#ffc8f2', false, 'pen big'); break;
+      case 'penChain': SFX.penChain(f); break;
+      case 'penLearn': SFX.grow(); rumble(0.4, 0.7, 260); banner('새 스킬 — 가두기', '달린 자리에 빛줄이 남는다 · 몹 둘레를 한 바퀴 돌아 줄을 이으면 갇힌다', true, 'grew', '가두기'); break;
+      case 'penUp': SFX.grow(); rumble(0.4, 0.7, 260); hudKey = ''; banner(f.id, PEN_OF[f.id].say[1], true, 'grew', f.id); log(`가두기 나무: ${f.id}`, 'mag'); break;
       case 'surgeWarn': banner('사방에서 몰려온다', '스킬을 아껴 두었다가 모였을 때 쓸어버린다', true); view.rushRoom?.alarm(); SFX.surge(); break;
       case 'surge': SFX.pack({}); break;
       case 'pack': SFX.pack(f); caption('몹 무리가 들어오는 소리', f); break;
@@ -873,7 +879,7 @@ function coachTick() {
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
     move: !fight, look: !fight && looking(), low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
-    fight, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0,
+    fight, pen: fight && penHas(s, PEN_ROOT) && s.run.phase === 'fight' && (s.run.line?.length || 0) > 8, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0,
     chip: !fight && state.chips.length > 0 && !['arm', 'skin', 'nerve'].some((k) => state.gear[k]?.chips?.length) };
   const id = Object.keys(want).find((k) => want[k] && !coach.seen.has(k)); if (!id) return;
   const [t, x, xp] = COACH[id]; coach.id = id; coach.seen.add(id); coachSave(); coach.mode = s.mode; coach.from = now; coach.did = COACH_DO[id]?.() || null; coach.until = now + (coach.did ? 60000 : 9000); coach.next = coach.until + 5000; box.classList.remove('did'); box.classList.toggle('high', isRush(s));
@@ -1094,7 +1100,27 @@ function lost(text, v) {
 const FIN_NAME = { 날: '칼바람', 충격: '내려찍기', 사출: '갈래 탄', 장치: '번개 잇기' }; let finN = 0, grewAt = -1e9, grewId = '';
 function finSay(f) { if (finN++ < 3) num(f.x, f.y, FIN_NAME[f.fam] || '마무리', '#9ff0ff', false, 'fin'); }
 let cardI = 1, taken = false;
+// ───────── 가두기에서 이어지는 스킬 나무(SKL-17) ─────────
+// 왼쪽 뿌리에서 오른쪽으로 갈래 셋이 뻗고 끝에서 만난다. 스킬 창과 고르는 화면이 같은 그림을 쓴다
+const PEN_OF = Object.fromEntries(PEN_TREE.map((q) => [q.id, q]));
+function penTree(pick = []) {
+  const at = (q) => [q.at[1] * 100 + 50, q.at[0] * 100 + 50], line = PEN_TREE.flatMap((q) => q.from.map((f) => { const [x0, y0] = at(PEN_OF[f]), [x1, y1] = at(q); return `<path class="${penHas(state, q.id) ? 'on' : penHas(state, f) ? 'can' : ''}" d="M${x0} ${y0}C${x0 + 55} ${y0} ${x1 - 55} ${y1} ${x1} ${y1}" vector-effect="non-scaling-stroke"/>`; })).join('');
+  const svg = el('div', { class: 'ln' }); svg.innerHTML = `<svg viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">${line}</svg>`;
+  return el('div', { class: 'pentree' }, svg, ...PEN_TREE.map((q) => { const on = penHas(state, q.id), can = !on && (q.from.length ? q.from.every((f) => penHas(state, f)) : true);
+    return tipOn(el('div', { class: 'pn' + (on ? ' on' : can ? ' can' : '') + (pick.includes(q.id) ? ' pick' : ''), style: `--c:${artColor(q.id)};grid-row:${q.at[0] + 1};grid-column:${q.at[1] + 1}` }, pic(art(q.id)), el('b', {}, q.id)),
+      () => ({ head: [q.id, on ? '익혔다' : can ? '다음에 고를 수 있다' : '아직 멀다'], rows: [['d', q.say[1]], !on && q.from.length ? ['d', `먼저 익힐 것: ${q.from.join(' · ')}`] : null].filter(Boolean) })); }));
+}
+const penSay = () => { const n = state.pen?.n || 0, need = penNext(state, ctx); return !penHas(state, PEN_ROOT) ? '90초 폭주에서 걸으면 가두기를 익힌다' : need === null ? `모두 익혔다 · 지금까지 ${n}마리 가둠` : n >= need ? '고를 스킬이 있다 — 90초 폭주에서 고른다' : `${need - n}마리 더 가두면 하나 고른다 · 지금까지 ${n}마리`; };
+function pickPen(cards) {
+  cardI = Math.max(0, cards.findIndex((c) => c.node === '터뜨리기')); taken = false; held.length = 0; closePanels();
+  center('grow', el('h2', {}, '가두기에서 이어지는 스킬'),
+    el('div', { class: 'fams pen' }, cards.map((c, i) => { const q = PEN_OF[c.node], then = PEN_TREE.filter((w) => w.from.includes(q.id)).map((w) => w.id); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), style: `--c:${artColor(q.id)};--i:${i}`, on: () => takeCard(i) },
+      el('em', { class: 'how' }, q.say[0]), pic(art(q.id)), el('b', {}, q.id), el('span', { class: 'why' }, q.say[1]), then.length ? el('span', { class: 'stg' }, el('i', {}, '다음에 열림'), then.join(' · ')) : null, dev.pad ? '' : keyEl('card' + i)); })),
+    penTree(cards.map((c) => c.node)), el('p', { class: 'dim' }, '시간이 멈춰 있다 · 하나를 고른다 · 나가도 남는다'));
+  document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointermove', (ev) => { if ((ev.movementX || ev.movementY) && i !== cardI) cardMove(i - cardI); }); });
+}
 function pickBox() {
+  if (state.run.cards[0].node) return pickPen(state.run.cards);
   const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; held.length = 0; closePanels(); const h0 = stageOf(state, ctx, '기본 공격'), handUp = h0 < STAGES && cards.some((c) => c.id !== '기본 공격') ? h0 + 1 : 0;   // 기본 공격은 카드를 고르는 이때만 오른다(SKL-16)
   center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
     el('div', { class: 'fams' }, cards.map((c, i) => { const st = stageOf(state, ctx, c.id); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
@@ -1322,6 +1348,7 @@ function skillPanel() {
   for (const id of worn(state)) { const sk = state.skills[id]; if (sk) out.push(own(id, id + (jobOf[id] ? ` · ${jobOf[id]}` : ''), `${SKILL_DOES[id]?.[1] || ''} · 숙련 ${sk.level}단계 · ${left(sk)}`, xpOf(sk), keyEl(SLOT_KEYS[state.equipped.indexOf(id) + 1]))); }
   const rest = [...Object.keys(prog), ...Object.keys(jobOf)].filter((id) => state.skills[id] && !state.equipped.includes(id)).sort((a, b) => state.skills[b].level - state.skills[a].level);
   if (rest.length) out.push(el('h3', {}, '칸에 없는 스킬', el('small', {}, '숙련이 높은 것부터')), el('div', { class: 'skgrid' }, rest.map((id) => own(id, id, [jobOf[id], `숙련 ${state.skills[id].level}단계`].filter(Boolean).join(' · '), xpOf(state.skills[id]), null, true))));
+  out.push(el('h3', {}, '가두기에서 이어지는 스킬', el('small', {}, penSay())), penTree());   // SKL-17: 칸을 차지하지 않고 늘 듣는다
   const mini = (id, sub, v, kind, key) => el('div', { class: 'can' + pinTag(kind, key), style: skillTint(id), on: () => setPin(kind, key) }, icon(id), el('div', {}, el('div', { class: 't' }, id), el('p', {}, sub), v == null ? null : bar(v)));
   const wait = Object.entries(prog).filter(([id]) => !state.skills[id]), jobs = Object.keys(jobOf).filter((id) => !state.skills[id]);
   if (wait.length) out.push(el('h3', {}, '행동하면 생기는 스킬', el('small', {}, '누르면 진행을 화면에 고정')), el('div', { class: 'skmini' }, wait.map(([id, p]) => mini(id, `${p.from} ${Math.floor(p.value)} / ${p.need}`, p.value / p.need, 'skill', id))));
@@ -1848,6 +1875,7 @@ function readBack(raw) {
     for (const k of Object.keys(base.runner)) if (base.runner[k] !== null && kind(base.runner[k]) === 'number' && typeof s.runner[k] !== 'number') throw 0;
     advance(s, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }], ctx); playedLine(s);
     if (s.sets && !(Array.isArray(s.sets) && s.sets.every((q) => q === null || (q?.parts && Array.isArray(q.skills) && Object.values(q.parts).every((w) => Array.isArray(w?.chips)))))) delete s.sets;   // 세트가 이상하면 세트만 버린다
+    if (s.pen && !(Number.isFinite(s.pen.n) && Number.isFinite(s.pen.walk) && Array.isArray(s.pen.on) && s.pen.on.every((id, i) => PEN_OF[id] && s.pen.on.indexOf(id) === i))) delete s.pen;   // 가두기 나무가 이상하면 그것만 버린다
     return s;
   } catch { throw new Error('이 게임에서 쓸 수 없는 저장이다'); }
 }
