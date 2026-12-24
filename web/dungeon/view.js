@@ -759,14 +759,17 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
   openBox(hex) { this.boxHex = new THREE.Color(hex).getHex(); this.boxTill = performance.now() + 1700; this.litC = this.boxHex; }
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx, ctx, s) {
-    this.cast1 = fx.find((f) => f.k === 'skill' && f.id !== '기본 공격') || fx.find((f) => f.k === 'skill'); const run = s?.runner, away = (f) => { const x = f.x - (run?.x ?? f.x), y = f.y - (run?.y ?? f.y), d = Math.hypot(x, y); return d > 0.1 ? [x / d, y / d] : [0, 0]; };
+    const ec = fx.find((f) => f.k === 'echo'); this.cast1 = fx.find((f) => f.k === 'skill' && f.id !== '기본 공격') || (ec && { ...ec, shape: '둘레' }) || fx.find((f) => f.k === 'skill'); const run = s?.runner, away = (f) => { const x = f.x - (run?.x ?? f.x), y = f.y - (run?.y ?? f.y), d = Math.hypot(x, y); return d > 0.1 ? [x / d, y / d] : [0, 0]; };
     for (const f of fx) {
       if (f.k === 'skill') { this.atkT = 0.16; this.fireAnim(ANIM_OF_SKILL[f.id] || ANIM_OF_SHAPE[(f.shape || '').replace(' ', '')] || 'shot'); }
       else if (f.k === 'roll') this.fireAnim('roll', { speed: (this.ra.clips.roll?.duration || 0.62) / (this.rollS || 0.5) });
       else if (f.k === 'flask') this.fireAnim('drink');
       else if (f.k === 'hurt' && this.ra.t - (this.hurtAt ?? -9) > 0.6) { this.hurtAt = this.ra.t; this.fireAnim('hurt'); }
-      if (f.k === 'skill') { this.fxv.skill(f, ctx); if (f.id !== '기본 공격') { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 1; } }   // 스킬을 쓰는 순간 둘레가 그 색으로 밝아진다
-      else if (f.k === 'hit') { const dir = away(f), w = this.lateOf(f), big = f.react || f.open || (this.cast1 && this.cast1.id !== '기본 공격'); this.hitT.set(f.id, { w, dir, hold: big ? 0.1 : 0.05, amp: f.eff < 0 ? 0.45 : big ? 1.5 : 0.8 }); this.fxv.hit(f, dir, w); }
+      if (f.k === 'skill') { this.fxv.skill(f, ctx); if (f.id !== '기본 공격') { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 0.6 + 0.14 * (f.stage || 3); } }   // 스킬을 쓰는 순간 둘레가 그 색으로 밝아진다(단계가 높을수록 환하게)
+      else if (f.k === 'hit') { const dir = away(f), w = this.lateOf(f), fin = this.cast1?.fin, big = f.react || f.open || (this.cast1 && this.cast1.id !== '기본 공격'); this.hitT.set(f.id, { w, dir, hold: big ? 0.1 : fin ? 0.08 : 0.05, amp: f.eff < 0 ? 0.45 : big ? 1.5 : fin ? 1.25 : 0.8 }); this.fxv.hit(f, dir, w); }
+      else if (f.k === 'fin') { this.fxv.fin(f); if (f.fam === '장치') { let x0 = f.tx, y0 = f.ty; for (const [x1, y1] of f.to) { this.flashes.push({ kind: 'line', x0, y0, x1, y1, t: 0.14 + 0.02 * f.stage, c: 0x5fffe0 }); x0 = x1; y0 = y1; } } }   // 마무리 한 방(SKL-16)
+      else if (f.k === 'echo') { this.fxv.echo(f, ctx); this.litC = this.fxv.colorOf(f.id, ctx); this.lit = Math.max(this.lit || 0, 0.7); }   // 이어치기(SKL-16)
+      else if (f.k === 'warm' && run) this.fxv.warm(run.x, run.y, f.stage);
       else if (f.k === 'pack') this.fxv.pack(f);
       else if (f.k === 'rushGrow' && s?.runner) { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 1.6; this.fxv.grow(s.runner.x, s.runner.y, this.litC); }
       else if (f.k === 'seed') this.fxv.skill({ id: '씨앗', shape: '둘레', x: f.x, y: f.y, r: 1.6 }, { skills: { 씨앗: { 부가: '씨앗' } } });   // 씨앗이 터짐

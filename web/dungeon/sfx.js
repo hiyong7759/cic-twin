@@ -71,8 +71,12 @@ const at = (f) => (f && f.x !== undefined ? { x: f.x, y: f.y } : {});
 const el = (attr, o) => { if (attr && book?.fx['el' + attr]) play('el' + attr, o); };
 let chain = 0, chainAt = -9, burst = 0, burstAt = -9;
 export const SFX = {
-  shot: (family, attr) => { if (!free('shot', 0.06)) return; play('shot' + (family || '사출'), { send: 0.1, vary: 0.06 }); if (free('elShot', 0.6)) el(attr, { g: 0.35, vary: 0.1 }); },   // 속성 결은 맞을 때 나므로 쏠 때는 가끔만(기본 공격마다 겹치면 귀가 지친다)
-  skill: (shape, attr) => { if (!free('skill', 0.06)) return; play(book?.fx['cast' + shape] ? 'cast' + shape : 'cast둘레', { deep: true, send: 0.3 }); el(attr, { g: 1.1, send: 0.3 }); },
+  // 힘 단계(SKL-16) st 1~5: 소리를 키우지 않고 겹을 더한다. 기본 공격은 3단계부터 밑에 낮은 몸통이 깔리고, 스킬은 1단계 · 2~3단계 · 4~5단계가 저마다 다른 소리다
+  shot: (family, attr, st = 1) => { if (!free('shot', 0.06)) return; play('shot' + (family || '사출'), { send: 0.1, vary: 0.06, rate: 1.04 - 0.03 * st }); if (st >= 3) play('shotUp', { send: 0.08, vary: 0.08, g: 0.6 + 0.2 * (st - 3) }); if (free('elShot', 0.6)) el(attr, { g: 0.35, vary: 0.1 }); },   // 속성 결은 맞을 때 나므로 쏠 때는 가끔만(기본 공격마다 겹치면 귀가 지친다)
+  fin: (f, attr) => { if (!free('fin', 0.12)) return; play('fin' + f.fam + (f.stage >= 4 ? '2' : ''), { x: f.x, y: f.y, send: 0.22, vary: 0.05 }); if (f.stage >= 3 && free('elFin', 0.5)) el(attr, { g: 0.55, vary: 0.1, late: 0.02 }); },   // 기본 공격 마무리 한 방
+  skill: (shape, attr, st = 3) => { if (!free('skill', 0.06)) return; const n = 'cast' + (book?.fx['cast' + shape] ? shape : '둘레'), k = n + (st >= 4 ? '3' : st < 2 ? '1' : ''); play(book?.fx[k] ? k : n, { deep: true, send: 0.18 + 0.05 * st }); el(attr, { g: 0.7 + 0.13 * st, send: 0.3 }); if (st >= 4) duck(0.6, 0.25); },
+  echo: (f) => { if (!free('echo', 0.07)) return; if (f.shape === '관통' || f.shape === '장판') play('echo', { ...at(f), send: 0.3 }); else play('cast' + f.shape + '1', { send: 0.3, rate: 0.94 - 0.06 * f.n, g: 0.95 }); },   // 저절로 한 번 더: 처음보다 가볍고 조금 낮게
+  warm: (st) => { if (free('warm', 0.4)) play('warm', { i: Math.max(0, Math.min(3, st - 2)), vary: 0, send: 0.35, deep: true }); },
   ult: (_, attr) => { if (free('ult', 0.3)) { play('ult', { deep: true, send: 0.45 }); el(attr, { g: 1.6, late: 0.26, send: 0.4 }); duck(0.35, 0.7); } },   // 직업 스킬 궁극(SKL-14 Ⅳ)
   // 맞힘: 같은 순간에 여럿이면 넷까지 촤르륵 이어진다. 잘 듣는 속성·빈틈은 묵직하게, 덜 듣는 속성은 둔하게(CBT-12)
   // big = 스킬로 맞힘: 쓸 때마다 한 번 묵직하게 꽂히고 음악이 비켜 준다. 나머지 몹은 작은 소리로 뒤따른다

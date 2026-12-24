@@ -96,6 +96,7 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .slot .mp { position: absolute; right: 2px; top: 1px; font-size: 11px; line-height: 1.1; font-weight: 700; color: #a9cdff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000; z-index: 1; }
 .slot .cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; font-style: normal; color: #fff; text-shadow: 0 0 3px #000, 0 0 5px #000; background: conic-gradient(rgba(4,2,14,.8) var(--p, 0%), transparent 0); z-index: 1; }
 .slot.nomana .ic { filter: grayscale(.8) brightness(.55); } .slot.nomana { border-color: #2f5bd0; }
+.slot .pips { position: absolute; left: 4px; right: 4px; top: -7px; display: flex; gap: 2px; z-index: 1; pointer-events: none; } .slot .pips i { flex: 1; width: auto; height: 4px; border-radius: 1px; background: #2a1f58; box-shadow: 0 0 0 1px #0a0620; } .slot .pips i.has { background: var(--c, #19f0ff); box-shadow: 0 0 0 1px #0a0620, 0 0 6px var(--c, #19f0ff); }   /* 힘 단계 다섯 칸(SKL-16) */
 .slot .ult { position: absolute; left: 2px; top: 1px; font-size: 11px; font-weight: 800; color: #ffe66b; text-shadow: 0 0 3px #000, 0 0 3px #000; z-index: 1; }
 .slot.ultnext { border-color: #ffe66b; box-shadow: 0 0 12px rgba(255,230,107,.7); }
 .slot.active { border-color: #fff; box-shadow: 0 0 10px var(--c, var(--cya)); }
@@ -532,3 +533,6 @@ body.placing #skillBar .slot:not(.locked):not([data-i="0"]) { border-color: var(
 .centerbox.quick { max-width: 760px; } .quick > .quick, .centerbox .quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 16px; } .centerbox .quick > div { display: grid; gap: 6px; align-content: start; }
 .centerbox .quick button[data-tier] { display: grid; gap: 1px; padding: 10px 4px; font-size: 17px; font-weight: 700; } .centerbox .quick button[data-tier] small { font-size: 12.5px; font-weight: 500; }
 .centerbox .quick .dr { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 4px; font-size: 13px; min-height: 32px; } .centerbox .quick .dr svg, .centerbox .quick .dr img { width: 18px; height: 18px; } .centerbox .quick .dr b.up { color: #8dff8d; } .centerbox .quick .dr b.w { color: #ffb08a; } .centerbox.quick .dim { font-size: 13px; }
+
+/* 키울 카드: 이 스킬이 하는 일(does)과 다음 단계에 붙는 것(stg) — SKL-16 */
+.centerbox.grow .fam .does { display: block; font-size: 14px; line-height: 1.35; color: #a99fdc; margin-bottom: 8px; min-height: 38px; } .centerbox.grow .fam .stg { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--c) 35%, transparent); font-size: 15px; font-weight: 700; color: #fff; } .centerbox.grow .fam .stg i { font-style: normal; color: var(--c); margin-right: 6px; }

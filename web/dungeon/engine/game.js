@@ -9,6 +9,7 @@
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity, makeLand, distMap } from './core.js';
 import * as D from './data.js';
 import { isRush, rushMob, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf, RUSH_ROOM } from './rush.js';
+import { stageOf, stageSize, echoes, finEvery, finSize } from './stage.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
@@ -1031,15 +1032,19 @@ function castMods(s, ctx, id) {
   const sk = ctx.skills[id], m = jobSkillMod(s, ctx, id), U = ctx.C['skl.job_ult_mult'];
   const ult = m.ultOn && ((s.jobUlt || {})[id] || 0) % ctx.C['skl.job_ult_every'] === ctx.C['skl.job_ult_every'] - 1;
   const pile = id === '데이터' ? 1 + (s.jobData || 0) * ctx.C['skl.job_data']['쌓임당'] : 1;   // 모았다가 터뜨림
-  const g = growMod(s, ctx, id), rad = sk['반경 m'] * m.wide * (ult ? U['범위'] : 1);
-  return { ult, dmg: (ult ? U['피해'] : 1) * pile, rad: g ? Math.min(rad, Math.max(sk['반경 m'], ctx.C['rsh.grow_cap'])) : rad, reach: ult ? U['범위'] : 1, rays: g?.rays || 1, burst: g?.burst || 0, big: !!g };
+  const g = growMod(s, ctx, id), stage = stageOf(s, ctx, id), z = stageSize(s, ctx, id), rad = sk['반경 m'] * m.wide * z * (ult ? U['범위'] : 1);
+  return { ult, stage, ends: [], dmg: (ult ? U['피해'] : 1) * pile, rad: g ? Math.min(rad, Math.max(sk['반경 m'], ctx.C['rsh.grow_cap'])) : rad, reach: (ult ? U['범위'] : 1) * z, rays: g?.rays || 1, burst: g?.burst || 0, big: !!g };
 }
+// 지금 단계의 크기(화면 설명·실행기가 읽는다): r = 반경, l = 사거리
+export const castSize = (s, ctx, id) => { const M = castMods(s, ctx, id); return { r: M.rad, l: skillRange(s, ctx, id) * M.reach }; };
+// 관통이 터질 자리: 맨 끝에 맞은 몹, 그다음은 맨 앞에 맞은 몹. 아무도 안 맞았으면 줄 끝
+const endsOf = (R, ux, uy, on, L) => { const P = on.map(([, p]) => p).sort((a, b) => b - a), q = P.length ? [P[0], P[P.length - 1]] : [L]; return q.map((d) => [R.x + ux * d, R.y + uy * d]); };
 // 이음(링커 계열): 한 줄에 이어 맞은 몹이 많을수록 한 마리 한 마리가 더 아프다(SKL-14)
 const linkMult = (ctx, id, n) => (ctx.skills[id]['부가'] === '이음' && n > 1 ? 1 + ctx.C['skl.job_link'] * (n - 1) : 1);
 // 먼 곳(신호 계열): 줄 끝에 가까운 몹일수록 더 아프다(가장 먼 끝에서 skl.job_far 만큼 더)
 const farMult = (ctx, id, f) => (ctx.skills[id]['부가'] === '먼 곳' ? 1 + ctx.C['skl.job_far'] * Math.max(0, Math.min(1, f)) : 1);
 function castDone(s, ctx, id, M) {                                   // 나간 뒤: 재사용 시간·궁극 세기. 덮어쓰기 중이면 다른 스킬은 바로 다시
-  const R = s.runner;
+  const R = s.runner; echoPut(s, ctx, id, M);
   if (ctx.skills[id]['부가'] === '막') s.runner.guard = sec(ctx, ctx.C['skl.job_guard']['시간']);   // 막(실드 계열): 몇 초 동안 받는 피해가 줄어듦
   if (id === '데이터') s.jobData = 0;                                  // 터뜨리면 비워진다
   R.cds[id] = R.ow > 0 && id !== '덮어쓰기' ? 0 : sec(ctx, skillCd(s, ctx, id));
@@ -1056,8 +1061,44 @@ function burst(s, ctx, id, t, r, dmg, attr, live) {
   for (const m of live) if (m !== t && !m.weak && len(m.x - t.x, m.y - t.y) < r + m.r) hitFx(s, ctx, id, m, dmg, attr);
   note(s, 'burst', { x: t.x, y: t.y, r });
 }
+// ───────── 단계마다 붙는 동작(SKL-16) ─────────
+// 기본 공격 한 번. 단계가 오르면 몇 번째마다 마무리 한 방이 된다: 팔 계열마다 모양이 다르고 단계마다 커진다
+function strike(s, ctx, t, M, dmg, attr, live, ux, uy) {
+  const C = ctx.C, n = finEvery(ctx, M.stage), fin = n > 0 && (s.cb.combo = (s.cb.combo || 0) + 1) >= n; if (fin) s.cb.combo = 0;
+  hitFx(s, ctx, '기본 공격', t, dmg * (fin ? C['skl.fin_dmg'] : 1), attr); burst(s, ctx, '기본 공격', t, M.burst, dmg, attr, live);
+  if (fin) finish(s, ctx, t, M.stage, dmg * C['skl.fin_side'], attr, live, ux, uy);
+  return fin;
+}
+function finish(s, ctx, t, st, dmg, attr, live, ux, uy) {
+  const id = '기본 공격', R = s.runner, x = R.x, y = R.y, fam = s.gear.arm.family, q = finSize(ctx, fam, st), L = skillRange(s, ctx, id), to = [], hit = (m) => hitFx(s, ctx, id, m, dmg, attr);
+  const on = live.filter((m) => m !== t && !m.weak && !m.sealed && !blocked(s, ctx, x, y, m.x, m.y)), along = (m, vx, vy) => (m.x - x) * vx + (m.y - y) * vy, off = (m, vx, vy) => Math.abs((m.x - x) * vy - (m.y - y) * vx);
+  if (fam === '날') { for (const m of on) { const p = along(m, ux, uy); if (p > 0 && p < L + m.r && off(m, ux, uy) < q + m.r) hit(m); } to.push([x + ux * L, y + uy * L]); }                   // 칼바람: 줄 위의 몹을 모두 벤다
+  else if (fam === '충격') { for (const m of on) if (len(m.x - t.x, m.y - t.y) < q + m.r) hit(m); }                                                                                             // 내려찍기: 맞은 몹 둘레가 함께 맞는다
+  else if (fam === '장치') { let c = t; const seen = new Set([t]); for (let i = 0; i < q; i++) { let b = null, bd = ctx.C['skl.fin_hop']; for (const m of on) { const d = len(m.x - c.x, m.y - c.y); if (!seen.has(m) && d < bd) { bd = d; b = m; } } if (!b) break; seen.add(b); to.push([b.x, b.y]); hit(b); c = b; } }   // 이어 붙기: 가까운 몹으로 건너뛴다
+  else for (const [vx, vy] of raysOf(ux, uy, q)) { if (vx * ux + vy * uy > 0.9999) continue; let b = null, bd = L; for (const m of on) { const p = along(m, vx, vy); if (p > 0 && p < bd && off(m, vx, vy) < ctx.C['cbt.shot_r'] + m.r) { bd = p; b = m; } } to.push([x + vx * bd, y + vy * bd]); if (b) hit(b); }   // 부채 탄: 여러 갈래로 갈라진다
+  note(s, 'fin', { fam, x, y, tx: t.x, ty: t.y, r: q, to, stage: st });
+}
+// 이어치기: 한 번 쓴 스킬이 잠시 뒤 저절로 한 번 더. 둘레·밀침은 지금 자리에서 더 넓게, 관통은 줄 끝에서 터짐, 장판은 사라질 때 터짐
+const echoDmg = (ctx, sh, dmg) => dmg * ctx.C[sh === '장판' ? 'skl.echo_field' : 'skl.echo_dmg'];
+function echoPut(s, ctx, id, M) {
+  const sh = shapeOf(ctx, id), n = echoes(ctx, M.stage); if (!n || !M.hit || sh === '한 명' || sh === '덮어쓰기' || sh === '장판') return;
+  for (let k = 1; k <= n; k++) (s.cb.echo ||= []).push({ id, sh, k, t: sec(ctx, ctx.C['skl.echo_s'] * k), r: sh === '관통' ? ctx.C['skl.echo_r'] : M.rad * ctx.C['skl.echo_grow'] ** k, dmg: echoDmg(ctx, sh, M.hit), stage: M.stage, at: sh === '관통' ? M.ends.map((e) => e[Math.min(k, e.length) - 1]) : null });
+}
+function blast(s, ctx, e, x, y, mobs) {   // 이어치기 한 번이 x·y 에서
+  const attr = armAttr(s);
+  for (const m of mobs) {
+    if (m.weak || m.sealed || len(m.x - x, m.y - y) >= e.r + m.r) continue; hitFx(s, ctx, e.id, m, e.dmg, attr);
+    if (e.sh === '밀침' && !m.boss) { const dx = m.x - x, dy = m.y - y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * e.r * 0.3, dy / d * e.r * 0.3, m.r); }
+  }
+  note(s, 'echo', { id: e.id, shape: e.sh, x, y, r: e.r, n: e.k, stage: e.stage });
+}
+function echoTick(s, ctx, mobs) {
+  if (!s.cb.echo?.length) return; const keep = [];
+  for (const e of s.cb.echo) { if (--e.t > 0) keep.push(e); else for (const [x, y] of e.at || [[s.runner.x, s.runner.y]]) blast(s, ctx, e, x, y, mobs); }
+  s.cb.echo = keep;
+}
 // 키운 장판 스킬이 밟은 자리에 남는 것(RSH-03)
-export function castTrail(s, ctx, id) { s.cb.areas.push({ kind: 'trap', id, x: s.runner.x, y: s.runner.y, r: castMods(s, ctx, id).rad, t: sec(ctx, skillDur(s, ctx, id)), dps: skillDamage(s, ctx, id), attr: armAttr(s) }); }
+export function castTrail(s, ctx, id) { const M = castMods(s, ctx, id); s.cb.areas.push({ kind: 'trap', id, x: s.runner.x, y: s.runner.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: skillDamage(s, ctx, id), attr: armAttr(s), stage: M.stage }); }
 const skillDur = (s, ctx, id) => ctx.skills[id]['지속 초'] * famMod(s, ctx, '지속');
 function autoFire(s, ctx, mobs) {
   const R = s.runner, C = ctx.C;
@@ -1072,13 +1113,13 @@ function autoFire(s, ctx, mobs) {
   for (const id of ['기본 공격', ...worn(s)]) {
     R.cds[id] = (R.cds[id] || 0) - 1;
     if (R.cds[id] > 0) continue;
-    const sk = ctx.skills[id], shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
+    const sk = ctx.skills[id], shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = M.hit = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
     let fired = false;
     if (shape === '덮어쓰기') {
       if (live.some((m) => len(m.x - R.x, m.y - R.y) < C['rft.aggro_m'] * 0.5)) { overwrite(s, ctx); fired = true; }
     } else if (shape === '한 명') {          // 가장 가까운 적 한 명(FLD-02)
       const t = near(skillRange(s, ctx, id));
-      if (t) { hitFx(s, ctx, id, t, dmg, attr); burst(s, ctx, id, t, M.burst, dmg, attr, live); note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y }); fired = true; }
+      if (t) { const tx = t.x, ty = t.y, d = len(tx - R.x, ty - R.y) || 1, fin = strike(s, ctx, t, M, dmg, attr, live, (tx - R.x) / d, (ty - R.y) / d); note(s, 'skill', { id, x: R.x, y: R.y, tx, ty, stage: M.stage, fin }); fired = true; }
     } else if (shape === '관통') {           // 가장 가까운 적 쪽으로 곧게 뚫고 나감
       const L = skillRange(s, ctx, id) * M.reach, t = near(L), w = sk['반경 m'] * jobSkillMod(s, ctx, id).wide * M.reach;
       if (t) {
@@ -1086,14 +1127,14 @@ function autoFire(s, ctx, mobs) {
         for (const [ux, uy] of raysOf(dx / d, dy / d, M.rays)) {
         const on = live.map((m) => [m, (m.x - R.x) * ux + (m.y - R.y) * uy]).filter(([m, p]) => p > 0 && p < L && Math.abs((m.x - R.x) * uy - (m.y - R.y) * ux) < w + m.r), dl = dmg * linkMult(ctx, id, on.length);
         for (const [m, p] of on) hitFx(s, ctx, id, m, dl * farMult(ctx, id, p / L), attr);
-        note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: w, shape, ult: M.ult }); fired = true;
+        M.ends.push(endsOf(R, ux, uy, on, L)); note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + ux * L, ty: R.y + uy * L, r: w, shape, ult: M.ult, stage: M.stage }); fired = true;
         }
       }
     } else if (shape === '장판') {           // 지금 자리에 장판을 남김
       const r0 = M.rad;
       if (live.some((m) => len(m.x - R.x, m.y - R.y) < r0 * 2.5)) {
-        s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr, follow: ctx.skills[id]['부가'] === '따라붙음' });
-        note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
+        s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: r0, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr, follow: ctx.skills[id]['부가'] === '따라붙음', stage: M.stage, echo: echoes(ctx, M.stage) });
+        note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult, stage: M.stage }); fired = true;
       }
     } else {                                 // 둘레·밀침: 러너 둘레 원
       const r0 = M.rad, hit = live.filter((m) => len(m.x - R.x, m.y - R.y) < r0 + m.r);
@@ -1102,7 +1143,7 @@ function autoFire(s, ctx, mobs) {
           hitFx(s, ctx, id, m, dmg, attr);
           if (shape === '밀침' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
         }
-        note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult }); fired = true;
+        note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult, stage: M.stage }); fired = true;
       }
     }
     if (fired) {
@@ -1120,14 +1161,14 @@ function autoBasic(s, ctx, mobs) {
   if (!t) return;
   const M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s), d = len(t.x - R.x, t.y - R.y) || 1;
   if (!R.moving) { R.fx = (t.x - R.x) / d; R.fy = (t.y - R.y) / d; }
-  hitFx(s, ctx, id, t, dmg, attr); burst(s, ctx, id, t, M.burst, dmg, attr, mobs.filter((m) => !m.weak && !m.sealed));
-  note(s, 'skill', { id, x: R.x, y: R.y, tx: t.x, ty: t.y, shape: '한 명', auto: true });
+  const tx = t.x, ty = t.y, fin = strike(s, ctx, t, M, dmg, attr, mobs.filter((m) => !m.weak && !m.sealed), (tx - R.x) / d, (ty - R.y) / d);
+  note(s, 'skill', { id, x: R.x, y: R.y, tx, ty, shape: '한 명', auto: true, stage: M.stage, fin });
   castDone(s, ctx, id, M); s.fired[id] = (s.fired[id] || 0) + 1;
 }
 // 스킬이 스스로 겨누는 쪽: 가까운 몹마다 그쪽으로 쐈을 때 걸리는 수를 세어 가장 많은 쪽(같으면 가까운 쪽)
 function thickest(s, ctx, id, mobs) {
   if (shapeOf(ctx, id) !== '관통') return null;
-  const R = s.runner, L = skillRange(s, ctx, id), w = ctx.skills[id]['반경 m'], on = mobs.filter((m) => !m.weak && !m.sealed && len(m.x - R.x, m.y - R.y) < L + m.r && !blocked(s, ctx, R.x, R.y, m.x, m.y)); let best = null, bs = -1;
+  const R = s.runner, z = stageSize(s, ctx, id), L = skillRange(s, ctx, id) * z, w = ctx.skills[id]['반경 m'] * z, on = mobs.filter((m) => !m.weak && !m.sealed && len(m.x - R.x, m.y - R.y) < L + m.r && !blocked(s, ctx, R.x, R.y, m.x, m.y)); let best = null, bs = -1;
   for (const t of on) { const d = len(t.x - R.x, t.y - R.y) || 1, x = (t.x - R.x) / d, y = (t.y - R.y) / d; let n = -d / L; for (const m of on) if ((m.x - R.x) * x + (m.y - R.y) * y > 0 && Math.abs((m.x - R.x) * y - (m.y - R.y) * x) < w + m.r) n += m.elite ? 3 : 1; if (n > bs) { bs = n; best = [x, y]; } }
   return best;
 }
@@ -1147,7 +1188,7 @@ function manualFire(s, ctx, mobs, inp) {
   if (ul < 1e-6) { ux = R.fx; uy = R.fy; } else { ux /= ul; uy /= ul; }
   R.fx = ux; R.fy = uy; R.cast = id;
   const live = mobs.filter((m) => !m.weak && !m.sealed);
-  const shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
+  const shape = shapeOf(ctx, id), M = castMods(s, ctx, id), dmg = M.hit = skillDamage(s, ctx, id) * M.dmg, attr = armAttr(s);
   const reach = (vx, vy, L) => { for (let d = 0.5; d <= L; d += 0.5) if (solidAt(s, ctx, R.x + vx * d, R.y + vy * d)) return d - 0.5; return L; };   // 벽까지
   let hits = 0;
   if (shape === '덮어쓰기') { overwrite(s, ctx); hits = 1; }
@@ -1156,12 +1197,13 @@ function manualFire(s, ctx, mobs, inp) {
     const on = live.map((m) => [m, (m.x - R.x) * vx + (m.y - R.y) * vy]).filter(([m, p]) => p > -m.r && p < L + m.r && Math.abs((m.x - R.x) * vy - (m.y - R.y) * vx) < w + m.r).sort((a, b) => a[1] - b[1]);
     const targets = shape === '한 명' ? on.slice(0, 1) : on;
     const dl = dmg * linkMult(ctx, id, targets.length);
-    for (const [m, p] of targets) { hitFx(s, ctx, id, m, dl * farMult(ctx, id, p / L), attr); hits++; if (shape === '한 명') burst(s, ctx, id, m, M.burst, dl, attr, live); }
+    let fin = false; if (shape === '관통') M.ends.push(endsOf(R, vx, vy, targets, L));
+    for (const [m, p] of targets) { if (shape === '한 명') fin = strike(s, ctx, m, M, dl, attr, live, vx, vy); else hitFx(s, ctx, id, m, dl * farMult(ctx, id, p / L), attr); hits++; }
     const end = shape === '한 명' && targets.length ? targets[0][1] : L;
-    note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + vx * end, ty: R.y + vy * end, r: shape === '관통' ? w : 0, shape, ult: M.ult });
+    note(s, 'skill', { id, x: R.x, y: R.y, tx: R.x + vx * end, ty: R.y + vy * end, r: shape === '관통' ? w : 0, shape, ult: M.ult, stage: M.stage, fin });
   } else if (shape === '장판') {              // 지금 자리에 장판
-    s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr, follow: ctx.skills[id]['부가'] === '따라붙음' });
-    note(s, 'skill', { id, x: R.x, y: R.y, r: M.rad, shape, ult: M.ult }); hits = 1;
+    s.cb.areas.push({ kind: 'trap', id, x: R.x, y: R.y, r: M.rad, t: sec(ctx, skillDur(s, ctx, id)), dps: dmg, attr, follow: ctx.skills[id]['부가'] === '따라붙음', stage: M.stage, echo: echoes(ctx, M.stage) });
+    note(s, 'skill', { id, x: R.x, y: R.y, r: M.rad, shape, ult: M.ult, stage: M.stage }); hits = 1;
   } else {                                   // 둘레·밀침: 러너 둘레 원
     const r0 = M.rad;
     for (const m of live) {
@@ -1169,7 +1211,7 @@ function manualFire(s, ctx, mobs, inp) {
       hitFx(s, ctx, id, m, dmg, attr); hits++;
       if (shape === '밀침' && !m.boss) { const dx = m.x - R.x, dy = m.y - R.y, d = len(dx, dy) || 1; moveBody(s, ctx, m, dx / d * r0 * 0.6, dy / d * r0 * 0.6, m.r); }
     }
-    note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult });
+    note(s, 'skill', { id, x: R.x, y: R.y, r: r0, shape, ult: M.ult, stage: M.stage });
   }
   R.mp -= cost;
   castDone(s, ctx, id, M);
@@ -1313,7 +1355,7 @@ export function sealMob(s, ctx, m) {
   grow(s, ctx, '봉인', one);
   if (jobGrade(s, '아카이버') >= 1) s.jobData = Math.min(C['skl.job_data']['최대'], (s.jobData || 0) + 1);   // 데이터 스킬: 봉인할 때마다 조각이 쌓임(SKL-14)
   s.seals = sealTotal(s) + 1;
-  if (rush) { s.run.seals++; s.runner.mp = Math.min(maxMp(s, ctx), s.runner.mp + C['rsh.mana_seal']); }   // 폭주 안에서는 봉인할 때마다 마나가 조금 차서 계속 쓸 수 있다(RSH-03)
+  if (rush) { const w = stageOf(s, ctx, '기본 공격'); s.run.seals++; if (stageOf(s, ctx, '기본 공격') > w) note(s, 'warm', { id: '기본 공격', stage: w + 1 }); s.runner.mp = Math.min(maxMp(s, ctx), s.runner.mp + C['rsh.mana_seal']); }   // 폭주 안에서는 봉인할 때마다 마나가 조금 차서 계속 쓸 수 있다(RSH-03)
   const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'] * one * (1 + growBonus(s, ctx, '봉인'));   // 봉인 보상(SKL-15)
   if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));
   // 몹이 장비를 바닥에 떨군다(졸개·엘리트, 보스는 상자) — 걸어가 주워야 가방에 들어간다(사용자 2026-12-17 "몹이 장비를 바닥에 떨어뜨리게")
@@ -1412,8 +1454,9 @@ function areasTick(s, ctx, mobs) {
     if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { const rot = a.id && m.st.inf > 0 && ctx.skills[a.id]['부가'] === '곪음' ? 1 + ctx.C['skl.job_fester'] : 1, q = a.dps * rot * attrMult(ctx, a.attr, m.trait) * openMult(ctx, m) * ctx.dt;   // 곪음(덤프 러너): 이미 감염된 몹은 더 아프다
       if (a.id) extraFx(s, ctx, a.id, m, a.dps); tally(s, 'gave', a.id || '장판', Math.min(q, m.hp)); m.hp -= q; grow(s, ctx, '때리기', q); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
+    else if (a.echo) { const e = { id: a.id, sh: '장판', k: 1, r: a.r * ctx.C['skl.echo_grow'], dmg: echoDmg(ctx, '장판', a.dps), stage: a.stage }; blast(s, ctx, e, a.x, a.y, mobs); if (a.echo > 1) (s.cb.echo ||= []).push({ ...e, k: 2, r: e.r * ctx.C['skl.echo_grow'], t: sec(ctx, ctx.C['skl.echo_s']), at: [[a.x, a.y]] }); }   // 사라질 때 터진다(SKL-16)
   }
-  s.cb.areas = keep;
+  s.cb.areas = keep; echoTick(s, ctx, mobs);
 }
 
 // ───────── 죽음(RFT-08) ─────────

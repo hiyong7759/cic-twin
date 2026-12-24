@@ -5,6 +5,7 @@ import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upg
 import { TRAIT_ATTR, TRAIT_RESIST } from '../../web/dungeon/engine/data.js';
 import { isRush, doorFront, atDoor, fitOf, fitRatio, chipFit, rushPlan, rushEdge, rushLeft, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
+import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
 const root = new URL('../../', import.meta.url);
 const coef = JSON.parse(fs.readFileSync(new URL('web/dungeon/data/coef.json', root)));
@@ -95,7 +96,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   { const m = (id, how) => { const e = structuredClone(q); e.run.grown = { [id]: { [how]: 1 } }; return growMod(e, ctx, id); }; ok(m('휩쓸기', '세게').dmg > m('기본 공격', '세게').dmg && m('휩쓸기', '빠르게').cd < m('기본 공격', '빠르게').cd, '「세게」·「빠르게」는 드물게 나가는 스킬에서 더 큼'); }
   no = advance(q, still(20), ctx); ok(no.run.time === q.run.time && no.runner.hp === q.runner.hp && JSON.stringify(no.cb.mobs) === JSON.stringify(q.cb.mobs), '카드를 고르는 동안은 시간이 멈춤');
   q.run.cards[0] = { id: '휩쓸기', how: '크게' }; const i = 0, wide = (z) => { z = structuredClone(z); z.runner.cds = {}; z.runner.mp = 99; z.runner.x = z.runner.y = 0; z.cb.mobs = []; return advance(z, [{ x: 0, y: 0, ax: 3, ay: 0, cast: '휩쓸기' }], ctx).fx.find((f) => f.k === 'skill')?.r; };
-  const r0 = wide(s); q = step(q, { t: 'grow', i }, ctx); ok(q.run.phase === 'fight' && Math.abs(wide(q) / r0 - C['rsh.grow_wide']) < 0.01, `휩쓸기를 고르면 도는 범위가 ${C['rsh.grow_wide']}배`);
+  const r0 = wide(s); q = step(q, { t: 'grow', i }, ctx); ok(q.run.phase === 'fight' && Math.abs(wide(q) / r0 - 2) < 0.05, `휩쓸기를 고르면 도는 범위가 2배(${(wide(q) / r0).toFixed(2)})`);
   q = to(q, 61); ok(q.run.phase === 'pick', '60초에 한 번 더 고름'); q = to(step(q, { t: 'grow', i: 0 }, ctx), 95);
   ok(q.run.phase === 'loot' && rushLeft(q, ctx) === 0 && !q.cb.mobs.length && q.fx.some((f) => f.k === 'rushEnd'), `90초에 남은 몹이 모두 봉인됨(${q.run.seals}마리)`);
   { const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0); ok(sum(q.run.gave) > 0 && Object.keys(q.run.gave).every((k) => k && k !== 'null') && Object.values(q.run.gave).every((v) => v > 0 && Number.isFinite(v)), `이번 판 요약: 깎은 피해를 스킬마다 셈(${Object.entries(q.run.gave || {}).map(([k, v]) => k + ' ' + Math.round(v)).join(', ')})`); }
@@ -122,6 +123,19 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   ok(!el(2) && el(3), '3등급부터 엘리트가 섞임');
   const e5 = tank(enter(begin('qa-rush'), 5)); e5.runner.x = 19; const e4 = tank(enter(begin('qa-rush'), 4)); e4.runner.x = 19; const hurt = (e) => advance(e, still(11), ctx).fx.length !== undefined && 1e7 - advance({ ...e, cb: { ...e.cb, mobs: [] } }, still(11), ctx).runner.hp;
   ok(rushEdge(e5, ctx) === C['rsh.edge_m'][0] && rushEdge(e4, ctx) === 0 && hurt(e5) > 0 && hurt(e4) === 0, '5등급은 바닥 바깥쪽이 위험함');
+  // 힘 단계(SKL-16): 작게 시작해 단계마다 새 동작이 붙고, 나가면 달아오름이 식는다
+  { const at = (fam, seals, id, how, n) => { const e = tank(enter(begin('qa-rush'), 1, id ? [id] : [])); e.gear.arm.family = fam; e.run.due = -1e6; e.run.seals = seals; if (n) e.run.grown = { [id]: { [how]: n } }; return e; };
+    const warm = [0, ...C['rsh.warm_at']].map((v) => stageOf(at('날', v), ctx, '기본 공격')); ok(warm.join() === '1,2,3,4', `봉인할수록 기본 공격이 달아오름(${warm.join('→')}단계)`);
+    const card = [0, 1, 2, 9].map((n) => stageOf(at('날', 0, '휩쓸기', '세게', n), ctx, '휩쓸기')); ok(card.join() === `1,2,3,${STAGES}`, `카드를 고를 때마다 스킬 힘 단계가 오르고 ${STAGES}에서 멈춤`);
+    const put = (e, L) => { e.cb.mobs = L.map(([x, y]) => { const m = makeMob(e, ctx, '무리', 1, '연결됨', x, y, {}); return Object.assign(m, { mode: 'tired', timer: 1e5, hp: 1e6, max: 1e6 }); }); return e; };
+    const run = (e, n, inp) => { const F = []; for (let i = 0; i < n; i++) { e = advance(e, [{ x: 0, y: 0, ax: 9, ay: 0, cast: i ? null : inp.cast, auto: inp.auto }], ctx); F.push(...e.fx); } return { e, F }; };
+    const spot = { 날: [[2, 0], [3.4, 0]], 충격: [[2, 0], [2.4, 1.6]], 사출: [[2, 0], [2.6, 0.9], [2.6, -0.9]], 장치: [[2, 0], [2.5, 3]] };
+    // 공격 한 번에 몇 마리가 맞는지: 1단계는 늘 한 마리, 마무리는 옆 몹까지
+    for (const f of Object.keys(spot)) { const most = (v) => { let e = put(at(f, v), spot[f]), fin = 0, one = 0; for (let i = 0; i < 100; i++) { const was = e.cb.mobs.map((m) => m.hp); e = advance(e, [{ x: 0, y: 0, ax: 9, ay: 0, cast: null, auto: true }], ctx); const n = e.cb.mobs.filter((m, k) => m.hp < was[k]).length, F = e.fx.some((q) => q.k === 'fin' && q.fam === f); if (F) fin = Math.max(fin, n); else one = Math.max(one, n); } return [fin, one]; };
+      const a = most(0), b = most(C['rsh.warm_at'][2]); ok(a[0] === 0 && a[1] === 1 && b[0] > 1, `${f}: 1단계는 한 번에 ${a[1]}마리, 달아오른 마무리는 ${b[0]}마리`); }
+    ok(finEvery(ctx, 1) === 0 && finEvery(ctx, STAGES) < finEvery(ctx, 2), '단계가 높을수록 마무리가 자주 나감');
+    const again = ['휩쓸기', '파동', '반격막'].map((id) => [0, C['skl.echo_at'][0] - 1, STAGES - 1].map((n) => run(put(at('날', 0, id, '세게', n), [[2, 0]]), 40, { cast: id }).F.filter((q) => q.k === 'echo').length > 0 ? 1 : 0).join('')); ok(again.every((v) => v === '011') && echoes(ctx, STAGES) === C['skl.echo_at'].length, `단계가 오르면 스킬이 저절로 이어짐(${again.join(' ')})`);
+    const field = [0, STAGES - 1].map((n) => run(put(at('날', 0, '잔상', '세게', n), [[1, 0]]), 220, { cast: '잔상' }).F.some((q) => q.k === 'echo')); ok(!field[0] && field[1], '장판은 단계가 오르면 사라질 때 터짐'); }
   // 상성(CBT-12): 성질마다 잘 듣는 속성 ×1.5, 덜 듣는 속성 ×0.6. 칩이 없으면 그대로. 지친 몹은 빈틈
   { const at = (attr, trait, mode) => { const e = tank(enter(begin('qa-rush'), 1, [])); if (attr) { e.chips.push({ id: 'cx', attr }); e.gear.arm.chips = ['cx']; } const m = makeMob(e, ctx, '엘리트', 1, trait, 2, 0, { elite: true }); m.mode = mode || 'windup'; m.timer = 99; e.cb.mobs = [m]; e.run.due = 0; const o = advance(e, [{ x: 0, y: 0 }], ctx); return o.fx.find((f) => f.k === 'hit'); };
     const T = Object.keys(TRAIT_ATTR), base = at(null, T[0]).v, near = (f, k) => Math.abs(f.v / base - k) < 0.12;

@@ -109,6 +109,30 @@ FX = {
     "shot사출": (4, -21, lambda i: mix((env(src("sci", f"laserSmall_00{[0, 2, 3, 0][i]}.ogg", 1.05 * v(), d=.16), .001, k=3), .7), (thump(210, 90, .06), .4), (crack(.06, 2600), .6), (snap(5000, .012), .5))),
     "shot장치": (4, -21, lambda i: mix((env(tone(sweep(740 * v(), 360, .11), .11, "tri"), .002), .6), (env(tone(1480, .05), .001), .2), (env(src("ui", "glitch_002.ogg"), .001), .4), (thump(170, 80, .07), .4))),
     # 스킬: 모양마다 다른 큰 움직임. 속성 결은 놀 때 따로 얹는다
+    # 힘 단계(SKL-16)마다 겹이 는다 — 이름 끝 1: 움직임 하나만 가볍게 · 없음: 몸통까지 · 3: 밑에서 받치는 낮은 울림, 뒤따르는 둘째 움직임, 긴 꼬리. 크기(dB)는 거의 같게 둔다
+    # 왜: 크게 트는 것은 세진 것이 아니라 시끄러운 것이다(사용자 2026-12-24 "사운드가 커지는 게 아니라 … 스킬에 맞게 조금 더 강해진 느낌이 들게")
+    "cast둘레1": (3, -15.5, lambda i: mix((swish(i, 1.05), 1), (env(bp(noise(.24), sweep(900, 4200, .24), 1.4), .03, k=3.4), .6), (thump(190, 80, .08), .25))),
+    "cast관통1": (3, -15.5, lambda i: mix((env(src("sci", f"laserSmall_00{[0, 2, 3][i]}.ogg", .72 * v(), d=.26), .001, k=3), .9), (env(bp(noise(.22), sweep(5200, 1200, .22), 1), .003, k=3.4), .7), (thump(210, 80, .1), .35))),
+    "cast장판1": (2, -17, lambda i: mix((env(src("sci", f"forceField_00{[0, 2][i]}.ogg", 1.25), .004, k=2.4), .8), (modal(note(5), .4), .3, .04), (thump(170, 80, .1), .35))),
+    "cast밀침1": (3, -15, lambda i: mix((thump(200 * v(), 52, .2, 2.2), .9), (crack(.12, 1500), .7), (env(lp(noise(.24), sweep(6000, 700, .24)), .003, k=3.6), .8))),
+    "cast둘레3": (3, -13.5, lambda i: mix((FX["cast둘레"][2](i), 1), (low(.75, 130, 30), .75, .02), (swish(i + 2, .5), .8, .12), (wide(env(bp(noise(.5), sweep(3200, 380, .5), 1.1), .04, k=2.6), 15), .7, .16), (debris(.5, 12, .9), .5, .14), (chord([0, 4, 7], .9, 3200, 300, .03), .2, .1))),
+    "cast관통3": (3, -13.5, lambda i: mix((FX["cast관통"][2](i), 1), (low(.8, 150, 28), .85), (env(src("sci", f"laserLarge_00{(i + 1) % 3}.ogg", .58), .004, k=2.4), .55, .05), (wide(env(bp(noise(.7), sweep(4200, 260, .7), .8), .01, k=2.6), 14), .8, .1), (debris(.55, 12, .8), .45, .16), (chord([0, 4, 7], .9, 3600, 300, .02), .2, .06))),
+    "cast장판3": (2, -15, lambda i: mix((FX["cast장판"][2](i), 1), (low(.9, 110, 30), .8), (wide(env(bp(noise(.8), sweep(400, 2400, .8), .9), .12, k=2.2), 13), .6), (fire(.36), .3, .08), (modal(note(0), 1.1), .25, .1), (chord([0, 5, 7], 1.0, 2600, 400, .1), .22, .06))),
+    "cast밀침3": (3, -12.5, lambda i: mix((FX["cast밀침"][2](i), 1), (low(1.0, 120, 24), .9, .03), (crunch(i + 1, .65, .8), .6, .08), (wide(env(lp(noise(.8), sweep(5200, 240, .8)), .006, k=3), 15), .7, .08), (debris(.7, 16, .7), .55, .1), (chord([0, 4, 7], 1.0, 3000, 260, .01), .2, .04))),
+    # 이어치기: 관통·장판이 그 자리에서 터짐
+    "echo": (4, -15.5, lambda i: mix((low(.42, 180 * v(.06), 36), .9), (crunch(i, 1.2, .36), .7), (crack(.14, 1400), .8), (wide(env(lp(noise(.32), sweep(7000, 600, .32)), .001, k=3.6), 11), .7), (debris(.32, 8), .45, .02))),
+    # 기본 공격 마무리 한 방: 팔 계열마다. 끝 2 = 높은 단계
+    "fin날": (3, -16.5, lambda i: mix((swish(i + 1, .8), 1), (env(bp(noise(.28), sweep(6200, 900, .28), 1.4), .006, k=3), .7), (metal(i, 1.7), .25), (thump(180, 60, .14), .5))),
+    "fin날2": (3, -15.5, lambda i: mix((FX["fin날"][2](i), 1), (swish(i + 3, .55), .7, .05), (low(.45, 150, 38), .6), (env(tone(sweep(2600, 1500, .3), .3, "tri"), .004, k=4), .08), (debris(.26, 7, 1.3), .3, .05))),
+    "fin충격": (3, -16, lambda i: mix((thump(210 * v(.06), 44, .24, 2.6), 1), (crunch(i, 1.3, .3), .6), (metal(i, .9), .4), (crack(.13, 1300), .8))),
+    "fin충격2": (3, -14.5, lambda i: mix((FX["fin충격"][2](i), 1), (low(.6, 130, 28), .9, .01), (debris(.46, 14, .8), .6, .03), (wide(env(lp(noise(.4), sweep(4200, 300, .4)), .002, k=3.4), 12), .6))),
+    "fin사출": (3, -16.5, lambda i: mix(*[(env(src("sci", f"laserSmall_00{[0, 2, 3][(i + j) % 3]}.ogg", (.9 + .12 * j) * v(), d=.16), .001, k=3), .6, j * .022) for j in range(3)], (thump(200, 70, .12), .6), (crack(.1, 2000), .6))),
+    "fin사출2": (3, -15.5, lambda i: mix((FX["fin사출"][2](i), 1), (env(src("sci", f"laserLarge_00{i}.ogg", 1.1), .001, k=3), .5), (low(.4, 160, 40), .6), (wide(env(hp(noise(.3), 2400), .004, k=3.4), 12), .35))),
+    "fin장치": (3, -16.5, lambda i: mix((zap(.24), .9), (env(tone(sweep(900 * v(), 320, .16), .16, "tri"), .002), .4), (modal(note(8), .35), .25, .03), (thump(170, 60, .12), .5))),
+    "fin장치2": (3, -15.5, lambda i: mix((FX["fin장치"][2](i), 1), (zap(.3), .7, .06), (zap(.2), .5, .13), (low(.45, 140, 38), .6), (modal(note(12), .5), .22, .08))),
+    "shotUp": (4, -24, lambda i: mix((thump(150 * v(.08), 46, .13, 2.2), 1), (crack(.07, 1500), .4))),   # 3단계부터 기본 공격 밑에 받치는 낮은 몸통
+    # 기본 공격이 달아오른 순간. 단계마다 한 음씩 높다(음악과 같은 조)
+    "warm": (4, -16, lambda i: mix((swell(bp(noise(.22), sweep(500, 4200, .22), 1.6), 1.4), .5), (modal(note([0, 2, 4, 7][i]) * 2, .7), .5, .18), (modal(note([4, 7, 9, 12][i]) * 2, .7), .35, .25), (thump(150, 50, .2), .7, .18))),
     "cast둘레": (3, -14, lambda i: mix((wide(env(bp(noise(.42), np.concatenate([sweep(420, 3600, .16), sweep(3600, 500, .26)]), 1.3), .05, k=2.6), 14), 1), (swish(i, .62), .9), (swish(i + 3, .8), .6, .07), (swish(i + 1, 1), .8, .15), (wide(env(hp(noise(.34), sweep(1800, 5200, .34)), .09, k=2.6), 13), .5), (thump(170, 48, .26), .55), (env(tone(sweep(1500, 620, .3), .3, "tri"), .02), .07))),
     "cast관통": (3, -14, lambda i: mix((env(src("sci", f"laserLarge_00{i}.ogg", .82 * v()), .001, k=2.6), .9), (wide(env(bp(noise(.4), sweep(6800, 500, .4), .8), .004, k=2.4), 9), 1.3), (thump(180, 40, .32), .6), (crack(.2, 1600), .8))),
     "cast장판": (2, -16, lambda i: mix((src("sci", f"forceField_00{[0, 2][i]}.ogg", .9), .8), (wide(env(lp(tone(note(0) / 2, .7, "saw", 12), sweep(300, 2600, .7)), .15, k=2.2), 10), .5), (modal(note(5), .7), .25, .06), (modal(note(8), .7), .22, .15), (thump(130, 45, .24), .7))),
@@ -267,7 +291,7 @@ def main():
     tail, score, at2 = [m[-k:], m, m[:k]], {"run": [.4, d]}, .4 + d + .1
     for name, (fn, q, db) in SCORE.items(): y = rms(fn(), db); y = np.clip(y, -.9, .9); tail += [np.zeros((k, 2)), y[-k:], y, y[:k]]; score[name] = [round(at2 + .2, 4), q]; at2 += q + .3
     enc(np.concatenate([mark, np.zeros((k, 2)), *tail]), OUT / "music.mp3", "128k")
-    enc(np.concatenate(parts), OUT / "fx.mp3", "160k"); (OUT / "fx.json").write_text(json.dumps({"mark": .05, "fx": idx, "loop": loops, "score": score}, ensure_ascii=False, separators=(",", ":")))
+    enc(np.concatenate(parts), OUT / "fx.mp3", "136k"); (OUT / "fx.json").write_text(json.dumps({"mark": .05, "fx": idx, "loop": loops, "score": score}, ensure_ascii=False, separators=(",", ":")))
     print(f"효과음 {sum(len(q) for q in idx.values())}개({len(idx)}가지), {at:.0f}초 · 쓴 재료 {len(used)}개"); print("\n".join(sorted(used)))
-def enc(x, p, br): subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", br, str(p)], input=np.clip(x, -1, 1).astype(np.float32).tobytes(), check=True)
+def enc(x, p, br): subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-map_metadata", "-1", "-c:a", "libmp3lame", "-abr", "1", "-b:a", br, str(p)], input=np.clip(x, -1, 1).astype(np.float32).tobytes(), check=True)
 main()

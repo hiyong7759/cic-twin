@@ -3,9 +3,10 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
-import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST } from './engine/data.js';
+import { PLACE_NAME, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST, SKILL_DOES, STAGE_DOES, FIN_DOES } from './engine/data.js';
+import { stageOf, finEvery, STAGES } from './engine/stage.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { MANUAL, GROUPS, COACH, WORDS } from './manual.js';
 import { wayKey } from './way.js';
@@ -747,11 +748,14 @@ function handleFx(fx) {
   view.pushFx(fx, ctx, state);
   for (const f of fx) {
     switch (f.k) {
-      case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; if (f.id === '기본 공격') SFX.shot(state.gear.arm?.family, armAttr(state)); else (f.ult ? SFX.ult : SFX.skill)(f.shape, armAttr(state)); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
+      case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; if (f.id === '기본 공격') SFX.shot(state.gear.arm?.family, armAttr(state), f.stage); else (f.ult ? SFX.ult : SFX.skill)(f.shape, armAttr(state), f.stage); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
+      case 'fin': SFX.fin(f, armAttr(state)); if (f.stage >= 4) rumble(0, 0.3, 60); break;   // 기본 공격 마무리 한 방(SKL-16)
+      case 'echo': SFX.echo(f); break;
+      case 'warm': SFX.warm(f.stage); hudKey = ''; banner(`기본 공격 ${f.stage}단계`, stageSay('기본 공격', f.stage), true, 'warm'); log(`기본 공격 ${f.stage}단계 — ${stageSay('기본 공격', f.stage)}`, 'mag'); break;
       case 'flask': SFX.flask(f.k); break;
       case 'hit': { const big = view.byHand(); late(f, () => { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(f, big); if (f.v > 0) hurtNum(f); if (f.eff < 0) dull(f.attr); }); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${goodFor(f.trait)}`); break;
-      case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다', true, 'skill', skillArtName(f.id)); break;
+      case 'newSkill': SFX.grow(); rumble(0.4, 0.7, 260); banner(`새 스킬 — ${f.id}`, (SKILL_DOES[f.id] ? SKILL_DOES[f.id][1] + ' · ' : '') + (state.equipped.includes(f.id) ? '빈 칸에 저절로 들어갔다 {skills}' : state.mode === 'field' ? '칸이 모두 찼다 — 스킬 창에서 바꿔 넣는다 {skills}' : '칸이 모두 찼다 — 도시로 나가면 바꿔 넣을 수 있다'), true, 'skill', skillArtName(f.id)); break;
       case 'level': SFX.level(); toast(`${f.id} 숙련 ${f.level}단계`); break;
       case 'box': { const n = boxesOf(ctx, state.seed, f.bid).length, got = state.surveyed[f.bid] || 0; let k = 0; for (let i = 0; i < n; i++) if (got & (1 << i)) k++; SFX.coin(); rumble(0.15, 0.4, 120); num(f.x, f.y, `${k} / ${n}`, '#ffd24a'); break; }   // 몇 번째 상자인지
       case 'knowledge': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} 지식 ${f.n}개`); break;
@@ -782,7 +786,7 @@ function handleFx(fx) {
       case 'surgeWarn': banner('사방에서 몰려온다', '스킬을 아껴 두었다가 모였을 때 쓸어버린다', true); view.rushRoom?.alarm(); SFX.surge(); break;
       case 'surge': SFX.pack({}); break;
       case 'pack': SFX.pack(f); caption('몹 무리가 들어오는 소리', f); break;
-      case 'rushGrow': SFX.grow(); banner(f.id, growSaid(f.how), true); log(`${f.id} — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
+      case 'rushGrow': SFX.grow(); hudKey = ''; banner(`${f.id} ${f.stage}단계`, `${growSaid(f.how)} · ${stageSay(f.id, f.stage)}`, true); log(`${f.id} ${f.stage}단계 — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
       case 'phase2': SFX.elite(); toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
@@ -931,12 +935,12 @@ function renderHud(force) {
     bf.replaceChildren(...st.map(([n, v, c]) => { const d = el('div', { style: `border-color:${c};color:${c}` }, art(n) ? pic(art(n), '') : null, el('em', {}, n), el('small', {}, String(v))); d.addEventListener('mouseenter', () => showTip({ head: [n, '지금 걸린 상태'], rows: [['d', BUFF_NOTE[n] || '']] }, d)); d.addEventListener('mouseleave', hideTip); return d; }));
   } else st.forEach(([, v], i) => { const s = bf.children[i]?.querySelector('small'); if (s && s.textContent !== String(v)) s.textContent = String(v); });
   // 스킬 칸
-  const key = state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',') + '|' + (state.rank || 0) + '|' + state.gear.arm?.family;
+  const key = SLOT_KEYS.map((_, i) => (slotSkill(i) ? stageOf(state, ctx, slotSkill(i)) : 0)).join('') + state.equipped.join('|') + Object.values(state.skills).map((s) => s.level).join(',') + '|' + (state.rank || 0) + '|' + state.gear.arm?.family;
   if (force || key !== hudKey) {
     hudKey = key;
     $('#skillBar').replaceChildren(...SLOT_KEYS.map((k, i) => {
       const id = slotSkill(i), locked = i >= slotCount();
-      const s = el('div', { class: 'slot' + (id ? '' : ' empty') + (locked ? ' locked' : ''), 'data-i': i, style: id ? skillTint(id) : '' }, id ? skillIc(id) : locked ? pic(art('잠김')) : el('span', { class: 'ic' }, '+'), keyEl(k, 'key'), id && ctx.skills[id]['마나'] ? el('span', { class: 'mp' }, String(ctx.skills[id]['마나'])) : null, el('i', { class: 'cd' }));
+      const s = el('div', { class: 'slot' + (id ? '' : ' empty') + (locked ? ' locked' : ''), 'data-i': i, style: id ? skillTint(id) : '' }, id ? skillIc(id) : locked ? pic(art('잠김')) : el('span', { class: 'ic' }, '+'), keyEl(k, 'key'), id && ctx.skills[id]['마나'] ? el('span', { class: 'mp' }, String(ctx.skills[id]['마나'])) : null, el('i', { class: 'cd' }), id && ctx.skills[id]['모양'] !== '덮어쓰기' ? stagePips(stageOf(state, ctx, id)) : null);
       if (!locked && i > 0) s.addEventListener('click', (e) => { e.stopPropagation(); openPicker(i, s); });
       s.addEventListener('mouseenter', () => showTip(id ? skillTip(id) : slotTip(i, locked), s));
       s.addEventListener('mouseleave', hideTip);
@@ -1060,23 +1064,31 @@ $('#center').addEventListener('click', (e) => { if (e.isTrusted && early()) { e.
 function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (picking()) holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; document.body.classList.remove('boxed'); show.stop(); view.focusBox = false; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
+// 그 단계에서 새로 붙는 것(SKL-16). 이미 끝 단계면 빈 글
+const stageSay = (id, st) => {
+  if (id !== '기본 공격') return STAGE_DOES[ctx.skills[id]['모양']]?.[st - 2] || '';
+  const n = finEvery(ctx, st), F = FIN_DOES[state.gear.arm?.family] || FIN_DOES.사출; return n ? `${n}번째마다 ${F[st > 2 ? 1 : 0]}` : '';
+};
 const growSaid = (h) => ({ 크게: '더 크게', 세게: '더 세게', 빠르게: '더 빠르게' })[h];
 const growNote = (id, how) => {
-  const C = ctx.C, sh = ctx.skills[id]['모양'], more = grown(state, id, how) > 0;
+  const sh = ctx.skills[id]['모양'], more = grown(state, id, how) > 0;
   if (how === '빠르게') return `재사용 시간 ${Math.round((1 - stepOf(ctx, id).cd) * 100)}% 짧게`;
   if (how === '세게') return `피해 ${Math.round(stepOf(ctx, id).dmg * 100)}% 더`;
-  return sh === '관통' ? (more ? '두 갈래 더' : '세 갈래로 나간다') : sh === '장판' ? (more ? '남는 자리가 넓어진다' : '밟은 자리마다 남는다') : sh === '한 명' ? (more ? '더 크게 터진다' : '맞은 자리에서 터진다') : more ? `도는 범위 ${C['rsh.grow_more']}배 더` : `도는 범위 ${C['rsh.grow_wide']}배`;
+  if (sh === '관통') return more ? '두 갈래 더' : '세 갈래로 나간다'; if (sh === '장판') return more ? '남는 자리가 넓어진다' : '밟은 자리마다 남는다'; if (sh === '한 명') return more ? '더 크게 터진다' : '맞은 자리에서 터진다';
+  const next = { ...state, run: { ...state.run, grown: { ...state.run.grown, [id]: { ...state.run.grown[id], 크게: grown(state, id, '크게') + 1 } } } }; return `도는 범위 ${fmt(castSize(next, ctx, id).r / castSize(state, ctx, id).r)}배`;   // 단계가 올라 넓어지는 몫까지 실제로 셈한다
 };
 // 고르기 전에 지금 값과 고른 뒤 값을 나란히
 const growStep = (id, how) => { if (how === '크게') return null; const n = grown(state, id, how), d = how === '세게', { dmg: u, cd } = stepOf(ctx, id), v = d ? skillDamage(state, ctx, id) : skillCd(state, ctx, id); return el('span', { class: 'step' }, `${d ? '피해' : '재사용'} ${fmt(v)} → `, el('b', {}, fmt(d ? v * (1 + u * (n + 1)) / (1 + u * n) : v * cd) + (d ? '' : '초'))); };
 const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} ${Object.entries(g).map(([h, n]) => h + (n > 1 ? ' ×' + n : '')).join('·')}`).join(', ');
+// 힘 단계 칸 다섯. next = 고르면 켜질 칸이 깜빡인다
+const stagePips = (st, next) => el('span', { class: 'pips' }, Array.from({ length: STAGES }, (_, k) => el('i', { class: k < st ? 'has' : next && k === st ? 'new' : '' })));
 let cardI = 1, vigAt = 0, taken = false;
 function pickBox() {
   const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; held.length = 0; closePanels();
   center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
-    el('div', { class: 'fams' }, cards.map((c, i) => { const lv = grown(state, c.id, c.how); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
-      el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how),
-      el('span', { class: 'pips' }, [0, 1, 2].map((k) => el('i', { class: k < lv ? 'has' : k === lv ? 'new' : '' }))), dev.pad ? '' : keyEl('card' + i)); })),
+    el('div', { class: 'fams' }, cards.map((c, i) => { const st = stageOf(state, ctx, c.id); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
+      el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), c.id === '기본 공격' ? '' : el('span', { class: 'does' }, SKILL_DOES[c.id]?.[1] || ''), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how), st < STAGES ? el('span', { class: 'stg' }, el('i', {}, `${st + 1}단계`), stageSay(c.id, st + 1)) : null,
+      stagePips(st, true), dev.pad ? '' : keyEl('card' + i)); })),
     el('p', { class: 'dim' }, ...rich(`시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`)));
   document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointermove', (ev) => { if ((ev.movementX || ev.movementY) && i !== cardI) cardMove(i - cardI); }); });
 }
@@ -1295,7 +1307,7 @@ function skillPanel() {
   out.push(own('기본 공격', '기본 공격', `팔 부품 · ${state.gear.arm.family} · 늘 있음`, null, keyEl('LMB')));
   // 넣은 것은 큰 줄, 나머지는 두 칸짜리 작은 줄(왜: 스킬이 열아홉까지 늘면 큰 줄로는 세 화면이 넘어 바꿔 끼우기 번거로웠다). 숙련이 높은 것부터
   const mx = ctx.C['skl.max_level'], xpOf = (sk) => (sk.level >= mx ? 1 : sk.xp / xpNeed(ctx, sk.level)), left = (sk) => (sk.level >= mx ? '끝까지 익혔다' : `다음 단계까지 ${Math.ceil(xpNeed(ctx, sk.level) - sk.xp)}`);
-  for (const id of worn(state)) { const sk = state.skills[id]; if (sk) out.push(own(id, id + (jobOf[id] ? ` · ${jobOf[id]}` : ''), `숙련 ${sk.level}단계 · ${left(sk)}`, xpOf(sk), keyEl(SLOT_KEYS[state.equipped.indexOf(id) + 1]))); }
+  for (const id of worn(state)) { const sk = state.skills[id]; if (sk) out.push(own(id, id + (jobOf[id] ? ` · ${jobOf[id]}` : ''), `${SKILL_DOES[id]?.[1] || ''} · 숙련 ${sk.level}단계 · ${left(sk)}`, xpOf(sk), keyEl(SLOT_KEYS[state.equipped.indexOf(id) + 1]))); }
   const rest = [...Object.keys(prog), ...Object.keys(jobOf)].filter((id) => state.skills[id] && !state.equipped.includes(id)).sort((a, b) => state.skills[b].level - state.skills[a].level);
   if (rest.length) out.push(el('h3', {}, '칸에 없는 스킬', el('small', {}, '숙련이 높은 것부터')), el('div', { class: 'skgrid' }, rest.map((id) => own(id, id, [jobOf[id], `숙련 ${state.skills[id].level}단계`].filter(Boolean).join(' · '), xpOf(state.skills[id]), null, true))));
   const mini = (id, sub, v, kind, key) => el('div', { class: 'can' + pinTag(kind, key), style: skillTint(id), on: () => setPin(kind, key) }, icon(id), el('div', {}, el('div', { class: 't' }, id), el('p', {}, sub), v == null ? null : bar(v)));
@@ -1319,13 +1331,15 @@ function skillPut(i, id) {   // i = 칸 번호(1부터). 이미 다른 칸에 �
   if (from >= 0) list[from] = list[to]; list[to] = id;
   act({ t: 'equip', slots: list }); SFX.ui(); renderPanels(); follow(id);
 }
+// 지금 힘 단계와 다음 단계에 붙는 것
+const stageRows = (id) => { const st = stageOf(state, ctx, id); if (ctx.skills[id]['모양'] === '덮어쓰기') return []; return [['v', `힘 ${st}단계${st > 1 ? ' — ' + stageSay(id, st) : ''}`], st < STAGES ? ['d', `${st + 1}단계: ${stageSay(id, st + 1)}`] : null]; };
 function skillTip(id) {
   const sk = ctx.skills[id], lv = state.skills[id]?.level ?? 0;
   const shape = { 한명: '조준 쪽으로 쏨 · 처음 닿은 하나', 관통: '조준 쪽으로 뚫고 나감', 둘레: '둘레를 휩씀', 밀침: '둘레를 밀어냄', 장판: '지금 자리에 장판', 덮어쓰기: '잠깐 모든 재사용 시간이 0' }[sk['모양'].replace(' ', '')];
   return { head: [id, id === '기본 공격' ? '팔 부품 공격' : `숙련 ${lv}단계`], cls: 'r-1', rows: [
-    ['v', `피해 ${fmt(skillDamage(state, ctx, id))}${armAttr(state) ? ' · ' + armAttr(state) : ''}`], ['v', `재사용 ${fmt(skillCd(state, ctx, id))}초 · 마나 ${sk['마나'] || 0}`],
+    id === '기본 공격' ? null : ['v', SKILL_DOES[id]?.[1] || ''], ...stageRows(id), ['v', `피해 ${fmt(skillDamage(state, ctx, id))}${armAttr(state) ? ' · ' + armAttr(state) : ''}`], ['v', `재사용 ${fmt(skillCd(state, ctx, id))}초 · 마나 ${sk['마나'] || 0}`],
     lv && lv < ctx.C['skl.max_level'] && id !== '기본 공격' ? ['d', `다음 단계 피해 ${fmt(skillDamage({ ...state, skills: { ...state.skills, [id]: { ...state.skills[id], level: lv + 1 } } }, ctx, id))}`] : null,
-    sk['사거리 m'] ? ['v', `사거리 ${fmt(sk['사거리 m'])} m`] : null, sk['반경 m'] ? ['v', `반경 ${fmt(sk['반경 m'])} m`] : null, sk['부가'] === '표시' ? ['v', `몹 성질을 알아내고 ${ctx.C['skl.job_mark']['시간']}초 동안 그 몹이 피해 +${Math.round(ctx.C['skl.job_mark']['피해'] * 100)}%`] : sk['부가'] === '단비' ? ['v', `맞은 몹 젖음, 몹 하나마다 체력 +${Math.round(ctx.C['skl.job_rain'] * 100)}%`] : sk['부가'] === '곪음' ? ['v', `맞은 몹 감염, 이미 감염된 몹은 피해 +${Math.round(ctx.C['skl.job_fester'] * 100)}%`] : sk['부가'] === '씨앗' ? ['v', `맞은 몹이 ${ctx.C['skl.job_seed']['뒤']}초 뒤 한 번 더 터짐(피해 ×${ctx.C['skl.job_seed']['피해']})`] : sk['부가'] === '따라붙음' ? ['v', '장판이 러너를 따라다님'] : sk['부가'] === '먼 곳' ? ['v', `멀리 있는 몹일수록 더 아픔(줄 끝에서 +${Math.round(ctx.C['skl.job_far'] * 100)}%)`] : sk['부가'] === '막' ? ['v', `쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 ×${ctx.C['skl.job_guard']['받는 피해']}`] : sk['부가'] === '이음' ? ['v', `한 줄에 이어 맞은 몹마다 피해 +${Math.round(ctx.C['skl.job_link'] * 100)}%`] : sk['부가'] && sk['부가'] !== '-' ? ['v', `맞은 몹: ${sk['부가']}`] : null, id === '데이터' ? ['v', `쌓인 조각 ${state.jobData || 0}/${ctx.C['skl.job_data']['최대']} — 쓰면 피해 ×${Math.round((1 + (state.jobData || 0) * ctx.C['skl.job_data']['쌓임당']) * 100) / 100}`] : null, 'sep', ['d', shape]] };
+    sk['사거리 m'] ? ['v', `사거리 ${fmt(castSize(state, ctx, id).l)} m`] : null, sk['반경 m'] ? ['v', `반경 ${fmt(castSize(state, ctx, id).r)} m`] : null, sk['부가'] === '표시' ? ['v', `몹 성질을 알아내고 ${ctx.C['skl.job_mark']['시간']}초 동안 그 몹이 피해 +${Math.round(ctx.C['skl.job_mark']['피해'] * 100)}%`] : sk['부가'] === '단비' ? ['v', `맞은 몹 젖음, 몹 하나마다 체력 +${Math.round(ctx.C['skl.job_rain'] * 100)}%`] : sk['부가'] === '곪음' ? ['v', `맞은 몹 감염, 이미 감염된 몹은 피해 +${Math.round(ctx.C['skl.job_fester'] * 100)}%`] : sk['부가'] === '씨앗' ? ['v', `맞은 몹이 ${ctx.C['skl.job_seed']['뒤']}초 뒤 한 번 더 터짐(피해 ×${ctx.C['skl.job_seed']['피해']})`] : sk['부가'] === '따라붙음' ? ['v', '장판이 러너를 따라다님'] : sk['부가'] === '먼 곳' ? ['v', `멀리 있는 몹일수록 더 아픔(줄 끝에서 +${Math.round(ctx.C['skl.job_far'] * 100)}%)`] : sk['부가'] === '막' ? ['v', `쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 ×${ctx.C['skl.job_guard']['받는 피해']}`] : sk['부가'] === '이음' ? ['v', `한 줄에 이어 맞은 몹마다 피해 +${Math.round(ctx.C['skl.job_link'] * 100)}%`] : sk['부가'] && sk['부가'] !== '-' ? ['v', `맞은 몹: ${sk['부가']}`] : null, id === '데이터' ? ['v', `쌓인 조각 ${state.jobData || 0}/${ctx.C['skl.job_data']['최대']} — 쓰면 피해 ×${Math.round((1 + (state.jobData || 0) * ctx.C['skl.job_data']['쌓임당']) * 100) / 100}`] : null, 'sep', ['d', shape]] };
 }
 function openPicker(i, anchor) {
   if (!state) return;

@@ -8,7 +8,7 @@ def check(name, ok, saw=None):
     global fails; print(("✓ " if ok else "✗ ") + name, flush=True)
     if not ok: fails += 1; print("   (본 것)", saw)
 book = json.loads((D / "assets/sound/fx.json").read_text()); fx = book["fx"]; code = (D / "sfx.js").read_text(); main = (D / "main.js").read_text()
-names = set(re.findall(r"play\('([^']+)'", code)) - {"shot", "el", "cast둘레"}; built = {"open창", "close창", "open", "hit", "hitUp", "hitDown", "stepIn", "stepWet", "cast둘레", *(f"shot{f}" for f in ("날", "충격", "사출", "장치")), *(f"el{a}" for a in ("전기", "물", "열", "바이러스"))}
+names = set(re.findall(r"play\('([^']+)'", code)) - {"shot", "el", "cast", "fin", "cast둘레"}; built = {*(f"cast{k}{n}" for k in ("둘레", "관통", "장판", "밀침") for n in ("1", "", "3")), *(f"fin{f}{n}" for f in ("날", "충격", "사출", "장치") for n in ("", "2")), "open창", "close창", "open", "hit", "hitUp", "hitDown", "stepIn", "stepWet", "cast둘레", *(f"shot{f}" for f in ("날", "충격", "사출", "장치")), *(f"el{a}" for a in ("전기", "물", "열", "바이러스"))}
 check("부르는 소리가 모두 파일에 있음", all(n in fx for n in names | built), [n for n in names | built if n not in fx])
 check("화면이 부르는 소리가 모두 만들어져 있음", all(re.search(rf"\b{n}: ", code) for n in set(re.findall(r"SFX\.(\w+)", main))), [n for n in set(re.findall(r"SFX\.(\w+)", main)) if not re.search(rf"\b{n}: ", code)])
 check("자주 나는 소리는 여러 벌", all(len(fx[k]) >= n for k, n in (("hit", 5), ("hitUp", 3), ("hitDown", 3), ("shot날", 3), ("hurt", 3), ("stepWet", 5), ("coin", 4))))

@@ -6,6 +6,7 @@
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
 import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
+import { stageOf } from './stage.js';
 
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
@@ -217,7 +218,7 @@ function dealCards(s, ctx, k) {
 export function pickCard(s, ctx, i) {
   const c = s.run.cards[i], g = (s.run.grown[c.id] ||= {});
   g[c.how] = (g[c.how] || 0) + 1; s.run.cards = null; s.run.phase = 'fight'; s.runner.cds = {}; s.runner.mp = maxMp(s, ctx);
-  note(s, 'rushGrow', { id: c.id, how: c.how, n: g[c.how] });
+  note(s, 'rushGrow', { id: c.id, how: c.how, n: g[c.how], stage: stageOf(s, ctx, c.id) });
 }
 // 키운 만큼: 둘레·밀침 = 도는 범위, 관통 = 갈래, 한 명 = 맞은 자리에서 터짐, 장판 = 밟은 자리마다(두 번째부터 넓게). 세게·빠르게는 모양과 상관없음
 // 「빠르게·세게」 한 장의 값. 스킬은 기본 공격보다 드물게 나가므로 한 장이 더 크다. 왜: 같은 값이면 스킬에 붙은 두 카드는 「크게」의 절반도 못 해 고를 까닭이 없었다

@@ -2,8 +2,8 @@
 // 존재 이유: 몹이 들어오는 수·체력 같은 계수를 바꿨을 때, 등급과 러너 성장마다 어려움이 「여유·알맞음·벅참」 이름표와 맞는지 숫자로 본다.
 // 사용: node scripts/dungeon/headless_rush.mjs [판 수=12] [rsh.mob_hp=0.5 …]
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, landOf, mobsOf, skillCd, maxHp, GROW } from '../../web/dungeon/engine/game.js';
-import { doorFront, fitOf, fitRatio, rushEdge, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
+import { makeCtx, newGame, step, advance, landOf, mobsOf, skillCd, maxHp, castSize, GROW } from '../../web/dungeon/engine/game.js';
+import { doorFront, fitOf, fitRatio, rushEdge, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { TRAIT_ATTR, TRAIT_RESIST } from '../../web/dungeon/engine/data.js';
 import { len } from '../../web/dungeon/engine/core.js';
 const J = (f) => JSON.parse(fs.readFileSync(new URL('../../web/dungeon/data/' + f, import.meta.url)));
@@ -13,9 +13,10 @@ const sk = (l) => ({ level: l, xp: 0, xpBy: {}, embodied: false, branch: null })
 // 러너 성장: [팔·피부 등급, 강화, 스킬 숙련들, 행동 단계, 지식, 직업 등급들]. 등급마다 하나씩 알맞은 러너가 있고, 끝에 「다 키움」을 하나 더 둔다
 const BUILDS = { 처음: [0, 0, []], '1등급 뒤': [0, 3, [['휩쓸기', 1], ['파동', 1]], 2], 마법: [1, 3, [['휩쓸기', 4], ['파동', 3], ['잔상', 2]], 5], 희귀: [2, 3, [['휩쓸기', 6], ['파동', 6], ['디지털 비', 3]], 10, 1, [['레인메이커', 2]]],
   끝까지: [2, 5, [['휩쓸기', 10], ['반격막', 9], ['디지털 비', 7]], 18, 1, [['레인메이커', 3], ['실드', 2]]], '다 키움': [2, 5, [['씨앗비', 10], ['전력망', 10], ['중계 사슬', 10], ['데이터', 10], ['휩쓸기', 10]], 40, 1, [['레인메이커', 4], ['아카이버', 4], ['하드와이어', 4], ['링커', 4], ['브로드캐스터', 4], ['클라우드 시더', 3], ['그리드 위버', 3], ['릴레이', 3]]] };
+// FAM=충격: 팔 계열을 바꿔 재기(기본 공격 마무리가 계열마다 달라 치우치지 않는지)
 const CHIP = process.env.CHIP;   // CHIP=맞음|틀림: 팔 칩의 상성까지 재기. 비우면 칩 없음
 export function begin(seed, tier, build, force = {}) {   // force: { attr, trait } 건물 몹, chip 팔 칩 속성
-  let s = structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: '날' }, ctx)); const [g, up, L, act = 0, know = 0, jobs = []] = BUILDS[build];
+  let s = structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: process.env.FAM || '날' }, ctx)); const [g, up, L, act = 0, know = 0, jobs = []] = BUILDS[build];
   for (const k of ['arm', 'skin']) { s.gear[k].grade = g; s.gear[k].up = up; } for (const [id, l] of L) { s.skills[id] = sk(l); s.equipped.push(id); }
   s.grow = {}; for (const k of GROW) s.grow[k] = act * ctx.C['skl.grow_unit'][k]; for (const [j, q] of jobs) s.jobs[j] = q; if (build === '다 키움') s.rank = 5;
   const p = s.places.find((q) => q.tier === tier); [s.runner.x, s.runner.y] = doorFront(p); if (force.trait) { p.attr = force.attr; p.trait = force.trait; }
@@ -29,7 +30,7 @@ let HOW = null;   // 이 카드만 고르게(CARDS 로 잴 때)
 const pickHow = (cards) => { cards[0] = { ...HOW }; return 0; };
 let OWN = null;   // 이 스킬만 쓰게(SKILLS 로 잴 때). 싸우다 저절로 생긴 스킬이 빈칸을 채워 섞이면 무엇을 쟀는지 알 수 없다
 // 러너 둘레만 치는 스킬은 셋이 닿을 때 쓴다(멀리서 헛치면 그 스킬이 약하게 재진다)
-const reaches = (s, id, mobs) => { const k = ctx.skills[id]; if (k['모양'] !== '둘레' && k['모양'] !== '밀침') return true; const r = k['반경 m'] * (growMod(s, ctx, id)?.wide || 1); return mobs.filter((m) => len(m.x - s.runner.x, m.y - s.runner.y) < r + m.r).length >= 3; };
+const reaches = (s, id, mobs) => { const k = ctx.skills[id]; if (k['모양'] !== '둘레' && k['모양'] !== '밀침') return true; const r = castSize(s, ctx, id).r; return mobs.filter((m) => len(m.x - s.runner.x, m.y - s.runner.y) < r + m.r).length >= 3; };
 function hand(s, good) {
   const R = s.runner, land = landOf(s, ctx), mobs = mobsOf(s); let fx = 0, fy = 0, near = null, nd = 1e9;
   for (const m of mobs) { const d = len(m.x - R.x, m.y - R.y) || 1; if (d < nd) { nd = d; near = m; } if (d < 7) { fx += (R.x - m.x) / (d * d); fy += (R.y - m.y) / (d * d); } }
@@ -69,7 +70,7 @@ const a = run('same', 1, '1등급 뒤', true), b = run('same', 1, '1등급 뒤',
 console.log('성장 | 등급 | 이름표 | 버팀(잘/서서) | 쓰러진 때 | 봉인 | 남은 체력% | 물약 | 맞은 피해% | 한 마리에 맞힌 수 | 끝 30초 평균/가장 많던 몹 | 떨어진 장비');
 const avg = (l, f) => (l.length ? Math.round(l.reduce((p, q) => p + f(q), 0) / l.length) : '-');
 const only = process.env.ONLY;   // ONLY=처음: 성장 하나만(여러 개를 동시에 돌려 빨리 보기)
-for (const bd of Object.keys(BUILDS).filter((k) => !only || k === only)) for (let t = 1; t <= 5; t++) {
+for (const bd of Object.keys(BUILDS).filter((k) => !only || k === only)) for (let t = 1; t <= 5; t++) { if (process.env.TIER && +process.env.TIER !== t) continue;
   const g = [], w = []; for (let i = 0; i < N; i++) { g.push(run('r' + i, t, bd, true)); if (i < N / 2) w.push(run('r' + i, t, bd, false)); }
   const live = g.filter((r) => r.live), dead = g.filter((r) => !r.live);
   if (N) console.log(`${bd} | ${t} | ${g[0].fit} | ${Math.round(live.length / N * 100)}% / ${Math.round(w.filter((r) => r.live).length / w.length * 100)}% | ${avg(dead, (r) => r.t)}초 ${[...new Set(dead.map((r) => r.by))].join('·')} | ${avg(g, (r) => r.seals)} | ${avg(live, (r) => r.hp)} | ${avg(g, (r) => r.flasks * 10) / 10} | ${avg(g, (r) => r.took)} | ${avg(g, (r) => r.hits * 10) / 10} | ${avg(live, (r) => r.late)}/${avg(g, (r) => r.peak)} | ${avg(g, (r) => r.drops * 10) / 10}`);

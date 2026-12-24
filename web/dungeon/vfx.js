@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 
 export const COLOR = { '기본 공격': 0x3fe6ff, 휩쓸기: 0x08b8ff, 파동: 0x8c4dff, 잔상: 0xff1fb4, 반격막: 0x1fffb0, 덮어쓰기: 0xffffff };
+const FIN_COLOR = { 날: 0x3fe6ff, 충격: 0x6aa8ff, 사출: 0xb08cff, 장치: 0x5fffe0 };   // 빨강·주황·노랑은 적과 예고의 색이라 쓰지 않는다
 const BY_EXTRA = { 단비: 0x1f7bff, 감염: 0x38ff2a, 따라붙음: 0xff4ad8, 이음: 0x9a4bff, '먼 곳': 0x8fd4ff, 표시: 0x12e0ff, 막: 0x1fffb0, 씨앗: 0x8cff1f, 곪음: 0x12ff80 };
 const ATTR = { 전기: 0x2fc8ff, 물: 0x2a6cff, 열: 0xff7a1f, 바이러스: 0x44ff30 };
-const WAVE = 0, SLASH = 1, SIGIL = 3, GLOW = 4, STRIPE = 5, RAIN = 6;                // 바닥 그림
+const WAVE = 0, SLASH = 1, THIN = 2, SIGIL = 3, GLOW = 4, STRIPE = 5, RAIN = 6, PUSH = 7, BURN = 8;                // 바닥 그림
 export const SHOT_V = 80;   // 기본 공격 탄이 나는 빠르기(m/초). 맞는 그림·숫자·소리가 모두 이만큼 늦게 온다
 const FLY = 0, HOME = 1, LINE = 2, FLARE = 3;                                       // 불티: 튀기, 러너에게 모이기, 곧게 날기, 번쩍
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -22,15 +23,21 @@ float h(float n) { return fract(sin(n * 91.7) * 43758.5); } float h2(vec2 p) { r
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() { float r = length(vP), a = atan(vP.y, vP.x), k = vK, o = 0.0, hot = 0.0; int kind = int(vKind + 0.5); if (kind != 5 && r > 1.0) discard; float out1 = 1.0 - k;
   if (kind == 0) { float w = mix(0.34, 0.07, k), e = max(0.0, 1.0 - abs(r - (1.0 - w)) / w), n = h(floor(a * 14.0) + vC.a * 60.0); o = (e * e * (0.55 + 0.9 * n) + pow(r, 5.0) * 0.3 * out1) * pow(out1, 1.3); hot = pow(e, 5.0) * out1 * 1.2; }
-  else if (kind == 1) { float head = (1.0 - pow(1.0 - k, 2.2)) * 6.9 + vC.a * 6.28;
-    for (int i = 0; i < 2; i++) { float back = mod(head + float(i) * 3.1416 - a, 6.28318) / 6.28318, t = pow(max(0.0, 1.0 - back * 1.6), 1.8), body = smoothstep(0.22, 0.80, r) * smoothstep(1.0, 0.93, r), n = h(floor(r * 38.0)); o += body * t * (0.45 + 0.75 * n); hot += smoothstep(0.62, 0.90, r) * smoothstep(0.98, 0.91, r) * pow(max(0.0, 1.0 - back * 2.6), 2.4); }
+  else if (kind == 1 || kind == 2) { float head = (1.0 - pow(1.0 - k, 2.2)) * 6.9 + vC.a * 6.28;
+    for (int i = 0; i < 2; i++) { if (kind == 2 && i == 1) break; float back = mod(head + float(i) * 3.1416 - a, 6.28318) / 6.28318, t = pow(max(0.0, 1.0 - back * 1.6), 1.8), body = smoothstep(kind == 2 ? 0.62 : 0.22, kind == 2 ? 0.92 : 0.80, r) * smoothstep(1.0, 0.93, r), n = h(floor(r * 38.0)); o += body * t * (0.45 + 0.75 * n); hot += smoothstep(0.62, 0.90, r) * smoothstep(0.98, 0.91, r) * pow(max(0.0, 1.0 - back * 2.6), 2.4); }
     float f = 1.0 - smoothstep(0.55, 1.0, k); o *= f; hot *= f * 1.4; o += pow(max(0.0, 1.0 - r), 2.0) * 0.25 * out1; }
   else if (kind == 3) { float t = uTime, sw = a + r * 3.2 - t * 1.5, n = vn(vec2(cos(sw), sin(sw)) * 2.6 + r * 2.0 + t * 0.35), n2 = vn(vP * 6.5 - t * 0.8), arm = pow(0.5 + 0.5 * sin(sw * 3.0), 3.0);   // 장판: 소용돌이치는 전류. 전에는 세모와 눈금이 그려진 납작한 표지판 같았다
     float rim = smoothstep(0.80, 0.965, r) * smoothstep(1.0, 0.975, r); o = rim * (0.45 + 0.9 * n) + arm * smoothstep(0.15, 0.75, r) * n * 0.75 + 0.22 * n2 * n2 + 0.06; hot = smoothstep(0.945, 0.965, r) * smoothstep(0.99, 0.97, r) * (0.25 + 0.75 * n) + pow(arm * n, 4.0) * 0.6; float f = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.75, 1.0, k)); float open = mix(0.3, 1.0, smoothstep(0.2, 0.9, r)); o *= f * 0.62 * open; hot *= f * 0.55 * open; }   // 가운데는 비운다: 러너가 제 장판 안에 서면 빛에 묻혔다
 
   else if (kind == 4) { o = pow(max(0.0, 1.0 - r), 1.8) * out1 * out1; }
-  else if (kind == 5) { float u = 0.5 - vP.y * 0.5, x = abs(vP.x), head = k * 1.5, d = head - u, t = step(0.0, d) * exp(-d * 3.4), n = vn(vec2(vP.x * 5.0, u * vL * 0.9 - uTime * 9.0)), fl = vn(vec2(vP.x * 11.0, u * vL * 0.35 - uTime * 5.0));   // 뚫고 나간 자국: 가운데가 하얗게 타고 가장자리는 찢긴 불길
+  else if (kind == 5) { float u = 0.5 - vP.y * 0.5, x = abs(vP.x), head = k * 1.5, d = head - u - 0.9 * vP.x * vP.x / vL, t = step(0.0, d) * exp(-d * 3.4), n = vn(vec2(vP.x * 5.0, u * vL * 0.9 - uTime * 9.0)), fl = vn(vec2(vP.x * 11.0, u * vL * 0.35 - uTime * 5.0));   // 뚫고 나간 자국: 가운데가 하얗게 타고 가장자리는 찢긴 불길
     float body = smoothstep(1.0, 0.35, x + 0.5 * n); o = t * (body * (0.55 + 0.9 * fl)); hot = t * smoothstep(0.34, 0.0, x + 0.18 * n) * 0.9 + step(0.0, d) * exp(-d * 24.0) * (1.0 - x * x); float f = 1.0 - smoothstep(0.55, 1.0, k); o *= f; hot *= f * f; }
+  else if (kind == 7) { float s = 6.28318 / 8.0, da = abs(mod(a + vC.a * 6.28, s) - s * 0.5), px = r * cos(da), py = r * sin(da);   // 밀침: 바깥으로 달려 나가는 화살촉 여덟
+    for (int i = 0; i < 3; i++) { float tip = (1.0 - pow(1.0 - k, 2.4)) * 1.0 - float(i) * 0.2, d = tip - py * 1.05 - px, w = 0.10 - 0.02 * float(i), e = smoothstep(0.0, 0.025, d) * smoothstep(w, w * 0.5, d) * smoothstep(0.17, 0.14, py), g = smoothstep(0.08, 0.25, r); o += e * g * (1.1 - 0.3 * float(i)); hot += e * g * smoothstep(w * 0.6, 0.0, d) * (0.9 - 0.3 * float(i)); }
+    float f = 1.0 - smoothstep(0.55, 1.0, k); o = o * f + pow(max(0.0, 1.0 - abs(r - 0.97) * 22.0), 2.0) * f * 0.35; hot *= f; }
+  else if (kind == 8) { vec2 g = vP * 5.0 + vC.a * 20.0, id = floor(g), fr = fract(g); float d1 = 9.0, d2 = 9.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 b = vec2(float(i), float(j)), q = b + vec2(h2(id + b), h2(id + b + 7.3)) - fr; float d = dot(q, q); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }   // 장판: 갈라져 타는 바닥. 금 사이로 빛이 새고 가장자리가 들쭉날쭉하다
+    float gap = sqrt(d2) - sqrt(d1), n = vn(vP * 3.5 - uTime * 0.7), n2 = vn(vP * 9.0 + uTime * 1.3), edge = 0.86 + 0.13 * vn(vec2(cos(a), sin(a)) * 4.0 + vC.a * 9.0 + uTime * 0.25), in1 = smoothstep(edge, edge - 0.05, r), open = mix(0.25, 1.0, smoothstep(0.15, 0.6, r));
+    float crack = smoothstep(0.13, 0.0, gap), rim = smoothstep(edge - 0.16, edge - 0.02, r) * in1; o = in1 * open * (0.16 + 0.75 * crack * (0.5 + n) + 0.18 * n2) + rim * (0.35 + 0.5 * n2); hot = in1 * open * smoothstep(0.045, 0.0, gap) * n * 1.1 + rim * n2 * n2 * 0.5; float f = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.75, 1.0, k)); o *= f * 0.8; hot *= f * 0.8; }
   else { vec2 g = vP * 4.5, id = floor(g), f = fract(g) - 0.5; float n = h2(id + floor(vC.a * 90.0)), q = fract(k * 2.2 + n) , e = smoothstep(0.09, 0.0, abs(length(f) - q * 0.46)); o = (e * (1.0 - q) + 0.05) * smoothstep(1.0, 0.86, r) * (1.0 - smoothstep(0.7, 1.0, k)); hot = e * (1.0 - q) * 0.25; o += smoothstep(0.03, 0.0, abs(r - 0.97)) * out1; }
   vec3 c = vC.rgb * o * 1.15 + mix(vC.rgb, vec3(1.0), 0.72) * hot * 1.7;   // 바탕은 진한 스킬 색, 심만 하얗게 탄다(본뜬 것: 하데스 2 — 색 덩어리 안의 흰 심이 세기를 말한다). 바닥을 어둡게 해서 이제 하얗게 묻히지 않는다
   gl_FragColor = vec4(uDim * (c), 1.0); }`;
@@ -81,36 +88,79 @@ export class Vfx {
   colorOf(id, ctx) { return COLOR[id] ?? BY_EXTRA[ctx?.skills[id]?.['부가']] ?? 0x19e6ff; }
 
   // ───────── 사건마다 ─────────
+  // 힘 단계(SKL-16) f.stage 1~5 하나로 그림이 자란다: 가는 줄 하나 → 두꺼운 색 덩어리 → 흰 심 → 솟는 빛 벽 → 바닥에 남는 자국.
+  // 존재 이유: 키워도 같은 그림이 넓어지기만 해 강해진 줄 몰랐다(사용자 2026-12-24 "이펙트랑 뭔가 또 훨씬 더 강해졌다는 게 느껴져야 될 것 같은데 … 너무 다르게 표현할 필요는 없는데"). 그래서 모양은 그대로 두고 겹을 더한다
+  // 모양마다 하는 일이 하나로 읽히게: 둘레 = 칼날이 돌며 벤다, 관통 = 창끝이 뚫고 간다, 장판 = 바닥에서 불꽃이 솟는다, 밀침 = 벽이 바깥으로 밀려 나간다
   skill(f, ctx) {
-    const c = this.colorOf(f.id, ctx), extra = ctx?.skills[f.id]?.['부가'], x = f.x, y = f.y, big = f.ult ? 1.5 : 1;
+    const c = this.colorOf(f.id, ctx), extra = ctx?.skills[f.id]?.['부가'], x = f.x, y = f.y, st = f.stage || 3, P = (st - 1) / 4, big = (0.75 + 0.5 * P) * (f.ult ? 1.5 : 1), sparks = (n) => Math.round(n * (0.35 + 1.1 * P));
     if (f.id === '기본 공격') return this.shot(f, c);
     if (f.ult) { this.mark(WAVE, x, y, (f.r || 4) * 1.4, (f.r || 4) * 1.4, 0.7, 0xffffff, { from: 0.1, k: 0.8 }); this.fence(x, y, 1.2, 6, 0.5, c, { from: 0.7, k: 1.2 }); this.spray(x, y, 0.5, 26, 9, c, { up: 9, life: 0.8, size: 0.07 }); }   // 궁극: 빛 기둥 + 하얀 고리
-    this.mark(GLOW, x, y, 2.4, 2.4, 0.3, c, { k: 0.8 });
-    if (f.shape === '관통') {
-      const dx = f.tx - x, dy = f.ty - y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, w = Math.max(0.7, f.r || 1), a = Math.atan2(ux, -uy), thin = extra === '먼 곳', life = thin ? 0.32 : 0.42;
-      this.mark(STRIPE, x + dx / 2, y + dy / 2, w, L / 2, life * 1.35, c, { rot: a + Math.PI, k: 1.7 * big });
-      this.fence(x + ux, y + uy, w * 1.15, thin ? 1.1 : 1.9, life, c, { arc: 1.25, rot: a, go: [ux * (L - 1), uy * (L - 1)], from: 0.55, k: 1.9 * big }); if (!thin) this.fence(x + ux, y + uy, w * 0.8, 1.2, life, 0xffffff, { arc: 1.0, rot: a, go: [ux * (L - 1.6), uy * (L - 1.6)], from: 0.5, k: 0.5, wait: 0.05 });
-      for (let i = 0; i < 22; i++) { const q = rnd(), s = rnd() < 0.5 ? 1 : -1; this.bit(FLY, [x + dx * q - uy * w * 0.8 * s, y + dy * q + ux * w * 0.8 * s, 0.3], [ux * 5 - uy * s * 3, uy * 5 + ux * s * 3, rnd(1, 4)], rnd(0.3, 0.6), rnd(0.03, 0.07), c, { wait: q * life * 0.8, long: 1.4 }); }
-      this.mark(WAVE, f.tx, f.ty, w * 1.5, w * 1.5, 0.35, c, { from: 0.2, wait: life * 0.85 }); if (extra === '이음' || extra === '표시') this.mark(SIGIL, f.tx, f.ty, w * 1.2, w * 1.2, 0.7, c, { wait: life * 0.7 });
-    } else if (f.shape === '장판') {
-      this.mark(WAVE, x, y, f.r * 1.25, f.r * 1.25, 0.45, c, { from: 0.1 }); this.fence(x, y, f.r * 0.96, 1.5, 0.5, c, { from: 0.85 }); this.spray(x, y, 0.1, 24, 1.5, c, { r: f.r * 0.9, up: 6, life: 0.7 });
-    } else if (f.shape === '밀침') {
-      this.fence(x, y, f.r, 2.2, 0.45, c, { from: 0.12, k: 1.2 * big }); this.fence(x, y, f.r * 0.8, 1.3, 0.45, 0xffffff, { from: 0.1, k: 0.45, wait: 0.06 });
-      this.mark(WAVE, x, y, f.r * 1.08, f.r * 1.08, 0.5, c, { from: 0.12, k: 1.2 }); this.mark(WAVE, x, y, f.r * 0.8, f.r * 0.8, 0.5, c, { from: 0.1, wait: 0.09, k: 0.7 }); this.spray(x, y, 0.4, 30, f.r * 3.4, c, { up: 2.5, life: 0.5 });
-    } else if (f.shape === '둘레') {
-      if (extra === '단비') { this.mark(RAIN, x, y, f.r, f.r, 0.9, c); for (let i = 0; i < 34; i++) { const a = rnd(6.28), q = Math.sqrt(rnd()) * f.r; this.bit(LINE, [x + Math.cos(a) * q, y + Math.sin(a) * q, 6], [0, 0, -24], 0.25, 0.035, c, { wait: rnd(0.55), long: 1.6 }); } }
-      else if (extra === '감염' || extra === '씨앗') { this.mark(RAIN, x, y, f.r, f.r, 0.8, c); this.mark(WAVE, x, y, f.r, f.r, 0.5, c, { from: 0.1 }); this.spray(x, y, 0.2, 34, 1.2, c, { r: f.r * 0.6, up: 4, g: -2, life: 0.9, size: 0.08 }); }
-      else {   // 휩쓸기: 두 칼날이 한 바퀴 돌고, 끝에 고리가 퍼진다
-        this.mark(SLASH, x, y, f.r * 1.06, f.r * 1.06, 0.42, c, { from: 0.72, k: 1.25 * big, up: 0.75 }); this.mark(SLASH, x, y, f.r * 0.8, f.r * 0.8, 0.36, 0xffffff, { from: 0.6, k: 0.35, up: 0.9, wait: 0.05 }); this.mark(WAVE, x, y, f.r * 1.1, f.r * 1.1, 0.4, c, { from: 0.3, wait: 0.1, k: 0.8 });
-        for (let i = 0; i < 26; i++) { const a = rnd(6.28), q = f.r * rnd(0.6, 1); this.bit(FLY, [x + Math.cos(a) * q, y + Math.sin(a) * q, rnd(0.4, 1.2)], [-Math.sin(a) * 9 + Math.cos(a) * 3, Math.cos(a) * 9 + Math.sin(a) * 3, rnd(0, 2)], rnd(0.25, 0.5), rnd(0.03, 0.06), c, { wait: rnd(0.12), long: 1.5 }); }
-      }
+    this.mark(GLOW, x, y, 1.6 + st * 0.3, 1.6 + st * 0.3, 0.3, c, { k: 0.5 + 0.4 * P });
+    if (f.shape === '관통') this.lance(f, c, extra, st, P, big, sparks);
+    else if (f.shape === '장판') {
+      this.mark(GLOW, x, y, f.r * 1.2, f.r * 1.2, 0.3, c, { k: 0.35 * big }); this.fence(x, y, f.r * 0.9, 0.5 + st * 0.35, 0.45 + 0.1 * st, c, { from: 0.85, k: big }); this.spray(x, y, 0.1, sparks(24), 1.5, c, { r: f.r * 0.9, up: 4 + st, life: 0.7 });
+      for (let i = 0; i < 1 + st * 2; i++) { const a = rnd(6.28), q = f.r * rnd(0.35, 0.85); this.fence(x + Math.cos(a) * q, y + Math.sin(a) * q, 0.1 + 0.015 * st, 1.2 + 0.5 * st, rnd(0.3, 0.55), c, { from: 0.8, k: 1.1 * big, wait: rnd(0.15) }); }   // 바닥에서 불기둥이 솟는다
+    } else if (f.shape === '밀침') this.push(x, y, f.r, c, st, P, big, sparks);
+    else if (f.shape === '둘레') {
+      if (extra === '단비') { this.mark(RAIN, x, y, f.r, f.r, 0.9, c, { k: big }); for (let i = 0; i < sparks(34); i++) { const a = rnd(6.28), q = Math.sqrt(rnd()) * f.r; this.bit(LINE, [x + Math.cos(a) * q, y + Math.sin(a) * q, 6], [0, 0, -24], 0.25, 0.025 + 0.005 * st, c, { wait: rnd(0.55), long: 1.6 }); } if (st >= 3) this.mark(WAVE, x, y, f.r, f.r, 0.6, c, { from: 0.2, wait: 0.3, k: big }); }
+      else if (extra === '감염' || extra === '씨앗') { this.mark(RAIN, x, y, f.r, f.r, 0.8, c, { k: big }); this.mark(WAVE, x, y, f.r, f.r, 0.5, c, { from: 0.1, k: big }); this.spray(x, y, 0.2, sparks(34), 1.2, c, { r: f.r * 0.6, up: 4, g: -2, life: 0.9, size: 0.08 }); if (st >= 3) this.fence(x, y, f.r * 0.9, 0.8 + st * 0.25, 0.5, c, { from: 0.15, k: big }); }
+      else this.sweep(x, y, f.r, c, st, P, big, sparks);
     } else { this.mark(WAVE, x, y, 5, 5, 0.6, c, { from: 0.1 }); this.fence(x, y, 1, 7, 0.6, c, { from: 0.8 }); this.spray(x, y, 0.5, 30, 6, c, { up: 8, life: 0.8 }); }
+    if (st >= 4 && f.shape !== '관통') this.mark(GLOW, x, y, f.r * 0.95, f.r * 0.95, 0.5 + 0.35 * P, c, { k: 0.45 });   // 바닥에 남는 열기
   }
-  shot(f, c) {   // 기본 공격: 손끝이 번쩍하고 빛 탄이 꼬리를 끌며 날아간다
-    const dx = f.tx - f.x, dy = f.ty - f.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, d = Math.max(0.03, L / SHOT_V), p = [f.x + ux * 0.6, f.y + uy * 0.6, 1.15], v = [ux * L / d, uy * L / d, 0];
-    this.bit(LINE, p, v, d, 0.19, c, { k: 1.6, long: 1.0 }); this.bit(LINE, p, v, d, 0.08, 0xffffff, { k: 1.8, long: 0.75 }); this.bit(FLARE, p, [0, 0, 0], 0.1, 0.8, c, { k: 1.1 }); this.mark(GLOW, f.x + ux * 0.8, f.y + uy * 0.8, 1.8, 1.8, 0.16, c, { k: 0.5 });
-    this.spray(p[0], p[1], 1.15, 4, 7, c, { dir: Math.atan2(uy, ux), wide: 0.5, up: 1, life: 0.2, size: 0.03 }); this.lastShot = this.t; this.late = d;
+  // 휩쓸기: 1단계는 가는 칼날 하나, 2단계부터 둘, 3단계부터 흰 날, 4단계부터 칼끝에 빛 벽이 선다
+  sweep(x, y, r, c, st, P, big, sparks) {
+    const seed = Math.random(); this.mark(st > 1 ? SLASH : THIN, x, y, r * 1.06, r * 1.06, 0.36 + 0.06 * P, c, { from: 0.72, k: 1.25 * big, up: 0.75, seed });
+    if (st >= 3) this.mark(SLASH, x, y, r * 0.8, r * 0.8, 0.36, 0xffffff, { from: 0.6, k: 0.2 + 0.25 * P, up: 0.9, wait: 0.05, seed });
+    if (st >= 4) this.fence(x, y, r * 0.98, 0.7 + 0.35 * (st - 3), 0.42, c, { from: 0.55, k: 0.9 * big });
+    for (let i = 0; i < sparks(26); i++) { const a = rnd(6.28), q = r * rnd(0.6, 1), v = 7 + 1.2 * st; this.bit(FLY, [x + Math.cos(a) * q, y + Math.sin(a) * q, rnd(0.4, 1.2)], [-Math.sin(a) * v + Math.cos(a) * 3, Math.cos(a) * v + Math.sin(a) * 3, rnd(0, 1 + st * 0.6)], rnd(0.25, 0.5), rnd(0.03, 0.045 + 0.008 * st), c, { wait: rnd(0.12), long: 1.5 }); }
   }
+  // 밀침: 벽 조각 여섯이 바깥으로 달려 나간다 — 「벤다」가 아니라 「민다」로 읽히게. 단계가 오르면 벽이 높아지고 뒤따르는 벽이 는다
+  push(x, y, r, c, st, P, big, sparks) {
+    const h = 0.8 + st * 0.35, go = r * 0.7, seed = 0.1; this.mark(PUSH, x, y, r * 1.08, r * 1.08, 0.55, c, { k: 1.5 * big, seed }); if (st >= 4) this.mark(PUSH, x, y, r * 1.2, r * 1.2, 0.6, c, { k: big, seed, wait: 0.12 });
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.5, dx = Math.sin(a), dy = -Math.cos(a), at = [x + dx * r * 0.3, y + dy * r * 0.3], g = [dx * go, dy * go]; this.fence(at[0], at[1], r * 0.36, h, 0.4, c, { arc: 0.75, rot: a, go: g, from: 0.6, k: 1.5 * big }); if (st >= 3) this.fence(at[0], at[1], r * 0.3, h * 0.7, 0.4, 0xffffff, { arc: 0.6, rot: a, go: [g[0] * 0.92, g[1] * 0.92], from: 0.6, k: 0.3 + 0.3 * P, wait: 0.04 }); }
+    this.spray(x, y, 0.4, sparks(30), r * 3.4, c, { up: 1.5 + st * 0.5, life: 0.5, size: 0.04 + 0.008 * st });
+  }
+  // 관통: 창끝이 뚫고 간다. 1단계는 좁은 줄, 단계가 오르면 창끝이 높아지고 뒤에 흰 창끝이 겹치며 지나간 줄이 바닥에 오래 탄다
+  lance(f, c, extra, st, P, big, sparks) {
+    const x = f.x, y = f.y, dx = f.tx - x, dy = f.ty - y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, w = Math.max(0.5, f.r || 1), a = Math.atan2(ux, -uy), thin = extra === '먼 곳', life = thin ? 0.32 : 0.42;
+    this.mark(STRIPE, x + dx / 2, y + dy / 2, w, L / 2, life * 1.35, c, { rot: a + Math.PI, k: 1.7 * big });
+    this.fence(x + ux, y + uy, w * 1.15, (thin ? 0.7 : 1.0) + 0.28 * st, life, c, { arc: 1.25, rot: a, go: [ux * (L - 1), uy * (L - 1)], from: 0.55, k: 1.9 * big }); if (st >= 2 && !thin || st >= 4) this.fence(x + ux, y + uy, w * 0.8, 0.7 + 0.18 * st, life, 0xffffff, { arc: 1.0, rot: a, go: [ux * (L - 1.6), uy * (L - 1.6)], from: 0.5, k: 0.3 + 0.35 * P, wait: 0.05 });
+    if (st >= 4) { this.mark(STRIPE, x + dx / 2, y + dy / 2, w * 0.45, L / 2, life * 2.6, c, { rot: a + Math.PI, k: 0.9, wait: 0.12 }); this.fence(x + ux, y + uy, w * 1.5, 0.9 + 0.2 * st, life, c, { arc: 1.3, rot: a, go: [ux * (L - 2.2), uy * (L - 2.2)], from: 0.4, k: big, wait: 0.1 }); }
+    for (let i = 0; i < sparks(22); i++) { const q = rnd(), s = rnd() < 0.5 ? 1 : -1; this.bit(FLY, [x + dx * q - uy * w * 0.8 * s, y + dy * q + ux * w * 0.8 * s, 0.3], [ux * 5 - uy * s * 3, uy * 5 + ux * s * 3, rnd(1, 3 + 0.4 * st)], rnd(0.3, 0.6), rnd(0.03, 0.05 + 0.008 * st), c, { wait: q * life * 0.8, long: 1.4 }); }
+    this.mark(WAVE, f.tx, f.ty, w * 1.5, w * 1.5, 0.35, c, { from: 0.2, wait: life * 0.85, k: big }); if (extra === '이음' || extra === '표시') this.mark(SIGIL, f.tx, f.ty, w * 1.2, w * 1.2, 0.7, c, { wait: life * 0.7 });
+  }
+  // 이어치기(SKL-16): 저절로 한 번 더. 처음 것과 같은 모양이되 조금 넓고 옅다. 관통·장판은 그 자리에서 터진다
+  echo(f, ctx) {
+    const c = this.colorOf(f.id, ctx), st = f.stage || 3, P = (st - 1) / 4, big = 0.75 + 0.25 * P, sparks = (n) => Math.round(n * (0.4 + 0.5 * P)), extra = ctx?.skills[f.id]?.['부가'];
+    if (f.shape === '밀침') return this.push(f.x, f.y, f.r, c, 2, 0.25, big, sparks);
+    if (f.shape === '둘레' && !extra?.match(/단비|감염|씨앗/)) return this.sweep(f.x, f.y, f.r, c, 2, 0.25, big, sparks);
+    this.bit(FLARE, [f.x, f.y, 0.8], [0, 0, 0], 0.22, f.r * 0.8, c); this.mark(WAVE, f.x, f.y, f.r * 1.1, f.r * 1.1, 0.42, c, { from: 0.12, k: 1.2 * big }); this.fence(f.x, f.y, f.r * 0.85, 1 + 0.3 * st, 0.36, c, { from: 0.15, k: 1.3 * big }); this.mark(GLOW, f.x, f.y, f.r * 1.2, f.r * 1.2, 0.35, c, { k: 0.8 });
+    if (st >= 4) this.fence(f.x, f.y, 0.7, 3 + st * 0.5, 0.4, 0xffffff, { from: 0.8, k: 0.5 }); this.spray(f.x, f.y, 0.4, sparks(34), f.r * 3.2, c, { up: 4 + st, life: 0.55, size: 0.06 });
+  }
+  // 기본 공격: 손끝이 번쩍하고 빛 탄이 꼬리를 끌며 날아간다. 단계가 오르면 탄이 굵어지고, 4단계부터 양옆에 가는 탄이 따라붙는다
+  shot(f, c) {
+    const st = f.stage || 1, dx = f.tx - f.x, dy = f.ty - f.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, d = Math.max(0.03, L / SHOT_V), p = [f.x + ux * 0.6, f.y + uy * 0.6, 1.15], v = [ux * L / d, uy * L / d, 0], w = (0.1 + 0.03 * st) * (f.fin ? 1.6 : 1);
+    this.bit(LINE, p, v, d, w, c, { k: 1.6, long: 0.8 + 0.1 * st }); this.bit(LINE, p, v, d, w * 0.42, 0xffffff, { k: 1.8, long: 0.75 }); if (st >= 4) for (const s of [-1, 1]) this.bit(LINE, [p[0] - uy * 0.35 * s, p[1] + ux * 0.35 * s, 1.1], v, d, w * 0.45, c, { k: 1.2, long: 0.7 });
+    this.bit(FLARE, p, [0, 0, 0], 0.1, (0.55 + 0.1 * st) * (f.fin ? 1.8 : 1), c, { k: 1.1 }); this.mark(GLOW, f.x + ux * 0.8, f.y + uy * 0.8, 1.8, 1.8, 0.16, c, { k: f.fin ? 1 : 0.5 });
+    this.spray(p[0], p[1], 1.15, 2 + st * (f.fin ? 3 : 1), 7, c, { dir: Math.atan2(uy, ux), wide: 0.5, up: 1, life: 0.2, size: 0.03 }); this.lastShot = this.t; this.late = d;
+  }
+  // 마무리 한 방(SKL-16): 팔 계열마다 다르다. 날 = 칼바람이 뚫고 간다, 충격 = 맞은 자리를 내려찍는다, 사출 = 부채로 갈라진다, 장치 = 번개가 건너뛴다(줄은 view.js 가 긋는다)
+  fin(f) {
+    const c = FIN_COLOR[f.fam] || COLOR['기본 공격'], st = f.stage, P = (st - 1) / 4, dx = f.tx - f.x, dy = f.ty - f.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, w = L / SHOT_V;
+    if (f.fam === '날') {
+      const [ex, ey] = f.to[0], D = Math.hypot(ex - f.x, ey - f.y) || 1, a = Math.atan2(ux, -uy), r = f.r * 1.15, go = [ux * (D - 1), uy * (D - 1)];
+      this.fence(f.x + ux, f.y + uy, r, 0.7 + 0.2 * st, 0.3, c, { arc: 1.35, rot: a, go, from: 0.75, k: 1.6 + P }); this.fence(f.x + ux, f.y + uy, r * 0.8, 0.5 + 0.12 * st, 0.3, 0xffffff, { arc: 1.1, rot: a, go, from: 0.7, k: 0.35 + 0.3 * P }); this.mark(STRIPE, f.x + ux * D / 2, f.y + uy * D / 2, f.r * 0.8, D / 2, 0.36, c, { rot: a + Math.PI, k: 0.9 + 0.7 * P });
+      if (st >= 4) this.fence(f.x + ux, f.y + uy, r * 1.3, 0.8 + 0.2 * st, 0.32, c, { arc: 1.35, rot: a, go: [go[0] * 0.85, go[1] * 0.85], from: 0.6, k: 1.2, wait: 0.07 });
+    } else if (f.fam === '충격') {
+      const W = { wait: w }; this.bit(FLARE, [f.tx, f.ty, 0.9], [0, 0, 0], 0.12, 1 + 0.18 * st, 0xffffff, { ...W, k: 0.7 }); this.mark(WAVE, f.tx, f.ty, f.r * 1.1, f.r * 1.1, 0.42, c, { from: 0.12, k: 1.3 + P, ...W }); this.fence(f.tx, f.ty, f.r * 0.85, 0.6 + 0.25 * st, 0.32, c, { from: 0.15, k: 1.2 + P, ...W });
+      for (let i = 0; i < 2 + st; i++) { const a = i * 6.283 / (2 + st) + rnd(0.4), q = f.r * 0.55; this.mark(STRIPE, f.tx + Math.sin(a) * q, f.ty - Math.cos(a) * q, 0.16 + 0.04 * st, q, 0.5, c, { rot: a + Math.PI, k: 1.4, ...W }); }   // 바닥이 갈라진 금
+      this.spray(f.tx, f.ty, 0.2, 8 + st * 5, f.r * 2.6, c, { up: 5 + st, life: 0.55, size: 0.05 + 0.01 * st, g: 16, ...W });
+    } else if (f.fam === '장치') { for (const [x, y] of f.to) { this.bit(FLARE, [x, y, 1], [0, 0, 0], 0.2, 0.9 + 0.2 * st, c, { wait: w }); this.mark(WAVE, x, y, 1.1 + 0.15 * st, 1.1 + 0.15 * st, 0.3, c, { from: 0.2, wait: w, k: 0.9 + P }); this.spray(x, y, 1, 3 + st, 6, c, { up: 3, life: 0.3, size: 0.04, wait: w }); } }
+    else for (const [x, y] of f.to) { const ax = x - f.x, ay = y - f.y, D = Math.hypot(ax, ay) || 1, d = Math.max(0.05, D / SHOT_V * 1.6), v = [ax / d, ay / d, 0], p = [f.x + ax / D * 0.6, f.y + ay / D * 0.6, 1.15]; this.bit(LINE, p, v, d, 0.12 + 0.02 * st, c, { k: 1.6 }); this.bit(LINE, p, v, d, 0.05 + 0.01 * st, 0xffffff, { k: 1.6, long: 0.7 }); this.bit(FLARE, [x, y, 1], [0, 0, 0], 0.16, 0.7 + 0.12 * st, c, { wait: d }); this.mark(STRIPE, f.x + ax / 2, f.y + ay / 2, 0.2 + 0.05 * st, D / 2, 0.34, c, { rot: Math.atan2(ax, -ay) + Math.PI, k: 1.1 + 0.8 * P }); }
+  }
+  // 기본 공격이 한 단계 달아오른 순간: 러너 발밑에서 고리 하나가 짧게 퍼진다(카드로 키운 순간보다 작게)
+  warm(x, y, st) { const c = COLOR['기본 공격']; this.fence(x, y, 0.9, 2 + st * 0.6, 0.55, c, { from: 0.8, k: 1.1 }); this.mark(WAVE, x, y, 2.2 + st * 0.5, 2.2 + st * 0.5, 0.5, c, { from: 0.1 }); this.spray(x, y, 0.2, 10 + st * 4, 1.5, c, { r: 0.8, up: 6 + st, g: 4, life: 0.7, size: 0.05 }); }
   // 맞는 순간: 흰 심 → 색 불티가 때린 쪽으로 뿌려진다(본뜬 것: 하데스 — 맞은 그림이 때린 방향을 따른다). w = 탄·칼날이 닿기까지
   hit(f, dir, w = 0.02) {
     const c = ATTR[f.attr] ?? 0x8fe6ff, a = Math.atan2(dir[1], dir[0]); if ((this.hits = this.hitAt === this.t ? this.hits + 1 : 1) > 14) return; this.hitAt = this.t;
@@ -144,6 +194,12 @@ export class Vfx {
     for (let i = 0; i < 26; i++) this.bit(HOME, [x, y, 1], [rnd(-5, 5), rnd(-5, 5), rnd(5, 11)], rnd(0.9, 1.5), 0.1, i % 2 ? c : 0xffc04a, { wait: 0.25 + rnd(0.4), long: 1.3 });
   }
   // 남아 있는 장판: 매 장면 자리만 다시 적는다
-  areas(list, ctx) { const n = Math.min(40, list.length); this.zone.g.instanceCount = n; for (let i = 0; i < n; i++) { const e = list[i], c = e.kind === 'steam' ? 0xdfe8ff : e.attr ? ATTR[e.attr] : this.colorOf(e.id, ctx); this.zone.put({ iP: [e.x, (this.flat?.(e.x, e.y, 1) || 0) + 0.06, -e.y, 0], iS: [e.r, e.r, 1, e.kind === 'steam' ? GLOW : SIGIL], iC: [...this.rgb(c, 0.9), 0], iT: [this.t - 0.4, 1] }, i); } }
+  areas(list, ctx) {
+    const n = Math.min(40, list.length), hot = this.t - (this.licked || 0) > 0.05; if (hot) this.licked = this.t; this.zone.g.instanceCount = n;
+    for (let i = 0; i < n; i++) {
+      const e = list[i], st = e.stage || 3, steam = e.kind === 'steam', c = steam ? 0xdfe8ff : e.attr ? ATTR[e.attr] : this.colorOf(e.id, ctx); this.zone.put({ iP: [e.x, (this.flat?.(e.x, e.y, 1) || 0) + 0.06, -e.y, 0], iS: [e.r, e.r, 1, steam ? GLOW : BURN], iC: [...this.rgb(c, steam ? 0.9 : 0.7 + 0.14 * st), e.follow ? 0.3 : Math.abs((e.x * 0.37 + e.y * 0.61) % 1)], iT: [this.t - 0.4, 1] }, i);
+      if (hot && !steam && (n < 8 || (i + Math.round(this.t * 20)) % 4 === 0)) for (let q = 0; q < Math.ceil(st / 2); q++) { const a = rnd(6.28), r = e.r * rnd(0.7, 0.98); this.bit(FLY, [e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 0.1], [0, 0, rnd(2, 3 + st)], rnd(0.3, 0.55), rnd(0.035, 0.05 + 0.008 * st), c, { long: 1.6, g: 1 }); }   // 가장자리에서 불꽃이 솟아 「밟으면 아픈 바닥」으로 읽힌다
+    }
+  }
   update(dt, x, y, h) { this.t += dt; this.uni.uTime.value = this.t; this.uni.uRun.value.set(x, h + 1.1, -y); }
 }
