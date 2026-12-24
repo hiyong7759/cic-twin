@@ -1,11 +1,11 @@
 // /sim 검사용 저장판 — 봇이 정규 과제를 굴리며 「다음 달에 그 일이 벌어지는」 판을 골라 저장 형식 그대로 파일로 남긴다.
 // 왜: 연말 결산·집적·돌발·미니게임은 몇십 달을 굴려야 나온다. 화면 검사마다 처음부터 굴리면 느려서 그 앞에서 이어하기로 들어간다(RUN-12).
-// 쓰기: node scripts/qa/sim_saves.mjs 폴더 [이름,이름…]   이름 = y1 · last · agg · shock_leave · has_dice · has_puzzle · recruit_open
+// 쓰기: node scripts/qa/sim_saves.mjs 폴더 [이름,이름…]   이름 = y1 · last · agg · shock_leave · has_dice · has_puzzle · recruit_open · free_last(자유 판 마지막 달 — 연임 확인)
 import { writeFileSync, mkdirSync } from "node:fs";
 import { loadData, makeBotSet } from "../game/runner.mjs";
 import * as G from "../../web/game/index.js";
 
-const out = process.argv[2], want = (process.argv[3] ?? "y1,last,agg,shock_leave,has_dice,has_puzzle,recruit_open").split(","), got = new Set();
+const out = process.argv[2], want = (process.argv[3] ?? "y1,last,agg,shock_leave,has_dice,has_puzzle,recruit_open,free_last").split(","), got = new Set();
 const data = loadData({ real: true }), bots = makeBotSet(data), E = G.E;
 mkdirSync(out, { recursive: true });
 /** 앞에서 n 걸음까지만 다시 밟은 판을 저장 */
@@ -16,13 +16,14 @@ function keep(k, run, n) {
   got.add(k); writeFileSync(`${out}/${k}.json`, JSON.stringify(r));
 }
 for (let seed = 1; seed <= 20 && got.size < want.length; seed++) {
-  const run = G.createRun(data, { seed, taskId: "std", unlocked: data.cards.map((c) => c.id) }), bot = bots.normal(["shop", "tech", "culture", "industry"][seed % 4]);
+  const free = !got.has("free_last") && want.includes("free_last"), run = G.createRun(data, { seed, taskId: free ? "free" : "std", unlocked: data.cards.map((c) => c.id) }), bot = bots.normal(["shop", "tech", "culture", "industry"][seed % 4]);
   G.step(run, { t: "plan", plan: bot.plan(run.state) }); G.step(run, { t: "deck", ids: bot.deck(run.state) });
   for (let g = 0; run.state.phase !== "ended" && g < 400; g++) {
     if (run.state.phase === "yearEnd") { G.step(run, { t: "yearEnd", choices: bot.yearEnd?.(run.state) ?? {} }); continue; }
     const p = bot.picks?.(run.state, E.ctxOf(run.state)) ?? []; if (p.length) G.step(run, { t: "commit", actions: p });
     for (let i = 0; i < 8; i++) { const a = bot.next(run.state, i); if (!a || !E.commit(run.state, [a]).results[0].ok) break; G.step(run, { t: "commit", actions: [a] }); }
     const n = run.actions.length, m = run.state.month;
+    if (free) { if (m === 47) keep("free_last", run, n); if (m >= 47) break; G.step(run, { t: "advance", how: 1 }); continue; }   // 자유 판은 연임 확인에만 쓴다
     for (const c of run.state.chances) keep("has_" + c.kind, run, n);
     if (run.state.recruits.some((c) => c.st === "open")) keep("recruit_open", run, n);
     if (m === 11) keep("y1", run, n); if (m === 47) keep("last", run, n);

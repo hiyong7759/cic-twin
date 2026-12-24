@@ -2,7 +2,7 @@
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
   coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
-  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · rough = 끊김·그래픽 초기화 같은 궂은 상황
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · rough = 끊김·그래픽 초기화 같은 궂은 상황
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
 import json, os, subprocess, sys, time
@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -208,6 +208,19 @@ def late2(p):
     js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
     need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png")
     js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(300); need(any(c["st"] == "talk" for c in S(pg, "state.recruits")), "REC-02 제안하면 다음 달에 답이 온다"); b.close()
+
+def renewed(p):
+    print("RUN-10 연임"); b, pg = resume(p, "free_last"); d0 = pg.inner_text(".res.date"); FWD = """() => { const v = (e) => e.getBoundingClientRect().width > 1 && !e.disabled, q = (s) => [...document.querySelectorAll(s)].filter(v).at(-1);
+      (q('.pbskip') || q('[data-win] [data-k=ok]') || q('[data-win] [data-k=go]') || q('[data-win] .card, [data-win] .opt') || q('[data-k=adv]'))?.click(); }"""
+    for _ in range(120):
+        if pg.query_selector(".endwin"): break
+        pg.evaluate(FWD); pg.wait_for_timeout(400)
+    pg.wait_for_selector('.endwin [data-k="renew"]'); js(pg, '.endwin [data-k="renew"]')
+    for _ in range(60):
+        if S(pg, "state.phase") == "run" and vis(pg, ".hud .res.date"): break
+        js(pg, '[data-k="auto"]') if vis(pg, '.deckwin [data-k="auto"]') else pg.evaluate(FWD); pg.wait_for_timeout(500)
+    t = pg.inner_text(".res.date"); need("2035년" in t and "2임기" in t, f"RUN-10 연임하면 날짜가 이어지고 몇 임기인지 보인다 ({d0.split()[1:3]} → {t.split()})"); n = S(pg, "mine"); need(n > 0, "RUN-10 지은 도시가 그대로 남는다")
+    pg.reload(); ready(pg); pg.wait_for_selector('[data-k="resume"]'); js(pg, '[data-k="resume"]'); pg.wait_for_selector(".hud"); pg.wait_for_timeout(500); need("2임기" in pg.inner_text(".res.date") and S(pg, "mine") == n, "RUN-12 연임한 판도 껐다 켜서 이어한다"); b.close()
 
 def rough(p):
     print("SCN-11 그래픽 장치를 돌려받음"); b, pg = page(p, 390, 780, "#task=t1&seed=5"); pg.evaluate("__sim.map.setQuality(0)"); pg.wait_for_function("!__sim.map.tiles.all.some((T) => T.gLoading || T.data === 1)"); pg.wait_for_timeout(3000)

@@ -1,6 +1,6 @@
 // 판 밖의 화면 — 첫 화면 · 과제 사다리 · 부임 · 계획 · 덱 · 연말/최종 결산 · 도감 · 설정. 판 안(한 달)은 app.js.
 // 규칙: SCN-02(시작 순서) · SCN-08(결산) · SCN-10(덱 빌딩) · SCN-13(잠긴 칸은 실루엣) · RUN-15(사다리) · RUN-16(도감) · EVT-03(여건) · PLN-02~05 · SCR-08·09.
-import { h, ic, fmt, sgn, ym, calm, wait, medal, secIc, SEC, COL, ORDER, MULT_NAME, MULT_ICON, KIND, mainOf } from "./base.js";
+import { h, ic, fmt, sgn, ym, ymOf, calm, wait, medal, secIc, SEC, COL, ORDER, MULT_NAME, MULT_ICON, KIND, mainOf } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc, shownMonths, suggestDeck } from "./cards.js";
 import { art } from "./models.js";
 import { E, LADDER, rungOpen } from "../index.js";
@@ -151,7 +151,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
     const ys = st.yearScores.at(-1), rw = st.settle.reward, ups = new Set(), max = coef.get("cost.lvAt").length + 1; let newCard = null, replace = null, replan = null;
     const all = Object.entries(ys.mults); if (ys.weight !== 1) all.push([`${ys.n}년차`, ys.weight]);
     const miss = ["agg", "supplyCtrl", "fillGap"].filter((k) => !ys.mults[k] && (k !== "agg" || st.features.agg));
-    const el = win({ ribbon: `${ic("star")} ${ys.n}년차 결산<small>${ym(st.month)}</small>`, color: "rb-gold", width: 700, cls: "yearwin",
+    const el = win({ ribbon: `${ic("star")} ${ys.n}년차 결산<small>${ymOf(st)}</small>`, color: "rb-gold", width: 700, cls: "yearwin",
       body: `<div class="formula"><div class="fcell"><small>기본 점수</small><b class="num">${fmt(ys.base)}</b></div><div class="mults"></div></div>${miss.length ? `<div class="missed">${miss.map((k) => `<span>${ic(MULT_ICON[k])}${MULT_NAME[k]}</span>`).join("")}</div>` : ""}
         ${ys.miniShare ? `<div class="minirow">${ic("ball")}놀이 점수<b class="num">+${fmt(ys.miniShare)}</b></div>` : ""}<div class="bigscore num" data-k="score">0</div>
         <div class="rewards hidden" data-k="rw"><div class="rwline">${ic("coin")}금고 보상<b class="num">+${fmt(rw.cash)}</b></div>
@@ -177,7 +177,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
   async function end({ st, seed, rec, onRetry, onNew, onHome, onRenew, onNext }) {
     const e = st.ended, full = st.length >= 48, t = taskOf(st.taskId), G = t.goals, won = !!rec.medal || (st.mode === "free" && e.reason === "term");
     const why = { crisis: "재정위기", extinct: "소멸위험", fgrade: "F등급", taskFail: "목표 미달" }[e.reason];
-    const el = win({ ribbon: `${ic("scroll")} ${why ?? "임기 종료"}<small class="num">${st.month}/${st.length}개월 · 판 #${seed}</small>`, color: won ? "rb-purple" : "rb-red", width: 640, cls: "endwin",
+    const el = win({ ribbon: `${ic("scroll")} ${why ?? "임기 종료"}<small class="num">${st.term > 1 ? `${st.term}임기 · ` : ""}${st.month}/${st.length}개월 · 판 #${seed}</small>`, color: won ? "rb-purple" : "rb-red", width: 640, cls: "endwin",
       body: `<div class="years">${st.yearScores.map((y) => `<div><small>${y.n}년차</small><b class="num">${fmt(y.score)}</b></div>`).join("")}</div><div class="mults wrap"></div><div class="bigscore num" data-k="score">0</div>${rec.isBest && rec.prev !== undefined ? `<div class="newbest hidden">${ic("crown")}최고 기록</div>` : ""}
         ${G.bronze.length || full ? `<div class="medals">${G.bronze.length ? ["bronze", "silver", "gold"].map((k) => `<div>${medal(k, false)}<span>${G[k].map(goalText).join(" · ")}</span></div>`).join("") : ""}${full ? `<b class="stamp wait g${e.grade}">${e.grade ?? "—"}</b>` : ""}</div>` : ""}
         <div class="endline">${full ? e.line : why && e.reason !== "taskFail" ? e.line.split(" · ").slice(0, -1).join(" · ") : ""}</div><div class="unlocks" data-k="ul"></div>`,

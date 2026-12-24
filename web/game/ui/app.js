@@ -4,7 +4,7 @@
 //       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
 // 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
 import { loadData, createRun, step, advanceMonths, restore, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
-import { h, ic, fmt, sgn, pct, ym, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND, MULT_NAME, MULT_ICON } from "./base.js";
+import { h, ic, fmt, sgn, pct, ymOf, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND, MULT_NAME, MULT_ICON } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
 import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
@@ -140,7 +140,7 @@ export async function createApp(map, data) {
     const av = E.available(staged.length && st === S() ? stagedState : st, coef), R = E.report(st), d = R.pop.delta, G = scr.taskOf(st.taskId).goals;
     // 세 메달이 같은 잣대(점수·등급)면 아직 못 딴 것 하나만 보여 준다
     const all = ["bronze", "silver", "gold"], same = G.bronze.length && all.every((k) => G[k][0].t === G.bronze[0].t), shown = same ? [all.find((k) => goalView(G[k][0], st)[0] < 1) ?? "gold"] : all;
-    Q("res").innerHTML = `<div class="res date"><span class="rg">${ring(st.month / st.length, "#22b573", { size: 34, max: 1, mark: 0, w: 5 })}<b class="num">${st.length - st.month}</b></span><span><b>${ym(st.month)}</b><small class="num">${st.month}/${st.length}개월 · 남은 ${st.length - st.month}</small></span></div>
+    Q("res").innerHTML = `<div class="res date"><span class="rg">${ring(st.month / st.length, "#22b573", { size: 34, max: 1, mark: 0, w: 5 })}<b class="num">${st.length - st.month}</b></span><span><b>${ymOf(st)}</b><small class="num">${st.term > 1 ? `${st.term}임기 · ` : ""}${st.month}/${st.length}개월 · 남은 ${st.length - st.month}</small></span></div>
       <div class="res cash" title="쓸 수 있는 돈">${`<i class="rico coin">${ic("coin")}</i>`}<span><b class="num ${av < 0 ? "bad" : ""}" data-v="cash" data-n="cash" data-to="${av}">${fmt(av)}</b><small class="num ${R.money.net < 0 ? "bad" : "ok"}">${sgn(R.money.net)}/월</small></span></div>
       <div class="res pop" title="사는 사람"><i class="rico" style="--c:#6478d6">${ic("people")}</i><span><b class="num" data-n="pop" data-to="${st.pop.night}">${fmt(st.pop.night)}</b><small class="num ${Math.round(d) < 0 ? "bad" : Math.round(d) > 0 ? "ok" : ""}">${sgn(d)}/월</small></span></div>
       ${G.bronze.length ? `<div class="res goal">${shown.map((k) => { const [t, x] = goalView(G[k][0], st); return `<span class="gl ${t >= 1 ? "met" : ""}" data-met="m:${k}" title="${scr.goalText(G[k][0])}">${medal(k, t >= 1)}<span><small>${scr.goalIcon(G[k][0])}</small><b class="num">${x}</b><u><i data-w="w:${k}" style="width:${Math.min(100, Math.max(0, t * 100))}%"></i></u></span></span>`; }).join("")}</div>` : ""}`;

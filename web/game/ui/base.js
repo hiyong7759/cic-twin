@@ -14,6 +14,8 @@ export const sgn = (n) => (Math.round(n) > 0 ? "+" : Math.round(n) < 0 ? "−" :
 export const pct = (v) => Math.round(v * 100) + "%";
 export const big = (n) => (Math.abs(n) >= 1e8 ? (n / 1e8).toFixed(1) + "억" : Math.abs(n) >= 1e5 ? fmt(n / 1e4) + "만" : fmt(n));
 export const ym = (month) => { const t = START.m - 1 + month; return `${START.y + Math.floor(t / 12)}년 ${(t % 12) + 1}월`; };
+// 판의 지금 연월. 연임하면 앞 임기가 지난 만큼 이어진다(RUN-10) — 2031년으로 되돌아가면 이어서 하는 느낌이 없다
+export const ymOf = (st) => ym(st.month + ((st.term ?? 1) - 1) * st.length);
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 export const say = (r) => String(r).replace(/\s*\([A-Z]{3}-\d+\)/g, "").replace(/^[A-Z]{3}-\d+:\s*/, ""); // 엔진 사유에서 규칙 번호를 뗀다
