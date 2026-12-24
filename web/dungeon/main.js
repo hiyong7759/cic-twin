@@ -749,9 +749,9 @@ function handleFx(fx) {
   for (const f of fx) {
     switch (f.k) {
       case 'skill': if (f.id === slotSkill(SLOT_KEYS.indexOf(tap.k))) tap.k = null; if (f.id === '기본 공격') SFX.shot(state.gear.arm?.family, armAttr(state), f.stage); else (f.ult ? SFX.ult : SFX.skill)(f.shape, armAttr(state), f.stage); if (f.ult) rumble(0.6, 0.6, 220); break;   // 궁극은 낮게 깔리는 큰 소리
-      case 'fin': SFX.fin(f, armAttr(state)); if (f.stage >= 4) rumble(0, 0.3, 60); break;   // 기본 공격 마무리 한 방(SKL-16)
+      case 'fin': SFX.fin(f, armAttr(state)); finSay(f); if (f.stage >= 4) rumble(0, 0.3, 60); break;   // 기본 공격 마무리 한 방(SKL-16)
       case 'echo': SFX.echo(f); break;
-      case 'warm': SFX.warm(f.stage); hudKey = ''; banner(`기본 공격 ${f.stage}단계`, stageSay('기본 공격', f.stage), true, 'warm'); log(`기본 공격 ${f.stage}단계 — ${stageSay('기본 공격', f.stage)}`, 'mag'); break;
+      case 'infect': lost('감염되어 닳음', f.v); if (f.v >= 0.5) num(state.runner.x, state.runner.y, '-' + fmt(f.v), '#6bff6b', false); break;   // 감염: 맞지 않아도 닳는 까닭을 1초마다 보인다(RSH-10)
       case 'flask': SFX.flask(f.k); break;
       case 'hit': { const big = view.byHand(); late(f, () => { if (f.react) num(f.x, f.y, f.react, '', false, 'rx'); SFX.hit(f, big); if (f.v > 0) hurtNum(f); if (f.eff < 0) dull(f.attr); }); break; }   // 때린 피해 숫자(속성 색). 보여 주기만 하므로 Math.random 은 화면 흔들림용
       case 'reveal': toast(`성질 알아냄: ${f.kind} — ${goodFor(f.trait)}`); break;
@@ -786,13 +786,13 @@ function handleFx(fx) {
       case 'surgeWarn': banner('사방에서 몰려온다', '스킬을 아껴 두었다가 모였을 때 쓸어버린다', true); view.rushRoom?.alarm(); SFX.surge(); break;
       case 'surge': SFX.pack({}); break;
       case 'pack': SFX.pack(f); caption('몹 무리가 들어오는 소리', f); break;
-      case 'rushGrow': SFX.grow(); hudKey = ''; banner(`${f.id} ${f.stage}단계`, `${growSaid(f.how)} · ${stageSay(f.id, f.stage)}`, true); log(`${f.id} ${f.stage}단계 — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
+      case 'rushGrow': SFX.grow(); if (f.hand > f.was) setTimeout(() => SFX.warm(f.hand), 420); hudKey = ''; grewAt = performance.now(); grewId = f.id; finN = 0; banner(`${f.id} ${f.stage}단계`, `${growSaid(f.how)} · ${stageSay(f.id, f.stage)}${f.id !== '기본 공격' && f.hand > f.was ? ` · 기본 공격 ${f.hand}단계: ${stageSay('기본 공격', f.hand)}` : ''}`, true, 'grew'); log(`${f.id} ${f.stage}단계 — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
       case 'phase2': SFX.elite(); toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': SFX.dodge(); num(state.runner.x, state.runner.y, '피함'); break;
-      case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e');   // 내가 맞은 피해 숫자(붉은색)
- if (isRush(state) && f.v < maxHp(state, ctx) * 0.06 && performance.now() - (vigAt || 0) < 1500) break; vigAt = performance.now();   // 폭주에서는 잔매가 이어져 화면이 내내 붉어지므로, 약한 것은 1.5초에 한 번만
+      case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e', false, 'me');   // 내가 맞은 피해 숫자(붉은색, 크게)
+ if (isRush(state)) lost(HIT_SAID[f.src] || f.src, f.v);   // 무엇에 얼마나 맞았는지(RSH-10)
  const v = $('#vig'); v.classList.remove('hit'); void v.offsetWidth; v.classList.add('hit'); if (f.x !== undefined) hitFrom(f); break; }   // 맞으면 화면 가장자리가 붉게 번쩍
       case 'noMana': SFX.no(); replay($('#manaOrb'), 'no'); toast('마나가 모자라다'); break;
       case 'flaskEmpty': { const n = f.k === 0 ? '체력' : '마나', on = state.runner.heal?.some((h) => h.k === f.k); if (!on) SFX.no(); replay($('#flask' + f.k), 'no'); toast(on ? `${n} 물약이 아직 듣는 중이다` : `${n} 물약이 비었다 — 몹을 봉인하면 찬다`); break; }
@@ -902,7 +902,7 @@ const fill = (e, ...kids) => e.replaceChildren(...kids.filter(Boolean));   // �
 function renderHud(force) {
   if (!state?.runner) return;
   const R = state.runner, mh = maxHp(state, ctx), mm = maxMp(state, ctx), C = ctx.C;
-  $('#lifeFill').style.height = Math.max(0, R.hp / mh * 100) + '%';
+  $('#lifeFill').style.height = Math.max(0, R.hp / mh * 100) + '%'; $('#lifeGone').style.height = Math.max(0, R.hp / mh * 100) + '%'; $('#lifeOrb').classList.toggle('inf', R.st.inf > 0);   // 방금 잃은 만큼이 하얗게 남았다가 뒤따라 줄어든다
   $('#vig').classList.toggle('low', state.mode === 'rift' && R.hp > 0 && R.hp / mh < 0.3);   // 안전한 도시에서는 다그치지 않는다
   $('#lifeNum').textContent = `${Math.min(Math.round(mh), Math.max(0, Math.ceil(R.hp)))} / ${Math.round(mh)}`;   // 소수점 때문에 「136/135」가 되지 않게
   $('#manaFill').style.height = Math.max(0, (R.mp ?? mm) / mm * 100) + '%';
@@ -958,6 +958,7 @@ function renderHud(force) {
     e._cd = cd;
     e.classList.toggle('nomana', (R.mp ?? 99) < (ctx.skills[id]['마나'] || 0));
     e.classList.toggle('active', SLOT_KEYS[i] === cur);
+    e.classList.toggle('grew', performance.now() - grewAt < 3200 && (id === grewId || id === '기본 공격'));   // 방금 단계가 오른 칸이 빛난다(SKL-16)
     // 직업 스킬 궁극: 남은 횟수 딱지, 다음 한 번이 궁극이면 칸이 금빛(SKL-14 Ⅳ등급)
     const ul = ultLeft(state, ctx, id); let ub = e.querySelector('.ult');
     if (ul == null) { if (ub) ub.remove(); e.classList.remove('ultnext'); } else { if (!ub) { ub = el('span', { class: 'ult' }); e.append(ub); } const tx = ul === 1 ? '궁' : String(ul); if (ub.textContent !== tx) ub.textContent = tx; e.classList.toggle('ultnext', ul === 1); }
@@ -1044,7 +1045,7 @@ function banner(title, sub, small, kind = '', icon = '') {
   const b = $('#banner'); b.replaceChildren(icon && art(icon) ? pic(art(icon), 'bi') : '', el('div', { class: 'bt' }, title), sub ? el('div', { class: 'bs' }, ...rich(sub)) : '');
   b.className = (small ? 'small ' : '') + kind; b.hidden = false; void b.offsetWidth; b.classList.add('on'); document.documentElement.style.setProperty('--bnb', Math.ceil(b.offsetTop + b.offsetHeight + 8) + 'px');   // 알림이 큰 글 아래에서 시작하게
  
-  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); banner.t2 = setTimeout(() => (b.hidden = true), 600); }, small && kind !== 'got' ? 1600 : 2800);
+  clearTimeout(banner.t); banner.t = setTimeout(() => { b.classList.remove('on'); banner.t2 = setTimeout(() => (b.hidden = true), 600); }, small && kind !== 'got' && kind !== 'grew' ? 1600 : 2800);
 }
 // 글자·표시 크기를 크게 했거나 화면이 낮으면 상자를 줄여 한 화면에 다 담는다(고를 것과 단추가 화면 밖에 있지 않게)
 function fitBox(c) {
@@ -1082,13 +1083,24 @@ const growStep = (id, how) => { if (how === '크게') return null; const n = gro
 const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} ${Object.entries(g).map(([h, n]) => h + (n > 1 ? ' ×' + n : '')).join('·')}`).join(', ');
 // 힘 단계 칸 다섯. next = 고르면 켜질 칸이 깜빡인다
 const stagePips = (st, next) => el('span', { class: 'pips' }, Array.from({ length: STAGES }, (_, k) => el('i', { class: k < st ? 'has' : next && k === st ? 'new' : '' })));
-let cardI = 1, vigAt = 0, taken = false;
+// 맞은 까닭(RSH-10): 체력 구슬 위에 「누구에게 얼마」를 두 줄까지. 사용자 2026-12-24 "피가 왜 다는지 잘 모르겠고 안 보여. 내가 맞는 건지도"
+const HIT_SAID = { 무리: '무리에게 물림', 추격: '추격이 덮침', '날아온 탄': '날아온 탄에 맞음', 돌진: '돌진에 받힘', '엘리트 추격의 내려치기': '엘리트가 내려침', '위험한 바닥': '위험한 바닥을 밟음' };
+function lost(text, v) {
+  const box = $('#lost'), last = box.lastElementChild; if (last?.dataset.t === text && performance.now() - last.at < 2200) { last.v += v; last.at = performance.now(); last.lastChild.textContent = '-' + Math.max(1, Math.round(last.v)); clearTimeout(last.off); last.off = setTimeout(() => last.remove(), 2600); replay(last, 'hop'); }
+  else { while (box.childElementCount > 1) box.firstChild.remove(); const e = el('div', {}, el('span', {}, text), el('b', {}, '-' + Math.max(1, Math.round(v)))); e.dataset.t = text; e.v = v; e.at = performance.now(); e.off = setTimeout(() => e.remove(), 2600); box.append(e); }
+  replay($('#lifeOrb'), 'hit');
+}
+// 마무리 한 방의 이름: 단계가 오른 뒤 세 번만 러너 위에 띄운다 — 무엇이 새로 나가는지 이름으로 알게
+const FIN_NAME = { 날: '칼바람', 충격: '내려찍기', 사출: '갈래 탄', 장치: '번개 잇기' }; let finN = 0, grewAt = -1e9, grewId = '';
+function finSay(f) { if (finN++ < 3) num(f.x, f.y, FIN_NAME[f.fam] || '마무리', '#9ff0ff', false, 'fin'); }
+let cardI = 1, taken = false;
 function pickBox() {
-  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; held.length = 0; closePanels();
+  const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; held.length = 0; closePanels(); const h0 = stageOf(state, ctx, '기본 공격'), handUp = h0 < STAGES && cards.some((c) => c.id !== '기본 공격') ? h0 + 1 : 0;   // 기본 공격은 카드를 고르는 이때만 오른다(SKL-16)
   center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
     el('div', { class: 'fams' }, cards.map((c, i) => { const st = stageOf(state, ctx, c.id); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
       el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), c.id === '기본 공격' ? '' : el('span', { class: 'does' }, SKILL_DOES[c.id]?.[1] || ''), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how), st < STAGES ? el('span', { class: 'stg' }, el('i', {}, `${st + 1}단계`), stageSay(c.id, st + 1)) : null,
       stagePips(st, true), dev.pad ? '' : keyEl('card' + i)); })),
+    handUp ? el('p', { class: 'hand' }, el('b', {}, `기본 공격도 ${handUp}단계로`), stageSay('기본 공격', handUp)) : null,
     el('p', { class: 'dim' }, ...rich(`시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`)));
   document.querySelectorAll('#center .fam').forEach((e, i) => { SFX.deal(i); e.addEventListener('pointermove', (ev) => { if ((ev.movementX || ev.movementY) && i !== cardI) cardMove(i - cardI); }); });
 }

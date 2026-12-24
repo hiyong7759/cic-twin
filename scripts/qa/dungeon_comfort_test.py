@@ -112,7 +112,7 @@ with sync_playwright() as p:
     check("화면의 키 표시도 바뀐 키로 나옴", js("document.querySelector('.menus [data-panel=inv] .kc').textContent") == "B"); key("b")
     key("Shift"); MV = "window.__dungeon.state.runner.moving"; page.keyboard.down("z"); until(f"{MV} > 0", 5); time.sleep(0.4); slow = js(MV); page.keyboard.up("z"); until(f"!{MV}", 5); key("Shift"); page.keyboard.down("z"); until(f"{MV} > 3", 5); fast = js(MV); page.keyboard.up("z")
     check("걷기를 누를 때마다 바꾸게 둘 수 있음", 0 < slow < 3 < fast, (slow, fast))
-    tab("화면"); js(f"({ROW % '적·위험 표시 색'}).querySelectorAll('button')[1].click()"); check("적·위험 표시 색을 바꾸면 화면에도 먹음", js("getComputedStyle(document.documentElement).getPropertyValue('--foe')") == '#ffe600' and js("window.__dungeon.view.instances.teleF.material.color.getHex()") == 0xffc400)
+    tab("화면"); js(f"({ROW % '적·위험 표시 색'}).querySelectorAll('button')[1].click()"); check("적·위험 표시 색을 바꾸면 화면에도 먹음", js("getComputedStyle(document.documentElement).getPropertyValue('--foe')") == '#ffe600' and js("window.__dungeon.view.instances.tele.material.uniforms.core.value.getHex()") == 0xffc400)
     if os.environ.get("SHOT4"):
         leave(); js("window.__dungeon.act({ t: 'quick', tier: 5 })"); until("window.__dungeon.state.cb.mobs.length > 12", 60); time.sleep(3); page.screenshot(path=os.environ["SHOT4"]); js("window.__dungeon.act({ t: 'leave' })"); time.sleep(1); tab("화면")
     leave()

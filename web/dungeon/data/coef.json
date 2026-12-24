@@ -64,11 +64,11 @@
  "cty.purify_per_boss": 30.0,
  "cty.purify_per_rift": 15.0,
  "cty.tier_dmg": [
-  0.9,
-  1.05,
-  1.42,
-  2.2,
-  3
+  0.85,
+  1.15,
+  1.7,
+  2.95,
+  4
  ],
  "cty.tier_hp": [
   1,
@@ -220,6 +220,11 @@
  "rft.target_min": 8.0,
  "rft.zone_m": 120.0,
  "rsh.area_m2": 60.0,
+ "rsh.at_once": [
+  2,
+  3,
+  4
+ ],
  "rsh.burst_r": 2.6,
  "rsh.cap": [
   10,
@@ -273,19 +278,23 @@
  ],
  "rsh.grow_more": 1.3,
  "rsh.grow_wide": 1.65,
+ "rsh.hand": 0.55,
  "rsh.heat": 0.3,
  "rsh.hint_n": 3.0,
  "rsh.hunter": {
-  "덮치는 m": 4.5,
-  "덮치는 배": 1.6,
+  "덮치는 m": 5.0,
   "앞지름 초": 0.9,
   "옆 m": 5.0,
-  "지나침 초": 0.9
+  "웅크림 초": 0.65,
+  "지나침 m": 2.5,
+  "지침 초": 0.8
  },
  "rsh.hurry": 3.0,
+ "rsh.infect": 0.5,
+ "rsh.mana_hit": 1.0,
  "rsh.mana_seal": 3.0,
  "rsh.mat": 1.0,
- "rsh.mob_dmg": 1.12,
+ "rsh.mob_dmg": 1.5,
  "rsh.mob_hp": 2.05,
  "rsh.need": [
   1.2,
@@ -310,15 +319,19 @@
   1.9
  ],
  "rsh.ring_m": 78.0,
+ "rsh.safe_s": 0.6,
  "rsh.shooter": {
   "거리 m": 8.0,
-  "겨눔 초": 0.7,
+  "겨눔 초": 1.0,
+  "굳힘 초": 0.35,
   "도는 배": 0.8
  },
+ "rsh.shot_speed": 7.5,
+ "rsh.skill_cd": 0.65,
  "rsh.slam": {
   "반경 m": 3.6,
   "지침 초": 0.8,
-  "피해 배": 2.5
+  "피해 배": 2.2
  },
  "rsh.surge_at": [
   23,
@@ -337,6 +350,8 @@
   "둘러싸는 m": 3.2,
   "뛰는 배": 1.7,
   "뛰는 초": 0.5,
+  "무는 m": 1.3,
+  "무는 초": 0.8,
   "물러남 초": 0.7,
   "쉬는 초": 0.35,
   "흔들 m": 2.4
@@ -344,11 +359,6 @@
  "rsh.test_open": 1.0,
  "rsh.time_s": 90.0,
  "rsh.trail_m": 3.0,
- "rsh.warm_at": [
-  10,
-  30,
-  60
- ],
  "skl.act_unit": {
   "걷기": 0.2,
   "따돌림": 10.0,
@@ -373,6 +383,7 @@
  "skl.echo_s": 0.3,
  "skl.embody_mult": 1.5,
  "skl.emerge_base": 50.0,
+ "skl.emerge_first": 0.12,
  "skl.fin_cut": [
   0,
   0.8,

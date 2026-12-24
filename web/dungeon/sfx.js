@@ -140,16 +140,15 @@ function place(w, again) {
   if (!w || !fxBuf || !on) return; const [a, d] = book.loop[w], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = fxBuf; s.loop = true; s.loopStart = a + fxAt; s.loopEnd = a + fxAt + d; g.gain.value = 0; g.gain.setTargetAtTime(1, t, 0.8); s.connect(g); g.connect(master); s.start(t, s.loopStart); bed = { s, g };
 }
 // ── 듣는 귀 ── 규칙 엔진이 따로 알리지 않는 것(걸음, 몹의 예고, 낮은 체력)을 상태를 보고 튼다. 틱마다 한 번
-// 몹이 하려는 일이 바뀐 순간의 소리. 겨눔·예고·내지름은 규칙의 상태에서, 덮침(추격)과 달려듦(무리)은 러너에게 바짝 다가온 순간에서 안다. 멀어졌다 다시 와야 또 난다
-const NEAR = { 추격: 4.5, 무리: 2.6 }, near = (m, R) => !m.elite && Math.hypot(m.x - R.x, m.y - R.y) < (NEAR[m.type] || 0) * (modes.get(m.id) === 'near' ? 1.35 : 1);
+// 몹이 하려는 일이 바뀐 순간의 소리. 겨눔·예고·내지름은 규칙의 상태에서 안다. 가까이 온 것만으로는 소리를 내지 않는다 — 소리가 나면 곧 때린다는 뜻이어야 피할 수 있다(RSH-10)
 function voice(m, k, was) {
-  if (k === 'windup') (m.elite ? SFX.slamUp : m.type === '돌진' ? SFX.rev : SFX.warn)(m); else if (k === 'aim') SFX.aim(m); else if (k === 'dash') (m.type === '돌진' ? SFX.ram : SFX.dash)(m);
-  else if (was === 'aim') SFX.mshot(m); else if (k === 'near') (m.type === '추격' ? SFX.dive : SFX.skit)(m); else if (was === 'windup' && !m.elite) (m.type === '원거리' ? SFX.mshot : SFX.dash)(m);
+  if (k === 'windup') (m.elite ? SFX.slamUp : m.type === '돌진' ? SFX.rev : SFX.warn)(m); else if (k === 'aim') SFX.aim(m); else if (k === 'dash') (m.type === '돌진' ? SFX.ram : m.type === '추격' ? SFX.dive : SFX.dash)(m);
+  else if (was === 'aim') SFX.mshot(m); else if (was === 'windup' && !m.elite) (m.type === '원거리' ? SFX.mshot : m.type === '무리' ? SFX.skit : SFX.dash)(m);
 }
 let px = 0, py = 0, walked = 0, modes = new Map(), beatAt = 0;
 export function hear(s, { inside, run, low, quiet }) {
   if (!s || !ac || !on) return; place(quiet ? where : inside ? 'room' : 'city'); if (quiet) return; const R = s.runner, d = Math.hypot(R.x - px, R.y - py); px = R.x; py = R.y;
   if (d > 0.01 && d < 1.5 && !(R.roll > 0)) { walked += d; if (walked > (run ? 1.55 : 0.95)) { walked = 0; SFX.step(inside); } } else if (d < 0.01) walked = Math.max(walked, 0.6);
-  const now = new Map(); for (const m of s.cb?.mobs || []) { if (m.sealed || m.weak) continue; const was = modes.get(m.id), k = m.mode === 'chase' && near(m, R) ? 'near' : m.mode; now.set(m.id, k); if (was !== k && was !== undefined) voice(m, k, was); } modes = now;
+  const now = new Map(); for (const m of s.cb?.mobs || []) { if (m.sealed || m.weak) continue; const was = modes.get(m.id), k = m.mode; now.set(m.id, k); if (was !== k && was !== undefined) voice(m, k, was); } modes = now;
   if (low !== faint) { faint = low; shade(); } if (low && ac.currentTime - beatAt > 0.92) { beatAt = ac.currentTime; SFX.heart(); }
 }

@@ -45,7 +45,7 @@ with sync_playwright() as p:
     # 몹 유형마다 덤비기 전 소리가 다르다: 지금 상태로 한 번, 바뀐 상태로 한 번 들려준다
     def mob(typ, a, b2, elite="false", x=9, x2=9): return heard(f"for (const [m, x] of [['{a}', {x}], ['{b2}', {x2}]]) __s.hear({{ runner: {{ x: 0, y: 0, roll: 0 }}, cb: {{ mobs: [{{ id: 'q', type: '{typ}', mode: m, elite: {elite}, x: {R}.x * 0 + x, y: 0 }}] }} }}, {{ inside: true }})")
     js("window.__s.setEar(() => [0, 1])"); V = {}
-    for key, arg in {"겨눔": ("원거리", "chase", "aim"), "쏨": ("원거리", "aim", "chase"), "엔진": ("돌진", "chase", "windup"), "들이받음": ("돌진", "windup", "dash"), "내려치기": ("추격", "chase", "windup", "true"), "덮침": ("추격", "chase", "chase", "false", 9, 3), "달려듦": ("무리", "chase", "chase", "false", 9, 2)}.items(): quiet(); V[key] = [k for k in mob(*arg) if k in ("aim", "mshot", "rev", "ram", "slamUp", "dive", "skit", "warn", "dash")]
+    for key, arg in {"겨눔": ("원거리", "chase", "aim"), "쏨": ("원거리", "aim", "chase"), "엔진": ("돌진", "chase", "windup"), "들이받음": ("돌진", "windup", "dash"), "내려치기": ("추격", "chase", "windup", "true"), "덮침": ("추격", "windup", "dash", "false", 4, 3), "달려듦": ("무리", "windup", "chase", "false", 2, 2)}.items(): quiet(); V[key] = [k for k in mob(*arg) if k in ("aim", "mshot", "rev", "ram", "slamUp", "dive", "skit", "warn", "dash")]
     check("몹 유형마다 덤비기 전 소리가 다름", V == {"겨눔": ["aim"], "쏨": ["mshot"], "엔진": ["rev"], "들이받음": ["ram"], "내려치기": ["slamUp"], "덮침": ["dive"], "달려듦": ["skit"]}, V)
     check("도시에서는 느린 곡이 깔림", until("__s.MUSIC.now().town", 10) and not js("__s.MUSIC.playing()"), js("__s.MUSIC.now()"))
     # 걸으면 발소리, 도시에는 배경 소리

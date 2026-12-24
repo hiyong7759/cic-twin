@@ -179,6 +179,10 @@ export class Vfx {
     for (let i = 0; i < 3 * s; i++) this.bit(HOME, [f.x, f.y, 0.8], [rnd(-6, 6), rnd(-6, 6), rnd(2, 6)], rnd(0.45, 0.75), 0.07, 0x5fd0ff, { wait: w + rnd(0.1), long: 1.2 });
   }
   burst(f) { const w = this.lastShot === this.t ? this.late : 0; this.mark(WAVE, f.x, f.y, f.r * 1.1, f.r * 1.1, 0.34, COLOR['기본 공격'], { from: 0.15, wait: w, k: 1.1 }); this.fence(f.x, f.y, f.r * 0.8, 1, 0.28, COLOR['기본 공격'], { from: 0.2, wait: w, k: 0.8 }); this.spray(f.x, f.y, 0.5, 10, f.r * 4, COLOR['기본 공격'], { up: 3, life: 0.35, wait: w }); }
+  // 러너가 맞음(RSH-10): 붉은 충격과 조각. 때린 쪽에서 밀려오듯 튄다
+  ouch(x, y, f) { const c = 0xff2a3c, a = f.x === undefined ? 0 : Math.atan2(y - f.y, x - f.x); this.bit(FLARE, [x, y, 1.1], [0, 0, 0], 0.12, 2, 0xffffff); this.bit(FLARE, [x, y, 1.1], [0, 0, 0], 0.26, 2.8, c); this.mark(WAVE, x, y, 2.4, 2.4, 0.35, c, { from: 0.2, k: 1.2 }); this.spray(x, y, 1.1, 22, 9, c, { dir: a, wide: 0.9, up: 4, life: 0.45, size: 0.07 }); }
+  // 예고가 끝나 때린 자리: 붉은 물결 한 번. 노란 고리로 남기지 않는다 — 새 예고로 보인다(RSH-10)
+  slam(f) { const r = f.r || 2, c = 0xff3a2a; this.mark(WAVE, f.x, f.y, r, r, 0.22, c, { from: 0.5, k: 0.9 }); this.spray(f.x, f.y, 0.2, r > 2 ? 26 : 9, r * 3, c, { r: r * 0.7, up: 3, life: 0.35, size: 0.06 }); }
   pack(f) { this.mark(GLOW, f.x, f.y, 4, 4, 0.7, 0xff7a2a, { k: 0.9 }); this.spray(f.x, f.y, 0.4, 14, 5, 0xff7a2a, { up: 5, life: 0.6 }); }   // 문에서 한 떼가 들어온다
   weak(f) { this.bit(FLARE, [f.x, f.y, 0.9], [0, 0, 0], 0.22, 1.5, 0xffffff); this.spray(f.x, f.y, 0.8, 8, 6, 0xffffff, { up: 4, life: 0.4 }); }
   // 스킬을 키운 순간: 러너를 감싸고 솟는 빛

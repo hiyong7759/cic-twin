@@ -536,3 +536,17 @@ body.placing #skillBar .slot:not(.locked):not([data-i="0"]) { border-color: var(
 
 /* 키울 카드: 이 스킬이 하는 일(does)과 다음 단계에 붙는 것(stg) — SKL-16 */
 .centerbox.grow .fam .does { display: block; font-size: 14px; line-height: 1.35; color: #a99fdc; margin-bottom: 8px; min-height: 38px; } .centerbox.grow .fam .stg { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--c) 35%, transparent); font-size: 15px; font-weight: 700; color: #fff; } .centerbox.grow .fam .stg i { font-style: normal; color: var(--c); margin-right: 6px; }
+
+/* 맞은 순간과 까닭(RSH-10) */
+#lifeGone { transition: height .5s ease-out .35s !important; } #lifeGone::before { background: #fff !important; } #lifeGone::after { display: none; }
+.orb.life.inf { --o: #6bff6b; --o1: #c8ff8a; --o2: #a02848; } .orb.life.hit .glass { animation: orbhit .4s ease-out; }
+@keyframes orbhit { 0% { box-shadow: 0 0 0 5px #fff, 0 0 34px 10px #ff2a4a; transform: scale(1.07); } 100% { box-shadow: 0 0 0 2px #2f2266; transform: none; } }
+#lost { position: absolute; left: 0; bottom: calc(100% + 42px); display: grid; gap: 4px; pointer-events: none; }
+#lost div { display: flex; gap: 10px; align-items: baseline; width: max-content; padding: 4px 12px; background: rgba(30, 4, 16, .88); border-left: 3px solid #ff3a56; color: #ffd9de; font-size: 15px; font-weight: 700; }
+#lost b { color: #ff6a7e; font-size: 18px; font-variant-numeric: tabular-nums; } #lost div.hop { animation: losthop .25s ease-out; } @keyframes losthop { from { transform: translateX(6px); } }
+#nums span.me { font-size: calc(27px * var(--ui)); font-weight: 900; -webkit-text-stroke: calc(4px * var(--ui)) rgba(30, 0, 10, .9); paint-order: stroke fill; margin-top: calc(-14px * var(--ui)); }
+#nums span.fin { font-size: calc(19px * var(--ui)); font-weight: 900; margin-top: calc(-44px * var(--ui)); -webkit-text-stroke: calc(3px * var(--ui)) rgba(4, 10, 24, .9); paint-order: stroke fill; }
+/* 카드를 고를 때 기본 공격이 같이 오르는 것(SKL-16) */
+.centerbox.grow .hand { display: flex; justify-content: center; gap: 12px; align-items: baseline; margin: 10px 0 2px; font-size: calc(16px * var(--tx, 1)); color: #cfeeff; } .centerbox.grow .hand b { color: #7fe6ff; }
+#banner.grew .bt { font-size: 40px; color: #fff3c4; } #banner.grew .bs { font-size: 17px; }
+.slot.grew { animation: slotgrew .6s ease-out 5; } @keyframes slotgrew { 0% { box-shadow: 0 0 0 3px #fff3c4, 0 0 26px 8px #ffd23a; } 100% { box-shadow: none; } }
