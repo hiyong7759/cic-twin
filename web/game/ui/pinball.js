@@ -100,7 +100,7 @@ export function playPinball({ state, data, fx, audio, title }) {
           chips = x.chips; mult = x.mult; chipsEl.textContent = fmt(chips); multEl.textContent = mult.toFixed(2);
         }
         const k = Math.min(N - 2, Math.floor(t)), f = t - k, at2 = (o) => b.path[k * 2 + o] + (b.path[k * 2 + 2 + o] - b.path[k * 2 + o]) * f; ball = [at2(0), at2(1)];   // 두 점 사이를 이어 그려 느린 구간도 매끄럽게
-        trail.push([...ball, now]); while (now - trail[0][2] > 240) trail.shift();   // 꼬리는 지난 0.24초 — 장 수로 세면 빠른 화면에서 짧아진다
+        trail.push([...ball, now]); while (trail.length > 2 && now - trail[0][2] > 240) trail.shift();   // 꼬리는 지난 0.24초 — 장 수로 세면 빠른 화면에서 짧아진다. 아주 느린 기기에서도 바로 앞 자리까지는 잇는다
         const vis = H / W; cam += (Math.max(-0.12, Math.min(bd.L - vis + 0.06, ball[1] - vis * 0.42)) - cam) * ease(0.16);
         if (dead || skipped) return;
         if (t < N - 1) return requestAnimationFrame(go);
