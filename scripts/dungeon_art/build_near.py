@@ -17,6 +17,17 @@ from nv_folk import Folk
 from build_walk import rig, pose_at, F, K
 
 
+def relax(V, W, N, names, M0, org, sk, nm):
+    """인형처럼 벌어진 팔을 어깨부터 내린다: 어깨에서 손까지의 기울기를 재서 몸 옆 8도까지만 남기고 돌린다. 앞뒤로 흔드는 각도는 그대로다. 가벼운 원형은 70 m 밖에서만 보여 두었다."""
+    V, N = V.copy(), N.copy(); low = [n.lower() for n in names]; at = lambda i: (M0[i][:3, 3] - org) * sk
+    for s in (("_l", ".l", "left"), ("_r", ".r", "right")):
+        side = lambda n: n.endswith(s[:2]) or s[2] in n; arm = [i for i, n in enumerate(low) if side(n) and any(k in n for k in ("upperarm", "upper_arm", "lowerarm", "forearm", "hand", "thumb", "index", "middle", "ring", "pinky"))]
+        up, hand = next(i for i in arm if "upper" in low[i]), next(i for i in arm if "hand" in low[i]); a, b = at(up), at(hand); out = math.atan2(abs(b[0] - a[0]), a[2] - b[2]); turn = max(0.0, out - math.radians(8)) * (1 if b[0] < a[0] else -1)
+        k = np.clip(W[:, arm].sum(1), 0, 1); k = k * k * (3 - 2 * k); c, n = np.cos(turn * k), np.sin(turn * k); d = V - a; V[:, 0], V[:, 2] = a[0] + d[:, 0] * c - d[:, 2] * n, a[2] + d[:, 0] * n + d[:, 2] * c; N[:, 0], N[:, 2] = N[:, 0] * c - N[:, 2] * n, N[:, 0] * n + N[:, 2] * c
+        print(nm, "팔", s[0], "벌어짐", round(math.degrees(out), 1), "도")
+    return V, N
+
+
 def main():
     low = json.load(open(DST)); sc = reset_scene(); arm, body, names, W, head = rig(); head_, blob = {"frames": F, "scale": K, "kinds": {}, "uv": {n: [round(NP.uv(n)[0], 5), round(1 - NP.uv(n)[1], 5)] for n in NP.NAMES}}, bytearray()      # glTF 는 그림 위쪽이 0
     def put(a): o = len(blob); blob.extend(a.tobytes()); blob.extend(b"\0" * (-len(blob) % 4)); return [o, a.size]
@@ -31,11 +42,11 @@ def main():
                     if k not in key: key[k] = len(V); V.append(P[v]); N.append(cn[l]); C.append(cols.index(c))
                     ix.append(key[k])
             d, nn = cKDTree(rp).query(np.array([P[k[0]] for k in key]) / folk.k, k=4); w = 1 / (d + .003) ** 2; w /= w.sum(1, keepdims=True); PW.append((rw[nn] * w[..., None]).sum(1))      # 뼈 무게는 그 옷이 되기 전 자리의 몸에서(손 옆 옷자락이 손에 붙지 않게)
-        V, N = np.array(V), np.array(N); assert len(V) < 65536
+        PW = np.vstack(PW); PW /= np.maximum(PW.sum(1, keepdims=True), 1e-6); V, N = relax(np.array(V), PW, np.array(N), names, M0, org, sk, nm); assert len(V) < 65536
         g = lambda a: np.stack([-a[:, 1], a[:, 2], -a[:, 0]], -1); L = g(np.array(low[nm]["v"])); lo = L.min(0); ext_ = float((L.max(0) - lo).max())      # 가벼운 원형과 같은 자리 행렬을 쓰도록 같은 기준으로 맞춘다
         e = {"n": len(V), "cols": cols, "q": put(np.clip(np.round((((g(V) - lo) / ext_) * .8 + .1) * 65535), 0, 65535).astype(np.uint16)), "nr": put(np.round(g(N) * 127).astype(np.int8)), "c": put(np.array(C, np.uint8)), "ix": put(np.array(ix, np.uint16))}
         if act == "walk":
-            P = V / sk + org; PW = np.vstack(PW); PW /= np.maximum(PW.sum(1, keepdims=True), 1e-6); H = np.c_[P, np.ones(len(P))]; I0 = np.linalg.inv(M0); fr = []
+            P = V / sk + org; H = np.c_[P, np.ones(len(P))]; I0 = np.linalg.inv(M0); fr = []
             for k in range(F): o = ((np.einsum("vb,bij,vj->vi", PW, f0(q0 + k / F) @ I0, H)[:, :3] - org) * sk - V) / ext_; fr.append(g(o))
             e["o"] = put(np.clip(np.round(np.stack(fr) * K) + 128, 0, 255).astype(np.uint8))
         head_["kinds"][nm] = e; print(nm, "점", len(V), "삼각형", len(ix) // 3)

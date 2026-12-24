@@ -245,8 +245,8 @@ varying vec3 vLw; uniform sampler2D uLm; uniform float uLh, uLk; ${live ? 'unifo
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
       vec3 b = pow(texture2D(uLm, q).rgb, vec3(2.2)) * 3.0; vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
       float f = exp(-max(vLw.y - 1.5, 0.0) / 6.5) * (0.42 + 0.58 * max(dot(normalize(normal), up), 0.0));
-      totalEmissiveRadiance += diffuseColor.rgb * b * f * uLk;${wall || worn || roof ? `
-      if (vLw.y < 24.0) { vec3 n = inverseTransformDirection(normalize(normal), viewMatrix); vec3 a = pow(textureLod(uLm, q, 5.5).rgb, vec3(1.6)); totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.16, 0.14, 0.30) + a * 1.6)${worn ? ' * 0.55' : ''} * (0.72 + 0.28 * n.y + 0.22 * dot(n.xz, vec2(0.8, 0.6))) * exp(-max(vLw.y - 2.0, 0.0) / ${roof ? '14.0' : '7.0'})${wall === 'fac' ? ' * mix(0.10, 1.0, smoothstep(0.20, 0.42, roughnessFactor))' : ''} * uLk; }      // 등이 없는 골목도 벽의 결이 보이게: 둘레 거리에서 튀어 든 빛` : ''}
+      totalEmissiveRadiance += diffuseColor.rgb * b * f * uLk;${wall || worn || roof || m.name === "kit" ? `
+      if (vLw.y < 24.0) { vec3 n = inverseTransformDirection(normalize(normal), viewMatrix); vec3 a = pow(textureLod(uLm, q, 5.5).rgb, vec3(1.6)); totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.16, 0.14, 0.30) + a * 1.6)${worn || m.name === "kit" ? ' * 0.55' : ''} * (0.72 + 0.28 * n.y + 0.22 * dot(n.xz, vec2(0.8, 0.6))) * exp(-max(vLw.y - 2.0, 0.0) / ${roof ? '14.0' : '7.0'})${wall === 'fac' ? ' * mix(0.10, 1.0, smoothstep(0.20, 0.42, roughnessFactor))' : ''} * uLk; }      // 등이 없는 골목도 벽의 결이 보이게: 둘레 거리에서 튀어 든 빛` : ''}
     } }`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>` + (air ? `
   { vec2 q = vec2(vLw.x, -vLw.z) / (2.0 * uLh) + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - q);      // 거리 불빛이 공기에 번진 빛: 그 동네 불빛의 평균색을 거리만큼 더한다
