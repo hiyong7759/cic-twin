@@ -257,6 +257,12 @@ def rough(p):
     b, pg = broken(gl, ("**/blocks.json", twice)); ready(pg); need(not pg.query_selector("#boot"), "SCN-11 잠깐 끊긴 것은 스스로 다시 받는다"); b.close()
     b, pg = broken(gl, ("**/outer.json", stop)); ready(pg); need(not pg.query_selector("#boot"), "SCN-11 먼 배경을 못 받아도 판은 열린다"); b.close()
 
+def to_end(pg):                       # 마지막 달 저장판에서 최종 결산이 뜰 때까지 누른다
+    for _ in range(120):
+        if pg.query_selector(".endwin"): break
+        pg.evaluate("""() => { const v = (e) => e.getBoundingClientRect().width > 1 && !e.disabled, q = (s) => [...document.querySelectorAll(s)].filter(v).at(-1);
+          (q('.pbskip') || q('[data-win] [data-k=ok]') || q('[data-win] [data-k=go]') || q('[data-win] .card, [data-win] .opt') || q('[data-k=adv]'))?.click(); }"""); pg.wait_for_timeout(500)
+
 def ending(p):
     print("SCR-07 올해 배수"); b, pg = resume(p, "agg", 390, 780, has_touch=True, is_mobile=True); x = "__sim.E.report(__sim.state).expected"
     need(float(pg.inner_text(".ymult b")[1:]) == pg.evaluate(x + '.yearMult') and pg.locator(".ymult i.ok").count() == pg.evaluate(f"Object.keys({x}.year).length"), f"SCR-07 올해 배수가 엔진 값과 같다 {pg.inner_text('.ymult b')}"); n = pg.locator(".ymult i.ok").count()
@@ -264,16 +270,18 @@ def ending(p):
     js(pg, '[data-k="adv"]'); pg.wait_for_function("() => __sim.state.year.aggDeclared"); pg.wait_for_function("(n) => document.querySelectorAll('.ymult i.ok').length === n + 1", arg=n); need(True, "SCR-07 집적을 선언하면 바로 켜진다"); b.close()
     print("SCN-08 끝 화면"); b, pg = resume(p, "last", 390, 780, has_touch=True, is_mobile=True)
     pg.evaluate("""() => { window.__covered = []; new MutationObserver((L) => { for (const m of L) for (const n of m.addedNodes) if (n.matches?.('[data-win], .pbwrap')) window.__covered.push(!!document.querySelector('.toast')); }).observe(document.getElementById('ui'), { childList: true }); }""")
-    for _ in range(120):
-        if pg.query_selector(".endwin"): break
-        pg.evaluate("""() => { const v = (e) => e.getBoundingClientRect().width > 1 && !e.disabled, q = (s) => [...document.querySelectorAll(s)].filter(v).at(-1);
-          (q('.pbskip') || q('[data-win] [data-k=ok]') || q('[data-win] [data-k=go]') || q('[data-win] .card, [data-win] .opt') || q('[data-k=adv]'))?.click(); }"""); pg.wait_for_timeout(500)
+    to_end(pg)
     c = pg.evaluate("__covered"); need(len(c) > 0 and not any(c), f"SCN-08 창이 열릴 때 지난 달 알림이 덮고 있지 않다 {c}")
     pg.wait_for_selector(".endwin .opened", timeout=60000); pg.wait_for_timeout(1500); pg.screenshot(path=f"{OUT}/21_end_phone.png")
     hit = pg.evaluate("""() => { const r = (e) => e.getBoundingClientRect(), s = r(document.querySelector('.endwin .stamp')); return [...document.querySelectorAll('.endwin .years div, .endwin .mbig, .endwin .bigscore, .endwin .medals div')].filter((e) => { const x = r(e); return x.left < s.right && x.right > s.left && x.top < s.bottom && x.bottom > s.top; }).map((e) => e.textContent); }""")
     need(not hit, f"SCN-08 등급 도장이 점수·메달을 가리지 않는다 {hit}"); need(pg.evaluate("(() => { const t = (s) => new Set([...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().top))).size; return t('.endwin .years > div') === 1 && t('.endwin .mbig') === 1; })()"), "SCN-09 연차 점수와 배수가 한 줄에 든다")
     pg.evaluate("async () => { const w = document.querySelector('.endwin .wbody'); let a = -1, n = 0; for (let i = 0; i < 60 && n < 5; i++) { n = w.scrollTop === a ? n + 1 : 0; a = w.scrollTop; await new Promise((r) => setTimeout(r, 120)); } }")   # 부드럽게 내려가는 중에 재지 않는다
     need(pg.evaluate("(() => { const o = document.querySelector('.endwin .opened').getBoundingClientRect(), f = document.querySelector('.endwin .foot').getBoundingClientRect(); return o.bottom <= f.top + 2; })()"), "SCN-08 새 카드·새 과제가 단추 뒤로 숨지 않는다"); b.close()
+    LAST = "(() => { const e = window.__end = document.querySelector('.endwin'); e.querySelector('%s').%s; return performance.now(); })()"        # 연출이 도는 중에 누른다
+    b, pg = resume(p, "last", 390, 780, has_touch=True, is_mobile=True); to_end(pg); early = vis(pg, ".endwin .opened"); t0 = pg.evaluate(LAST % (".bigscore", "dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")); pg.wait_for_selector(".endwin .opened", state="attached"); ms = pg.evaluate("performance.now()") - t0
+    need(not early and ms < 3000, f"SCN-08 결산 연출 중에 빈 곳을 누르면 바로 결과가 나온다 ({ms / 1000:.1f}초)"); b.close()
+    b, pg = resume(p, "last", 390, 780, has_touch=True, is_mobile=True); to_end(pg); early = vis(pg, ".endwin .opened"); pg.evaluate(LAST % ("[data-k=retry]", "click()")); pg.wait_for_timeout(6000)
+    need(not early and not pg.evaluate("__end.isConnected || !!__end.querySelector('.opened')") and pg.evaluate("getComputedStyle(document.getElementById('fx')).display") == "none", "SCN-08 떠나면 남은 결산 연출이 다음 화면에서 이어지지 않는다"); b.close()
 
 def late3(p):
     print("MGM 주사위·퍼즐"); b, pg = resume(p, "has_dice"); n = len(S(pg, "state.year.mini")); pg.evaluate("document.querySelector('.chance.dice').parentNode.click()"); pg.wait_for_selector('[data-k="roll"]')

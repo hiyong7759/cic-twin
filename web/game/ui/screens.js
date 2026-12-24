@@ -1,6 +1,6 @@
 // 판 밖의 화면 — 첫 화면 · 과제 사다리 · 부임 · 계획 · 덱 · 연말/최종 결산 · 도감 · 설정. 판 안(한 달)은 app.js.
 // 규칙: SCN-02(시작 순서) · SCN-08(결산) · SCN-10(덱 빌딩) · SCN-13(잠긴 칸은 실루엣) · RUN-15(사다리) · RUN-16(도감) · EVT-03(여건) · PLN-02~05 · SCR-08·09.
-import { h, ic, fmt, sgn, ym, ymOf, calm, wait, medal, secIc, SEC, COL, ORDER, MULT_NAME, MULT_ICON, KIND, mainOf } from "./base.js";
+import { h, ic, fmt, sgn, ym, ymOf, calm, medal, secIc, SEC, COL, ORDER, MULT_NAME, MULT_ICON, KIND, mainOf } from "./base.js";
 import { cardEl, cardArt, cardName, cardDesc, shownMonths, suggestDeck } from "./cards.js";
 import { art } from "./models.js";
 import { E, LADDER, rungOpen } from "../index.js";
@@ -144,7 +144,13 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
   }
 
   // ---------- 결산 공통: 배수가 하나씩 켜진다 ----------
-  async function light(box, list, onEach) { let m = 1, k = 0; for (const [name, v] of list) { await wait(260); m *= v; box.append(h(`<div class="mbig"><span>${ic(MULT_ICON[name] ?? "star")}${MULT_NAME[name] ?? name}</span><b class="num">×${+v.toFixed(2)}</b></div>`)); audio.play("mult", ++k * 2); fx.shake(k > 2); onEach?.(m); } return m; }
+  /** 결산 연출의 걸음. 빈 곳을 누르면 남은 기다림을 건너뛰고, 창을 떠났으면 그 자리에서 멈춘다(다음 화면 위에서 소리·폭죽이 이어지지 않게) */
+  function pacer(el) {
+    let fast = false, go = null; el.addEventListener("pointerdown", (e) => { if (e.target.closest("button, .card")) return; fast = true; go?.(); });
+    const live = () => new Promise((r) => el.isConnected && r());
+    return { fast: () => fast || !el.isConnected, live, hold: (ms) => new Promise((r) => { const t = setTimeout(end, fast ? 0 : ms); function end() { clearTimeout(t); go = null; r(); } go = end; }).then(live) };
+  }
+  async function light(box, list, hold, onEach) { let m = 1, k = 0; for (const [name, v] of list) { await hold(260); m *= v; box.append(h(`<div class="mbig"><span>${ic(MULT_ICON[name] ?? "star")}${MULT_NAME[name] ?? name}</span><b class="num">×${+v.toFixed(2)}</b></div>`)); audio.play("mult", ++k * 2); fx.shake(k > 2); onEach?.(m); } return m; }
 
   // ---------- 연말 결산(SCR-08): 배수 → 연점수 → 보상 → 내년 여건 ----------
   async function year({ st, onNext }) {
@@ -160,7 +166,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
         ${st.settle.next ? `<h5>${ic("horn")}내년 여건</h5>${condTiles(st.settle.next)}` : ""}</div>`,
       foot: `${st.features.replan ? `<button class="gbtn white hidden" data-k="replan">${ic("map")}재정비</button>` : ""}<span class="grow"></span><button class="gbtn hidden" data-k="go">다음 해${ic("play")}</button>` });
     const sc = el.querySelector('[data-k="score"]');
-    await light(el.querySelector(".mults"), all); await fx.countUp(sc, 0, ys.score, 900, fmt, () => audio.play("tick")); sc.classList.add("pop"); audio.play("coin"); fx.coins(innerWidth / 2, innerHeight * 0.4, 50);
+    const pc = pacer(el); await light(el.querySelector(".mults"), all, pc.hold); await fx.countUp(sc, 0, ys.score, 900, fmt, () => audio.play("tick"), pc.fast); await pc.live(); sc.classList.add("pop"); audio.play("coin"); fx.coins(innerWidth / 2, innerHeight * 0.4, 50);
     el.querySelectorAll('[data-k="rw"],[data-k="go"],[data-k="replan"]').forEach((e) => e.classList.remove("hidden"));
     const U = el.querySelector('[data-k="ups"]');
     if (U) for (const id of st.deck) { const c = data.cardMap.get(id); if ((st.built[id]?.lv ?? 1) >= max || c.kind === "policy" || c.kind === "event") continue; const e = cardEl(c, { st, coef, cls: "mini-card" }); e.onclick = () => { if (ups.has(id)) ups.delete(id); else if (ups.size < rw.upgrades) ups.add(id); else return; audio.play("pick"); e.classList.toggle("in", ups.has(id)); el.querySelector('[data-k="un"]').textContent = `${ups.size}/${rw.upgrades}`; }; U.append(e); }
@@ -190,18 +196,18 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
         ${G.bronze.length || full ? `<div class="medals">${G.bronze.length ? ["bronze", "silver", "gold"].map((k) => `<div>${medal(k, false)}<span>${G[k].map(goalText).join(" · ")}</span></div>`).join("") : ""}${full ? `<b class="stamp wait g${e.grade}">${e.grade ?? "—"}</b>` : ""}</div>` : ""}
         <div class="endline">${full ? e.line : why && e.reason !== "taskFail" ? e.line.split(" · ").slice(0, -1).join(" · ") : ""}</div><div class="unlocks" data-k="ul"></div>`,
       foot: `<button class="gbtn white" data-k="home">${ic("housing")}</button><button class="gbtn white" data-k="retry">같은 판 다시</button><span class="grow"></span><button class="gbtn white" data-k="new">새 판</button>${st.mode === "free" && e.reason === "term" ? `<button class="gbtn" data-k="renew">연임${ic("play")}</button>` : rec.opened || (rec.medal && onNext) ? `<button class="gbtn" data-k="next">다음 과제${ic("play")}</button>` : ""}` });
-    click(el, "home", onHome); click(el, "retry", onRetry); click(el, "new", onNew); click(el, "renew", onRenew); click(el, "next", onNext);
-    await light(el.querySelector(".mults"), Object.entries(e.termMults)); const sc = el.querySelector('[data-k="score"]');
-    await fx.countUp(sc, 0, e.score, 1300, fmt, () => audio.play("tick")); sc.classList.add("pop"); let n = 0;
-    for (const k of ["bronze", "silver", "gold"]) if (e.medals[k] === true) { await wait(300); const m = el.querySelector(`.medals [data-m="${k}"]`); if (m) m.outerHTML = medal(k, true); n++; audio.play("mult", n * 4); fx.show(2 + n * 2, 0.9 + n * 0.3); }
-    if (full) { await wait(400); el.querySelector(".stamp").classList.remove("wait"); fx.shake(true); audio.play("slot"); }
+    const { hold, fast, live } = pacer(el); for (const [k, f] of [["home", onHome], ["retry", onRetry], ["new", onNew], ["renew", onRenew], ["next", onNext]]) click(el, k, () => { fx.clear(); f(); });
+    await light(el.querySelector(".mults"), Object.entries(e.termMults), hold); const sc = el.querySelector('[data-k="score"]');
+    await fx.countUp(sc, 0, e.score, 1300, fmt, () => audio.play("tick"), fast); await live(); sc.classList.add("pop"); let n = 0;
+    for (const k of ["bronze", "silver", "gold"]) if (e.medals[k] === true) { await hold(300); const m = el.querySelector(`.medals [data-m="${k}"]`); if (m) m.outerHTML = medal(k, true); n++; audio.play("mult", n * 4); fx.show(2 + n * 2, 0.9 + n * 0.3); }
+    if (full) { await hold(400); el.querySelector(".stamp").classList.remove("wait"); fx.shake(true); audio.play("slot"); }
     el.querySelector(".newbest")?.classList.remove("hidden");
     if (won) { audio.play("big"); fx.confetti(140 + n * 70); if (rec.isBest && rec.prev !== undefined) fx.show(8, 1.5); } else audio.play("bad");
     const ul = el.querySelector('[data-k="ul"]');
     const show = (x) => { ul.append(x); toBottom(el.querySelector(".wbody")); audio.play("good"); };   // 작은 화면에서는 아래로 숨으므로 받은 것이 보이게 따라 내려간다
     if (rec.cards.length) ul.append(h(`<p>${ic("gift")}새 카드</p>`));
-    for (const id of rec.cards) { await wait(350); show(cardEl(data.cardMap.get(id), { coef, cls: "flip" })); }
-    if (rec.opened) { await wait(300); show(h(`<div class="opened">${RUNG[rec.opened].map((x) => art(x)).join("")}<span>새 과제<b>${taskOf(rec.opened).title}</b></span></div>`)); }
+    for (const id of rec.cards) { await hold(350); show(cardEl(data.cardMap.get(id), { coef, cls: "flip" })); }
+    if (rec.opened) { await hold(300); show(h(`<div class="opened">${RUNG[rec.opened].map((x) => art(x)).join("")}<span>새 과제<b>${taskOf(rec.opened).title}</b></span></div>`)); }
   }
 
   // ---------- 도감(RUN-16) ----------

@@ -25,7 +25,8 @@ export function createFx(canvas, audio) {
     audio.play("boom"); shake(power > 1.4);
   }
   const rocket = (x, y, pal, power = 1) => { P.push({ k: "rocket", x, y: H + 10, tx: x, ty: y, vx: (Math.random() - 0.5) * 0.6, vy: -(9 + power * 2.5), pal, power }); };
-  const show = (n = 6, power = 1) => { for (let i = 0; i < n; i++) setTimeout(() => rocket(W * (0.15 + Math.random() * 0.7), H * (0.12 + Math.random() * 0.3), PAL[(Math.random() * 5) | 0], power), i * 220 + Math.random() * 150); };
+  let era = 0;                                                               // clear() 뒤에는 미리 걸어 둔 폭죽도 쏘지 않는다
+  const show = (n = 6, power = 1) => { const mine = era; for (let i = 0; i < n; i++) setTimeout(() => mine === era && rocket(W * (0.15 + Math.random() * 0.7), H * (0.12 + Math.random() * 0.3), PAL[(Math.random() * 5) | 0], power), i * 220 + Math.random() * 150); };
   const confetti = (n = 160) => { for (let i = 0; i < n; i++) P.push({ k: "paper", x: Math.random() * W, y: -20 - Math.random() * H * 0.4, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 2.5, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: PAL[i % 5][i % 3], life: 400, max: 400, w: 6 + Math.random() * 6 }); };
   // w = 건물 반폭(px). 먼지는 발치에서 양옆으로 퍼진다 — 위로 피우면 새 건물 색을 덮는다
   const dust = (x, y, n = 30, w = 25) => { for (let i = 0; i < n; i++) { const e = (Math.random() - 0.5) * 2, d = Math.sign(e) || 1; P.push({ k: "dust", x: x + e * w, y: y + Math.random() * 4, vx: d * (0.8 + Math.random() * 2.6) * Math.max(1, w / 32), vy: -Math.random() * 0.7, life: 50 + Math.random() * 30, max: 80, s: 5 + Math.random() * 8 }); } };
@@ -80,10 +81,10 @@ export function createFx(canvas, audio) {
     Object.assign(d.style, { left: x + "px", top: y + "px", color, fontSize: size + "px" });
     document.body.appendChild(d); setTimeout(() => d.remove(), 1500);
   }
-  const countUp = (el, a, b, ms, f, onTick) => new Promise((res) => {
+  const countUp = (el, a, b, ms, f, onTick, hurry) => new Promise((res) => {
     const t0 = performance.now();
-    (function g() { const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - t, 3), v = a + (b - a) * e; el.textContent = f(v); onTick?.(v); if (t < 1) requestAnimationFrame(g); else res(); })();
+    (function g() { const t = hurry?.() ? 1 : Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - t, 3), v = a + (b - a) * e; el.textContent = f(v); onTick?.(v); if (t < 1) requestAnimationFrame(g); else res(); })();
   });
 
-  return { P, PAL, clear: () => { P.length = 0; }, burst, rocket, show, confetti, dust, sparkle, coins, floaty, countUp, shake, size: () => [W, H] };
+  return { P, PAL, clear: () => { P.length = 0; era++; }, burst, rocket, show, confetti, dust, sparkle, coins, floaty, countUp, shake, size: () => [W, H] };
 }
