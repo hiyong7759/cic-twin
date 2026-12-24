@@ -28,6 +28,7 @@
 | 공고 국비 | [FIN](fin.md) | 공고 마감 | EVT-05 |
 | 멈춤 사유(돌발·공고 마감) | [RUN](run.md) | 매달 | EVT-01 |
 | 소식·여건 | [RPT](rpt.md) | 매달 | EVT-03 |
+| 미니게임 굴림·기회 | [MGM](mgm.md) | 판 시작 | EVT-01 |
 <!-- /gen -->
 
 ## 규칙
@@ -36,6 +37,7 @@
 
 새 판·연임이 판 번호로 **48개월치를 한 번에** 펼친다. 이후 어떤 행동도 표를 바꾸지 않는다 — 같은 판 번호면 같은 세계다(GEN-06).
 표의 한 칸 = `{ month, news:[…], notice|null, shock|null, era|null, recruits:[…] }`.
+미니게임 굴림(핀볼 흔들림 · 주사위 눈 · 퍼즐 판)과 기회가 나타날 달·블록도 이 표에 같이 펼친다(MGM-04).
 돌발·공고 마감은 진행을 멈춘다(RUN-07). 자재비 같은 단순 시세 소식은 안 멈추고 요약으로 쌓인다.
 
 ### EVT-02 흔들림은 세 층이다
@@ -140,15 +142,18 @@
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `era` · `outside` | EVT-03 표 | 효과 크기만 ✓ | |
+| `era` | `{income:[1.1,1,0.9],cost:[1.05,1,0.95],fund:[1.5,1,0.5],score:1.3,absorb:1.3}` | ✓ 각 ×0.5~×2(범위 근거 없음) | EVT-03 시대 네 축. 순풍 · 평범 · 역풍 차례. 인구 축은 `pop.era` |
+| `outside` | `{park:{recruit:-0.15,absorbInd:0.8},mall:{shopNeed:0.85},rule:{lmCost:1.2,lmMonths:2},none:{none:0},rail:{traffic:1.3,inflow:1.1},road:{recruit:0.1,absorbInd:1.2},exodus:{inflow:1.2}}` | ✓ | EVT-03 외부 일곱 |
 | `windBias` | 0 | ✓ −0.3~0.3 | 역풍 확률 치우침 |
 | `news.count` | `[0.7,0.3]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | 한두 줄 |
 | `news.kinds` | `{material:35,offer:30,notice:15,labor:10,rate:10}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-04 |
-| `news.material` · `news.offer` | `[0.85,1.15]` · 0.8 | ✓ 크기만 | |
-| `news.notice` | `{deadline:[3,6],amount:[300,800]}` | ✓ 금액만 | EVT-05 |
+| `news.labor` | 1.1 | ✓ 각 ×0.5~×2(범위 근거 없음) | EVT-04 인력 시장: 일자리 여유가 있을 때 그 달 유입 배율 |
+| `news.rate` | `{delta:0.01,months:3}` | ✓ 각 ×0.5~×2(범위 근거 없음) | EVT-04 금리 변동: 이자율 ±1%p · 3개월 |
+| `news.material` · `news.offer` | `[0.85,1.15]` · 0.8 | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | |
+| `news.notice` | `{deadline:[3,6],amount:[300,800],fill:[1.0,0.9],rank:3}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | EVT-05 — 조건 예(판정 ≥ 1.0·0.9 · 상위 3)를 켜진 부문에 돌린다 |
 | `shock.perYear` | `[0.3,0.5,0.2]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | 해마다 0~2회 |
 | `shock.kinds` | `{leave:50,fundCut:25,rival:25}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-06 |
-| `shock.fundCut` | `{noticeMult:0.5,subsidyMult:0.5,months:6}` | ✓ 크기만 | |
-| `shock.rival` | `{absorbMult:0.7,scoreMult:0.8,months:12}` | ✓ 크기만 | |
-| `shock.respond` | `{A:{costYears:2,months:6},B:{months:12,share:0.5}}` | ✓ | 대응 보상 |
-| `shock.crisisJobs` · `shock.crisisFund` | 300 · 1000 | ✓ | 산업위기대응지역 |
+| `shock.fundCut` | `{noticeMult:0.5,subsidyMult:0.5,months:6}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | |
+| `shock.rival` | `{absorbMult:0.7,scoreMult:0.8,months:12}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | |
+| `shock.respond` | `{A:{costYears:2,months:6},B:{months:12,share:0.5}}` | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | 대응 보상 |
+| `shock.crisisJobs` · `shock.crisisFund` | 300 · 1000 | ✓ 각 ×0.5~×2(범위 근거 없음) (2026-12-10 사용자: 모든 수치는 밸런싱 가능) | 산업위기대응지역 |

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>충북혁신도시 키우기 — 게임(가상 도시)</title>
+<!-- 충북혁신도시 키우기(/sim). 지도 뷰어(index.html)와 따로 연다(SCN-01). 화면의 값은 전부 게임 엔진이 만든 가상 값이다(GEN-01). -->
+<meta name="description" content="충북혁신도시 지도 위에서 하는 도시 키우기 게임입니다. 화면의 숫자는 실제 자료가 아닙니다.">
+<meta name="theme-color" content="#bfe9ff">
+<!-- 홈 화면에 추가하면 앱처럼 열리고, 링크를 보내면 게임 그림이 나온다(SCN-01). 그림은 scripts/game/make_icons.py 가 만든다 -->
+<link rel="icon" type="image/png" href="./game/app/icon-192.png"><link rel="apple-touch-icon" href="./game/app/icon-apple.png"><link rel="manifest" href="./game/app/app.webmanifest">
+<meta name="apple-mobile-web-app-title" content="도시 키우기"><meta name="mobile-web-app-capable" content="yes">
+<meta property="og:title" content="충북혁신도시 키우기">
+<meta property="og:description" content="충북혁신도시 지도 위에서 하는 도시 키우기 게임. 가상 도시라 실제 자료가 아닙니다.">
+<meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="./game/ui/sim.css">
+<!-- 큰 자료와 깊은 코드를 먼저 받기 시작한다: 코드가 다 온 뒤에야 받으면 휴대폰 회선에서 그만큼 늦게 열린다(SCN-11) -->
+<link rel="modulepreload" href="./vendor/three.module.js"><link rel="modulepreload" href="./game/ui/app.js"><link rel="modulepreload" href="./game/engine/index.js">
+<link rel="preload" as="fetch" crossorigin href="./data/game/blocks.json"><link rel="preload" as="fetch" crossorigin href="./data/outer.json">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"></div>
+<canvas id="fx"></canvas>
+<div class="virt">게임 · 가상 도시 — 실제 자료가 아닙니다</div>
+<div id="boot"><div class="bl"><i></i><i></i><i></i><i></i></div><b>도시를 짓는 중</b><u class="bootbar"><i data-bar></i></u></div>
+<script src="./game/ui/boot.js"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module" src="./sim.js"></script>
+</body>
+</html>
