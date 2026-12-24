@@ -35,9 +35,13 @@ const qto = (a, b) => { const k = 1 / ((len(a) * len(b)) || 1); return qn([(a[1]
 class Spring { constructor(hz, damp) { this.k = (2 * PI * hz) ** 2; this.c = 2 * damp * 2 * PI * hz; this.x = 0; this.v = 0; } step(to, dt) { const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; for (let i = 0; i < n; i++) { this.v += (this.k * (to - this.x) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 
 // 몸의 두께(기본 자세에서 잰 값, m): [뼈, 가운데 x·z, 옆 반지름, 앞뒤 반지름, 아래 높이, 위 높이]. 팔이 옷과 몸을 뚫지 않게 밀어낼 때 쓴다. 허벅지는 따로(엉덩이 쪽 → 무릎 쪽)
-const TRUNK = [['pelvis', 0, 0.012, 0.166, 0.112, 0.9, 1.045], ['spine_01', 0, 0.015, 0.142, 0.102, 1.03, 1.15], ['spine_02', 0, 0.012, 0.105, 0.088, 1.14, 1.27], ['spine_03', 0, 0.002, 0.112, 0.102, 1.25, 1.42]], THIGH = [0.092, 0.062];
-// 팔에서 살펴보는 점: [마디(0 위팔, 1 아래팔, 2 손), 마디 위의 자리, 굵기]
-const ARM = [[0, 0.6, 0.038], [0, 1, 0.044], [1, 0.4, 0.04], [1, 0.75, 0.036], [1, 1, 0.032], [2, 0.09, 0.032], [2, 0.15, 0.024]], GAP = 0.004;
+const BODY_SIZE = {
+  trunk: [['pelvis', 0, 0.012, 0.166, 0.112, 0.9, 1.045], ['spine_01', 0, 0.015, 0.142, 0.102, 1.03, 1.15], ['spine_02', 0, 0.012, 0.105, 0.088, 1.14, 1.27], ['spine_03', 0, 0.002, 0.112, 0.102, 1.25, 1.42]],
+  thigh: [0.092, 0.062],
+  // 팔에서 살펴보는 점: [마디(0 위팔, 1 아래팔, 2 손), 마디 위의 자리, 굵기]
+  arm: [[0, 0.6, 0.038], [0, 1, 0.044], [1, 0.4, 0.04], [1, 0.75, 0.036], [1, 1, 0.032], [2, 0.09, 0.032], [2, 0.15, 0.024]],
+  sole_z: [0.092, -0.138],      // 밑창 앞코·뒤꿈치의 앞뒤 자리
+}, GAP = 0.004;      // 몸집이 다른 러너(남자)는 모델이 자기 치수를 nv_body 로 들고 있고, 없으면 여자 러너인 이 값을 쓴다
 
 // 맞았을 때 튕기는 모습 넷을 돌아가며 쓴다: [윗몸이 도는 세기(x 앞뒤, y 좌우 틀기, z 옆), 머리, 밀리는 거리(x 옆, z 앞뒤), 주저앉는 세기]. 받은 기록은 0.4초짜리 하나뿐이고 밋밋해서 몸의 탄력으로 만든다
 const HITS = [[[-10, 16, -5], [-7, -9, 3], [0.9, -2.6], 1], [[15, 3, 1], [-11, 0, 0], [0, -3.2], 2.2], [[-10, -16, 5], [-7, 9, -3], [-0.9, -2.6], 1], [[-9, 5, 8], [-14, 13, 8], [0.5, -2], 0.6]];
@@ -60,6 +64,7 @@ export class RunnerAnim {
   constructor(mixer, clips, { inPlace = false } = {}) {
     this.mixer = mixer; this.clips = clips; this.root = mixer.getRoot(); this.inPlace = inPlace; this.t = 0;
     this.root.updateWorldMatrix(true, true);
+    this.size = { ...BODY_SIZE }; this.root.traverse((o) => { if (o.userData.nv_body) Object.assign(this.size, JSON.parse(o.userData.nv_body)); });
     const B = this.B = [], ix = this.ix = {}; let top = null;
     this.root.traverse((o) => { if (!o.isBone && o.name !== 'pelvis') return; if (o.name === 'pelvis') top = o.parent; if (o.name === 'pelvis' || ix[o.parent.name] !== undefined) { ix[o.name] = B.length; B.push(o); } });
     this.par = B.map((b) => (b.name === 'pelvis' ? -1 : ix[b.parent.name])); this.off = B.map((b) => b.position.toArray()); this.rest = B.map((b) => b.quaternion.toArray());
@@ -256,18 +261,18 @@ export class RunnerAnim {
   _arms(F, h) {
     const ix = this.ix, R0 = this.bind ||= this._fk(this.rest, this.off[0].slice()), on = this.full && this.full.n !== 'sweep' ? 0 : 1; this.aw = (this.aw ?? 1) + (on - (this.aw ?? 1)) * ease(h, 0.05);
     this.limb ||= ['l', 'r'].map((x, k) => { const S = ix['upperarm_' + x], kids = this.par.map((p, i) => { let j = i, e = 0; while (j >= 0 && j !== S) { if (j === ix['lowerarm_' + x]) e = 1; j = this.par[j]; } return j === S ? 1 + e : 0; }); return { S, E: ix['lowerarm_' + x], H: ix['hand_' + x], k: k ? -1 : 1, kids, c: [new Chase(ELBOW), new Chase(ELBOW)] }; });
-    const T = TRUNK.map(([n, cx, cz, rx, rz, lo, hi]) => { const b = ix[n], fr = qm(F.M[b], qi(R0.M[b])); return { fr, inv: qi(fr), o: F.P[b], r: R0.P[b], cx, cz, rx, rz, lo, hi }; }), face = T[0];
+    const TH = this.size.thigh, T = this.size.trunk.map(([n, cx, cz, rx, rz, lo, hi]) => { const b = ix[n], fr = qm(F.M[b], qi(R0.M[b])); return { fr, inv: qi(fr), o: F.P[b], r: R0.P[b], cx, cz, rx, rz, lo, hi }; }), face = T[0];
     const depth = (p, rad, side) => {                                                       // 가장 깊이 들어간 곳에서 빠져나올 방향과 거리
       let best = 0, dir = null; const add1 = (d, v) => { if (d > best) { best = d; dir = v; } };
       const oval = (x, z, ex, ez, w, fr) => { const u = x / ex, v = z / ez, q = Math.hypot(u, v); if (q >= 1 || w <= 0) return; const k = 1 - sm(0.45, 0.95, v), gx = u / ex * (1 - k) + side * (k + 0.6 * (1 - q)) / ex, gz = v / ez * (1 - k * 0.85), g = Math.hypot(gx, gz) || 1, d = Math.min(0.14, (1 - q) * Math.max(q, 0.35) / (Math.hypot(u / ex, v / ez) || 1 / ex)); add1(d * w, qr(fr, [gx / g, 0, gz / g])); };
       for (const C of T) { const q = add(qr(C.inv, sub(p, C.o)), C.r), w = sm(C.lo - 0.03, C.lo + 0.01, q[1]) * (1 - sm(C.hi - 0.01, C.hi + 0.03, q[1])); oval(q[0] - C.cx, q[2] - C.cz, C.rx + rad, C.rz + rad, w, C.fr); }
-      for (const f of this.side) { const a = F.P[f.h], b = F.P[f.k], ab = sub(b, a), t = dot(sub(p, a), ab) / dot(ab, ab); if (t < 0 || t > 1) continue; const d = sub(p, add(a, mul(ab, t))), l = qr(face.inv, d), R = THIGH[0] + (THIGH[1] - THIGH[0]) * t + rad; oval(l[0], l[2], R, R, sm(0, 0.12, t) * (1 - sm(0.9, 1, t)), face.fr); }
+      for (const f of this.side) { const a = F.P[f.h], b = F.P[f.k], ab = sub(b, a), t = dot(sub(p, a), ab) / dot(ab, ab); if (t < 0 || t > 1) continue; const d = sub(p, add(a, mul(ab, t))), l = qr(face.inv, d), R = TH[0] + (TH[1] - TH[0]) * t + rad; oval(l[0], l[2], R, R, sm(0, 0.12, t) * (1 - sm(0.9, 1, t)), face.fr); }
       return [best, dir];
     };
     for (const A of this.limb) {
       const S = F.P[A.S], chest = T[3]; let E = F.P[A.E], H = F.P[A.H], hq = F.M[A.H], c0 = [0, 0, 0], c1 = [0, 0, 0]; const tip = A.tip ||= (() => { const m = this.par.findIndex((p, i) => p === A.H && this.B[i].name.startsWith('middle')), v = m < 0 ? [0, 1, 0] : this.off[m]; return mul(v, 1 / (len(v) || 1)); })();
       for (let it = 0; it < 6; it++) {
-        let bd = 0.0005, bv = null, bp = null, bj = 0; for (const [j, t, rad] of ARM) { const p = j === 0 ? mix3(S, E, t) : j === 1 ? mix3(E, H, t) : add(H, mul(qr(hq, tip), t)), [d, v] = depth(p, rad + GAP, A.k); if (d > bd) { bd = d; bv = v; bp = p; bj = j; } } if (!bv) break;
+        let bd = 0.0005, bv = null, bp = null, bj = 0; for (const [j, t, rad] of this.size.arm) { const p = j === 0 ? mix3(S, E, t) : j === 1 ? mix3(E, H, t) : add(H, mul(qr(hq, tip), t)), [d, v] = depth(p, rad + GAP, A.k); if (d > bd) { bd = d; bv = v; bp = p; bj = j; } } if (!bv) break;
         const turn = (o, D) => { const l = sub(bp, o), w = [l[1] * D[2] - l[2] * D[1], l[2] * D[0] - l[0] * D[2], l[0] * D[1] - l[1] * D[0]]; return mul(w, 1 / (dot(l, l) || 1)); }, D = mul(bv, bd), ws = turn(S, mul(D, bj ? 0.65 : 1)), q0 = qvec(ws);
         E = add(S, qr(q0, sub(E, S))); H = add(S, qr(q0, sub(H, S))); hq = qm(q0, hq); c0 = add(c0, ws); if (bj) { bp = add(S, qr(q0, sub(bp, S))); const we = turn(E, mul(D, 0.35)), q1 = qvec(we); H = add(E, qr(q1, sub(H, E))); hq = qm(q1, hq); c1 = add(c1, we); }
       }
@@ -276,7 +281,7 @@ export class RunnerAnim {
     }
   }
   _sole(i, a, rot) {                                                                        // 발목이 a 에 있고 발이 rot 만큼 돌았을 때 밑창(앞코·뒤꿈치)의 가장 낮은 높이
-    const f = this.side[i], S = f.sole ||= (() => { const R = this._fk(this.rest, this.off[0]), A = R.P[f.a], q = qi(R.M[f.a]); return [0.092, -0.138].map((z) => qr(q, sub([A[0], 0, z], A))); })();
+    const f = this.side[i], S = f.sole ||= (() => { const R = this._fk(this.rest, this.off[0]), A = R.P[f.a], q = qi(R.M[f.a]); return [this.size.sole_z[0], this.size.sole_z.at(-1)].map((z) => qr(q, sub([A[0], 0, z], A))); })();
     return Math.min(...S.map((v) => a[1] + qr(rot, v)[1]));
   }
   _ik(F, f, L, t) {                                                                         // 허벅지·종아리 두 마디로 발목을 t 에 놓는다. 무릎은 지금 굽은 쪽을 지킨다

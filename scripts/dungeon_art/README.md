@@ -12,8 +12,9 @@
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
 | `build_runner_sheet.py` | **지금 게임에 쓰는 러너.** 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 픽셀 치수로 몸·머리카락·옷·기계 팔다리를 처음부터 깎아 `runner.glb`(53뼈, 동작 12개)를 만든다. 추가 설치 없이 Blender 만 있으면 된다 |
-| `runner_kit.py` | 위 스크립트가 쓰는 도구(단면 쌓기·판 붙이기·만화식 색표·외곽선) |
-| `build_runner_motion.py` · `runner_mocap.py` · `motion_src.py` · `unpack_meshopt.mjs` | 사람을 기록한 동작을 러너 뼈대에 옮겨 `runner_clips.npz`(러너 16개)와 `cast_idle.npz`(동네 사람 셋의 서 있기)를 만든다 |
+| `build_runner_male.py` | **남자 러너.** 같은 시트의 남자 그림에서 같은 방식으로 깎아 `runner_m.glb` 를 만든다. 뼈 이름·동작 이름이 여자와 같아 같은 재생기로 움직인다 |
+| `runner_kit.py` | 두 러너가 같이 쓰는 도구(단면 쌓기·판 붙이기·한 겹 살로 녹이기·만화식 색표·외곽선·시트 크기로 찍기) |
+| `build_runner_motion.py` · `runner_mocap.py` · `motion_src.py` · `unpack_meshopt.mjs` | 사람을 기록한 동작을 러너 뼈대에 옮겨 `runner_clips.npz`(러너 15개)·`runner_m_clips.npz`(남자)와 `cast_idle.npz`(동네 사람 셋의 서 있기)를 만든다 |
 | `build_runner_stock.py` (보류) | 전에 쓰던 임시 러너. 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). |
 | `../../web/dungeon/runner_anim.js` | 러너 동작 재생기(게임·미리 보기 공용). 걷기·달리기를 아랫몸/윗몸으로 쪼개 따로 돌려, 걷는 중에도 쏘기·맞기 같은 윗몸 동작을 겹쳐 한 번 재생한다 |
 | `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
@@ -32,6 +33,7 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 .venv_art/bin/python scripts/dungeon_art/zone_plan.py
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
 blender -b --python scripts/dungeon_art/build_runner_sheet.py -- --flat        # out/runner.glb + 앞·옆·뒤 그림(약 15초). 확인 뒤 preview/runner.glb 로 복사
+blender -b --python scripts/dungeon_art/build_runner_male.py -- --flat         # 남자: out/runner_m.glb → preview/runner_m.glb
 ```
 클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 렌더 1장 약 1~3분.
 Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gpu` 를 붙이면 Cycles 를 Metal(GPU)로 그린다 —
@@ -66,7 +68,11 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 부품을 떼려면 그 칸 노드의 `visible` 을 끄면 된다(기본 몸이 드러남). **부츠를 떼면 러너를 0.031 m 내린다**(굽 높이만큼 뜨지 않게). 새 부품을 만들 때는 기본 몸보다 1픽셀(2.7 mm) 넘게 바깥에 두고, 같은 자리의 뼈 가중치 식(`TORSO`·`WARM`·`w_hip`·`WLEG`)을 써야 움직일 때 살이 비치지 않는다. 몸만 찍어 보기: `--hide all`, 일부만 떼기: `--hide jacket,top`.
 게임의 `applyGear` 는 아직 `arm_R`·`arm_L`(대문자)과 `stock` 변형을 찾으므로 지금 모델에서는 아무 부품도 떼지 않는다 — 장비에 따라 떼려면 칸 이름을 소문자로 맞추고 `visible=false` 로 꺼야 한다.
 
-속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다. 남자 버전은 아직 없다.
+속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다(남자도 같다).
+
+**남자 러너(`runner_m.glb`)** 는 칸 이름이 같고 변형만 다르다: hair `spiky`(짧고 삐죽한 머리), jacket `open`(오른 소매만 붙음), top `tank`(목 높은 민소매 + 가슴의 X 자 끈), bottom `cargo`(건빵바지 + 벨트와 늘어진 끈), boots `high`(발목 높은 부츠, 떼면 0.034 m 내린다). `skin_legs` 칸은 없다. 앞·옆·뒤 그림이 서로 다른 곳은 앞모습을 따랐다.
+몸집이 여자와 달라서 몸통·팔 두께와 밑창 치수를 모델이 `nv_body` 로 들고 있고, 동작을 옮길 때(`runner_mocap.py`)와 재생할 때(`runner_anim.js`) 그 값을 읽는다(없으면 여자 값).
+게임에서 쓰려면 `runner.glb` 대신 `runner_m.glb` 를 읽으면 된다. 고르는 화면은 아직 없다.
 
 ## 한계
 - 보류한 `build_runner.py` 를 돌리려면 MPFB 2 확장(2.0.18)이 Blender 에 있어야 한다.
@@ -107,8 +113,8 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app/tree/main/static/assets/human/animations) → `out/motion_src/m2m/` | 달리기와 싸움 동작 | CC0 |
 
 1. Mesh2Motion 파일은 압축돼 있어 한 번 푼다: `node scripts/dungeon_art/unpack_meshopt.mjs scripts/dungeon_art/out/motion_src/m2m`
-2. `.venv/bin/python scripts/dungeon_art/build_runner_motion.py` → 두 npz 를 만들고 `preview/runner.glb` 의 동작을 갈아 끼운다. 구간·길이는 `build()`, 무게 옮기기와 둘러보는 때는 `ALIVE` 표에서 고친다.
-3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito`. 러너 모델을 새로 만들면(`build_runner_sheet.py`) 저장된 동작이 저절로 들어간다. 두 경우 모두 마지막에 `slim()` 이 모양은 그대로 두고 겹치는 윤곽선 꼭짓점을 합쳐 파일을 줄인다.
+2. `.venv/bin/python scripts/dungeon_art/build_runner_motion.py` → 두 npz 를 만들고 `preview/runner.glb` 의 동작을 갈아 끼운다. 남자는 `--male`(`runner_m_clips.npz`, `preview/runner_m.glb`). 구간·길이는 `build()`, 무게 옮기기와 둘러보는 때는 `ALIVE` 표에서 고친다.
+3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito`. 러너 모델을 새로 만들면(`build_runner_sheet.py`·`build_runner_male.py`) 저장된 동작이 저절로 들어간다. 두 경우 모두 마지막에 `slim()` 이 모양은 그대로 두고 겹치는 윤곽선 꼭짓점을 합쳐 파일을 줄인다.
 
 ## 적과 동네 사람 (2026-12-22)
 글리치 = **간판에서 뜯겨 나온 홀로그램.** NEON-V 작품에 되풀이되는 용·연꽃과 거리의 등·비행차·네온 글자가 부서진 간판 틀과 전선을 매단 채 떠돈다. **적은 실제 동물을 닮게 만들지 않는다**(CBT-02. 쓰러뜨리는 적이 동물로 보이면 동물 애호가가 불편해할 수 있다 — 사용자 2026-12-22). 눈·입·이빨·지느러미를 붙이지 않는다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다. 간판 글자는 획을 조합한 가짜 글자다(실제 상호 없음).
