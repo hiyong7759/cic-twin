@@ -90,6 +90,24 @@ if (process.env.FIT) {   // FIT=<등급>: 몹 성질 넷 × 팔 칩 다섯(없�
   const T = +process.env.FIT; console.log(`몹/칩(${T}등급) | 버팀 | 초 | 90초로 친 봉인 | 한 마리에 맞힌 수 | 맞은 피해% | 깎은 몫`);
   for (const [trait, attr] of [['쇠 몸', '전기'], ['드러난 회로', '물'], ['냉각 약함', '열'], ['연결됨', '바이러스']]) for (const chip of [null, '전기', '물', '열', '바이러스']) line(`${trait}/${chip || '없음'}${chip === TRAIT_ATTR[trait] ? ' ▲' : chip === TRAIT_RESIST[trait] ? ' ▼' : ''}`, Array.from({ length: N }, (_, i) => run('f' + i, T, process.env.BD || '1등급 뒤', true, { attr, trait, chip }))); process.exit(0);
 }
+if (process.env.FLOW) {   // FLOW=1: 90초를 5초씩 나눠 긴장이 어떻게 흐르는지 — 늘어지는 곳이나 갑자기 몰리는 곳이 있는지. EYES·MISS 와 함께 쓴다
+  const names = ['처음', '1등급 뒤', '마법', '희귀', '끝까지'];
+  for (let t = 1; t <= 5; t++) {
+    const B = Array.from({ length: 18 }, () => ({ n: 0, took: 0, seals: 0, mobs: 0, acts: 0, calm: 0, low: 0 })); let live = 0, close = 0;
+    for (let i = 0; i < N; i++) {
+      let [s] = begin('r' + i, t, names[t - 1]), least = 1; ring = null;
+      while (s.run.phase !== 'loot' && !s.run.dead) {
+        if (s.run.phase === 'pick') s = step(s, { t: 'grow', i: 0 }, ctx); const h = s.runner.hp, z = s.run.seals, b = B[Math.min(17, Math.floor(s.run.time * ctx.dt / 5))]; s = advance(s, [hand(s, true)], ctx); if (s.run.phase === 'loot') break;
+        const M = maxHp(s, ctx), L = mobsOf(s); b.n++; b.took += Math.max(0, h - s.runner.hp) / M; b.seals += s.run.seals - z; b.mobs += L.length; b.calm += !L.some((m) => len(m.x - s.runner.x, m.y - s.runner.y) < 9); b.low += s.runner.hp < M * 0.35; least = Math.min(least, s.runner.hp / M);
+        for (const m of s.cb.mobs) if (m.act && m.did !== m._d) { m._d = m.did; b.acts++; }
+      }
+      live += !s.run.dead; close += !s.run.dead && least < 0.35;
+    }
+    const row = (k, f) => console.log('  ' + k.padEnd(8), B.map((b) => String(b.n ? f(b) : '-').padStart(4)).join(''));
+    console.log(`${t}등급(${names[t - 1]}) 버팀 ${Math.round(live / N * 100)}% · 그 가운데 체력 35% 아래까지 갔다 온 판 ${Math.round(close / Math.max(1, live) * 100)}%`); row('초', (b) => B.indexOf(b) * 5);
+    row('맞은%', (b) => Math.round(b.took / N * 100)); row('봉인', (b) => (b.seals / N).toFixed(1)); row('살아있는', (b) => (b.mobs / b.n).toFixed(1)); row('공격', (b) => (b.acts / N).toFixed(1)); row('한가%', (b) => Math.round(b.calm / b.n * 100)); row('위태%', (b) => Math.round(b.low / b.n * 100));
+  } process.exit(0);
+}
 const a = run('same', 1, '1등급 뒤', true), b = run('same', 1, '1등급 뒤', true); console.log('같은 seed 두 번:', JSON.stringify(a) === JSON.stringify(b) ? '같음' : '다름 ✗');
 console.log('성장 | 등급 | 이름표 | 버팀(잘/서서) | 쓰러진 때 | 봉인 | 남은 체력% | 물약 | 맞은 피해% | 한 마리에 맞힌 수 | 끝 30초 평균/가장 많던 몹 | 떨어진 장비 | 가둔 번/마리');
 const avg = (l, f) => (l.length ? Math.round(l.reduce((p, q) => p + f(q), 0) / l.length) : '-');

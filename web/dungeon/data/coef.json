@@ -273,7 +273,7 @@
  "rsh.elite_hp": 0.6,
  "rsh.elite_tier": 3.0,
  "rsh.enter_r": 3.5,
- "rsh.first": 4.0,
+ "rsh.first": 5.5,
  "rsh.fit": [
   0.75,
   1.5
@@ -308,11 +308,18 @@
   "지나침 m": 2.5,
   "지침 초": 0.8
  },
- "rsh.hurry": 3.0,
+ "rsh.hurry": 5.0,
  "rsh.infect": 0.5,
  "rsh.mana_hit": 1.0,
  "rsh.mana_seal": 3.0,
  "rsh.mat": 1.0,
+ "rsh.mix_early": [
+  0,
+  5,
+  18,
+  25,
+  28
+ ],
  "rsh.mob_dmg": 1.35,
  "rsh.mob_hp": 2.05,
  "rsh.move_at": [
@@ -409,6 +416,7 @@
   "흔들 m": 2.4
  },
  "rsh.test_open": 1.0,
+ "rsh.thin": 2.0,
  "rsh.time_s": 90.0,
  "rsh.trail_m": 3.0,
  "skl.act_unit": {

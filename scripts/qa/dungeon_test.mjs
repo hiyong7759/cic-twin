@@ -623,4 +623,9 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   ok(s.run.seals > 0 && sealTotal(s) === s.run.seals, `폭주에서 봉인한 수(${s.run.seals})가 기록과 같음(${sealTotal(s)})`);
   ok(sealTotal({ research: { a: 3.5, b: 2 } }) === 5, '예전 저장은 연구 점수로 이어 셈');
 }
+{   // 등급이 오르면 까다로운 몹이 일찍 섞인다(RSH-04). 수는 그대로다
+  const K = {}; let most = 0; for (const tier of [1, 5]) { K[tier] = new Set(); for (const seed of [11, 12, 13, 14, 15, 16]) { let s = structuredClone(step(structuredClone(begin(seed)), { t: 'quick', tier }, ctx)); for (let i = 0; i < 25 / ctx.dt && s.run.phase === 'fight'; i++) { s.runner.hp = 1e6; s = advance(s, [{ x: 0, y: 0 }], ctx); for (const m of s.cb.mobs) if (!m.elite) K[tier].add(m.type); most = Math.max(most, s.cb.mobs.filter((m) => !m.elite).length); } } }
+  const hard = (q) => q.has('원거리') || q.has('돌진'); ok(!hard(K[1]) && hard(K[5]), `처음 25초에 나오는 몹: 1등급은 ${[...K[1]].join('·')}, 5등급은 ${[...K[5]].join('·')}`);
+  ok(most <= ctx.C['rsh.cap'][0], `처음 30초에 살아 있는 졸개는 ${ctx.C['rsh.cap'][0]}마리까지(${most})`);
+}
 if (fail) process.exit(1);

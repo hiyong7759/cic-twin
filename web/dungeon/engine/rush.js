@@ -85,6 +85,8 @@ export function restartRush(s, ctx) {        // 바로 다시: 이 판의 봉인
 }
 export const rushLeft = (s, ctx) => Math.max(0, ctx.C['rsh.time_s'] - s.run.time * ctx.dt);
 const third = (s, ctx) => Math.min(2, Math.floor(s.run.time * ctx.dt / ctx.C['rsh.pick_s']));   // 0·1·2 = 처음·가운데·끝 30초
+// 몹 섞임을 등급만큼 앞당긴다(RSH-04). 왜: 어느 등급이든 처음 20초는 한 대도 맞지 않고 그 시간의 30%는 곁에 몹이 없었다. 수를 늘리면 안 보이므로(사용자 2026-12-23 "너무 많으니까 제대로 안 보이네") 까다로운 몹이 일찍 나오게 한다
+const mixAt = (s, ctx) => Math.min(2, Math.floor((s.run.time * ctx.dt + ctx.C['rsh.mix_early'][s.run.tier - 1]) / ctx.C['rsh.pick_s']));
 // 바닥 바깥쪽 위험한 띠의 너비(5등급부터, RSH-04)
 export const rushEdge = (s, ctx) => (s.run.tier >= ctx.C['rsh.edge_tier'] && s.run.phase !== 'loot' ? ctx.C['rsh.edge_m'][third(s, ctx)] : 0);
 
@@ -98,8 +100,8 @@ export function rushTick(s, ctx, moved) {
   if (penTick(s, ctx, moved)) return;   // 가두기와 이어지는 스킬(SKL-17)
   run.v = [run.v[0] * 0.8 + (R.x - run.at[0]) / ctx.dt * 0.2, run.v[1] * 0.8 + (R.y - run.at[1]) / ctx.dt * 0.2]; run.at = [R.x, R.y];   // 러너가 가는 쪽(추격이 앞지르는 데 쓴다)
   // 몹: 같은 몹끼리 한 떼로, 앞 떼와 다른 문에서. 들어오는 빠르기는 시간에 따라 고르게 는다. 다 치웠으면 다음 떼가 서둘러 온다
-  const q = T / C['rsh.pick_s'], rate = C['rsh.rate'][k] + (C['rsh.rate'][k + 1] - C['rsh.rate'][k]) * (q - k), type = pickW(D.RUSH_MIX[k], rng(s.seed, 'mob', run.rift, run.deaths, 'type', run.packs)), n = C['rsh.pack'][type];
-  run.due = Math.min(run.due + rate * ctx.dt * (s.cb.mobs.length ? 1 : C['rsh.hurry']), Math.max(n, 1) + 1);
+  const q = T / C['rsh.pick_s'], rate = C['rsh.rate'][k] + (C['rsh.rate'][k + 1] - C['rsh.rate'][k]) * (q - k), type = pickW(D.RUSH_MIX[mixAt(s, ctx)], rng(s.seed, 'mob', run.rift, run.deaths, 'type', run.packs)), n = C['rsh.pack'][type];
+  run.due = Math.min(run.due + rate * ctx.dt * (s.cb.mobs.length > C['rsh.thin'] ? 1 : C['rsh.hurry']), Math.max(n, 1) + 1);
   // 사방 몰이(RSH-09): 잠깐 숨을 고른 뒤 네 문에서 약한 무리가 한꺼번에 밀려온다. 이 앞뒤로는 다른 떼가 들어오지 않는다
   const wave = C['rsh.surge_at'].findIndex((q) => T >= q - C['rsh.surge_calm'] && T < q + 1), calm = wave >= 0;
   if (calm && run.time === sec(ctx, C['rsh.surge_at'][wave] - C['rsh.surge_warn'])) note(s, 'surgeWarn');
