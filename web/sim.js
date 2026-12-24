@@ -46,7 +46,7 @@ const { width: W, depth: D, nx, ny, minH } = index;
 const Y = (h) => h - minH;
 
 // 바닥: 지금 바닥 그림을 밝게(바닥 재질 색 한 곳, SCN-06). 조각 관리자가 이 함수로 재질을 만든다
-const terrain = createTerrain({ scene, renderer, index, Y });
+const terrain = createTerrain({ scene, renderer, index, Y, changed: () => touch(200, true) });
 const baseGround = terrain.groundMaterial;
 // 계절 빛(SCN-15): 게임 달력의 달에 따라 땅 색만 조금 바꾼다. 봄 · 여름 · 가을 · 겨울, 보고 정함
 const SEASON = [[1.22, 1.24, 1.12], [1.02, 1.26, 0.96], [1.62, 1.14, 0.8], [1.42, 1.33, 1.54]], ground = new THREE.Color().setRGB(...SEASON[0]), groundTo = ground.clone();

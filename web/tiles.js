@@ -29,12 +29,15 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected, 
 
   // 바이너리 조각: 404 등이면 오류 페이지를 숫자로 읽지 않고 실패로 넘겨 재시도하게 한다
   const bin = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${r.status} ${u}`); return r.arrayBuffer(); });
+  // 바닥은 한 장면에 한 조각씩만 바꾼다 — 여러 조각이 한꺼번에 오면 그림 올리기가 몰려 멈칫한다. 화면이 안 보이면 그리는 때가 오지 않으므로 60ms 까지만 기다린다
+  let turns = Promise.resolve();
+  const turn = () => (turns = turns.then(() => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); r(); }); })));
   async function loadGround(T, lod) {
     T.gLoading = true; pending++;
     try {
       const [tex, hb] = await Promise.all([loadGroundTex(`./data/tiles/g_${T.key}_${lod}.jpg`),
         T.hb || bin(`./data/tiles/h_${T.key}.bin`).then((b) => new Float32Array(b))]);
-      T.hb = hb;
+      await turn(); T.hb = hb;
       if (!T.gMesh) {
         const mesh = new THREE.Mesh(terrainGeometry(T.m, hb, STRIDE[lod]), groundMaterial(T.m, tex));
         mesh.receiveShadow = true; T.gMesh = mesh; terrainGroup.add(mesh);
