@@ -47,7 +47,7 @@ const MAST = [{ t: "box", x: 0, z: 0, y: 0, w: 0.09, d: 0.09, h: 1, c: Y1 }];
 const JIB = [{ t: "box", x: 0.42, z: 0, y: 0, w: 1.5, d: 0.07, h: 0.07, c: Y1 }, { t: "box", x: -0.32, z: 0, y: -0.12, w: 0.2, d: 0.16, h: 0.16, c: "#5b6478" }, { t: "box", x: 0, z: 0, y: 0.05, w: 0.14, d: 0.14, h: 0.2, c: Y2 }, { t: "box", x: 0.95, z: 0, y: -0.5, w: 0.02, d: 0.02, h: 0.5, c: "#5b6478" }, { t: "box", x: 0.95, z: 0, y: -0.62, w: 0.16, d: 0.16, h: 0.12, c: "#ff6b6b" }];
 const MIN_HALF = { S: 19, M: 27, L: 38, LM: 62 }, MAX_HALF = { S: 28, M: 40, L: 60, LM: 120 }; // 모형 반 변(m) — 멀리서도 알아보게 필지보다 조금 크게(화면 상수)
 
-export function createWorld(map, data, { fx, onChance }) {
+export function createWorld(map, data, { fx, onChance, onTag }) {
   const { THREE } = map, blocks = data.blocks, C = (x) => new THREE.Color(x);
   const parcelMap = new Map(), blockMap = new Map(blocks.map((b) => [b.id, b])), exist = new Map();
   for (const b of blocks) { for (const p of b.parcels) parcelMap.set(p.id, p); for (const e of b.existing) exist.set(e.bid, { ...e, blockId: b.id }); }
@@ -228,11 +228,18 @@ export function createWorld(map, data, { fx, onChance }) {
     for (const c of state.chances ?? []) { const b = blockMap.get(c.blockId); mark(marks, `<span class="chance ${c.kind} ${fresh("mini:" + c.kind) ? "fresh" : ""}" title="${c.kind === "dice" ? "주사위" : "퍼즐"}">${ic(c.kind)}</span>`, b.centroid[0], b.centroid[1], 60, "", () => onChance(c)); }
   }
   /** 카드를 집었을 때 좋은 자리 몇 곳의 입지 배율 */
-  function buildTags(list) { clear(tags); for (const t of list) { const b = blockMap.get(t.blockId); mark(tags, t.html, b.centroid[0], b.centroid[1], t.up ?? 24, "tag " + (t.cls ?? "")); } }
+  function buildTags(list) { clear(tags); for (const t of list) { const b = blockMap.get(t.blockId); const m = { cut: false }; mark(tags, t.html + `<i class="toedge">${ic("play")}</i>`, b.centroid[0], b.centroid[1], t.up ?? 24, "tag " + (t.cls ?? ""), () => onTag?.(b, m.cut)); tags.at(-1).edge = t.cls?.includes("top") ? m : null; } }
+  // 추천 땅이 화면 밖이면 표시를 가장자리에 붙이고 그쪽을 가리킨다. 누르면 그리로 간다(SCN-13)
+  function toEdge(m, p, [l, t, r, b]) {
+    const x = Math.max(l, Math.min(r, p[0])), y = Math.max(t, Math.min(b, p[1])), cut = p[0] < 0 || p[0] > innerWidth || p[1] < t - 40 || p[1] > innerHeight - 40;
+    if (cut !== m.edge.cut) { m.edge.cut = cut; m.el.classList.toggle("cut", cut); }
+    if (cut) { m.el.style.setProperty("--to", `${Math.atan2(p[1] - y, p[0] - x)}rad`); p[0] = x; p[1] = y; }
+  }
   let showMarks = true;
   map.app.live = () => !!ghost;                                             // 놓기 전 모형이 떠 있는 동안은 계속 그린다
   map.app.frame = (t) => {
-    for (const m of [...marks, ...tags]) { const p = showMarks ? map.screenOf(m.x, m.n, m.up) : null, on = p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0 && p[1] < innerHeight + 40; m.el.style.display = on ? "" : "none"; if (on) m.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
+    const small = innerWidth <= 700, flat = innerHeight <= 500, box = [small ? 100 : 210, small ? 150 : 110, innerWidth - (small ? 114 : flat ? 250 : 90), innerHeight - (flat ? 150 : small ? 250 : 250)];
+    for (const m of [...marks, ...tags]) { const p = showMarks ? map.screenOf(m.x, m.n, m.up) : null; if (m.edge && p) toEdge(m, p, box); const gap = m.edge === undefined ? -40 : 30, on = p && p[0] > gap && p[0] < innerWidth - gap && p[1] > 0 && p[1] < innerHeight + 40; m.el.style.display = on ? "" : "none"; if (on) m.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
     for (const m of siteG.children) if (m.userData.spin) m.rotation.y = m.position.x + Math.sin(t / 1900 + m.position.z) * 1.3;
     if (ghost) { ghost.g.position.y = ghost.y + 1.5 + Math.sin(t / 260) * 1.5; const k = (t % 1100) / 1100; pulse.scale.setScalar(ghost.s.half * (0.95 + k * 0.5)); pulse.material.opacity = 0.9 * (1 - k); }
   };

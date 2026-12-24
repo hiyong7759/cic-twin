@@ -258,6 +258,7 @@ def ending(p):
     pg.wait_for_selector(".endwin .opened", timeout=60000); pg.wait_for_timeout(1500); pg.screenshot(path=f"{OUT}/21_end_phone.png")
     hit = pg.evaluate("""() => { const r = (e) => e.getBoundingClientRect(), s = r(document.querySelector('.endwin .stamp')); return [...document.querySelectorAll('.endwin .years div, .endwin .mbig, .endwin .bigscore, .endwin .medals div')].filter((e) => { const x = r(e); return x.left < s.right && x.right > s.left && x.top < s.bottom && x.bottom > s.top; }).map((e) => e.textContent); }""")
     need(not hit, f"SCN-08 등급 도장이 점수·메달을 가리지 않는다 {hit}"); need(pg.evaluate("(() => { const t = (s) => new Set([...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().top))).size; return t('.endwin .years > div') === 1 && t('.endwin .mbig') === 1; })()"), "SCN-09 연차 점수와 배수가 한 줄에 든다")
+    pg.evaluate("async () => { const w = document.querySelector('.endwin .wbody'); let a = -1, n = 0; for (let i = 0; i < 60 && n < 5; i++) { n = w.scrollTop === a ? n + 1 : 0; a = w.scrollTop; await new Promise((r) => setTimeout(r, 120)); } }")   # 부드럽게 내려가는 중에 재지 않는다
     need(pg.evaluate("(() => { const o = document.querySelector('.endwin .opened').getBoundingClientRect(), f = document.querySelector('.endwin .foot').getBoundingClientRect(); return o.bottom <= f.top + 2; })()"), "SCN-08 새 카드·새 과제가 단추 뒤로 숨지 않는다"); b.close()
 
 def late3(p):
@@ -342,6 +343,11 @@ def mobile(p):
         b, pm = resume(p, "recruit_open", w, hh, has_touch=True, is_mobile=True); pm.wait_for_timeout(600)
         hid = pm.evaluate("[...document.querySelectorAll('.lensb, .morefeed')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)")
         need(not hid, f"SCN-09 {w}×{hh} 에서 렌즈를 다 누를 수 있다 {hid}"); pm.screenshot(path=f"{OUT}/20_phone{hh}.png"); b.close()
+    b, pm = resume(p, "agg", 390, 780, has_touch=True, is_mobile=True); pm.wait_for_timeout(600); js(pm, '.lensb[data-l="money"]'); pm.wait_for_timeout(400)
+    seen = pm.evaluate("[...document.querySelectorAll('.lenspanel .row b, .lenspanel button')].filter((e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t || !(e.contains(t) || t.contains(e)); }).map((e) => e.textContent)"); need(not seen, f"SCN-04 휴대폰에서 돈 창의 숫자와 단추가 가려지지 않는다 {seen}"); js(pm, '.lensb[data-l="money"]')
+    pm.evaluate("(() => { for (const e of document.querySelectorAll('.hand .card.k-build:not(.poor)')) { e.click(); if (__sim.bestBlock()) return; e.click(); } })()"); pm.evaluate("(() => { const m = __sim.map, b = __sim.bestBlock().centroid; m.flyTo(b[0] - 900, b[1], 900, 0); })()"); pm.wait_for_timeout(900)
+    r = pm.evaluate("(() => { const e = document.querySelector('.tag.top.cut'), r = e?.getBoundingClientRect(); return r && [r.left, r.top, r.right, r.bottom].map(Math.round); })()"); need(r and r[0] >= 0 and r[2] <= 390, f"SCN-13 추천 땅이 화면 밖이면 가장자리에서 가리킨다 {r}")
+    js(pm, ".tag.top"); pm.wait_for_function("!document.querySelector('.tag.top.cut')", timeout=20000); pm.wait_for_timeout(500); need(not vis(pm, ".vp"), "SCN-13 누르면 그리로 가기만 한다"); js(pm, ".tag.top"); pm.wait_for_timeout(400); need(vis(pm, ".vp"), "SCN-13 보이는 추천 표시를 누르면 그 땅이 골라진다"); b.close()
     b, pt = resume(p, "last", 820, 1180, has_touch=True, is_mobile=True); pt.wait_for_timeout(600)   # 세로 태블릿 — 카드 스무 장이 뭉쳐 이름을 못 읽던 곳
     cut = pt.evaluate("""(() => { const H = document.querySelector('.hand'), h = H.getBoundingClientRect(), act = document.querySelector('.act').getBoundingClientRect(), c = [...H.querySelectorAll('.card')].map((e) => e.getBoundingClientRect());
       return { n: c.length, wide: H.scrollWidth > H.clientWidth, lap: c.slice(1).filter((r, i) => r.left < c[i].right - 40).length, act: h.right > act.left }; })()""")

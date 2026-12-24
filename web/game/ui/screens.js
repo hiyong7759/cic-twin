@@ -173,6 +173,14 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
     click(el, "go", () => onNext({ upgrade: [...ups], newCard: newCard && replace ? { id: newCard, replace } : null, ...(replan ? { replan } : {}) }));
   }
 
+  // 맨 아래까지 부드럽게. 브라우저의 부드러운 스크롤은 기계가 바쁘면 도중에 멈출 때가 있어, 장마다 남은 거리를 다시 재며 끝까지 간다. 손을 대면 그만둔다
+  function toBottom(w) {
+    cancelAnimationFrame(w._go); if (calm()) return void (w.scrollTop = w.scrollHeight); let last = performance.now(), at = w.scrollTop; const stop = () => cancelAnimationFrame(w._go);
+    w.addEventListener("pointerdown", stop, { once: true }); w.addEventListener("wheel", stop, { once: true, passive: true });
+    const go = (t) => { const end = w.scrollHeight - w.clientHeight, dt = Math.max(0, t - last); last = t; at = end - (end - at) * Math.exp(-dt / 110); w.scrollTop = end - at < 0.6 ? end : at; if (end - at >= 0.6 || w.getAnimations({ subtree: true }).some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1)) w._go = requestAnimationFrame(go); };
+    w._go = requestAnimationFrame(go);
+  }
+
   // ---------- 최종 결산(SCR-09) ----------
   async function end({ st, seed, rec, onRetry, onNew, onHome, onRenew, onNext }) {
     const e = st.ended, full = st.length >= 48, t = taskOf(st.taskId), G = t.goals, won = !!rec.medal || (st.mode === "free" && e.reason === "term");
@@ -190,7 +198,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
     el.querySelector(".newbest")?.classList.remove("hidden");
     if (won) { audio.play("big"); fx.confetti(140 + n * 70); if (rec.isBest && rec.prev !== undefined) fx.show(8, 1.5); } else audio.play("bad");
     const ul = el.querySelector('[data-k="ul"]');
-    const show = (x) => { ul.append(x); x.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }); audio.play("good"); };   // 작은 화면에서는 아래로 숨으므로 받은 것이 보이게 따라 내려간다
+    const show = (x) => { ul.append(x); toBottom(el.querySelector(".wbody")); audio.play("good"); };   // 작은 화면에서는 아래로 숨으므로 받은 것이 보이게 따라 내려간다
     if (rec.cards.length) ul.append(h(`<p>${ic("gift")}새 카드</p>`));
     for (const id of rec.cards) { await wait(350); show(cardEl(data.cardMap.get(id), { coef, cls: "flip" })); }
     if (rec.opened) { await wait(300); show(h(`<div class="opened">${RUNG[rec.opened].map((x) => art(x)).join("")}<span>새 과제<b>${taskOf(rec.opened).title}</b></span></div>`)); }

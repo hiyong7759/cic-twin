@@ -22,7 +22,7 @@ export async function createApp(map, data) {
   const ui = document.getElementById("ui"), coef = data.coef, card = (id) => data.cardMap.get(id);
   const audio = createAudio(), fx = createFx(document.getElementById("fx"), audio);
   let profile = await loadProfile();
-  const world = createWorld(map, data, { fx, onChance: (c) => chance(c) });
+  const world = createWorld(map, data, { fx, onChance: (c) => chance(c), onTag: (b, off) => { if (!usable() || !heat?.has(b.id)) return; if (off) map.flyTo(...b.centroid, 1100); else choose(b); } });
   const scr = createScreens({ data, fx, audio, map, getProfile: () => profile });
   let run = null, staged = [], stagedState = null; // 지금 판 · 「이번 계획」(확정 전) · 그것을 적용해 본 상태(SCN-04)
   let pick = null;      // 놓는 중: { id 카드, cand 유치 번호 | null }
@@ -283,7 +283,7 @@ export async function createApp(map, data) {
       const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
       const cost = c.cost == null ? 0 : c.cost * 0.7, done = c.kind === "policy" && stagedState.policies[id];
       const e = reuseCard(had.get(id), c, { st, coef, fresh: fresh("card:" + id), poor: cost > av, cls: `${pick?.id === id ? "pick" : pick ? "off" : ""} ${ok ? "glow" : ""} ${done ? "used" : ""}` });
-      e.style.setProperty("--r", `${t * Math.min(16, n)}deg`); e.style.setProperty("--dy", `${t * t * 46}px`); e.style.left = `calc(${mid}px + ${(i - (n - 1) / 2) * gap}px)`; e.style.zIndex = i; e.style.setProperty("--i", i);
+      e.style.setProperty("--r", `${t * Math.min(16, n)}deg`); e.style.setProperty("--dy", `${t * t * 46 * Math.min(1, n / 8)}px`); e.style.left = `calc(${mid}px + ${(i - (n - 1) / 2) * gap}px)`; e.style.zIndex = i; e.style.setProperty("--i", i);
       e.title = cardDesc(c); e.onclick = (ev) => { ev.stopPropagation(); pickCard(id); }; e.onpointerenter = () => audio.play("hover"); if (H.children[i] !== e) H.insertBefore(e, H.children[i] ?? null);
     });
     while (H.children.length > n) H.lastElementChild.remove();
