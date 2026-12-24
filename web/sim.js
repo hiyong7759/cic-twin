@@ -66,9 +66,9 @@ under.renderOrder = 1; /* 땅을 다 그린 뒤에 — 이미 땅이 있는 곳�
 const bld = createBuildings({ scene, Y, widen: 1.25 });
 const noForest = { off: true, addTile() {}, removeTile() {}, nearCount: 0 };   // 나무 끔(SCN-06·11)
 const app = { onTile: null }, calm = matchMedia("(prefers-reduced-motion: reduce)");
-const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, onData: (T) => { app.onTile?.(T); if (rises) rise(T); else touch(0, true); } });
+const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, soft: () => opened, hold: () => app.covered, onData: (T) => { app.onTile?.(T); if (rises) rise(T); else touch(0, true); } });
 // 늦게 도착한 조각의 건물은 툭 나타나지 않고 땅에서 솟는다(SCN-11). 높이만 0 → 1 로 늘리므로 땅 밑에 있다가 올라온다. 그림자는 다 솟은 뒤 한 번
-let rises = null; const RISE = 700;                                      // null = 첫 화면을 준비하는 동안(솟지 않고 바로 선다)
+let opened = false, rises = null; const RISE = 700;                                      // null = 첫 화면을 준비하는 동안(솟지 않고 바로 선다)
 function rise(T) { const g = [T.bg.group, T.bgL.group]; for (const x of g) x.scale.y = 0.001; rises.push({ g, t0: 0 }); touch(RISE); }
 function riseStep(t) {
   for (const r of rises) { r.t0 ||= t; const k = Math.min(1, (t - r.t0) / RISE); for (const x of r.g) x.scale.y = Math.max(0.001, 1 - (1 - k) ** 3); r.done = k === 1; }
@@ -121,7 +121,7 @@ function measure(dt) {                                                   // 움�
 function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dprNow = 0; setDpr(LEVELS[quality.level].rest); touch(); }
 addEventListener("resize", resize); applyQuality(); resize();
 // 휴대폰은 다른 앱에 갔다 오면 그래픽 장치를 거두었다 돌려주기도 한다. 돌려받은 화면은 비어 있으므로 바뀐 것이 없어도 다시 그린다(그림자까지)
-canvas.addEventListener("webglcontextrestored", () => touch(300, true)); document.addEventListener("visibilitychange", () => { if (!document.hidden) touch(); });
+canvas.addEventListener("webglcontextrestored", () => { resized = true; touch(300, true); }); document.addEventListener("visibilitychange", () => { if (!document.hidden) touch(); });
 
 // ---------- 땅 높이: 조각의 고도 격자(h_*.bin)를 직접 읽는다(빛 쏘기보다 싸다) ----------
 let hitT = null;                                                           // 이어서 묻는 점은 거의 같은 조각이다 — 앞서 찾은 조각부터 본다
@@ -188,16 +188,18 @@ fillMesh.frustumCulled = lineMesh.frustumCulled = false; fillMesh.renderOrder = 
 scene.add(fillMesh, lineMesh);
 
 /** 블록 칠: fn(블록) → [r,g,b,a 채움, r,g,b,a 테두리] | null(안 칠함). 달이 바뀌거나 고를 때만 부른다(SCN-06) */
+const painted = [];                                                        // 블록마다 지금 칠해진 색 — 그대로인 블록은 다시 쓰지 않는다(대부분 안 바뀐다)
 function paintBlocks(fn) {
-  let any = false;
+  let any = false, changed = false;
   const fc = fillGeo.attributes.color, lc = lineGeo.attributes.color;
   blocks.forEach((b, bi) => {
     const c = fn(b), r = c || [0, 0, 0, 0, 0, 0, 0, 0]; if (c) any = true;
+    const old = painted[bi]; if (old && old.every((v, i) => v === r[i])) return; painted[bi] = r; changed = true;
     const [v0, vn] = vRange[bi], [l0, ln] = lRange[bi];
     for (let v = v0; v < v0 + vn; v++) fc.setXYZW(v, r[0], r[1], r[2], r[3]);
     for (let v = l0; v < l0 + ln; v++) lc.setXYZW(v, r[4], r[5], r[6], r[7]);
   });
-  fc.needsUpdate = lc.needsUpdate = true;
+  if (changed) fc.needsUpdate = lc.needsUpdate = true;
   fillMesh.visible = lineMesh.visible = any; touch();                     // 칠한 블록이 없으면 투명한 판을 그리지 않는다
 }
 paintBlocks(() => null);
@@ -304,11 +306,13 @@ function benchStep(dt) {
   if (k > o.from) o.dts.push(dt);
   camera.position.copy(o.pos).sub(controls.target).applyAxisAngle(camera.up, (k / o.ms) * Math.PI * 2).add(controls.target);
 }
+let resized = false; addEventListener("resize", () => { resized = true; });
 let tickN = 0, last = 0, lastDraw = 0, anim = 0, restAt = 0;
 const sunAt = new THREE.Vector3(1e9, 0, 0);
 function draw() { if (rt) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); } else renderer.render(scene, camera); }
 renderer.setAnimationLoop((t) => {
   const dt = t - last; last = t; if (bench) benchStep(dt);
+  if (app.covered && !resized) return; resized = false;                      // 핀볼이 지도를 덮고 있는 동안은 쉰다 — 그 힘을 공이 매끄럽게 떨어지는 데 쓴다(SCN-11). 창 크기가 바뀌면 그림이 지워지므로 그때만 다시 그린다
   if (++tickN % 12 === 0) { if (tiles.tick(9000, 5200, false) || busy()) touch(400); bright(); }
   const c = controls.target;                                                // 판 밖으로 너무 나가지 않게
   c.x = Math.max(-W * 0.6, Math.min(W * 0.6, c.x)); c.z = Math.max(-D * 0.6, Math.min(D * 0.6, c.z));
@@ -330,6 +334,6 @@ renderer.setAnimationLoop((t) => {
 });
 
 initCredits(); bright();
-$("boot").remove(); rises = calm.matches ? null : [];
+$("boot").remove(); opened = true; rises = calm.matches ? null : [];
 const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, gpuName, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);

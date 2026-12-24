@@ -12,9 +12,16 @@ export const shownCost = (card, st, coef) => (card.cost == null ? null : st?.pla
 export const shownMonths = (card, st, coef) => (!card.months ? 0 : Math.max(1, Math.round(card.months * coef.get("cost.monthsMult") * (st?.plan && card.kind === "build" ? E.planMult(st, coef, card.w) : 1))));
 export const cardName = (card, lv = 1) => card.lv?.[lv - 1] ?? card.name;
 
+const clsOf = (card, { cls = "", fresh = false, poor = false }) => `card r-${card.rarity} k-${card.kind} ${cls} ${fresh ? "fresh" : ""} ${poor ? "poor" : ""}`;
+/** 손패의 카드를 고쳐 쓴다: 값·단계가 그대로면 모양(집음·모자람·빛남)만 바꾼다. 새로 만들면 느리고(스무 장), 떠오르는 움직임도 처음으로 돌아간다 */
+export function reuseCard(old, card, o) {
+  const key = [o.st?.built?.[card.id]?.lv ?? 1, shownCost(card, o.st, o.coef), shownMonths(card, o.st, o.coef)].join(), e = old?.dataset.key === key ? old : cardEl(card, o), c = clsOf(card, o);
+  if (old && old !== e) old.replaceWith(e);
+  if (e.className !== c) e.className = c; e.dataset.key = key; return e;
+}
 export function cardEl(card, { cls = "", st = null, coef, fresh = false, poor = false } = {}) {
   const s = mainOf(card), lv = st?.built?.[card.id]?.lv ?? 1, cost = shownCost(card, st, coef);
-  return h(`<div class="card r-${card.rarity} k-${card.kind} ${cls} ${fresh ? "fresh" : ""} ${poor ? "poor" : ""}" data-id="${card.id}" style="--c:${COL[s]}">
+  return h(`<div class="${clsOf(card, { cls, fresh, poor })}" data-id="${card.id}" style="--c:${COL[s]}">
     <span class="cost">${ic("coin")}<b class="num">${cost == null ? "?" : fmt(cost)}</b></span>${lv > 1 ? `<span class="lvt">Lv${lv}</span>` : ""}
     <div class="art">${cardArt(card)}</div><div class="nm">${cardName(card, lv)}</div>
     <div class="meta">${Object.entries(card.w ?? {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k]) => `<i style="color:${COL[k]}">${ic(k)}</i>`).join("") || `<i style="color:${COL[s]}">${ic(s === "common" ? "scroll" : s)}</i>`}<span>${card.kind === "build" ? TIER[card.tier] : KIND[card.kind]}</span><span>${card.kind === "landmark" ? "넓이만큼" : card.months ? shownMonths(card, st, coef) + "개월" : "즉시"}</span></div></div>`);

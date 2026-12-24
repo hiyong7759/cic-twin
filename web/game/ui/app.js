@@ -5,7 +5,7 @@
 // 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
 import { loadData, createRun, step, advanceMonths, restore, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
 import { h, ic, fmt, sgn, pct, ymOf, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND, MULT_NAME, MULT_ICON } from "./base.js";
-import { cardEl, cardArt, cardName, cardDesc } from "./cards.js";
+import { cardEl, reuseCard, cardArt, cardName, cardDesc } from "./cards.js";
 import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
 import { createWorld } from "./world.js";
@@ -82,7 +82,7 @@ export async function createApp(map, data) {
   }
   function enter(intro) {
     closeWin(); map.orbit(false); audio.mood(0); world.marksOn = true; staged = []; stagedState = S(); pick = sel = null; lens = null;
-    world.sync(S()); map.passMonth(START.m + S().month, 0); shownRes = {}; buildHud(); if (intro) { Q("hand").classList.add("deal"); setTimeout(() => Q("hand")?.classList.remove("deal"), 1200); map.flyTo(...map.home, map.homeDist, 900); audio.play("commit"); }
+    world.sync(S()); map.passMonth(START.m + S().month, 0); shownRes = {}; drawn = null; buildHud(); if (intro) { Q("hand").classList.add("deal"); setTimeout(() => Q("hand")?.classList.remove("deal"), 1200); map.flyTo(...map.home, map.homeDist, 900); audio.play("commit"); }
     for (const [k, on] of [["fn:lens", F("lens")], ["fn:borrow", F("borrow")], ["fn:agg", F("agg")], ["fn:recruit", F("recruit")], ["fn:main", F("main")], ["fn:replan", F("replan")]]) if (on) seen.add(k);
     render(); setTimeout(() => S()?.phase === "run" && coach.entered(), intro ? 950 : 300);
   }
@@ -113,7 +113,14 @@ export async function createApp(map, data) {
     if (bad >= 0) { staged = staged.slice(0, bad); return restage(); }
     stagedState = r.state;
   }
-  function render() { if (!hud) return; renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.showPlan(staged.map(planOf).filter((a) => a.cardId)); world.buildMarks(S(), { fresh }); coach.refresh(); coach.noticeNew(); }
+  // 달이 지난 직후에는 고칠 것이 한꺼번에 몰린다. 한 장에 하나씩 나눠 그려 화면이 멈칫하지 않게 한다(SCN-11). 화면이 안 보이면 그리는 때가 오지 않으므로 50ms 까지만 기다린다
+  const nextFrame = () => Promise.race([new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))), wait(50)]);
+  let drawn = null;                                                          // 마지막으로 그린 판 — 그 뒤로 바뀐 것이 없으면 다시 그리지 않는다
+  async function renderSoft() {
+    drawn = S();
+    for (const f of [() => { renderRes(); renderLens(); }, renderFeed, () => { renderHand(); renderStage(); }, () => { paint(); world.showPlan(staged.map(planOf).filter((a) => a.cardId)); }, () => { world.buildMarks(S(), { fresh }); coach.refresh(); coach.noticeNew(); }]) { if (!hud) return; f(); await nextFrame(); }
+  }
+  function render() { if (!hud) return; drawn = S(); renderRes(); renderLens(); renderFeed(); renderHand(); renderStage(); paint(); world.showPlan(staged.map(planOf).filter((a) => a.cardId)); world.buildMarks(S(), { fresh }); coach.refresh(); coach.noticeNew(); }
 
   function goalView(g, st = S()) {
     const v = E.taskNum(coef, g.v);
@@ -268,17 +275,18 @@ export async function createApp(map, data) {
   const st0 = () => S().deck;
   function renderHand() {
     const only = SEC[lens] && !pick ? st0().filter((id) => card(id).w?.[lens] > 0 || card(id).effect?.sectors?.includes(lens)) : [], show = only.length ? only : st0(); // 부문 렌즈를 켜면 그 부문 카드만 펼친다(SCN-03)
-    const H = Q("hand"), st = S(), n = show.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...show].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef); H.innerHTML = "";
+    const H = Q("hand"), st = S(), n = show.length, rank = (id) => { const c = card(id); return (c.kind === "build" ? 0 : c.kind === "landmark" ? 100 : c.kind === "recruit" ? 200 : 300) + ORDER.indexOf(mainOf(c)) * 5 + "SMLU".indexOf((c.tier ?? "S")[0]); }, ids = [...show].sort((a, b) => rank(a) - rank(b)), av = E.available(stagedState, coef), had = new Map([...H.children].map((e) => [e.dataset.id, e]));
     const flat = innerHeight <= 500, small = flat || innerWidth <= 700, cw = small ? 72 : 98, room = innerWidth - (flat ? 212 : small ? 16 : 288), gap = Math.min(cw * 1.04, (room - cw) / Math.max(1, n - 1)), mid = flat ? (innerWidth - 196) / 2 : small ? innerWidth / 2 : Math.min(innerWidth / 2, innerWidth - 252 - ((n - 1) * gap + cw) / 2);
     H.style.setProperty("--cw", cw + "px"); const roll = small ? n > 5 : gap < cw * 0.42, at = H.scrollLeft; H.classList.toggle("scroll", roll); H.classList.toggle("tight", !small && gap < cw * 0.8); // 휴대폰·좁은 태블릿에서는 부채꼴 대신 옆으로 민다(이름이 안 보일 만큼 겹치면)
     H.onwheel = roll ? (e) => { H.scrollLeft += e.deltaY || e.deltaX; e.preventDefault(); } : null;
     ids.forEach((id, i) => {
       const c = card(id), t = n > 1 ? i / (n - 1) - 0.5 : 0, ok = sel && !pick ? c.tier && world.empties(stagedState, sel, c).length && (c.kind === "build" || c.kind === "landmark") : false;
       const cost = c.cost == null ? 0 : c.cost * 0.7, done = c.kind === "policy" && stagedState.policies[id];
-      const e = cardEl(c, { st, coef, fresh: fresh("card:" + id), poor: cost > av, cls: `${pick?.id === id ? "pick" : pick ? "off" : ""} ${ok ? "glow" : ""} ${done ? "used" : ""}` });
+      const e = reuseCard(had.get(id), c, { st, coef, fresh: fresh("card:" + id), poor: cost > av, cls: `${pick?.id === id ? "pick" : pick ? "off" : ""} ${ok ? "glow" : ""} ${done ? "used" : ""}` });
       e.style.setProperty("--r", `${t * Math.min(16, n)}deg`); e.style.setProperty("--dy", `${t * t * 46}px`); e.style.left = `calc(${mid}px + ${(i - (n - 1) / 2) * gap}px)`; e.style.zIndex = i; e.style.setProperty("--i", i);
-      e.title = cardDesc(c); e.onclick = (ev) => { ev.stopPropagation(); pickCard(id); }; e.onpointerenter = () => audio.play("hover"); H.append(e);
+      e.title = cardDesc(c); e.onclick = (ev) => { ev.stopPropagation(); pickCard(id); }; e.onpointerenter = () => audio.play("hover"); if (H.children[i] !== e) H.insertBefore(e, H.children[i] ?? null);
     });
+    while (H.children.length > n) H.lastElementChild.remove();
     if (roll) H.scrollLeft = at;
   }
   function pickCard(id) {
@@ -407,7 +415,7 @@ export async function createApp(map, data) {
       staged.push(a); restage(); if (!staged.includes(a)) { toast("넣을 수 없다", "warn"); return; }
       const p = a.blockId && map.screenOf(world.place(ghostOf(a)).cx, world.place(ghostOf(a)).cn, 6); audio.play("drop");
       if (p) { fly(vp.querySelector(".hart"), p, () => { fx.dust(p[0], p[1], 14); fx.sparkle(p[0], p[1], "#ffcf4a", 16); }); }
-      const again = a.type === "build" ? pick.id : null; cancelPick(false); render(); if (again) hud.querySelector(`.hand .card[data-id="${again}"]`)?.classList.add("just");
+      const again = a.type === "build" ? pick.id : null; cancelPick(false); render(); const back = again && hud.querySelector(`.hand .card[data-id="${again}"]`); if (back) { back.classList.remove("just"); void back.offsetWidth; back.classList.add("just"); }
     });
   }
 
@@ -460,6 +468,7 @@ export async function createApp(map, data) {
     if (staged.length) { toast("이번 계획을 확정하거나 뺀다", "warn"); Q("stage").classList.add("nudge"); setTimeout(() => Q("stage")?.classList.remove("nudge"), 500); audio.play("warn"); return; }
     if (S().recruits.some((c) => c.st === "won") && !advance.asked) { advance.asked = true; toast("유치한 기업이 자리를 기다린다", "hand"); return; }
     advance.asked = false; busy = true; coach.refresh(); lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy"); world.showPlan([]); paint();
+    await nextFrame(); if (!hud) return void (busy = false);                          // 누른 것이 먼저 보이고 나서 셈한다(분기 끝 달은 핀볼까지 셈해 무겁다)
     const m0 = S().month, months = advanceMonths(run, how), v = SPEEDS[speed]; saveRun(run); restage();
     const all = months.flatMap((r) => r.stops); lastStops = all; let done = 0;
     for (const r of months) { // 지나가는 달: 달마다 공사가 올라가고 완공이 터진다
@@ -472,7 +481,7 @@ export async function createApp(map, data) {
     await lookBack(); busy = false; hud.classList.remove("busy"); const n = S().month - m0, note = all.filter((x) => x.kind === "noticeClose"), cancel = all.filter((x) => x.kind === "cancel").length, stall = all.filter((x) => x.kind === "stall").length;
     toast([`${n}개월 지남`, done && `완공 ${done}`, stall && `공사 중단 ${stall}`, cancel && `해지 ${cancel}`, ...note.map((x) => (x.met ? `국비 +${fmt(x.amount)}` : "국비 놓침"))].filter(Boolean).join(" · "), stall || cancel ? "warn" : "time");
     if (note.some((x) => x.met)) { fx.coins(innerWidth / 2, innerHeight * 0.35, 80); audio.play("coin"); }
-    telling = true; render(); await after(all);                                     // 연출을 다 본 뒤에 도움말 — 집적이 터지는 화면 위로 설명 창이 겹치지 않게
+    telling = true; await renderSoft(); if (!hud) return; await after(all);                                     // 연출을 다 본 뒤에 도움말 — 집적이 터지는 화면 위로 설명 창이 겹치지 않게
     if (hud && S().phase === "run") { coach.refresh(); coach.noticeNew(); }
   }
   // 멈춘 까닭을 하나씩 보여 주고 고르게 한다(RUN-07)
@@ -493,14 +502,14 @@ export async function createApp(map, data) {
     } finally { telling = false; }
     if (S().phase === "yearEnd") return yearEnd();
     if (S().phase === "ended") return ended();
-    render();
+    if (stops.length || drawn !== S()) render(); else { coach.refresh(); coach.noticeNew(); }
   }
   const cardShort = (c) => `${card(c.cardId).name.replace(/ (유치|이전)$/, "")} ${String(c.no).padStart(2, "0")}`; // 실제 상호를 쓰지 않는다(BLK-08)
   async function pinball(title) {
     if (!E.board(S(), E.ctxOf(S())).pins.length) { step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops: [] }] }); saveRun(run); restage(); return; } // 핀이 될 건물이 아직 없으면 판을 열지 않는다
     await wait(300); fx.clear(); ui.querySelector(".toast")?.remove(); // 완공 연출을 보고 나서
     met("mini:pinball"); await coach.hint("pinball"); audio.mood(2); hud?.classList.add("away");
-    const drops = await playPinball({ state: S(), data, fx, audio, title }); audio.mood(0); hud?.classList.remove("away");
+    const cover = setTimeout(() => (map.app.covered = true), 500), drops = await playPinball({ state: S(), data, fx, audio, title }).finally(() => { clearTimeout(cover); map.app.covered = false; map.touch(200); }); audio.mood(0); hud?.classList.remove("away");
     step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops }] }); saveRun(run); restage();
   }
   async function chance(c) {

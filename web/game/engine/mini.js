@@ -62,6 +62,19 @@ export function runBall(coef, bd, seed, key, drop) {
   let x = Math.max(0.06, Math.min(0.94, drop)), y = 0, vx = 0, vy = 0.004, chips = 0, mult = 1, nh = 0, last = null;
   const path = [x, y], hits = [];
   const jit = () => (rng(seed, "mini", ...key, nh) - 0.5) * 2 * P.jitter;
+  const touch = (ox, oy, r, power) => {
+    const dx = x - ox, dy = y - oy, d = Math.sqrt(dx * dx + dy * dy);
+    if (d >= r + BALL_R || d < 1e-9) return false;
+    let nx = dx / d, ny = dy / d;
+    nx += jit() ; const nl = Math.sqrt(nx * nx + ny * ny); nx /= nl; ny /= nl;
+    const vn = vx * nx + vy * ny;
+    if (vn < 0) { vx -= (1 + power) * vn * nx; vy -= (1 + power) * vn * ny; }
+    const out = Math.sqrt(vx * vx + vy * vy), min = 0.008;
+    if (out < min) { vx += nx * min; vy += ny * min; }
+    x = ox + (dx / d) * (r + BALL_R + 1e-4); y = oy + (dy / d) * (r + BALL_R + 1e-4);
+    nh++;
+    return true;
+  };
   for (let t = 1; t <= MAX_STEPS && y < bd.L; t++) {
     vy += P.pull;
     const sp = Math.sqrt(vx * vx + vy * vy);
@@ -72,21 +85,8 @@ export function runBall(coef, bd, seed, key, drop) {
       if (x < BALL_R) { x = BALL_R; vx = Math.abs(vx) * P.bounce; }
       if (x > 1 - BALL_R) { x = 1 - BALL_R; vx = -Math.abs(vx) * P.bounce; }
       if (y < 0) { y = 0; vy = Math.abs(vy) * P.bounce; }
-      const touch = (ox, oy, r, power) => {
-        const dx = x - ox, dy = y - oy, d = Math.sqrt(dx * dx + dy * dy);
-        if (d >= r + BALL_R || d < 1e-9) return false;
-        let nx = dx / d, ny = dy / d;
-        nx += jit() ; const nl = Math.sqrt(nx * nx + ny * ny); nx /= nl; ny /= nl;
-        const vn = vx * nx + vy * ny;
-        if (vn < 0) { vx -= (1 + power) * vn * nx; vy -= (1 + power) * vn * ny; }
-        const out = Math.sqrt(vx * vx + vy * vy), min = 0.008;
-        if (out < min) { vx += nx * min; vy += ny * min; }
-        x = ox + (dx / d) * (r + BALL_R + 1e-4); y = oy + (dy / d) * (r + BALL_R + 1e-4);
-        nh++;
-        return true;
-      };
       for (let i = 0; i < bd.pins.length; i++) {
-        const p = bd.pins[i];
+        const p = bd.pins[i]; if (Math.abs(y - p.y) > p.r + BALL_R) continue;      // 위아래로 먼 핀은 닿을 수 없다 — 셈만 건너뛸 뿐 결과는 같다
         if (!touch(p.x, p.y, p.r, p.kind === "kick" ? P.kick : P.bounce)) continue;
         if (last === i && hits.length && t - hits[hits.length - 1].t < 6) continue; // 붙어서 구르는 동안은 한 번으로 센다
         last = i;
@@ -95,7 +95,7 @@ export function runBall(coef, bd, seed, key, drop) {
         else chips += pegChip;
         hits.push({ t, pin: i, kind: p.kind, chips, mult });
       }
-      for (let i = 0; i < bd.pegs.length; i++) if (touch(bd.pegs[i].x, bd.pegs[i].y, PEG_R, P.bounce)) { chips += pegChip; last = null; hits.push({ t, peg: i, kind: "peg", chips, mult }); }
+      for (let i = 0; i < bd.pegs.length; i++) if (Math.abs(y - bd.pegs[i].y) <= PEG_R + BALL_R && touch(bd.pegs[i].x, bd.pegs[i].y, PEG_R, P.bounce)) { chips += pegChip; last = null; hits.push({ t, peg: i, kind: "peg", chips, mult }); }
     }
     path.push(x, y);
   }

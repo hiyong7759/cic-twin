@@ -14,9 +14,12 @@ const VIEW_Y0 = -50, VIEW_Y1 = 600;
 
 /** 조각 목록(index.tiles)을 읽어 관리자를 만든다. getSelected: 지금 선택한 건물 번호(없으면 null) */
 // onData: 조각 하나의 건물을 불러온 뒤 부르는 알림(/sim 이 숨긴 건물·색을 다시 건다, SCN-07). 없어도 된다
-export function createTiles({ index, camera, forest, terrain, bld, getSelected, patch, onData }) {
+// soft: 참을 돌려주면 건물을 조금씩 나눠 만든다(놀이 중에 멈칫하지 않게, SCN-11). 없으면 한 번에 — 지도 뷰어와 첫 화면은 빨리 다 뜨는 쪽이 낫다. hold: 참인 동안 나눠 만들기를 쉰다
+export function createTiles({ index, camera, forest, terrain, bld, getSelected, patch, onData, soft, hold }) {
   const { terrainGroup, waterGroup, siteGroup, bridgeGroup, loadGroundTex, groundMaterial, terrainGeometry, addWater, addSites, addBridges } = terrain;
-  const { B, idToB, pickables, bgroup, addBuildings } = bld;
+  const { B, idToB, pickables, bgroup, addBuildings, addBuildingsSoft } = bld;
+  let line = Promise.resolve();                // 나눠 만들 때는 조각을 한 줄로 세운다(여럿이 한꺼번에 하면 나눈 보람이 없다)
+  const make = (list) => (soft?.() ? (line = line.catch(() => {}).then(() => addBuildingsSoft(list, hold))) : addBuildings(list));
 
   const all = index.tiles.map((m) => ({ m, key: `${m.tx}_${m.ty}`, x0: m.rect[0], x1: m.rect[1], z0: -m.rect[3], z1: -m.rect[2],
     hb: null, gl: -1, gLoading: false, gFail: -1e9, gMesh: null, data: 0, dFail: -1e9, dataP: null, bg: null, bgL: null, water: null, roads: [], walks: [], roadsL: [], walksL: [] }));
@@ -52,9 +55,9 @@ export function createTiles({ index, camera, forest, terrain, bld, getSelected, 
     T.data = 1; pending++;
     T.dataP = Promise.all([fetch(`./data/tiles/t_${T.key}.json`).then((r) => r.json()), forest.off ? null : bin(`./data/tiles/r_${T.key}.bin`),   // 나무를 끈 화면(/sim)은 나무 자료를 받지 않는다
         T.m.ntl && !forest.off ? bin(`./data/tiles/rl_${T.key}.bin`) : null])
-      .then(([d, tb, tl]) => {
+      .then(async ([d, tb, tl]) => {
         if (patch) for (const b of d.buildings) patch(b);                // 현장 입력 반영(onsite.js): 그리기 전에 업장 목록을 고친다
-        T.bg = addBuildings(d.buildings.filter((b) => !b.lk)); T.bgL = addBuildings(d.buildings.filter((b) => b.lk));   // 연결부(나들목 주변) 전용 건물은 따로 묶어 둔다 — 범위를 줄이면 이 묶음을 빼면 된다
+        const a = make(d.buildings.filter((b) => !b.lk)), z = make(d.buildings.filter((b) => b.lk)); T.bg = await a; T.bgL = await z;   // 연결부(나들목 주변) 전용 건물은 따로 묶어 둔다 — 범위를 줄이면 이 묶음을 빼면 된다
         T.site = addSites(d.sites || []); T.bridge = addBridges(d.bridges || []); T.water = addWater(d.water); T.roads = d.roads; T.walks = d.walks; T.roadsL = d.roadsL; T.walksL = d.walksL;
         if (tb) forest.addTile(T.key, new Float32Array(tb));
         if (tl) forest.addTile(T.key + "L", new Float32Array(tl));
