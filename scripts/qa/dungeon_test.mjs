@@ -1,13 +1,14 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, hurtRunner, ultLeft, reachable, npcSpots } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, hurtRunner, ultLeft, reachable, npcSpots, hitFx, skillCd } from '../../web/dungeon/engine/game.js';
 import { TRAIT_ATTR, TRAIT_RESIST, PEN_TREE } from '../../web/dungeon/engine/data.js';
 import { isRush, doorFront, atDoor, fitOf, fitRatio, chipFit, rushPlan, rushEdge, rushLeft, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { MOVES, movesOpen } from '../../web/dungeon/engine/moves.js';
 import { dodge } from '../dungeon/dodge.mjs';
 import { penPoints } from '../../web/dungeon/engine/pen.js';
 import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
+import { SETS } from '../../web/dungeon/engine/bossmoves.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
@@ -647,7 +648,7 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
     r = advance(r, idle(200), ctx); ok(r.run.phase === 'go' && r.run.time === 0, '다가가지 않으면 깨어나지 않고 시간도 재지 않음');
     let hit = structuredClone(r); bossOf(hit).hp -= 1; hit = advance(hit, idle(1), ctx); ok(hit.run.phase === 'fight', '멀리서 먼저 때려도 깨어남');
     r = structuredClone(r); r.runner.y = BOSS_ROOM.boss[1] - 6; r = advance(r, idle(2), ctx); ok(r.run.phase === 'fight' && bossOf(r).mode !== 'idle', '가까이 가면 깨어남');
-    r = structuredClone(r); { const m = bossOf(r); m.hp = 0.001; m.pats = []; r.runner.x = m.x; r.runner.y = m.y - m.r - 1; r.runner.hp = 1e9; }
+    r = structuredClone(r); { const m = bossOf(r); m.hp = 0.001; m.phase = 2; r.runner.x = m.x; r.runner.y = m.y - m.r - 1; r.runner.hp = 1e9; }
     for (let i = 0; i < 400 && r.run.phase !== 'loot'; i++) { const m = bossOf(r); r = advance(r, [{ x: 0, y: 0, ax: m?.x || 0, ay: m?.y || 0, auto: true, cast: '기본 공격' }], ctx); }
     ok(r.run.phase === 'loot' && !r.cb.mobs.length && !r.run.opened, '체력을 다 깎고 곁에 서면 봉인되고 상자가 남음');
     r = structuredClone(r); [r.runner.x, r.runner.y] = [BOSS_ROOM.box[0], BOSS_ROOM.box[1] - 1.5]; const w = step(r, { t: 'box' }, ctx), rw = w.run.reward;
@@ -661,14 +662,32 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   // 과열 용광로: 두 번 변신, 공장일 때만 바깥 바닥이 아픔
   { let s = structuredClone(step(begin(5), { t: 'quick', tier: 1, boss: 'furnace' }, ctx)); ok(isBoss(s) && s.run.boss === 'furnace' && s.run.attr === '열', '바로 입장으로 고른 보스가 나옴');
     s.run.phase = 'fight'; const m = bossOf(s); m.mode = 'chase'; m.hp = m.max * 0.45; [s.runner.x, s.runner.y] = [0, -BOSS_ROOM.h / 2 + 1]; s.runner.hp = 1e6; s = structuredClone(advance(s, idle(1), ctx)); ok(bossOf(s).phase === 2 && bossEdge(s, ctx) === coef['bos.edge_m'], '체력 절반에서 공장이 되고 바깥 바닥이 달아오름');
-    bossOf(s).pats = []; s = advance(s, idle(Math.round(0.9 / ctx.dt)), ctx); const h0 = s.run.took?.['위험한 바닥'] || 0; s = advance(s, idle(Math.round(2 / ctx.dt)), ctx); ok(!h0 && s.run.took['위험한 바닥'] > 0, '붉게 보인 뒤에야 아픔');
-    s = structuredClone(s); bossOf(s).hp = bossOf(s).max * 0.2; s = advance(s, idle(1), ctx); ok(bossOf(s).phase === 3 && bossEdge(s, ctx) === 0, '작아지면 바닥이 식음');
+    s = advance(s, idle(Math.round(0.9 / ctx.dt)), ctx); const h0 = s.run.took?.['위험한 바닥'] || 0; s = advance(s, idle(Math.round(2 / ctx.dt)), ctx); ok(!h0 && s.run.took['위험한 바닥'] > 0, '붉게 보인 뒤에야 아픔');
+    s = structuredClone(s); bossOf(s).mode = 'chase'; bossOf(s).hp = bossOf(s).max * 0.2; s = advance(s, idle(1), ctx); ok(bossOf(s).phase === 3 && bossEdge(s, ctx) === 0, '작아지면 바닥이 식음');
     s = structuredClone(s); s.runner.hp = 0.001; s.runner.roll = 0; hurtRunner(s, ctx, 50, null, '보스'); for (let i = 0; i < 5 && !s.run.dead; i++) s = advance(s, idle(1), ctx); ok(s.run.dead, '쓰러짐');
     const c = s.credit; s = step(s, { t: 'restart' }, ctx); ok(!s.run.dead && s.run.phase === 'go' && bossOf(s).hp === bossOf(s).max && s.runner.hp === maxHp(s, ctx) && s.credit === c, '바로 다시: 보스도 러너도 체력 가득, 잃은 것 없음');
     s = step(s, { t: 'leave' }, ctx); ok(s.mode === 'field', '도시로 나갈 수 있음'); }
-  { // 곁에서 때리는 것도 먼저 바닥에 보인다(BOS-03)
-    let s = structuredClone(step(begin(5), { t: 'quick', tier: 1, boss: 'dragon' }, ctx)); s.run.phase = 'fight'; const m = bossOf(s); m.mode = 'chase'; m.pats = []; m.cd = 0; [s.runner.x, s.runner.y] = [m.x, m.y - m.r - 1]; const h = s.runner.hp; s = advance(s, idle(3), ctx); ok(s.cb.tele.length === 1 && s.runner.hp === h, '곁에서 때리기 전에 붉은 원이 보임');
-    s = advance(s, idle(Math.round(1.2 * coef['cbt.telegraph_s'] / ctx.dt)), ctx); ok(s.runner.hp < h, '원 안에 서 있으면 맞음'); }
+  // 몰아치고 지친다·변신하는 동안 싸움이 멈춘다(BOS-06·07)
+  const bout = (boss, phase = 1) => { const s = structuredClone(step(begin(5), { t: 'quick', tier: 1, boss }, ctx)); s.run.phase = 'fight'; const m = bossOf(s); m.mode = 'chase'; m.phase = phase; [s.runner.x, s.runner.y] = [0, -5]; s.runner.hp = 1e6; return s; };
+  for (const [b, sets] of Object.entries(SETS)) sets.forEach((L, k) => { let s = bout(b, k + 1), rest = 0, acts = new Set(), blind = 0; for (let i = 0; i < 45 / ctx.dt; i++) { const n = s.cb.tele.length + s.cb.shots.length, h = s.run.took?.['보스의 돌진'] || 0; s = advance(s, idle(1), ctx); rest += s.fx.some((f) => f.k === 'bossOpen'); for (const f of s.fx) { if (f.k === 'pattern') acts.add(f.p); if (f.k === 'hurt' && !n && f.src !== '위험한 바닥' && f.src !== '보스의 돌진') blind++; } }
+    ok(rest >= 2 && L.every((a) => acts.has(a)) && !blind, `${b} ${k + 1}단계: 45초에 ${rest}번 지치고 공격 ${acts.size}가지가 모두 나오며, 예고 없이 맞는 일이 없음`); });
+  { let s = bout('dragon'), m = bossOf(s); m.hp = m.max * 0.51; s.cb.shots.push({ x: 9, y: 9, vx: 0, vy: 1, r: 0.4, dmg: 1, t: 99 }); hitFx(s, ctx, '기본 공격', m, m.max * 9, null); const kept = m.hp; s = structuredClone(advance(s, idle(1), ctx)); m = bossOf(s);
+    ok(kept === m.max * 0.5 && m.mode === 'shift' && m.phase === 2 && s.fx.some((f) => f.k === 'shift') && !s.cb.shots.length, '아무리 세게 때려도 변신을 건너뛰지 않고, 변신하면 탄이 사라짐');
+    const h = m.hp; hitFx(s, ctx, '기본 공격', m, 999, null); ok(m.hp === h, '변신하는 동안은 다치지 않음'); let n = 0, warned = false; while (bossOf(s).mode === 'shift' && n++ < 200) { warned ||= s.cb.tele.length > 0; s = advance(s, idle(1), ctx); } ok(Math.abs(n * ctx.dt - coef['bos.shift_s']) < 0.2 && warned, `변신은 ${(n * ctx.dt).toFixed(1)}초, 끝에 둘레가 터질 것을 먼저 보임`); }
+}
+// ───────── 간발의 회피와 과부하(EDG) ─────────
+{
+  const roll = { x: 1, y: 0, ax: 1, ay: 0, auto: true, dodge: true }, base = () => { const s = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); const m = makeMob(s, ctx, '추격', 1, null, 3, 0, {}); m.mode = 'windup'; m.timer = 30; m.act = '할퀴기'; m.hp = m.max = 1e6; s.cb.mobs = [m]; s.runner.x = s.runner.y = 0; return s; };
+  const put = (s, t) => { s.cb.tele = [{ id: 1, kind: 'circle', x: 0, y: 0, r: 2, t, T: 20, dmg: 10, src: s.cb.mobs[0].id }]; return s; }, w = Math.round(coef['edg.window_s'] / ctx.dt);
+  let s = structuredClone(advance(put(base(), w - 1), [roll], ctx)); ok(s.fx.some((f) => f.k === 'edge') && s.run.slow > 0 && s.run.rage >= coef['edg.gain_edge'] && s.cb.mobs[0].mode === 'tired' && s.cb.mobs[0].hp < 1e6 && !s.cb.tele.length, '맞기 직전에 구르면 느려지고 반격이 터지고 하던 공격이 끊김');
+  { const t0 = s.run.time, x0 = s.runner.x, q = advance(s, Array(20).fill({ x: 0, y: 1, ax: 0, ay: 9, auto: false }), ctx); ok(q.run.time - t0 <= 6 && Math.hypot(q.runner.x - x0, q.runner.y) > 3, `느려진 1초 동안 남은 시간은 ${((q.run.time - t0) * ctx.dt).toFixed(2)}초만 가고 러너는 제 속도`); }
+  let e = advance(put(base(), w + 8), [roll], ctx); ok(!e.fx.some((f) => f.k === 'edge') && !(e.run.slow > 0), '너무 일찍 구르면 간발이 아님'); e = advance(e, [...Array(8).fill({ x: 0, y: 0, ax: 1, ay: 0 }), roll], ctx); ok(e.runner.roll === 0, '그때는 바로 다시 구를 수 없음');
+  s = base(); s.run.rage = 99; let z = advance(s, [{ x: 0, y: 0, ax: 1, ay: 0, burst: true }], ctx); ok(!(z.run.over > 0), '덜 차면 과부하가 나가지 않음');
+  s = base(); s.run.rage = 100; s.equipped = []; const cd = skillCd(s, ctx, '기본 공격'); s.cb.shots = [{ x: 3, y: 3, vx: 0, vy: 0.1, r: 0.4, dmg: 1, t: 99 }]; z = advance(s, [{ x: 0, y: 0, ax: 1, ay: 0, burst: true }], ctx); ok(z.run.over > 0 && z.run.rage === 0 && !z.cb.shots.length && z.cb.mobs[0].hp < 1e6 && skillCd(z, ctx, '기본 공격') < cd * 0.5, '가득 차면 둘레가 터지고 탄이 사라지고 공격이 빨라짐');
+  z = advance(z, Array(Math.ceil(coef['edg.over_s'] / ctx.dt) + 1).fill({ x: 0, y: 0, ax: 1, ay: 0 }), ctx); ok(!(z.run.over > 0) && skillCd(z, ctx, '기본 공격') === cd, '시간이 지나면 제자리로');
+}
+{
+  const idle = (n) => Array(n).fill({ x: 0, y: 0 });
   { const run = () => JSON.stringify(advance(step(begin(9), { t: 'quick', tier: 2, boss: 'furnace' }, ctx), Array.from({ length: 1200 }, (_, i) => ({ x: Math.sign((i % 80) - 40) * 0.6, y: i < 100 ? 1 : 0, auto: true, cast: '기본 공격' })), ctx)); ok(run() === run(), '보스전도 같은 seed·입력이면 같은 결과'); }
 }
 if (fail) process.exit(1);

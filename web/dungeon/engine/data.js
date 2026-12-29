@@ -42,7 +42,7 @@ export const RIFT_LAYOUT = { first: 0.2, last: 0.78, band: 0.06, detour: 24, eli
 // 싸움터 건물 이름(CTY-08)과 90초 폭주에서 30초마다 섞이는 몹(RSH-02). 처음은 가까이 오는 몹만, 뒤로 갈수록 쏘고 달려드는 몹이 섞인다
 export const PLACE_NAME = { rush: '90초 폭주', boss: '보스전' };
 // 보스 둘(BOS-01). 속성과 성질은 싸움과 첫 칩에 쓴다: 간판 용은 상가(네온 시장), 과열 용광로는 공장(기계 구역)의 것(RFT-06)
-export const BOSSES = { dragon: { name: '간판 용', attr: '전기', trait: '쇠 몸' }, furnace: { name: '과열 용광로', attr: '열', trait: '냉각 약함' } };
+export const BOSSES = { dragon: { name: '간판 용', attr: '전기', trait: '쇠 몸', turn: [['거리를 삼킨 용', '더 크고, 더 오래 몰아친다']] }, furnace: { name: '과열 용광로', attr: '열', trait: '냉각 약함', turn: [['움직이는 공장', '제자리에서 불줄기를 돌린다. 바깥쪽 바닥이 달아오른다'], ['벌거벗은 노심', '작고 빨라졌다. 연달아 들이받는다']] } };   // turn = 변신할 때 크게 뜨는 이름과 달라지는 것(BOS-07). 임시 글
 export const BOSS_IDS = Object.keys(BOSSES);
 // 그 장소를 보는 시점(FLD-10): 'top' = 위에서(사방에서 많은 적이 몰려오는 곳), 'chase' = 뒤따라가기(그 밖). 건물에 들어갔다고 바뀌는 것이 아니라 장소의 컨셉으로 정한다
 // (사용자 2026-12-23 "컨셉에 따라서 바뀌는 게 어떨까 … 많이 잡아야 되는 그런 장소에서는 탑뷰로 바뀌고, 아닌 곳에서는 굳이 바뀔 필요 없지 않나?"). 새 장소를 만들면 여기에 적는다

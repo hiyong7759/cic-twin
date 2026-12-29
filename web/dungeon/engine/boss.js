@@ -6,6 +6,8 @@
 import { rng, len } from './core.js';
 import * as D from './data.js';
 import { hurtRunner, note, standUp, maxHp, clearGroup, dropItem, fillRoad, makeBoss, sec, tw } from './game.js';
+import { edgeReset } from './edge.js';
+import { SETS } from './bossmoves.js';
 import { isRush, spotsOf, fitRatio, roomPlan, doorFront, RUSH_ROOM } from './rush.js';
 
 export const isBoss = (s) => s.mode === 'rift' && s.run?.kind === 'boss';
@@ -50,8 +52,8 @@ export function startBossRun(s, ctx, p) {
 export function restartBoss(s, ctx) {        // 바로 다시: 보스는 체력을 모두 되찾고 안쪽에서 기다린다
   const C = ctx.C, run = s.run; s.ground = s.ground.filter((d) => d.where !== 'rift');
   Object.assign(run, { phase: 'go', time: 0, seals: 0, grown: {}, cards: null, opened: false, hot: 0, startT: s.t, atBoss: false });
-  standUp(s, ctx, ...BOSS_ROOM.from); s.runner.fx = 0; s.runner.fy = 1;
-  const m = makeBoss(s, ctx, ...BOSS_ROOM.boss, run.boss === 'furnace'); m.hp = m.max = m.max * C['bos.hp'][run.tier - 1]; m.dmg *= C['bos.dmg'][run.tier - 1]; m.mode = 'idle';
+  edgeReset(s); standUp(s, ctx, ...BOSS_ROOM.from); s.runner.fx = 0; s.runner.fy = 1;
+  const m = makeBoss(s, ctx, ...BOSS_ROOM.boss, run.boss === 'furnace'); m.hp = m.max = m.max * C['bos.hp'][run.tier - 1]; m.dmg *= C['bos.dmg'][run.tier - 1]; m.mode = 'idle'; m.pats = SETS[run.boss][0];
   s.cb.mobs.push(m);
 }
 // 과열 용광로가 공장인 동안 바깥 바닥이 달아오른다: 먼저 붉게 보이고 cbt.telegraph_s 뒤부터 아프다
