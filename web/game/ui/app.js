@@ -321,11 +321,12 @@ export async function createApp(map, data) {
   const ghostOf = (a) => ({ ...a, cardId: pick.id });
   function makeHeat() {
     heat = new Map(); const c = card(pick.id), ctx = E.ctxOf(stagedState), list = [];
-    for (const b of data.blocks) { const a = actionAt(b); if (!a) continue; const p = E.preview(stagedState, a), m = p.scoreParts?.synergy ?? 1; heat.set(b.id, m); list.push([m, p.score ?? 0, b, p.ok]); }
+    for (const b of data.blocks) { const a = actionAt(b); if (!a) continue; const p = E.preview(stagedState, a), m = p.scoreParts?.synergy ?? 1; heat.set(b.id, m); list.push([m, p.score ?? 0, b, p.ok, p.reasons?.[0]]); }
     const best = list.filter((x) => x[0] > 1.02 && x[3]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, 5);
     const top = bestBlock(); if (top && !best.some((x) => x[2] === top)) best.push([heat.get(top.id), 0, top]);
     world.buildTags(best.map(([m, , b]) => ({ blockId: b.id, at: siteOf(b), html: `${ic("star")}${b === top ? "추천 " : ""}${m > 1.02 ? `×${m.toFixed(1)}` : ""}`, cls: b === top ? "good top" : "good" })));
-    const hint = Q("hint"); hint.innerHTML = heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.toggle("hidden", profile.help !== false && heat.size > 0); // 도우미가 같은 말을 하면 겹치지 않게 뺀다
+    const why = list.length && !list.some((x) => x[3]) ? list[0][4] : null; // 어디에도 못 지으면 추천이 뜨지 않으니 까닭을 바로 말한다
+    const hint = Q("hint"); hint.innerHTML = why ? `<b>${cardName(c)}</b> ${why}` : heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.toggle("hidden", profile.help !== false && heat.size > 0); // 도우미가 같은 말을 하면 겹치지 않게 뺀다
   }
   /** 이 블록을 고르면 실제로 서는 자리 */
   const siteOf = (b) => { const a = actionAt(b); if (!a) return b.centroid; const s = world.place(ghostOf(a)); return [s.cx, s.cn]; };

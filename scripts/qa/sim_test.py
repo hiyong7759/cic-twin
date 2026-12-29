@@ -28,7 +28,7 @@ if PART is None:                      # 토막을 둘씩 나란히 돌리고 결
         for p, r in run:
             print(f"── {p}\n" + r.communicate()[0], end="")
             if r.returncode: bad.append(p)
-    sys.exit("실패한 토막: " + ", ".join(bad) if bad else 0)
+    print(f"묶음 {sum(map(len, parts))}개 가운데 통과 {sum(map(len, parts)) - len(bad)}개"); sys.exit("실패한 토막: " + ", ".join(bad) if bad else 0)
 
 FIND = """(id) => { const S = window.__sim, W = innerWidth, H = innerHeight, left = W < 700 ? 60 : 160, right = W < 700 ? 60 : 340;
   for (const b of S.placeable(id)) { const p = S.blockScreen(b); if (!p) continue;
@@ -420,8 +420,10 @@ def flat(p):
     b, pg = resume(p, "y1", W, H, has_touch=True, is_mobile=True); pg.wait_for_timeout(500)
     hid = pg.evaluate("[...document.querySelectorAll('.lensb, .rbtn, .adv')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((e) => e.title || e.textContent)"); need(not hid, f"SCN-09 눕혀도 단추를 다 누를 수 있다 {hid}")
     js(pg, '.lensb[data-l="money"]'); pg.wait_for_timeout(300); need(pg.locator(".lenspanel").bounding_box()["height"] > 250 and not out(".lenspanel"), "SCN-04 눕혀도 렌즈 설명이 보인다"); js(pg, '.lensb[data-l="money"]')
-    js(pg, '.hand .card[data-id="villa"], .hand .card.k-build'); pg.wait_for_timeout(900); at = pg.evaluate("__sim.blockScreen(__sim.bestBlock().id)")
-    road = pg.evaluate("""([x0, y0]) => { const m = __sim.map, id = m.blockAt(x0, y0)?.id; for (let k = 0; k < 24; k++) for (let r = 4; r < 160; r += 2) { const x = x0 + r * Math.cos(k * Math.PI / 12), y = y0 + r * Math.sin(k * Math.PI / 12), b = m.blockAt(x, y); if (b?.id === id) continue; if (!b && document.elementFromPoint(x, y) === m.canvas) return [x, y]; break; } return null; }""", at)
+    js(pg, '.hand .card.k-build'); pg.wait_for_timeout(500); need(S(pg, "bestBlock()") is None and pg.locator(".mk.tag.top").count() == 0 and "돈이 모자란다" in pg.inner_text(".hint"), "SCN-13 돈이 모자라면 추천 대신 까닭을 알린다"); pg.keyboard.press("Escape"); pg.evaluate("__sim.state.cash = 9000"); pg.wait_for_timeout(200)
+    js(pg, '.hand .card.k-build'); pg.evaluate("__sim.map.flyTo(...__sim.bestBlock().centroid, 900, 0)"); pg.wait_for_timeout(2000); at = pg.evaluate("__sim.blockScreen(__sim.bestBlock().id)")   # 추천 땅은 판마다 다르고 화면 밖일 수 있다
+    road = pg.evaluate("""([x0, y0]) => { const m = __sim.map, id = __sim.bestBlock().id, free = (x, y) => document.elementFromPoint(x, y) === m.canvas;      // 추천 땅에서 손가락 한 마디(12px) 안쪽의 도로
+      for (let r = 0; r < 160; r += 3) for (let k = 0; k < 24; k++) { const x = x0 + r * Math.cos(k * Math.PI / 12), y = y0 + r * Math.sin(k * Math.PI / 12); if (!free(x, y) || m.blockAt(x, y)) continue; for (let q = 0; q < 8; q++) if (m.blockAt(x + 12 * Math.cos(q * Math.PI / 4), y + 12 * Math.sin(q * Math.PI / 4))?.id === id) return [x, y]; } return null; }""", at)
     pg.mouse.click(*road); pg.wait_for_timeout(500); need(vis(pg, ".vp"), f"SCN-09 도로에 살짝 걸려도 곁의 땅이 골라진다 {[round(v) for v in road]}"); js(pg, '.hand .card.pick'); pg.wait_for_timeout(300)
     js(pg, '[data-k="adv"]'); pg.wait_for_selector(".pbwrap", timeout=60000); box = lambda: pg.evaluate("(() => { const r = document.querySelector('.pbpanel').getBoundingClientRect(); return [r.top, r.bottom, document.querySelector('.pbview').getBoundingClientRect().height].map(Math.round); })()"); first = box()
     pg.wait_for_function("document.querySelector('.pbpanel').getAnimations().every((a) => a.playState === 'finished')", timeout=30000); now = box()   # 창이 튀어 오르는 동안 재면 아래로 처져 있다
