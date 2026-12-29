@@ -12,7 +12,7 @@
 import sys, os, math, argparse, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nv_common import *
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, Quaternion
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--src", default=os.path.join(OUT, "ubc", "Universal Base Characters[Standard]"))
@@ -121,12 +121,20 @@ def keyall(f):
         pb.keyframe_insert("location", frame=f); pb.keyframe_insert("rotation_quaternion", frame=f)
 
 
-def make_action(name, fn, n=24):
+UPPER = tuple(f"{b}" for b in ("spine_01", "spine_02", "spine_03", "neck_01", "Head")) + tuple(
+    f"{b}_{x}" for x in "lr" for b in ("clavicle", "upperarm", "lowerarm", "hand") + tuple(f"{fg}_0{k}" for fg in ("index", "middle", "ring", "pinky", "thumb") for k in (1, 2, 3)))
+
+
+def make_action(name, fn, n=24, only=None, loop=True):
+    """동작 하나. only 가 있으면 그 뼈만 키를 넣는다 — 걷기·달리기 위에 겹쳐 쓰는 '윗몸 동작'(발은 걷기가 맡는다).
+    loop=False 는 한 번만 재생하는 동작(마지막 프레임이 끝 자세). fn 은 0~1 진행도를 받는다(loop 면 한 바퀴 각도)."""
     act = bpy.data.actions.new(name); act.use_fake_user = True
     RIG.animation_data.action = act
     for f in range(n + 1):
-        clear_pose(); fn(2 * math.pi * (f % n) / n)
-        keyall(f + 1)
+        clear_pose(); fn(2 * math.pi * (f % n) / n if loop else f / n)
+        for pb in P:
+            if only is None or pb.name in only:
+                pb.keyframe_insert("location", frame=f + 1); pb.keyframe_insert("rotation_quaternion", frame=f + 1)
     return act
 
 
@@ -171,13 +179,134 @@ def idle(ph):
     move("pelvis", (0, 0, .004 * math.sin(2 * ph)))
 
 
+# ───────── 싸움 동작(게임이 사건마다 골라 쓴다 — 이름은 아래 표) ─────────
+# 윗몸 동작(발은 걷기·달리기·서 있기가 맡아 걸으면서 쏜다): shot, wave, trap, guard, hurt, drink
+# 온몸 동작: sweep(한 바퀴 휩쓸기), roll(구르기), down(쓰러짐, 마지막 자세 유지)
+ss = lambda t: t * t * (3 - 2 * t)                                       # 부드러운 0→1
+pk = lambda t, a, b: ss(min(1, max(0, (t - a) / (b - a)))) if t < b else 1 - ss(min(1, max(0, (t - b) / (1 - b))))   # a 에서 올라 b 에서 정점, 1 에서 내려옴
+FWD = -1.0                                                               # 팔·몸을 '앞'으로 보내는 방향(러너는 -Y 를 본다 → X 축 음의 회전)
+
+
+def qrot(name, axis, ang):
+    R0 = REST[name]
+    return (R0.inverted() @ Matrix.Rotation(ang, 3, axis) @ R0).to_quaternion()
+
+
+def set_arm(sfx, k, yaw=0.0, elev=0.0, bend=0.0):
+    """팔 하나를 서 있는 자세(arms_down)에서 목표 자세로 k(0~1)만큼 옮긴다.
+    목표: yaw=앞으로 돌린 각(π/2 = 정면), elev=그 위에서 올린 각(음수=위로, 양수=아래로), bend=팔꿈치를 앞으로 굽힌 각.
+    (모델은 T자 기본 자세라 회전 축이 직관과 다르다 — 서 있는 자세와 목표를 사원수로 섞는다)"""
+    sg = 1 if sfx == "l" else -1
+    qb = qrot("upperarm_" + sfx, "Y", sg * ARM_DROP)
+    qt = qrot("upperarm_" + sfx, "X", elev) @ qrot("upperarm_" + sfx, "Z", -sg * yaw)
+    P["upperarm_" + sfx].rotation_quaternion = qb.slerp(qt, max(0.0, min(1.0, k)))
+    P["lowerarm_" + sfx].rotation_quaternion = Quaternion((1, 0, 0, 0)).slerp(qrot("lowerarm_" + sfx, "Z", -sg * bend), max(0.0, min(1.0, k)))
+
+
+H = math.pi / 2
+
+
+def a_shot(t):                    # 기본 공격: 오른팔을 앞으로 뻗어 쏘고 반동
+    arms_down(); relax_hands()
+    k = pk(t, .0, .25) * (1 - ss(max(0, (t - .55) / .45)))
+    set_arm("r", k, H, -.12 - .22 * pk(t, .25, .4), .1)
+    rot("spine_03", "Z", -.18 * k); rot("spine_02", "Z", -.1 * k); rot("Head", "Z", .15 * k)
+    rot("spine_03", "X", -.06 * pk(t, .2, .3))
+
+
+def a_wave(t):                    # 파동: 두 팔을 모아 앞으로 밀어냄
+    arms_down(); relax_hands()
+    pull = pk(t, .0, .3); push = pk(t, .3, .5)
+    for sfx in "lr":
+        set_arm(sfx, max(pull, push), H * .85, -.15, 1.5 * pull * (1 - push) + .1)
+    rot("spine_02", "X", -.12 * pull + .3 * push); rot("spine_03", "X", .08 * push); rot("Head", "X", .05 * pull)
+
+
+def a_trap(t):                    # 잔상: 한 손을 번쩍 들었다 바닥을 짚음
+    arms_down(); relax_hands()
+    up = pk(t, .0, .35); dn = pk(t, .35, .6)
+    set_arm("r", max(up, dn), H * .8, -2.5 * up * (1 - dn) + .1 * dn, .3)
+    rot("spine_01", "X", .55 * dn); rot("spine_02", "X", .35 * dn); rot("Head", "X", .25 * dn)
+
+
+def a_guard(t):                   # 반격막: 두 팔을 가슴 앞에 엇갈려 막음
+    arms_down(); relax_hands()
+    k = ss(min(1, t / .2)) * (1 - ss(max(0, (t - .72) / .28)))
+    for sfx in "lr":
+        set_arm(sfx, k, H * .62, -.55, 2.1)
+    rot("spine_02", "X", .12 * k); rot("Head", "X", .1 * k)
+
+
+def a_hurt(t):                    # 맞기: 윗몸이 뒤로 꺾였다 돌아옴
+    arms_down(); relax_hands()
+    k = pk(t, .0, .25)
+    rot("spine_01", "X", -.2 * k); rot("spine_02", "X", -.16 * k); rot("spine_03", "X", -.14 * k); rot("Head", "X", -.22 * k)
+    for sfx, sg in SIDES:
+        rot("upperarm_" + sfx, "Y", -sg * .25 * k)
+
+
+def a_drink(t):                   # 물약: 병을 든 오른손을 입으로, 고개를 살짝 젖힘
+    arms_down(); relax_hands()
+    k = ss(min(1, t / .3)) * (1 - ss(max(0, (t - .72) / .28)))
+    set_arm("r", k, H * .45, -.7, 2.45)
+    rot("Head", "X", -.28 * k)
+
+
+def a_sweep(t):                   # 휩쓸기: 팔을 벌리고 한 바퀴 돎
+    arms_down(); relax_hands()
+    k = ss(min(1, t / .15)) * (1 - ss(max(0, (t - .88) / .12)))
+    for sfx, sg in SIDES:
+        rot("upperarm_" + sfx, "Y", -sg * ARM_DROP * k * 1.0); rot("lowerarm_" + sfx, "X", -.15 * k)
+    rot("pelvis", "Z", 2 * math.pi * ss(min(1, max(0, (t - .08) / .8))))
+    rot("spine_02", "X", -.2 * k)
+    move("pelvis", (0, 0, -.1 * pk(t, .0, .3)))
+    for sfx in "lr":
+        rot("thigh_" + sfx, "X", -.5 * pk(t, .0, .3)); rot("calf_" + sfx, "X", .8 * pk(t, .0, .3))
+
+
+def a_roll(t):                    # 구르기: 몸을 둥글게 말아 앞으로 한 바퀴
+    arms_down()
+    tuck = ss(min(1, t / .25)) * (1 - ss(max(0, (t - .8) / .2)))
+    rot("pelvis", "X", FWD * 2 * math.pi * ss(min(1, max(0, (t - .05) / .85))))
+    for sfx, sg in SIDES:
+        rot("thigh_" + sfx, "X", FWD * 1.6 * tuck); rot("calf_" + sfx, "X", 2.0 * tuck)
+        rot("upperarm_" + sfx, "X", FWD * .9 * tuck); rot("lowerarm_" + sfx, "X", -1.6 * tuck)
+    rot("spine_02", "X", FWD * .5 * tuck)
+    move("pelvis", (0, 0, -.35 * tuck))
+
+
+def a_down(t):                    # 쓰러짐: 뒤로 무너져 눕는다(마지막 자세 유지)
+    arms_down()
+    k = ss(min(1, t / .8))
+    rot("pelvis", "X", -1.5 * k)                                         # 뒤로 눕힘(위쪽을 +X 로 돌리면 앞으로 숙여지므로 음수)
+    move("pelvis", (0, .0, -.78 * k))
+    for sfx, sg in SIDES:
+        rot("thigh_" + sfx, "X", -.15 * k + sg * .0); rot("calf_" + sfx, "X", .5 * k)
+        rot("upperarm_" + sfx, "Y", -sg * .5 * k); rot("lowerarm_" + sfx, "X", .2 * k)
+    rot("Head", "X", .2 * k)
+
+
 ACTS = [make_action("idle", idle, 48), make_action("walk", lambda ph: gait(ph, .5, .45, .9, .0, .03), 24),
-        make_action("run", lambda ph: gait(ph, .85, .8, 1.5, -.18, .05), 18)]
+        make_action("run", lambda ph: gait(ph, .85, .8, 1.5, -.18, .05), 18),
+        make_action("shot", a_shot, 12, UPPER, False), make_action("wave", a_wave, 18, UPPER, False), make_action("trap", a_trap, 18, UPPER, False),
+        make_action("guard", a_guard, 18, UPPER, False), make_action("hurt", a_hurt, 9, UPPER, False), make_action("drink", a_drink, 30, UPPER, False),
+        make_action("sweep", a_sweep, 16, None, False), make_action("roll", a_roll, 14, None, False), make_action("down", a_down, 24, None, False)]
+ACT_ID = {a.name: i for i, a in enumerate(ACTS)}
 clear_pose()
 RIG.animation_data.action = ACTS[1]
 
 if not args.no_glb:
     export_glb(os.path.join(OUT, "runner.glb"), [RIG] + OBJS, anim=True, extras=True)
+    # 내보내기는 모든 동작에 모든 뼈를 싣는다 → 윗몸 동작에서는 아랫몸 뼈 채널을 뺀다(안 빼면 걷는 다리를 덮어 버린다)
+    import json, struct
+    gp = os.path.join(OUT, "runner.glb"); raw = open(gp, "rb").read()
+    jl = struct.unpack("<I", raw[12:16])[0]; js = json.loads(raw[20:20 + jl]); rest = raw[20 + jl:]
+    keep = set(UPPER); upper_only = {a.name for a in ACTS if a.name in ("shot", "wave", "trap", "guard", "hurt", "drink")}
+    for an in js["animations"]:
+        if an["name"] in upper_only:
+            an["channels"] = [c for c in an["channels"] if js["nodes"][c["target"]["node"]]["name"] in keep]
+    jb = json.dumps(js, separators=(",", ":")).encode(); jb += b" " * (-len(jb) % 4)
+    open(gp, "wb").write(raw[:8] + struct.pack("<I", 12 + 8 + len(jb) + len(rest)) + struct.pack("<I", len(jb)) + b"JSON" + jb + rest)
 
 views = [v for v in args.views.split(",") if v]
 if views:
@@ -206,9 +335,13 @@ if views:
             area("key", (0.6, -3.0, 2.0), (0.8, 0.8, 1.0), 160, 2.0)
     CAM = {"front": ((0, -4.5, 0.95), (0, 0, 0.86), 85), "side": ((4.5, 0, 0.95), (0, 0, 0.86), 85), "back": ((0, 4.5, 0.95), (0, 0, 0.86), 85),
            "head": ((0.35, -1.5, 1.66), (0, 0, 1.58), 85)}
-    RIG.animation_data.action = ACTS[int(os.environ.get("NV_ACT", 0))]; sc.frame_set(int(os.environ.get("NV_FRAME", 1)))
-    for v in views:
-        cam = camera("cam_" + v, CAM[v][0], CAM[v][1], CAM[v][2]); sc.camera = cam
-        sc.render.filepath = os.path.join(OUT, f"render_runner_stock_{'s_' if STU else ''}{v}.png")
-        bpy.ops.render.render(write_still=True)
-        print("render", v, flush=True)
+    RIG.animation_data.action = ACTS[ACT_ID.get(os.environ.get("NV_ACT", "idle"), 0)]
+    FR = [int(x) for x in os.environ.get("NV_FRAME", "1").split(",")]        # 쉼표로 여러 프레임을 한 번에
+    for fr in FR:
+        sc.frame_set(fr)
+        for v in views:
+            cam = camera("cam_" + v, CAM[v][0], CAM[v][1], CAM[v][2]); sc.camera = cam
+            tag = f"_{os.environ['NV_ACT']}_{fr}" if "NV_ACT" in os.environ else ""
+            sc.render.filepath = os.path.join(OUT, f"render_runner_stock_{'s_' if STU else ''}{v}{tag}.png")
+            bpy.ops.render.render(write_still=True)
+            print("render", v, fr, flush=True)
