@@ -13,6 +13,7 @@ function keep(k, run, n) {
   if (!want.includes(k) || got.has(k)) return;
   const r = G.createRun(data, { seed: run.seed, taskId: run.taskId, unlocked: run.unlocked });
   for (const a of run.actions.slice(0, n)) G.step(r, a);
+  if (k === "agg" && r.state.pinball) return;                 // 결산 놀이가 떠 있는 달이면 그것부터 가려 화면을 못 본다
   got.add(k); writeFileSync(`${out}/${k}.json`, JSON.stringify(r));
 }
 // 자유 판의 마지막 달(연임 확인). 위 판들과 따로 굴린다 — 섞으면 다른 저장판이 다른 씨앗으로 바뀐다

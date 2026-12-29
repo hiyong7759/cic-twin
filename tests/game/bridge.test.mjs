@@ -45,6 +45,19 @@ test("PRJ-02 · BLK-11 빈자리가 있는 만큼만 짓는다", () => {
   assert.ok(see(2).ok, see(2).reasons?.join()); assert.ok(see(3).reasons.includes("필지가 좁다"));
   p.pads = {}; assert.ok(see(1).reasons.includes("필지가 좁다"));
 });
+test("DCK-11 여러 채는 집·상가·공장만, 정류장은 길가 · 하천은 물가 · 공원 땅엔 공원만", () => {
+  const seat = (gap) => [0, 0, 20, 0, gap], P = (land, pads) => ({ id: "x", area: 9e4, land, pads }), n = (id, p) => E.roomFor(data.coef, p, data.cardMap.get(id));
+  const inland = P("?", { S: [seat(30)], M: [seat(30)], L: [seat(30)] }), street = P("?", { S: [seat(30), seat(3)] }), river = P("?", { W: [seat(9)], S: [seat(3)] }), park = P("공", { S: [seat(3)], M: [seat(3)], L: [seat(3)] });
+  assert.deepEqual(["busStop", "streetTree", "house"].map((c) => [n(c, inland), n(c, street)]), [[0, 1], [0, 1], [1, 2]]);
+  assert.deepEqual([n("stream", inland), n("stream", river)], [0, 1]);
+  assert.deepEqual(["pocketPark", "park", "sportsCtr", "streetTree", "house", "factory", "hospital", "busStop"].map((c) => n(c, park)), [1, 1, 1, 1, 0, 0, 0, 0]);
+  const r = begin(data), b = data.blocks.find((x) => x.kind !== "none" && x.parcels.some((p) => !p.bld.length && p.area > 9000)), p = b.parcels.find((x) => !x.bld.length && x.area > 9000), many = [];
+  for (const c of data.cards.filter((x) => x.kind === "build")) { const v = E.preview(r.state, { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: 2 }); if (!v.reasons.some((x) => /하나씩/.test(x))) many.push(c.id); }
+  assert.deepEqual(many.sort(), ["apt", "factory", "house", "nshop", "rental", "rowhouse", "warehouse", "youth"]);
+  for (const c of data.cards) if (c.kind === "recruit") assert.ok(!/유치|이전|정비/.test(c.built ?? c.name), c.id);        // 지은 건물을 「○○ 유치」라 부르지 않는다
+  const lm = (o) => ({ parcels: [{ pads: {} }], ...o }), at = (id, o) => E.padOf(lm(o), data.cardMap.get(id));
+  assert.deepEqual([at("campusLM", { pad: 1 }), at("campusLM", { pad: 1, park: true }), at("cityParkLM", { pad: 1, park: true }), at("campusLM", { redo: 2 }), at("redevLM", { redo: 2 }), at("redevLM", { pad: 1 })], [1, null, 1, null, 2, null]);
+});
 test("RUN-12 · BLK-11 필지가 새로 나뉘면 하던 판의 건물을 빈자리로 옮겨 앉힌다", () => {
   const r = begin(data), S = r.state.deck.filter((k) => { const c = data.cardMap.get(k); return c.kind === "build" && c.tier === "S"; });
   for (const b of data.blocks.filter((x) => x.kind !== "none")) for (const p of b.parcels) if (r.state.projects.length < 6 && !p.bld.length) { const a = { type: "build", cardId: S[0], blockId: b.id, parcelId: p.id, count: 3 }; if (E.preview(r.state, a).ok) step(r, { t: "commit", actions: [a] }); }
@@ -53,6 +66,6 @@ test("RUN-12 · BLK-11 필지가 새로 나뉘면 하던 판의 건물을 빈자
   const { run, moved } = restore(next, JSON.parse(JSON.stringify(r))), ctx = E.ctxOf(run.state), all = [...Object.values(run.state.buildings), ...run.state.projects.filter((p) => !p.done)];
   assert.equal(moved, true); assert.equal(run.state.cash, r.state.cash); assert.ok(all.length);
   assert.equal(new Set(all.map((x) => x.parcelId)).size, all.length);                         // 한 필지에 하나씩
-  for (const x of all) assert.ok(E.roomFor(ctx.coef, ctx.parcelMap.get(x.parcelId), ctx.cardMap.get(x.cardId).tier) >= 1);
+  for (const x of all) assert.ok(E.roomFor(ctx.coef, ctx.parcelMap.get(x.parcelId), ctx.cardMap.get(x.cardId)) >= 1);
   step(run, { t: "advance", how: 1 });
 });

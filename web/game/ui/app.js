@@ -4,8 +4,8 @@
 //       RUN-12(자동 저장·이어하기) · RPT-05·06(경고·권고) · REC-02~06(유치) · EVT-07(돌발 대응) · AGG-05 · MAI-03 · BLK-08(업체 이름 대신 「업종 + 번호」).
 // 나눠 둔 것: coach.js(따라 하기·지금 할 일) · world.js(지도 위) · screens.js(판 밖 화면·결산) · cards.js·models.js(카드·모형) · pinball.js·minis.js(놀이) · audio.js·fx.js(소리·연출).
 import { loadData, createRun, step, advanceMonths, restore, saveRun, loadRun, clearRun, record, loadProfile, saveProfile, meet, LADDER, E } from "../index.js";
-import { h, ic, fmt, sgn, pct, ymOf, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND, MULT_NAME, MULT_ICON } from "./base.js";
-import { cardEl, reuseCard, cardArt, cardName, cardDesc } from "./cards.js";
+import { h, ic, fmt, sgn, pct, ymOf, START, calm, wait, say, ring, spark, secIc, medal, SEC, COL, TAG, ORDER, mainOf, TIER, KIND, MULT_NAME, MULT_ICON, iga } from "./base.js";
+import { cardEl, reuseCard, cardArt, cardName, builtName, cardDesc } from "./cards.js";
 import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
 import { createWorld } from "./world.js";
@@ -207,7 +207,7 @@ export async function createApp(map, data) {
     const st = S(), R = E.report(st), out = [], add = (p, icon, col, t, s = "", on = null, key = null) => out.push({ p, icon, col, t, s, on, key });
     for (const c of st.recruits.filter((x) => x.st === "won")) add(0, "hand", "#22b573", `${cardShort(c)} 자리 고르기`, "놓을 블록을 누른다", () => startPlace(c));
     for (const k of st.contracts.filter((x) => x.st === "due")) add(0, "time", "#ef476f", "계약 만료", "이번 달 안에 답한다", () => renewAsk(k));
-    if (st.events.pendingShock) add(0, "crash", "#ef476f", "기업이 떠났다", "대응 고르기", () => respondAsk(), "ev:leave");
+    if (st.events.pendingShock) add(0, "crash", "#ef476f", st.events.pendingShock.cardId ? "유치한 곳이 떠난다" : "공장이 떠난다", "대응 고르기", () => respondAsk(), "ev:leave");
     for (const t of st.aggPicks) add(0, "magnet", "#ef476f", `${TAG[t]} 집적 보상`, "카드 하나 올리기", () => aggPickAsk(t));
     if (st.main.offer) add(0, "crown", "#e29a00", "주력산업 전설 카드", card(st.main.offer).name, () => mainCardAsk());
     for (const w of R.warnings) {
@@ -216,8 +216,8 @@ export async function createApp(map, data) {
       if (w.k === "fgrade") add(1, "warn", "#ef476f", `F등급까지 ${w.of - w.n}개월`, "낮은 부문 둘 이상");
       if (w.k === "floor") add(1, "warn", "#ff9f1c", `하한선 아래 ${w.n}개월째`, st.sectorsOn.filter((s) => st.sector[s].fill < coef.get("judge.floor")).map((s) => SEC[s]).join(" · "));
       if (w.k === "stall") add(1, "build", "#ef476f", "공사가 멈출 수 있다", `다음 달 공사비 ${fmt(w.need)}`, () => setLens("money"));
-      if (w.k === "expire") add(3, "time", "#ff9f1c", `감면 만료 ${w.left}개월 전`, "", () => setLens("recruit"));
-      if (w.k === "over") add(2, "box", "#ff9f1c", `${SEC[w.s]} 공급과잉`, w.v > 20 ? "들어올 사람이 없다" : `${w.v.toFixed(1)}배로 짓는 중`, () => F("lens") && setLens(w.s));
+      if (w.k === "expire") add(3, "time", "#ff9f1c", `계약 끝나기 ${w.left}개월 전`, "", () => setLens("recruit"));
+      if (w.k === "over") add(2, "box", "#ff9f1c", `${SEC[w.s]} 공급과잉`, w.v > 20 ? "들어올 사람이 없다" : "너무 많이 지어 한동안 빈다", () => F("lens") && setLens(w.s));
       if (w.k === "cashDown") add(3, "coin", "#ff9f1c", "금고가 석 달째 준다", `남은 돈 ${fmt(st.cash)}`, () => setLens("money"));
       if (w.k === "livability") add(3, "heart", "#ff9f1c", "살기 좋은 정도가 내려간다");
     }
@@ -292,7 +292,7 @@ export async function createApp(map, data) {
   function pickCard(id) {
     if (busy || telling) return; const c = card(id); if (pick?.id === id) return cancelPick();
     audio.play("pick"); met("card:" + id);
-    if (c.kind === "recruit") { cancelPick(false); const has = S().recruits.some((x) => x.cardId === id && ["open", "won", "talk"].includes(x.st)); if (!has) toast("지금은 협상할 곳이 없다", "hand"); setLens("recruit"); return; }
+    if (c.kind === "recruit") { cancelPick(false); const has = S().recruits.some((x) => x.cardId === id && ["open", "won", "talk"].includes(x.st)); if (!has) toast("아직 오겠다는 곳이 없다. 해마다 몇 곳씩 찾아온다", "hand"); setLens("recruit"); return; }
     if (lens) { lens = null; world.setLens(null); }
     const was = sel; cancelPick(false); pick = { id, cand: null }; opt = {};
     if (c.kind === "policy" || c.kind === "event") { showValue({ type: c.kind, cardId: id, ...(c.kind === "event" ? { scale: 0 } : {}) }); render(); return; } // 지도 고르기 없음(PRJ-04·05)
@@ -302,38 +302,39 @@ export async function createApp(map, data) {
   function cancelPick(draw = true) { pick = sel = heat = null; opt = {}; world.showGhost(null); world.clearTags(); Q("vp")?.classList.add("hidden"); Q("hint")?.classList.add("hidden"); if (draw) { audio.play("undo"); render(); } }
 
   /** 이 블록에서 고를 수 있는 필지: 바라는 동수가 다 들어가는 곳. 한 곳도 없으면 들어가는 데까지 */
-  function lotsOf(b, c) { const n = opt.count ?? 1, ps = world.empties(stagedState, b, c, n), ok = ps.filter((p) => E.roomFor(coef, p, c.tier) >= n); return ok.length ? ok : ps; }
+  function lotsOf(b, c) { const n = opt.count ?? 1, ps = world.empties(stagedState, b, c, n), ok = ps.filter((p) => E.roomFor(coef, p, c) >= n); return ok.length ? ok : ps; }
   // 놓을 수 있는 블록과 입지 배율. 지도는 배율 색으로, 좋은 자리 몇 곳엔 배율을 적는다
   function actionAt(b) {
     const c = card(pick.id), ps = lotsOf(b, c); if (!ps.length) return null;
     if (c.kind === "landmark") return { type: "landmark", cardId: c.id, blockId: b.id, scale: opt.scale ?? "large", ...(opt.ratio != null ? { ratio: opt.ratio } : {}) };
     const p = ps[(opt.ix ?? 0) % ps.length];
     if (pick.cand) return { type: "place", id: pick.cand, blockId: b.id, parcelId: p.id };
-    return { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: Math.min(opt.count ?? 1, E.roomFor(coef, p, c.tier)), ...(c.forms ? { form: opt.form ?? c.forms[0].id } : {}) };   // 고른 동수가 이 필지에 다 안 들어가면 들어가는 만큼만
+    return { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: Math.min(opt.count ?? 1, c.max ?? 1, E.roomFor(coef, p, c)), ...(c.forms ? { form: opt.form ?? c.forms[0].id } : {}) };   // 고른 동수가 이 필지에 다 안 들어가면 들어가는 만큼만
   }
   /** 누른 점에서 가장 가까운 빈자리의 차례 — 누른 데 그대로 서게 */
   function nearestIx(b, at) {
     const c = card(pick.id); if (!at || c.kind === "landmark") return 0; let ix = 0, d = Infinity;
-    lotsOf(b, c).forEach((p, i) => { for (const q of p.pads?.[c.tier] ?? []) { const l = Math.hypot(q[0] - at[0], q[1] - at[1]); if (l < d) { d = l; ix = i; } } });
+    lotsOf(b, c).forEach((p, i) => { for (const q of E.seatsOf(p, c) ?? []) { const l = Math.hypot(q[0] - at[0], q[1] - at[1]); if (l < d) { d = l; ix = i; } } });
     return ix;
   }
   const planOf = (a) => (a.type === "place" ? { ...a, cardId: S().recruits.find((c) => c.id === a.id)?.cardId } : a.type === "demolish" ? {} : a);
   const ghostOf = (a) => ({ ...a, cardId: pick.id });
   function makeHeat() {
-    heat = new Map(); const c = card(pick.id), ctx = E.ctxOf(stagedState), list = [];
-    for (const b of data.blocks) { const a = actionAt(b); if (!a) continue; const p = E.preview(stagedState, a), m = p.scoreParts?.synergy ?? 1; heat.set(b.id, m); list.push([m, p.score ?? 0, b, p.ok, p.reasons?.[0]]); }
+    heat = new Map(); inland.clear(); const c = card(pick.id), ctx = E.ctxOf(stagedState), list = [];
+    for (const b of data.blocks) { const a = actionAt(b); if (!a) continue; const p = E.preview(stagedState, a), m = p.scoreParts?.synergy ?? 1; heat.set(b.id, m); if (p.entry) inland.add(b.id); list.push([m, p.score ?? 0, b, p.ok, p.reasons?.[0]]); }
     const best = list.filter((x) => x[0] > 1.02 && x[3]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, 5);
     const top = bestBlock(); if (top && !best.some((x) => x[2] === top)) best.push([heat.get(top.id), 0, top]);
     world.buildTags(best.map(([m, , b]) => ({ blockId: b.id, at: siteOf(b), html: `${ic("star")}${b === top ? "추천 " : ""}${m > 1.02 ? `×${m.toFixed(1)}` : ""}`, cls: b === top ? "good top" : "good" })));
     const why = list.length && !list.some((x) => x[3]) ? list[0][4] : null; // 어디에도 못 지으면 추천이 뜨지 않으니 까닭을 바로 말한다
-    const hint = Q("hint"); hint.innerHTML = why ? `<b>${cardName(c)}</b> ${why}` : heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> 놓을 자리가 없다`; hint.classList.toggle("hidden", profile.help !== false && heat.size > 0); // 도우미가 같은 말을 하면 겹치지 않게 뺀다
+    const hint = Q("hint"); hint.innerHTML = why ? `<b>${cardName(c)}</b> ${why}` : heat.size ? `<b>${cardName(c)}</b> 놓을 블록을 고른다<i class="h1"></i>좋음<i class="h3"></i>나쁨` : `<b>${cardName(c)}</b> ${c.site === "water" ? "물가에" : c.site === "road" ? "길가에" : ""} 놓을 자리가 없다`; hint.classList.toggle("hidden", profile.help !== false && heat.size > 0); // 도우미가 같은 말을 하면 겹치지 않게 뺀다
   }
   /** 이 블록을 고르면 실제로 서는 자리 */
   const siteOf = (b) => { const a = actionAt(b); if (!a) return b.centroid; const s = world.place(ghostOf(a)); return [s.cx, s.cn]; };
   /** 고른 카드를 놓기 가장 좋은 블록: 입지 배율이 높은 곳, 같으면 한가운데에 가깝고 트인 곳(높은 건물 틈에 지으면 지은 게 안 보인다). count 동이 실제로 들어가는 곳만 */
+  const inland = new Set(); // 길에 안 닿아 진입도로 값이 더 드는 블록 — 추천은 뒤로
   const crowd = new Map(); // 블록 → 연면적 ÷ 땅 넓이
   function bestBlock(count = 1) {
-    if (!heat?.size) return null; const far = (b) => (crowd.has(b.id) || crowd.set(b.id, b.existing.reduce((a, e) => a + e.m2, 0) / Math.max(1, b.area_ha * 1e4)), Math.hypot(b.centroid[0] - map.home[0], b.centroid[1] - map.home[1]) + 1500 * Math.min(1, crowd.get(b.id)));
+    if (!heat?.size) return null; const far = (b) => (crowd.has(b.id) || crowd.set(b.id, b.existing.reduce((a, e) => a + e.m2, 0) / Math.max(1, b.area_ha * 1e4)), Math.hypot(b.centroid[0] - map.home[0], b.centroid[1] - map.home[1]) + 1500 * Math.min(1, crowd.get(b.id)) + (inland.has(b.id) ? 1500 : 0));
     return [...heat].map(([id, m]) => [m, world.blockMap.get(id)]).sort((a, b) => b[0] - a[0] || far(a[1]) - far(b[1])).slice(0, 80).find(([, b]) => { const a = actionAt(b); if (!a) return false; if (a.type !== "build") return E.preview(stagedState, a).ok; const p = world.empties(stagedState, b, card(pick.id), count)[0]; return E.preview(stagedState, { ...a, parcelId: p.id, count }).ok; })?.[1] ?? null;
   }
   function paint() {
@@ -380,7 +381,7 @@ export async function createApp(map, data) {
     if (pick && heat) {
       if (!b || !heat.has(b.id)) b = coach.aim(e.clientX, e.clientY) ?? nearSpot(e.clientX, e.clientY, b ? [16] : [16, 30]) ?? b;
       else b = coach.aim(e.clientX, e.clientY) ?? b;
-      if (b && heat.has(b.id)) choose(b, null, map.blockAt(e.clientX, e.clientY) === b ? map.groundAt(e.clientX, e.clientY) : null); else if (b) { toast("이 블록에는 놓을 자리가 없다", "warn"); audio.play("undo"); } return; }
+      if (b && heat.has(b.id)) choose(b, null, map.blockAt(e.clientX, e.clientY) === b ? map.groundAt(e.clientX, e.clientY) : null); else if (b) { toast({ road: "길가에만 놓을 수 있다", water: "물가에만 놓을 수 있다" }[card(pick.id).site] ?? (card(pick.id).id === "redevLM" ? "헌 집이 모인 동네에만 놓을 수 있다" : card(pick.id).kind === "landmark" ? "넓은 빈 땅이 있어야 한다" : "여기엔 놓을 자리가 없다"), "warn"); audio.play("undo"); } return; }
     if (pick) return cancelPick();
     if (lens) return setLens(null);
     if (!b || sel?.id === b.id) { sel = null; Q("vp").classList.add("hidden"); render(); return; }
@@ -396,12 +397,12 @@ export async function createApp(map, data) {
   // ---------- 블록 살펴보기: 지금 있는 것 · 빈 자리 · 내 건물 철거(PRJ-09) ----------
   function blockPanel(b) {
     const st = stagedState, vp = Q("vp"), ex = b.existing.filter((e) => !st.removedExisting.includes(e.bid)), by = {}; for (const e of ex) by[e.sector] = (by[e.sector] ?? 0) + 1;
-    const own = Object.entries(st.buildings).filter(([, x]) => x.blockId === b.id), ctx = E.ctxOf(st), empty = b.parcels.filter((p) => E.parcelState(st, ctx, p.id) === "empty").length, bad = ex.filter((e) => (st.vacantExisting ?? []).includes(e.bid));
+    const own = Object.entries(st.buildings).filter(([, x]) => x.blockId === b.id), ctx = E.ctxOf(st), empty = b.parcels.reduce((n, p) => n + (E.parcelState(st, ctx, p.id) === "empty" ? p.pads?.S?.length ?? 1 : 0), 0), bad = ex.filter((e) => (st.vacantExisting ?? []).includes(e.bid));
     const line = (id, name, icon, a) => { const p = E.preview(st, a); return `<div class="own"><span class="oart">${icon}</span><span>${name}<small class="num">${p.ok ? `철거 ${fmt(p.cost)} · ${p.months}개월` : ""}</small></span><button class="gbtn white sm" data-d="${id}" ${p.ok ? "" : "disabled"}>철거</button></div>`; };
     vp.style.setProperty("--c", "#4a5578");
-    vp.innerHTML = `<div class="head plain">${ic(b.kind === "landmark" ? "map" : "housing")}<div><b>${b.area_ha}ha 블록</b><small>${b.kind === "landmark" ? "단지를 앉힐 수 있다" : b.kind === "none" ? "고를 수 없다" : "건물 자리"}</small></div><button class="xbtn" data-k="x">${ic("close")}</button></div><div class="body">
-      <div class="bsum">${ORDER.filter((s) => by[s]).map((s) => `<span title="${SEC[s]}">${secIc(s)}<b class="num">${by[s]}</b></span>`).join("") || "<small>기존 건물 없음</small>"}</div>${row("빈 필지", empty)}
-      ${own.map(([id, x]) => line(id, `${cardName(card(x.cardId), x.lv)}${x.vacant ? " · 비었음" : ""}`, cardArt(card(x.cardId)), { type: "demolish", buildingId: id })).join("")}${bad.map((e) => line("e:" + e.bid, "빈 건물", ic("crash"), { type: "demolish", bid: e.bid })).join("")}</div>`;
+    vp.innerHTML = `<div class="head plain">${ic(b.kind === "landmark" ? "map" : "housing")}<div><b>${b.kind === "landmark" ? (b.redo && !b.pad ? "헌 동네" : b.park ? "공원 땅" : "넓은 땅") : ex.length ? "동네" : "빈 땅"}</b><small class="num">${Math.round(b.area_ha * 1e4).toLocaleString()}㎡${b.kind === "landmark" ? (b.redo && !b.pad ? " · 재개발할 수 있다" : b.park ? " · 도시공원이 들어간다" : " · 단지가 들어간다") : ""}</small></div><button class="xbtn" data-k="x">${ic("close")}</button></div><div class="body">
+      <div class="bsum">${ORDER.filter((s) => by[s]).map((s) => `<span title="${SEC[s]}">${secIc(s)}<b class="num">${by[s]}</b></span>`).join("") || "<small>기존 건물 없음</small>"}</div>${row("지을 수 있는 자리", empty)}
+      ${own.map(([id, x]) => line(id, `${builtName(card(x.cardId), x.lv)}${x.count > 1 ? ` ${x.count}${card(x.cardId).unit ?? "곳"}` : ""}${x.vacant ? " · 비었음" : ""}`, cardArt(card(x.cardId)), { type: "demolish", buildingId: id })).join("")}${bad.map((e) => line("e:" + e.bid, "빈 건물", ic("crash"), { type: "demolish", bid: e.bid })).join("")}</div>`;
     vp.classList.remove("hidden"); vp.querySelector('[data-k="x"]').onclick = () => { sel = null; vp.classList.add("hidden"); render(); };
     vp.querySelectorAll("[data-d]").forEach((e) => (e.onclick = () => { const id = e.dataset.d; staged.push(id.startsWith("e:") ? { type: "demolish", bid: id.slice(2) } : { type: "demolish", buildingId: id }); restage(); audio.play("drop"); sel = null; vp.classList.add("hidden"); render(); }));
   }
@@ -411,19 +412,19 @@ export async function createApp(map, data) {
     const c = card(pick.id), s = mainOf(c), pv = E.preview(stagedState, a), vp = Q("vp"), av0 = E.available(S(), coef), used = av0 - (pv.availableAfter ?? av0), bar = av0 > 0 ? used / av0 : 9;
     if (a.blockId) world.showGhost(ghostOf(a));
     const why = {}; for (const w of pv.why ?? []) { (why[w.sector] ??= { m: w.m, n: 0, town: w.town }).n++; }
-    const ctx = E.ctxOf(stagedState), n = a.blockId && c.kind !== "landmark" ? lotsOf(sel, c).length : 0, room = a.type === "build" ? Math.min(3, Math.max(...world.empties(stagedState, sel, c).map((p) => E.roomFor(coef, p, c.tier)))) : 0, chips = (name, list, cur, k) => `<div class="opts"><span>${name}</span>${list.map(([v, t]) => `<button class="mini ${cur === v ? "on" : ""}" data-o="${k}" data-v="${v}">${t}</button>`).join("")}</div>`;
+    const ctx = E.ctxOf(stagedState), n = a.blockId && c.kind !== "landmark" ? lotsOf(sel, c).length : 0, room = a.type === "build" && c.max ? Math.min(c.max, Math.max(...world.empties(stagedState, sel, c).map((p) => E.roomFor(coef, p, c)))) : 0, chips = (name, list, cur, k) => `<div class="opts"><span>${name}</span>${list.map(([v, t]) => `<button class="mini ${cur === v ? "on" : ""}" data-o="${k}" data-v="${v}">${t}</button>`).join("")}</div>`;
     const over = Object.entries(pv.oversupply ?? {}).filter(([, [x, y]]) => y > 2 && y > x), gt = pv.mainGate, ag = pv.agg;
     vp.style.setProperty("--c", COL[s]);
     vp.innerHTML = `<div class="head"><span class="hart">${cardArt(c)}</span><div><b>${cardName(c, pv.lv ?? S().built?.[c.id]?.lv ?? 1)}</b><small>${cardDesc(c)}</small></div><button class="xbtn" data-k="x">${ic("close")}</button></div>
-      <div class="body"><div class="stat"><div>${ic("coin")}<b class="num">${pv.cost != null ? fmt(pv.cost) : "—"}</b><small>비용</small></div><div>${ic("time")}<b class="num">${pv.months ?? "—"}</b><small>개월</small></div><div>${ic("star")}<b class="num">${pv.score != null ? fmt(pv.score) : "—"}</b><small>점수</small></div></div>
-      <div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, Math.max(0, bar * 100))}%"></u></div><div class="bnote"><span>예산선 <b class="num">${Math.round(Math.min(999, bar * 100))}%</b></span><span>남는 돈 <b class="num">${fmt(pv.availableAfter ?? 0)}</b></span></div>
+      <div class="body">${pv.cost == null ? "" : `<div class="stat"><div>${ic("coin")}<b class="num">${fmt(pv.cost)}</b><small>비용</small></div>${pv.months ? `<div>${ic("time")}<b class="num">${pv.months}</b><small>개월</small></div>` : `<div>${ic("time")}<b>바로</b><small>${a.type === "policy" ? "임기 내내" : "한 번"}</small></div>`}${a.type === "policy" ? `<div>${ic("coin")}<b class="num">−${pv.monthly?.toFixed(1) ?? 0}</b><small>다달이</small></div>` : `<div>${ic("star")}<b class="num">${fmt(pv.score ?? 0)}</b><small>점수</small></div>`}</div>
+      <div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, Math.max(0, bar * 100))}%"></u></div><div class="bnote"><span>예산선 <b class="num">${Math.round(Math.min(999, bar * 100))}%</b></span><span>남는 돈 <b class="num">${fmt(pv.availableAfter ?? 0)}</b></span></div>`}
       ${Object.entries(pv.fillDelta ?? {}).filter(([k, v]) => v > 0.0005 && stagedState.sectorsOn.includes(k)).map(([k, v]) => { const f = stagedState.sector[k].fill; return `<div class="fd" style="--c:${COL[k]}">${secIc(k)}<span class="fb"><i style="width:${Math.min(100, (f / 1.5) * 100)}%"></i><u style="left:${Math.min(100, (f / 1.5) * 100)}%;width:${Math.min(100 - Math.min(100, (f / 1.5) * 100), (v / 1.5) * 100)}%"></u><em style="left:${(coef.get("judge.floor") / 1.5) * 100}%"></em></span><b class="num">${v < 0.01 ? `${pct(f)} +${(v * 100).toFixed(1)}` : `${pct(f)} → ${pct(f + v)}`}</b></div>`; }).join("")}
       ${Object.entries(why).map(([k, w]) => `<div class="syn ${w.m > 1 ? "good" : "badc"}">${secIc(k)}<span>${w.town ? `${SEC[k]} 동네` : `${SEC[k]} 곁`}${w.n > 1 ? ` ${w.n}곳` : ""}</span><b class="num">×${w.m}</b></div>`).join("")}
       ${pv.jobs > 5 ? `<div class="syn"><span class="sic" style="--c:#6478d6">${ic("people")}</span><span>일자리</span><b class="num">+${fmt(pv.jobs)}</b></div>` : ""}
-      ${(pv.warnings ?? []).filter((w) => !/^공급과잉/.test(w)).map((x) => `<div class="wtag">${ic("warn")}${x}</div>`).join("")}${pv.months > S().length - S().month && (a.type === "build" || a.type === "landmark" || a.type === "place") ? `<div class="wtag">${ic("time")}임기 안에 완공되지 않는다 (남은 ${S().length - S().month}개월)</div>` : ""}${over.map(([k, [, y]]) => `<div class="wtag">${ic("warn")}${SEC[k]} 공급과잉${y > 20 ? "" : " " + y.toFixed(1)}</div>`).join("")}${pv.ok ? "" : `<div class="wtag no">${ic("lock")}${say1(pv.reasons ?? [])}</div>`}
-      ${c.forms ? chips("형태", c.forms.map((f) => [f.id, f.label]), a.form, "form") : ""}${room > 1 ? chips("동수", [1, 2, 3].slice(0, room).map((k) => [k, String(k)]), a.count, "count") : ""}${a.type === "event" ? chips("규모", [[0, "소"], [1, "중"], [2, "대"]], a.scale, "scale") : ""}
+      ${(pv.warnings ?? []).filter((w) => !/^공급과잉/.test(w)).map((x) => `<div class="wtag">${ic("warn")}${x}</div>`).join("")}${pv.months > S().length - S().month && (a.type === "build" || a.type === "landmark" || a.type === "place") ? `<div class="wtag">${ic("time")}임기 안에 완공되지 않는다 (남은 ${S().length - S().month}개월)</div>` : ""}${over.map(([k, [, y]]) => `<div class="wtag">${ic("warn")}${SEC[k]} 너무 많이 짓는다 · 한동안 빈다</div>`).join("")}${pv.ok ? "" : `<div class="wtag no">${ic("lock")}${say1(pv.reasons ?? [])}</div>`}
+      ${c.forms ? chips("형태", c.forms.map((f) => [f.id, f.label]), a.form, "form") : ""}${room > 1 ? chips("한 번에", [1, 2, 3].slice(0, room).map((k) => [k, k + c.unit]), a.count, "count") : ""}${a.type === "event" ? chips("규모", [[0, "소"], [1, "중"], [2, "대"]], a.scale, "scale") : ""}
       ${a.type === "landmark" ? chips("규모", [["mid", "중형"], ["large", "대형"], ["xl", "특대"]], a.scale, "scale") : ""}${a.type === "landmark" && Object.keys(c.w).length === 2 && Object.values(c.w).every((v) => v > 0) ? `<div class="opts"><span>비율</span><i style="color:${COL[Object.keys(c.w)[0]]}">${ic(Object.keys(c.w)[0])}</i><input type="range" min="20" max="80" step="10" value="${Math.round((a.ratio ?? Object.values(c.w)[0]) * 100)}" data-k="ratio" aria-label="비율"><i style="color:${COL[Object.keys(c.w)[1]]}">${ic(Object.keys(c.w)[1])}</i></div>` : ""}
-      <div class="more"><button class="link" data-k="detail">자세히</button>${n > 1 ? `<button class="link" data-k="next">다른 자리 ${((opt.ix ?? 0) % n) + 1}/${n}</button>` : ""}<div class="hidden" data-k="tbl"><table>${Object.entries(pv.scoreParts ?? {}).map(([k, v]) => `<tr><td>${PART[k] ?? k}</td><td class="num">${k === "base" ? fmt(v) : "×" + v.toFixed(2)}</td></tr>`).join("")}${gt ? `<tr><td>주력산업 ${SEC[gt.sector]}</td><td class="num">${pct(gt.to)}/${pct(gt.need)}</td></tr>` : ""}${pv.monthly ? `<tr><td>다달이</td><td class="num">−${pv.monthly.toFixed(1)}</td></tr>` : ""}</table></div></div>
+      <div class="more">${pv.scoreParts ? `<button class="link" data-k="detail">자세히</button>`: ""}${n > 1 ? `<button class="link" data-k="next">다른 자리 ${((opt.ix ?? 0) % n) + 1}/${n}</button>` : ""}<div class="hidden" data-k="tbl"><table>${Object.entries(pv.scoreParts ?? {}).map(([k, v]) => `<tr><td>${PART[k] ?? k}</td><td class="num">${k === "base" ? fmt(v) : "×" + v.toFixed(2)}</td></tr>`).join("")}${gt ? `<tr><td>주력산업 ${SEC[gt.sector]}</td><td class="num">${pct(gt.to)}/${pct(gt.need)}</td></tr>` : ""}${pv.monthly ? `<tr><td>다달이</td><td class="num">−${pv.monthly.toFixed(1)}</td></tr>` : ""}</table></div></div>
       <div class="vfoot"><button class="gbtn" data-k="add" title="Enter" ${pv.ok ? "" : "disabled"}>${ic("check")}이번 계획에 넣기</button></div></div>`;
     vp.classList.remove("hidden"); Q("hint").classList.add("hidden");
     const re = () => showValue(a.type === "event" ? { ...a, scale: opt.scale ?? a.scale } : actionAt(sel)), on = (k, f) => { const e = vp.querySelector(`[data-k="${k}"]`); if (e) e.onclick = f; };
@@ -452,7 +453,7 @@ export async function createApp(map, data) {
   function renderStage() {
     const box = Q("stage"), on = staged.length > 0; for (const k of ["undo", "commit"]) Q(k).classList.toggle("hidden", !on); box.classList.toggle("hidden", !on); Q("adv").classList.toggle("dimmed", on); if (!on) return;
     const r = E.commit(S(), staged), sum = (k) => r.results.reduce((a, x) => a + (x.preview[k] ?? 0), 0), av0 = E.available(S(), coef), after = E.available(r.state, coef), bar = av0 > 0 ? (av0 - after) / av0 : 9;
-    box.innerHTML = `<b>이번 계획 <em class="num">${staged.length}</em></b><div class="slist">${staged.map((a, i) => `<button data-i="${i}" title="빼기">${a.type === "demolish" ? ic("crash") : cardArt(card(a.type === "place" ? S().recruits.find((c) => c.id === a.id).cardId : a.cardId))}<span>${actName(a)}${a.count > 1 ? " ×" + a.count : ""}</span>${ic("close")}</button>`).join("")}</div>
+    box.innerHTML = `<b>이번 계획 <em class="num">${staged.length}</em></b><div class="slist">${staged.map((a, i) => `<button data-i="${i}" title="빼기">${a.type === "demolish" ? ic("crash") : cardArt(card(a.type === "place" ? S().recruits.find((c) => c.id === a.id).cardId : a.cardId))}<span>${actName(a)}${a.count > 1 ? ` ${a.count}${card(a.cardId).unit}` : ""}</span>${ic("close")}</button>`).join("")}</div>
       <div class="ssum"><span>${ic("coin")}<b class="num">${fmt(sum("cost"))}</b></span><span>${ic("star")}<b class="num">${fmt(sum("score"))}</b></span></div><div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, bar * 100)}%"></u></div>`;
     box.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { staged.splice(+b.dataset.i, 1); restage(); audio.play("undo"); render(); })); Q("commit").disabled = bar > 1;
   }
@@ -485,7 +486,7 @@ export async function createApp(map, data) {
   async function advance(how) {
     if (busy || telling || S().phase !== "run") return;
     if (staged.length) { toast("이번 계획을 확정하거나 뺀다", "warn"); Q("stage").classList.add("nudge"); setTimeout(() => Q("stage")?.classList.remove("nudge"), 500); audio.play("warn"); return; }
-    if (S().recruits.some((c) => c.st === "won") && !advance.asked) { advance.asked = true; toast("유치한 기업이 자리를 기다린다", "hand"); return; }
+    if (S().recruits.some((c) => c.st === "won") && !advance.asked) { advance.asked = true; toast("유치한 곳이 자리를 기다린다", "hand"); return; }
     advance.asked = false; busy = true; coach.refresh(); lens = null; world.setLens(null); cancelPick(false); hud.classList.add("busy"); world.showPlan([]); paint();
     await nextFrame(); if (!hud) return void (busy = false);                          // 누른 것이 먼저 보이고 나서 셈한다(분기 끝 달은 핀볼까지 셈해 무겁다)
     const m0 = S().month, months = advanceMonths(run, how), v = SPEEDS[speed]; saveRun(run); restage();
@@ -513,7 +514,7 @@ export async function createApp(map, data) {
       else if (s.kind === "agg") await aggBurst(s);
       else if (s.kind === "main") await mainBurst(s);
       else if (s.kind === "recover") toast(s.choice === "A" ? "떠난 자리에 다시 들어왔다" : `빈 건물이 ${SEC[s.sector]}로 바뀌었다`, "check");
-      else if (s.kind === "contractOver") toast(s.left ? "계약이 끝나 기업이 떠났다" : "감면 없이 남기로 했다", s.left ? "warn" : "check");
+      else if (s.kind === "contractOver") toast(s.left ? "계약이 끝나 떠났다" : "지원 없이 남기로 했다", s.left ? "warn" : "check");
       else if (s.kind === "expire") { const k = S().contracts.find((x) => x.id === s.id); if (k?.st === "due") await renewAsk(k); }
       else if (s.kind === "chance") { audio.play("good"); const b = world.blockMap.get(s.blockId); if (fresh("mini:" + s.mini)) map.flyTo(...b.centroid, 1500); }
     }
@@ -523,7 +524,8 @@ export async function createApp(map, data) {
     if (S().phase === "ended") return ended();
     if (stops.length || drawn !== S()) render(); else { coach.refresh(); coach.noticeNew(); }
   }
-  const cardShort = (c) => `${card(c.cardId).name.replace(/ (유치|이전)$/, "")} ${String(c.no).padStart(2, "0")}`; // 실제 상호를 쓰지 않는다(BLK-08)
+  const aid = (c) => (["industry", "shop"].includes(mainOf(card(c.cardId))) ? "세금 감면" : "임대료 지원");   // 연구원·공공기관·대학·병원은 세금을 깎아 줄 일이 없다
+  const cardShort = (c) => `${builtName(card(c.cardId))} ${String(c.no).padStart(2, "0")}`; // 실제 상호를 쓰지 않는다(BLK-08)
   async function pinball(title) {
     if (!E.board(S(), E.ctxOf(S())).pins.length) { step(run, { t: "commit", actions: [{ type: "mini", kind: "pinball", drops: [] }] }); saveRun(run); restage(); return; } // 핀이 될 건물이 아직 없으면 판을 열지 않는다
     await wait(300); fx.clear(); ui.querySelector(".toast")?.remove(); // 완공 연출을 보고 나서
@@ -550,7 +552,7 @@ export async function createApp(map, data) {
   }
   async function respondAsk() {
     const st = S(), o = E.respondOptions(st, coef), t = st.events.pendingShock; if (!o) return; met("ev:leave");
-    const r = await ask({ ribbon: `${ic("bolt")} 돌발 · 기업 철수`, color: "rb-red", width: 640, cls: "shockwin", body: `<div class="shk">${ic("crash")}<b>${t.cardId ? card(t.cardId).name : "공장"}이 문을 닫는다</b><p class="num">일자리 −${fmt(t.jobs)}${o.crisis ? ` · 위기 지원 +${fmt(o.fund)} · 대응 비용 절반` : ""}</p></div>
+    const r = await ask({ ribbon: `${ic("bolt")} 돌발 · ${t.cardId ? "유치한 곳이 떠난다" : "공장이 떠난다"}`, color: "rb-red", width: 640, cls: "shockwin", body: `<div class="shk">${ic("crash")}<b>${iga(t.cardId ? builtName(card(t.cardId)) : "공장")} 문을 닫는다</b><p class="num">일자리 −${fmt(t.jobs)}${o.crisis ? ` · 위기 지원 +${fmt(o.fund)} · 대응 비용 절반` : ""}</p></div>
       <div class="choices"><button class="opt" data-c="A" ${o.A.cost > st.cash + o.fund ? "disabled" : ""}>${ic("hand")}<b>다시 채운다</b><span class="num">${fmt(o.A.cost)} · ${o.A.months}개월</span></button>
         <button class="opt" data-c="B" ${o.B.cost > st.cash + o.fund ? "disabled" : ""}>${ic("build")}<b>쓰임을 바꾼다</b><span class="num">${fmt(o.B.cost)} · ${o.B.months}개월</span></button><button class="opt" data-c="C">${ic("time")}<b>그냥 둔다</b><span>빈 건물로 남는다</span></button></div><div class="secpick hidden">${o.B.sectors.map((s) => `<button data-s="${s}" title="${SEC[s]}">${secIc(s)}<small>${SEC[s]}</small></button>`).join("")}</div>`,
       foot: "", wire: (el, d) => { el.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { audio.play("click"); if (b.dataset.c === "B") { el.querySelector(".secpick").classList.remove("hidden"); b.classList.add("on"); } else d({ choice: b.dataset.c }); })); el.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => d({ choice: "B", sector: b.dataset.s }))); } });
@@ -570,10 +572,10 @@ export async function createApp(map, data) {
   }
   async function renewAsk(k) {
     const st = S(), c = st.recruits.find((x) => x.id === k.id), P = [1, 2, 3, 4, 5].map((y) => E.preview(st, { type: "renew", id: k.id, years: y })); let y = 3;
-    const r = await ask({ ribbon: `${ic("time")} 계약 만료`, color: "rb-orange", width: 480, body: `<div class="shk calm"><span class="bigart">${cardArt(card(c.cardId))}</span><b>${cardShort(c)}</b></div><div class="opts big"><span>감면 연장</span>${P.map((p, i) => `<button class="mini" data-y="${i + 1}">${i + 1}년</button>`).join("")}</div><div class="prob" data-k="pr"></div>`,
+    const r = await ask({ ribbon: `${ic("time")} 계약 만료`, color: "rb-orange", width: 480, body: `<div class="shk calm"><span class="bigart">${cardArt(card(c.cardId))}</span><b>${cardShort(c)}</b></div><div class="opts big"><span>${aid(c)} 연장</span>${P.map((p, i) => `<button class="mini" data-y="${i + 1}">${i + 1}년</button>`).join("")}</div><div class="prob" data-k="pr"></div>`,
       foot: `<button class="gbtn white" data-k="no">연장하지 않는다</button><span class="grow"></span><button class="gbtn" data-k="ok">제안</button>`, wire: (el, d) => { const up = () => { el.querySelectorAll("[data-y]").forEach((b) => b.classList.toggle("on", +b.dataset.y === y)); el.querySelector('[data-k="pr"]').innerHTML = probBar(P[y - 1].p) + `<small class="num">해마다 −${fmt(P[y - 1].yearly)}</small>`; }; el.querySelectorAll("[data-y]").forEach((b) => (b.onclick = () => { y = +b.dataset.y; audio.play("click"); up(); })); btn(el, "no", () => d(null)); btn(el, "ok", () => d(y)); up(); } });
     const x = instant(r ? { type: "renew", id: k.id, years: r } : { type: "release", id: k.id }); world.sync(S()); if (!x) return;
-    const left = x.outcome?.left; toast(x.outcome?.ok ? "계약을 이었다" : left ? "기업이 떠났다" : "감면 없이 남기로 했다", left ? "warn" : "check"); audio.play(left ? "bad" : "good");
+    const left = x.outcome?.left; toast(x.outcome?.ok ? "계약을 이었다" : left ? "계약이 끝나 떠났다" : "지원 없이 남기로 했다", left ? "warn" : "check"); audio.play(left ? "bad" : "good");
   }
   const probBar = (p) => `<div class="pbar"><u style="width:${p * 100}%;background:${p > 0.66 ? "var(--ok)" : p > 0.33 ? "var(--gold)" : "var(--bad)"}"></u><b class="num">${pct(p)}</b></div>`;
   async function aggBurst(s) {
@@ -597,16 +599,16 @@ export async function createApp(map, data) {
   // ---------- 유치(REC) ----------
   function recruitPanel(lp) {
     const st = S(), L = st.recruits.filter((c) => ["open", "talk", "won"].includes(c.st)), K = st.contracts.filter((k) => k.st !== "over");
-    lp.innerHTML = `<h4 style="--c:#22b573"><span class="sic" style="--c:#22b573">${ic("hand")}</span>유치</h4>${row("가용 일손", fmt(E.freeLabor(st, coef)))}<div class="clist">${L.map((c) => `<button class="cand ${c.st}" data-id="${c.id}"><span class="oart">${cardArt(card(c.cardId))}</span><span><b>${cardShort(c)}</b><small class="num">일자리 ${fmt(c.jobs)} · ${{ open: `감면 ${c.tax}년 원함`, talk: `협상 중 ${pct(c.p)}`, won: "자리 고르기" }[c.st]}</small></span></button>`).join("") || `<p class="empty">후보가 없다. 유치 카드를 덱에 넣으면 해마다 찾아온다</p>`}</div>
+    lp.innerHTML = `<h4 style="--c:#22b573"><span class="sic" style="--c:#22b573">${ic("hand")}</span>유치</h4>${row("가용 일손", fmt(E.freeLabor(st, coef)))}<div class="clist">${L.map((c) => `<button class="cand ${c.st}" data-id="${c.id}"><span class="oart">${cardArt(card(c.cardId))}</span><span><b>${cardShort(c)}</b><small class="num">일자리 ${fmt(c.jobs)} · ${{ open: `${aid(c)} ${c.tax}년 원함`, talk: `협상 중 ${pct(c.p)}`, won: "자리 고르기" }[c.st]}</small></span></button>`).join("") || `<p class="empty">후보가 없다. 유치 카드를 덱에 넣으면 해마다 찾아온다</p>`}</div>
       ${K.length ? `<hr><small>계약</small>${K.map((k) => { const c = st.recruits.find((x) => x.id === k.id); return row(c ? cardShort(c) : "기업", k.st === "due" ? "만료" : `${k.until - st.month}개월 남음`, k.until - st.month <= 8 ? "bad" : ""); }).join("")}` : ""}`;
     lp.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => { const c = st.recruits.find((x) => x.id === b.dataset.id); audio.play("click"); if (c.st === "won") startPlace(c); else if (c.st === "open") negotiate(c); }));
   }
   async function negotiate(c) {
     const o = { tax: c.tax, land: c.land, road: c.road }, cd = card(c.cardId); met("card:" + c.cardId);
     const r = await ask({ ribbon: `${ic("hand")} 유치 협상`, color: "rb-blue", width: 600, body: `<div class="nego"><span class="bigart">${cardArt(cd)}</span><div><b>${cardShort(c)}</b><p>${cardDesc(cd).replace(/^협상해서 데려온다\. /, "")}</p><p class="num">일자리 ${fmt(c.jobs)} · 필요한 일손 ${fmt(c.labor)}</p></div></div>
-        <div class="opts big"><span>세금 감면<small>원함 ${c.tax}년</small></span>${[0, 1, 2, 3, 4, 5].map((y) => `<button class="mini" data-y="${y}">${y}년</button>`).join("")}</div><div class="opts big"><span>부지${c.land ? "<small>원함</small>" : ""}</span><button class="mini" data-b="land">시가 마련</button></div><div class="opts big"><span>진입도로${c.road ? "<small>원함</small>" : ""}</span><button class="mini" data-b="road">시가 낸다</button></div><div class="prob" data-k="pr"></div>`,
+        <div class="opts big"><span>${aid(c)}<small>원함 ${c.tax}년</small></span>${[0, 1, 2, 3, 4, 5].map((y) => `<button class="mini" data-y="${y}">${y}년</button>`).join("")}</div><div class="opts big"><span>부지${c.land ? "<small>원함</small>" : ""}</span><button class="mini" data-b="land">시가 마련</button></div><div class="opts big"><span>진입도로${c.road ? "<small>원함</small>" : ""}</span><button class="mini" data-b="road">시가 낸다</button></div><div class="prob" data-k="pr"></div>`,
       foot: `<button class="gbtn white" data-k="no">닫기</button><span class="grow"></span><button class="gbtn" data-k="ok">제안하기</button>`, wire: (el, d) => {
-        const up = () => { const p = E.preview(S(), { type: "negotiate", id: c.id, offer: o }); el.querySelectorAll("[data-y]").forEach((b) => b.classList.toggle("on", +b.dataset.y === o.tax)); el.querySelectorAll("[data-b]").forEach((b) => b.classList.toggle("on", o[b.dataset.b])); if (!p.parts) return; el.querySelector('[data-k="pr"]').innerHTML = `<small>성사 가능성</small>${probBar(p.p)}<div class="parts">${Object.entries(p.parts).filter(([, v]) => Math.abs(v) > 0.004).map(([k, v]) => `<span class="${v < 0 ? "bad" : "ok"} num">${RPART[k] ?? k} ${v > 0 ? "+" : "−"}${Math.round(Math.abs(v) * 100)}</span>`).join("")}</div><small class="num" data-k="taxcost">${o.tax ? `감면 ${o.tax}년 · 해마다 −${fmt(p.yearly)} · 모두 −${fmt(p.total)}` : "감면 없음 · 나가는 돈 0"}</small>`; el.querySelector('[data-k="ok"]').disabled = !p.ok; };
+        const up = () => { const p = E.preview(S(), { type: "negotiate", id: c.id, offer: o }); el.querySelectorAll("[data-y]").forEach((b) => b.classList.toggle("on", +b.dataset.y === o.tax)); el.querySelectorAll("[data-b]").forEach((b) => b.classList.toggle("on", o[b.dataset.b])); if (!p.parts) return; el.querySelector('[data-k="pr"]').innerHTML = `<small>성사 가능성</small>${probBar(p.p)}<div class="parts">${Object.entries(p.parts).filter(([, v]) => Math.abs(v) > 0.004).map(([k, v]) => `<span class="${v < 0 ? "bad" : "ok"} num">${RPART[k] ?? k} ${v > 0 ? "+" : "−"}${Math.round(Math.abs(v) * 100)}</span>`).join("")}</div><small class="num" data-k="taxcost">${o.tax ? `${aid(c)} ${o.tax}년 · 해마다 −${fmt(p.yearly)} · 모두 −${fmt(p.total)}` : `${aid(c)} 없음 · 나가는 돈 0`}</small>`; el.querySelector('[data-k="ok"]').disabled = !p.ok; };
         el.querySelectorAll("[data-y]").forEach((b) => (b.onclick = () => { o.tax = +b.dataset.y; audio.play("click"); up(); })); el.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { o[b.dataset.b] = !o[b.dataset.b]; audio.play("click"); up(); })); btn(el, "no", () => d(null)); btn(el, "ok", () => d(o)); up(); } });
     if (r && instant({ type: "negotiate", id: c.id, offer: r }, "commit")) toast("다음 달에 답이 온다", "hand");
   }
@@ -641,7 +643,7 @@ export async function createApp(map, data) {
   function toast(text, icon = "check") { document.querySelector(".toast")?.remove(); const t = h(`<div class="toast" role="status">${ic(icon)}<span></span></div>`); t.lastElementChild.textContent = text; document.body.append(t); /* 연출 판(#fx)보다 위에 — 동전이 글자를 가리지 않게 */ clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
 
   // 검수 약속(scripts/qa/sim_test.py)
-  window.__sim = { seats: (a) => world.place(a).seats, get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get settled() { return !busy && !telling && !coach.pending; }, get sites() { return world.sites; }, get planned() { return world.planned; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
+  window.__sim = { seats: (a) => world.place(a).seats, showGhost: (a) => world.showGhost(a), data, get state() { return run?.state; }, get staged() { return staged; }, get busy() { return busy; }, get settled() { return !busy && !telling && !coach.pending; }, get sites() { return world.sites; }, get planned() { return world.planned; }, get mine() { return world.mine; }, get marks() { return world.marks; }, get hiddenN() { return world.hiddenN; }, get lens() { return lens; }, get ghost() { return world.ghost; }, get profile() { return profile; }, get coach() { return coach.active; }, bestBlock, blockScreen: (id) => world.near(id), placeable: (id) => { const c = card(id); return data.blocks.filter((b) => world.empties(stagedState, b, c).length).map((b) => b.id); }, map, E, ready: true };
   const q = new URLSearchParams(location.hash.slice(1)); if (location.hash) history.replaceState(null, "", location.pathname);
   // 주소 끝에 #speed 를 붙여 열면 저절로 재고 크게 보여 준다(SCN-11) — 실제 기기 값은 그 기기에서만 나오므로, 링크 한 번으로 끝나게. 값은 어디에도 보내지 않는다
   async function speedPage() {

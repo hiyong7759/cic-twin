@@ -1,13 +1,11 @@
 // 도우미 — 처음 하는 사람에게 누를 곳을 하나씩 짚어 주고(따라 하기), 그 뒤로는 「지금 할 일」을 늘 한 줄로 알려 준다.
 // 왜: 카드·지도·확정·진행이 어떻게 이어지는지 화면만 보고는 알 수 없었다(2026-12-23 사용자 "뭔가 플레이어가 뭘 해야 될지 모르겠어. 튜토리얼이라도 조금 만들어주고").
 // 규칙: SCN-12(처음 한 번만 · 언제든 건너뛰기 · 막지 않음) · SCN-14(지금 할 일). 게임 계산은 하지 않는다 — 추천은 엔진의 미리보기·진행을 불러 본 결과다.
-import { h, ic, fmt, pct, SEC, mainOf } from "./base.js";
+import { h, ic, fmt, pct, SEC, mainOf, iga, eul } from "./base.js";
 import { cardName } from "./cards.js";
 import { E } from "../index.js";
 
 const FACE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#dff1ff"/><path d="M12 62c1-13 9-19 20-19s19 6 20 19z" fill="#2f7ff2"/><path d="M27 41h10v8l-5 4-5-4z" fill="#ffd9b8"/><circle cx="32" cy="31" r="13.500" fill="#ffe3c8"/><path d="M15 27c0-11 7-18 17-18s17 7 17 18z" fill="#ffc21f"/><rect x="12" y="25" width="40" height="5" rx="2.500" fill="#f0a800"/><rect x="29" y="8" width="6" height="17" rx="3" fill="#ffd95a"/><circle cx="27" cy="34" r="1.900" fill="#232742"/><circle cx="37" cy="34" r="1.900" fill="#232742"/><path d="M28 39q4 3.500 8 0" stroke="#232742" stroke-width="1.800" fill="none" stroke-linecap="round"/></svg>`;
-const has = (w) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && (c - 0xac00) % 28 > 0; };
-const iga = (w) => w + (has(w) ? "이" : "가"), eul = (w) => w + (has(w) ? "을" : "를");
 
 const PACE = 3; // 한 달에 이만큼 시작했으면 더 짓기보다 시간을 보내라고 권한다(끝없이 짓기만 권하면 처진다). 더 짓는 것은 자유
 
@@ -102,7 +100,7 @@ export function createCoach(a) {
   const TIPS = {
     agg: { title: "모으면 터져요", text: "같은 부문 건물을 <b>이웃한 땅</b>에 모으면 「집적」이 선언되고 보상을 받아요. 얼마나 모였는지 여기서 봐요.", target: lensAt("agg") },
     borrow: { title: "돈이 모자라면", text: "여기서 <b>빌리고 갚을</b> 수 있어요. 다달이 이자가 나가요.", target: lensAt("money") },
-    recruit: { title: "기업 데려오기", text: "후보가 오면 여기서 <b>협상</b>해요. 감면을 많이 줄수록 잘 오지만 해마다 돈이 나가요.", target: lensAt("recruit") },
+    recruit: { title: "기업 데려오기", text: "후보가 오면 여기서 <b>협상</b>해요. 지원을 많이 할수록 잘 오지만 해마다 돈이 나가요.", target: lensAt("recruit") },
     plan: { title: "예산 100점 나누기", text: "점수를 많이 준 부문은 <b>싸게 짓고 점수도 커져요</b>. 잘 모르겠으면 이 단추 중 하나를 고르고 확정하세요.", target: () => ui.querySelector("[data-win] .presets") },
     deck: { title: "쓸 카드 20장 고르기", text: "<b>「추천 덱」</b>을 누르면 계획에 맞춰 골라 드려요.", target: () => ui.querySelector('.deckwin [data-k="auto"]') },
     era: { title: "이번 판의 바깥 사정", text: "순풍은 도움이 되고 역풍은 어려워져요. 마음에 안 들면 <b>「다시 뽑기」</b>를 누르세요.", target: () => ui.querySelector("[data-win] .cond") },
@@ -122,9 +120,9 @@ export function createCoach(a) {
       const c = a.card(id); if (c.kind !== "build" || (s && !(c.w[s] > 0))) continue;
       let tries = 0; for (const b of near) {
         if (!world.empties(st, b, c).length) continue;
-        for (const count of [1, 2, 3]) {                                             // 작은 집을 한 채씩 수십 번 누르지 않게 여러 동도 견준다
+        for (let count = 1; count <= (c.max ?? 1); count++) {                                             // 작은 집을 한 채씩 수십 번 누르지 않게 여러 동도 견준다
           const p = world.empties(st, b, c, count)[0], act = { type: "build", cardId: id, blockId: b.id, parcelId: p.id, count, ...(c.forms ? { form: c.forms[0].id } : {}) }, v = E.preview(st, act);
-          if (v.ok && v.months <= Math.min(left, maxMonths) && v.cost <= av) { const gain = s ? v.fillDelta?.[s] ?? 0 : (v.score ?? 0) / 1e4, k = gain * (v.cost > av * 0.7 ? 0.5 : 1) * (v.months > left * 0.7 ? 0.3 : 1) * (!s && v.warnings?.some((w) => /^공급과잉/.test(w)) ? 0.35 : 1);  // 돈을 다 쓰거나 임기 끝에 걸리거나, 점수만 보고 넘치게 짓는 카드는 뒤로 — 값 카드에 「공급과잉」이 뜨는 것을 권하면 앞뒤가 안 맞는다 
+          if (v.ok && v.months <= Math.min(left, maxMonths) && v.cost <= av) { const gain = s ? v.fillDelta?.[s] ?? 0 : (v.score ?? 0) / 1e4, k = gain * (v.entry ? 0.6 : 1) * (v.cost > av * 0.7 ? 0.5 : 1) * (v.months > left * 0.7 ? 0.3 : 1) * (!s && v.warnings?.some((w) => /^공급과잉/.test(w)) ? 0.35 : 1);  // 돈을 다 쓰거나 임기 끝에 걸리거나, 점수만 보고 넘치게 짓는 카드는 뒤로 — 값 카드에 「공급과잉」이 뜨는 것을 권하면 앞뒤가 안 맞는다 
             if (k > 0) list.push({ id, k, count, cost: v.cost, months: v.months, act }); }
         }
         if (++tries >= 2) break;
@@ -189,7 +187,7 @@ export function createCoach(a) {
     if (r) return { t, ...buy(r, goal) };
     return busy ? { ...WAIT, t: "공사가 끝나길 기다려요", s: goal, b: "한 달 진행", do: () => a.advance(1) } : null;
   }
-  const buy = (r, more) => ({ s: `추천 · <b>${cardName(a.card(r.id))}${r.count > 1 ? ` ${r.count}동` : ""}</b> ${fmt(r.cost)} · ${more}`, b: "카드 고르기", do: () => { want = r; a.pickCard(r.id); } });
+  const buy = (r, more) => ({ s: `추천 · <b>${cardName(a.card(r.id))}${r.count > 1 ? ` ${r.count}${a.card(r.id).unit}` : ""}</b> ${fmt(r.cost)} · ${more}`, b: "카드 고르기", do: () => { want = r; a.pickCard(r.id); } });
   const started = (st) => st.projects.filter((p) => !p.done && !p.cancelled && !p.elapsed).length;
   /** 「지금 할 일」 줄을 다시 쓴다. 화면이 다시 그려질 때마다 부른다 */
   function refresh() {

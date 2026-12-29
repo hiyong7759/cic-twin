@@ -89,7 +89,7 @@ function complete(state, ctx, p, stops) {
     return;
   }
   const card = specCard(ctx, p);
-  if (p.kind === "landmark") clearBlock(state, ctx, p);
+  if (p.cardId === "redevLM") clearBlock(state, ctx, p);
   const g = cardGain(coef, card, p.lv, p.count);
   for (const [s, v] of Object.entries(g)) state.sector[s].fill += v;
   addM2(state, card, card.m2, p.count);

@@ -1,6 +1,6 @@
 // 봇 — 사람 없이 수천 판을 돌려 밸런스를 재려고 만든 가짜 플레이어. 사람과 같은 길(미리보기 → 확정)로만 행동한다.
 // 규칙: BAL-11(봇 목록) · ENG-04 · ENG-02(봇 난수는 줄기 「bot」 만).
-import { preview, evenPlan as fixedPlan, cardUsable, aggPickable } from "../../web/game/engine/index.js";
+import { preview, evenPlan as fixedPlan, cardUsable, aggPickable, seatsOf, padOf } from "../../web/game/engine/index.js";
 import { rng } from "../../web/game/engine/rng.js";
 import { ctxOf } from "../../web/game/engine/ctx.js";
 import { taskNum } from "../../web/game/engine/judge.js";
@@ -21,7 +21,7 @@ export function freeParcels(state, data, want, u, key) {
     if (b.kind === "none") continue;
     for (const p of b.parcels) {
       if (state.occ[p.id] || p.bld.some((x) => !state.removedExisting.includes(x))) continue;
-      out.push({ blockId: b.id, parcelId: p.id, area: p.area, pads: p.pads, road: p.road });
+      out.push({ blockId: b.id, parcelId: p.id, area: p.area, pads: p.pads, land: p.land, road: p.road });
       if (out.length >= want) break;
     }
   }
@@ -41,7 +41,7 @@ export function candidates(state, data, u, key, filter = () => true) {
     }
     if (card.kind === "landmark" && filter(card)) {
       for (const b of data.blocks) {
-        if (b.kind !== "landmark" || (b.existing.length && id !== "redevLM")) continue;
+        if (b.kind !== "landmark" || (padOf(b, card) === undefined ? b.existing.length && id !== "redevLM" : !padOf(b, card))) continue;
         for (const scale of ["xl", "large", "mid"]) { const a = { type: "landmark", cardId: id, blockId: b.id, scale }, pv = preview(state, a); if (pv.ok) { out.push({ a, pv, card }); break; } }
       }
       continue;
@@ -49,7 +49,7 @@ export function candidates(state, data, u, key, filter = () => true) {
     if (card.kind !== "build" || !filter(card)) continue;
     let n = 0;
     for (const p of parcels) {
-      if (p.pads ? !p.pads[card.tier] : p.area < data.parcelMin[card.tier]) continue;
+      if (p.pads ? !seatsOf(p, card).length : p.area < data.parcelMin[card.tier]) continue;
       const a = { type: "build", cardId: id, blockId: p.blockId, parcelId: p.parcelId };
       const pv = preview(state, a);
       if (pv.ok) out.push({ a, pv, card });
@@ -67,7 +67,7 @@ export function hasMove(state, data, u, key) {
     const card = data.cardMap.get(id);
     if (card.kind !== "build") continue;
     for (const p of parcels) {
-      if (p.pads ? !p.pads[card.tier] : p.area < data.parcelMin[card.tier]) continue;
+      if (p.pads ? !seatsOf(p, card).length : p.area < data.parcelMin[card.tier]) continue;
       if (preview(state, { type: "build", cardId: id, blockId: p.blockId, parcelId: p.parcelId }).ok) return true;
     }
   }

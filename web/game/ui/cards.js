@@ -11,6 +11,8 @@ export const shownCost = (card, st, coef) => (card.cost == null ? null : st?.pla
 /** 카드에 적는 기간 = 실제로 걸리는 달(진입도로·철거는 자리마다 달라 빼고) */
 export const shownMonths = (card, st, coef) => (!card.months ? 0 : Math.max(1, Math.round(card.months * coef.get("cost.monthsMult") * (st?.plan && card.kind === "build" ? E.planMult(st, coef, card.w) : 1))));
 export const cardName = (card, lv = 1) => card.lv?.[lv - 1] ?? card.name;
+/** 지은 뒤 부르는 이름(DCK-11) — 「유치」「이전」은 하는 일의 이름이라 건물 이름이 못 된다 */
+export const builtName = (card, lv = 1) => (card.built ? card.built + (lv > 1 ? ` Lv${lv}` : "") : cardName(card, lv));
 
 const clsOf = (card, { cls = "", fresh = false, poor = false }) => `card r-${card.rarity} k-${card.kind} ${cls} ${fresh ? "fresh" : ""} ${poor ? "poor" : ""}`;
 /** 손패의 카드를 고쳐 쓴다: 값·단계가 그대로면 모양(집음·모자람·빛남)만 바꾼다. 새로 만들면 느리고(스무 장), 떠오르는 움직임도 처음으로 돌아간다 */
@@ -30,9 +32,9 @@ export function cardEl(card, { cls = "", st = null, coef, fresh = false, poor = 
 export function cardDesc(card) {
   const e = card.effect;
   if (e) return { scoreMult: () => `${e.sectors.map((s) => SEC[s]).join("·")} 점수 ×${e.v}`, recruitProb: () => `유치 성사 +${Math.round(e.v * 100)}%p`, absorbMult: () => `${SEC[e.sector]} 채워지는 속도 ×${e.v}`, settleMult: () => `이사 오는 사람 ×${e.v}`, upkeepMult: () => `유지비 ×${e.v}` }[e.type]?.() ?? "";
-  const w = Object.entries(card.w).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const to = w.map(([s, v]) => (w.length > 1 ? `${SEC[s]} ${Math.round(v * 100)}%` : SEC[s])).join(" · ");
-  return { build: `${to} 충족률을 올린다`, landmark: `블록 하나를 통째로. ${to}`, recruit: `협상해서 데려온다. ${to}`, event: `한 번 쓰면 바로 점수. ${to}` }[card.kind];
+  const w = Object.entries(card.w).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  const to = w.map(([s, v]) => (w.length > 1 ? `${SEC[s]} ${v < 0 ? "−" : ""}${Math.round(Math.abs(v) * 100)}%` : SEC[s])).join(" · ");
+  return { build: `${card.site === "road" ? "길가에 선다. " : card.site === "water" ? "물가에 만든다. " : ""}${to} 충족률을 올린다`, landmark: `${card.id === "redevLM" ? "헌 동네를 헐고 새로 짓는다" : "넓은 땅 하나를 통째로"}. ${to}`, recruit: `협상해서 데려온다. ${to}`, event: `한 번 쓰면 바로 점수. ${to}` }[card.kind];
 }
 /** 추천 덱: 부문마다 싼 것·큰 것을 먼저 담고, 남는 자리는 계획 배분이 큰 부문부터 */
 export function suggestDeck(data, st, usable) {

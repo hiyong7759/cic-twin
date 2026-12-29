@@ -255,9 +255,9 @@ function flyTo(x, n, dist = 1600, ms = 700) {
 canvas.addEventListener("pointerdown", () => { flyN++; });                 // 손으로 잡으면 날아가기를 멈춘다
 /** 첫 화면·결산에서 도시를 천천히 돈다 */
 const orbit = (on) => { controls.autoRotate = on && !matchMedia("(prefers-reduced-motion: reduce)").matches; };
-// 처음 보는 곳 = 고를 수 있는 블록이 모인 한가운데
-const mid = (k) => { const v = blocks.filter((b) => b.kind !== "none").map((b) => b.centroid[k]).sort((a, b) => a - b); return v[v.length >> 1] ?? 0; };
-const home = [mid(0), mid(1)];
+// 처음 보는 곳 = 지을 땅이 많으면서 도시도 보이는 곳. 한가운데는 아파트 숲이라 첫 카드를 놓을 땅이 하나도 안 보인다
+const lots = blocks.map((b) => (b.kind === "none" ? 0 : b.parcels.reduce((n, p) => n + (p.bld.length || p.land === "공" ? 0 : (p.pads?.M?.length ?? 0) + 0.4 * (p.pads?.S?.length ?? 0)), 0))), built = blocks.map((b) => b.existing.reduce((n, e) => n + e.m2, 0));
+const home = blocks.reduce((best, b) => { let n = 0, m = 0; blocks.forEach((o, i) => { const d = Math.hypot(o.centroid[0] - b.centroid[0], o.centroid[1] - b.centroid[1]); if (d < 300) n += lots[i]; if (d < 450) m += built[i]; }); const v = n * Math.sqrt(m); return v > best.v ? { v, c: b.centroid } : best; }, { v: -1, c: [0, 0] }).c;
 controls.target.set(home[0], Y(heightAt(...home)), -home[1]); camera.position.set(home[0] - 480, 1150, -home[1] + 1500); controls.update();
 
 // 건물 벽 바탕 무늬가 어두워 게임 색이 칙칙해진다 → 이 화면의 건물 재질만 밝힌다(지도 화면은 그대로)

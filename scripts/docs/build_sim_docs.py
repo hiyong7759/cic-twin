@@ -626,7 +626,9 @@ def parse_cards():
     cards = []
     lvname = {"school": ["학교", "큰 학교", "명문고"], "factory": ["소공장", "중공장", "대공장"],
               "nshop": ["근린상가", "복합상가", "대형 쇼핑몰"]}
-    for r in table_rows(text, "id"):
+    listing, rules = text.split("## 놓는 법", 1)
+    how = {r[0]: r for r in table_rows(rules, "id")}                    # DCK-11
+    for r in table_rows(listing, "id"):
         if len(r) < 9:
             err(f"dck-cards.md: 칸이 모자란 줄 {r}")
             continue
@@ -678,7 +680,19 @@ def parse_cards():
         c["lv"] = lvname.get(cid, [name, name + " Lv2", name + " Lv3"])
         if cid == "nshop":
             c["forms"] = [{"id": "g", "label": "일반"}, {"id": "f", "label": "음식", "tags": ["food"]}]
+        if cid in how:
+            _, many, site, built = how.pop(cid)[:4]
+            if many != "—":
+                c["max"], c["unit"] = int(many[:-1]), many[-1]
+            if "길가" in site or "물가" in site:
+                c["site"] = "road" if "길가" in site else "water"
+            if "공원" in site:
+                c["park"] = True
+            if built != "—":
+                c["built"] = built
         cards.append(c)
+    if how:
+        err(f"dck-cards.md: 놓는 법에 없는 카드 {list(how)}")
     if len(cards) != 70:
         err(f"dck-cards.md: 카드가 {len(cards)}종 (70종이어야 한다)")
     return cards

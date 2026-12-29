@@ -90,10 +90,10 @@ test("PRJ-02 짓는다: 비어 있는 필지·면적·블록 종류·동수를 �
 test("PRJ-02 동수만큼 비용·점수·기여·연면적이 곱해진다", () => {
   const s = ready();
   const w = findParcel(s, { minArea: 9000, road: true });
-  const p1 = preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId, count: 1 });
-  const p3 = preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId, count: 3 });
+  const p1 = preview(s, { type: "build", cardId: "house", blockId: w.blockId, parcelId: w.parcelId, count: 1 });
+  const p3 = preview(s, { type: "build", cardId: "house", blockId: w.blockId, parcelId: w.parcelId, count: 3 });
   near(p3.score, p1.score * 3, 1e-9);
-  near(p3.fillDelta.shop, p1.fillDelta.shop * 3, 1e-12);
+  near(p3.fillDelta.housing, p1.fillDelta.housing * 3, 1e-12);
   assert.ok(p3.cost > p1.cost * 3); // 반복 배율이 동마다 늘어난다(DCK-06)
 });
 
@@ -179,21 +179,21 @@ test("DCK-06 같은 카드를 거듭 지으면 비싸진다 — n번째 배율 1
     const w = findParcel(s, { minArea: 5000, road: true, skip: used });
     used.add(w.parcelId);
     s.events.mods = {}; // 이번 달 소식 배율은 빼고 본다
-    costs.push(preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId }).cost);
-    s = build(s, "store", w).state;
+    costs.push(preview(s, { type: "build", cardId: "house", blockId: w.blockId, parcelId: w.parcelId }).cost);
+    s = build(s, "house", w).state;
     while (s.projects.some((p) => !p.done)) s = advance(s, 1).state;
     s.cash = 5000; s.debt = 0;
   }
   near(costs[1] / costs[0], 1 + coef.get("cost.repeatStep"));
   near(costs[2] / costs[0], 1 + 2 * coef.get("cost.repeatStep"));
   // 3번째 완공으로 Lv2: 반복 횟수가 처음으로 돌아가고 Lv 배율 ×1.5
-  assert.equal(s.built.store.lv, 2);
-  assert.equal(s.built.store.sinceLv, 0);
+  assert.equal(s.built.house.lv, 2);
+  assert.equal(s.built.house.sinceLv, 0);
   const w = findParcel(s, { minArea: 5000, road: true, skip: used });
   s.events.mods = {};
-  near(preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId }).cost / costs[0], coef.get("cost.lvCost")[1]);
+  near(preview(s, { type: "build", cardId: "house", blockId: w.blockId, parcelId: w.parcelId }).cost / costs[0], coef.get("cost.lvCost")[1]);
   // 동수 여럿: 한 번에 두 동이면 n 이 하나씩 늘어난 것으로 센다
-  const p2 = preview(s, { type: "build", cardId: "store", blockId: w.blockId, parcelId: w.parcelId, count: 2 });
+  const p2 = preview(s, { type: "build", cardId: "house", blockId: w.blockId, parcelId: w.parcelId, count: 2 });
   near(p2.cost / costs[0], coef.get("cost.lvCost")[1] * (2 + coef.get("cost.repeatStep")));
 });
 

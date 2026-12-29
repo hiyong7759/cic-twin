@@ -88,3 +88,6 @@ export function spark(list, color, w = 90, ht = 26) {
   const p = list.map((v, i) => `${((i / (list.length - 1)) * (w - 6) + 3).toFixed(1)},${(ht - 4 - ((v - lo) / k) * (ht - 8)).toFixed(1)}`);
   return `<svg class="spark" width="${w}" height="${ht}" viewBox="0 0 ${w} ${ht}"><polyline points="${p.join(" ")}" fill="none" stroke="${color}" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${p.at(-1).split(",")[0]}" cy="${p.at(-1).split(",")[1]}" r="3" fill="${color}"/></svg>`;
 }
+// 받침에 맞는 토씨
+const has = (w) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && (c - 0xac00) % 28 > 0; };
+export const iga = (w) => w + (has(w) ? "이" : "가"), eul = (w) => w + (has(w) ? "을" : "를");

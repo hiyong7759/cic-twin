@@ -186,15 +186,21 @@ def plan(p):
 
 def spot(p):                          # 지을 자리(BLK-11): 추천은 지어지는 곳에만, 누르면 그 자리, 동수만큼 따로 선다
     b, pg = resume(p, "y1"); print("SCN-04 · BLK-11 지을 자리"); pg.evaluate("__sim.map.orbit(false); __sim.state.cash = 9000")
-    three = pg.evaluate("""() => { const S = __sim, c = S.state.deck.find((k) => ["house", "pocketPark", "store", "infoCtr", "daycare"].includes(k) && S.placeable(k).length);
+    three = pg.evaluate("""() => { const S = __sim, c = S.state.deck.find((k) => { const x = S.data.cardMap.get(k); return x.tier === "S" && x.max === 3 && S.placeable(k).length; });
       for (const b of S.map.blocks) for (const p of b.parcels) if ((p.pads?.S?.length ?? 0) === 3 && S.E.parcelState(S.state, S.E.ctxOf(S.state), p.id) === "empty") { const a = { type: "build", cardId: c, blockId: b.id, parcelId: p.id, count: 3 }; if (S.E.preview(S.state, a).ok) return [c, a, S.seats(a)]; } return null; }""")
     need(three and len({(round(q["cx"]), round(q["cn"])) for q in three[2]}) == 3 and all(math.hypot(q["cx"] - r["cx"], q["cn"] - r["cn"]) >= q["half"] + r["half"] for i, q in enumerate(three[2]) for r in three[2][:i]), "PRJ-02 세 동은 저마다 다른 자리에 겹치지 않게 선다")
     js(pg, f'.hand .card[data-id="{three[0]}"]'); pg.wait_for_selector(".mk.tag.top"); pg.wait_for_timeout(500)
     q = three[2][0]; pg.evaluate("([x, n]) => __sim.map.flyTo(x, n, 500, 0)", [q["cx"], q["cn"]]); pg.wait_for_timeout(2500)
     pg.mouse.click(*pg.evaluate("([x, n]) => __sim.map.screenOf(x, n)", [q["cx"], q["cn"]])); pg.wait_for_selector('.vp [data-k="add"]'); g = S(pg, "ghost")
-    need(g["parcelId"] == three[1]["parcelId"], "SCN-04 누른 데서 가장 가까운 빈자리가 골라진다"); need(pg.locator('.vp [data-o="count"]').count() == 3, "PRJ-02 동수는 들어가는 만큼만 고를 수 있다")
+    need(g["parcelId"] == three[1]["parcelId"], "SCN-04 누른 데서 가장 가까운 빈자리가 골라진다"); need(pg.locator('.vp [data-o="count"]').count() == 3, "PRJ-02 몇 채 지을지는 들어가는 만큼만 고를 수 있다")
     js(pg, '.vp [data-o="count"][data-v="3"]'); pg.wait_for_timeout(400); need(S(pg, "ghost.count") == 3 and S(pg, "ghost.parcelId") == three[1]["parcelId"] and not pg.locator('.vp [data-k="add"]').is_disabled(), "PRJ-02 세 동을 고르면 그대로 지을 수 있다"); pg.screenshot(path=f"{OUT}/spot.png")
     pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); pg.wait_for_timeout(300); bad, n = [], 0
+    # 카드 70장을 모두 들여다본다: 말이 안 되는 선택지·자리가 하나라도 있으면 실패(DCK-11)
+    odd = pg.evaluate("""() => { const S = __sim, st = S.state, out = []; for (const c of S.data.cards) { if (c.kind !== "build") continue; let n = 0;
+      for (const b of S.map.blocks) for (const p of b.parcels) { const L = S.E.seatsOf(p, c); if (!L.length) continue; n++;
+        if (p.land === "공" && !c.park) out.push(c.id + " 공원 땅"); if (c.site === "road" && L.some((q) => q[4] > 8)) out.push(c.id + " 길에서 멀다");
+        if (!c.max && S.E.preview({ ...st, deck: [c.id], occ: {} }, { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: 2 }).ok) out.push(c.id + " 둘씩 지어진다"); if (out.length > 9) return out; }
+      if (!n) out.push(c.id + " 지을 곳이 없다"); } return out; }"""); need(not odd, f"DCK-11 카드마다 말이 되는 곳에 말이 되는 만큼만 {odd}")
     for c in S(pg, "state.deck"):
         if S(pg, f"E.ctxOf(__sim.state).cardMap.get('{c}').kind") not in ("build", "landmark") or n >= 6: continue
         js(pg, f'.hand .card[data-id="{c}"]'); pg.wait_for_timeout(700)
@@ -202,6 +208,7 @@ def spot(p):                          # 지을 자리(BLK-11): 추천은 지어�
             n += 1; pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(1500)
             if not pg.locator('.vp [data-k="add"]').count(): pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(600)      # 화면 밖이면 첫 번째는 그리로 날아간다
             if not pg.locator('.vp [data-k="add"]').count() or pg.locator('.vp [data-k="add"]').is_disabled(): bad.append(c)
+        many = S(pg, f"data.cardMap.get('{c}').max"); chip = pg.locator('.vp [data-o="count"]').count(); need(chip == 0 if not many else chip in (0, 2, 3), f"DCK-11 {c}: 몇 채 고르기 {chip}칸")
         pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     need(n >= 3 and not bad, f"SCN-13 「추천」을 누르면 그대로 지을 수 있다({n}장, 안 되는 것 {bad})")
     b.close()

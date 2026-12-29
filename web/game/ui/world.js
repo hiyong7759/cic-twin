@@ -91,9 +91,9 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   };
   const spots = new Map();
   const place = (x) => { // x = {cardId, blockId, parcelId, count?, scale?} → 첫 자리 + seats(한 동에 자리 하나)
-    const card = data.cardMap.get(x.cardId), lm = card.tier === "LM", n = lm ? 1 : x.count ?? 1, k = `${lm ? x.blockId + "|" + (x.scale ?? "large") : x.parcelId}|${card.tier}|${n}`;
+    const card = data.cardMap.get(x.cardId), lm = card.tier === "LM", n = lm ? 1 : x.count ?? 1, k = `${lm ? x.blockId + "|" + (x.scale ?? "large") : x.parcelId}|${card.site ?? card.tier}|${card.id === "redevLM"}|${n}`;
     if (!spots.has(k)) {
-      const b = blockMap.get(x.blockId), pads = lm ? [b.pad ?? [...b.centroid, 40, 0]] : parcelMap.get(x.parcelId).pads?.[card.tier] ?? [[...b.centroid, 12, 0]];
+      const b = blockMap.get(x.blockId), own = lm ? null : E.seatsOf(parcelMap.get(x.parcelId), card), pads = lm ? [E.padOf(b, card) ?? b.pad ?? b.redo ?? [...b.centroid, 40, 0]] : own?.length ? own : [[...b.centroid, 12, 0]];
       const seats = pads.slice(0, n).map((p) => seatOf(p, lm ? LM_USE[x.scale] ?? 1 : 1)); spots.set(k, { ...seats[0], seats });
     }
     return { ...spots.get(k), card };
@@ -157,7 +157,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
     }
     for (const id of [...grown.keys()]) if (!live.has(id)) grown.delete(id);
     vacant = new Set(state.vacantExisting ?? []);
-    const gone = new Set(state.removedExisting); for (const p of state.projects) if (p.kind === "landmark" && !p.done && !p.cancelled) for (const e of blockMap.get(p.blockId).existing) gone.add(e.bid); // 재개발은 착공할 때 헌 건물부터 걷는다 — 새 건물 사이로 옛 건물이 삐져나오지 않게
+    const gone = new Set(state.removedExisting); for (const p of state.projects) if (p.cardId === "redevLM" && !p.done && !p.cancelled) for (const e of blockMap.get(p.blockId).existing) gone.add(e.bid); // 재개발은 착공할 때 헌 건물부터 걷는다 — 새 건물 사이로 옛 건물이 삐져나오지 않게
     for (const bid of [...hidden]) if (!gone.has(bid)) { hidden.delete(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.showBuilding(i); }
     for (const bid of gone) { hidden.add(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.hideBuilding(i); }
     return risen;
@@ -269,10 +269,10 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
     if (!b || b.kind === "none") return [];
     const ctx = E.ctxOf(st);
     if (card.tier === "LM") { // 단지: 블록 통째로. 재개발만 기존 건물이 있는 블록(PRJ-03)
-      const olds = b.existing.some((e) => !st.removedExisting.includes(e.bid));
-      return b.kind === "landmark" && !b.parcels.some((p) => st.occ[p.id]) && olds === (card.id === "redevLM") ? [{ id: b.id }] : [];
+      const olds = b.existing.some((e) => !st.removedExisting.includes(e.bid)), redev = card.id === "redevLM", seat = E.padOf(b, card);
+      return b.kind === "landmark" && seat !== null && !b.parcels.some((p) => st.occ[p.id]) && (redev ? olds : seat || !olds) ? [{ id: b.id }] : [];
     }
-    const room = (p) => E.roomFor(data.coef, p, card.tier);
+    const room = (p) => E.roomFor(data.coef, p, card);
     return b.parcels.filter((p) => room(p) > 0 && E.parcelState(st, ctx, p.id) === "empty").sort((x, y) => (room(y) >= want) - (room(x) >= want) || y.road - x.road || y.area - x.area);
   }
   map.app.ambient = () => sites.length > 0 && showMarks; // 공사 중인 것이 있으면 크레인이 계속 돈다

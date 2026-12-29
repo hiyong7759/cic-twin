@@ -26,8 +26,18 @@ export function parcelState(state, ctx, pid) {
   return ctx.parcelMap.get(pid).bld.some((b) => !state.removedExisting.includes(b)) ? "existing" : "empty";
 }
 
-/** 이 필지에 그 급 건물이 몇 동 들어가나(PRJ-02). 지도에서 잰 빈자리(pads, BLK-11)가 있으면 그 수, 없는 합성 자료(BLK-09)는 면적으로 */
-export const roomFor = (coef, parcel, tier) => (parcel.pads ? parcel.pads[tier]?.length ?? 0 : Math.floor(parcel.area / coef.get("parcelMin")[tier]));
+const ROADSIDE = 8; // 「길가」로 치는 거리(m): 자리 끝에서 차도 끝까지. 보도 폭 어림(근거 없음)
+/** 이 필지에서 이 카드가 설 수 있는 빈자리(DCK-11): 정류장은 길가, 하천은 물가, 공원 땅에는 공원만. 지도에서 잰 자리(pads, BLK-11)가 없는 합성 자료는 null */
+export function seatsOf(parcel, card) {
+  if (!parcel.pads) return null;
+  if (parcel.land === "공" && !card.park) return [];
+  const list = parcel.pads[card.site === "water" ? "W" : card.tier] ?? [];
+  return card.site === "road" ? list.filter((q) => (q[4] ?? 0) <= ROADSIDE) : list;
+}
+/** 그 자리가 몇 개인가(PRJ-02). 자리 자료가 없으면 면적으로 */
+export const roomFor = (coef, parcel, card) => seatsOf(parcel, card)?.length ?? Math.floor(parcel.area / coef.get("parcelMin")[card.tier]);
+/** 단지가 앉을 자리(PRJ-03): 재개발은 헌 동네를 헌 땅(redo), 나머지는 빈 땅(pad). 공원 땅에는 공원·체육 단지만. 없으면 null, 자료가 없으면 undefined */
+export const padOf = (block, card) => { if (!block.pad && !block.redo) return block.parcels.some((p) => p.pads) ? null : undefined; return (card.id === "redevLM" ? block.redo : block.park && !card.park ? null : block.pad) ?? null; };
 
 // DCK-04 배분 배율 = planA − planB × Σ w_s × 배분점_s (기여 비율로 가중, PLN-03)
 export function planMult(state, coef, w) {
@@ -102,19 +112,20 @@ function evalBuild(state, ctx, a) {
   if (!card) return out;
   if (card.kind !== "build") out.reasons.push("짓는 카드가 아니다");
   const count = a.count ?? 1;
-  if (!Number.isInteger(count) || count < 1 || count > 3) out.reasons.push("동수는 1~3");
+  const most = card.max ?? 1;                                // 여러 채가 말이 되는 카드(집·상가·공장)만 한 번에 여럿(DCK-11)
+  if (!Number.isInteger(count) || count < 1 || count > most) out.reasons.push(most > 1 ? `한 번에 ${most}${card.unit}까지` : "한 번에 하나씩 짓는다");
   const block = ctx.blockMap.get(a.blockId);
   const parcel = ctx.parcelMap.get(a.parcelId);
   if (!block || !parcel || ctx.parcelBlock.get(a.parcelId) !== a.blockId) out.reasons.push("없는 블록·필지");
   else {
     if (block.kind === "none") out.reasons.push("선택할 수 없는 블록(BLK-02)");
     if (parcelState(state, ctx, a.parcelId) !== "empty") out.reasons.push("비어 있는 필지가 아니다");
-    if (roomFor(coef, parcel, card.tier) < count) out.reasons.push("필지가 좁다");
+    if (roomFor(coef, parcel, card) < count) out.reasons.push("필지가 좁다");
   }
   if (out.reasons.length) return out;
   const lv = builtOf(state, card.id).lv;
   const main = mainSector(card);
-  const road = !parcel.road;
+  const road = !parcel.road && card.site !== "water";        // 물가 정비는 드나들 길을 따로 내지 않는다
   const costBase = card.cost * planMult(state, coef, card.w) * repeatMult(state, coef, card.id, count) * coef.get("cost.lvCost")[lv - 1] * coef.get(`cost.cardMult.${main}`) * newsMult(state, card) * envCost(state, ctx, card, a.form);
   const total = costBase + (road ? coef.get("cost.road").cost : 0);
   const months = clampN(Math.round(card.months * planMult(state, coef, card.w) * coef.get("cost.monthsMult")) + (road ? coef.get("cost.road").months : 0), 1, coef.get("cost.maxMonths"));
@@ -128,7 +139,7 @@ function evalBuild(state, ctx, a) {
   const over = {};
   for (const s of Object.keys(state.over)) over[s] = [state.over[s], state.over[s] + (sup[s] ?? 0) / 3 / nominal[s]];
   Object.assign(out, { cost: total, months, lv, count, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, card, a.blockId), fillDelta: gain, jobs, oversupply: over, mainGate: gateAfter(state, coef, gain), entry: road });
-  if (road) out.warnings.push(`진입도로 없음 (+${coef.get("cost.road").cost} · +${coef.get("cost.road").months}개월)`);
+  if (road) out.warnings.push(`진입도로도 낸다 (비용 +${Math.round(coef.get("cost.road").cost)} · ${coef.get("cost.road").months}개월 더)`);
   for (const [s, [, after]] of Object.entries(over)) if (after > 2) out.warnings.push(`공급과잉 ${s} ${after.toFixed(1)}`);
   return finish(state, ctx, out, total, false);
 }
@@ -165,11 +176,14 @@ function evalLandmark(state, ctx, a) {
   else {
     if (block.kind !== "landmark") out.reasons.push("단지를 앉히기엔 좁은 블록이다");
     olds = block.existing.filter((e) => !state.removedExisting.includes(e.bid));
+    const seat = padOf(block, card), redev = card.id === "redevLM";
+    if (block.kind === "landmark" && seat === null) out.reasons.push(redev ? "다시 지을 헌 동네가 아니다" : block.pad ? "공원 땅이다" : "단지를 앉힐 빈 땅이 없다");
     if (block.parcels.some((p) => state.occ[p.id])) out.reasons.push("이미 쓰는 자리가 있는 블록이다");
-    if (olds.length && card.id !== "redevLM") out.reasons.push("기존 건물이 있는 블록이다");
-    if (!olds.length && card.id === "redevLM") out.reasons.push("다시 지을 건물이 없는 블록이다");
+    if (seat === undefined && olds.length && !redev) out.reasons.push("기존 건물이 있는 블록이다");
+    if (seat !== null && !olds.length && redev) out.reasons.push("다시 지을 건물이 없는 블록이다");
   }
   if (out.reasons.length) return out;
+  if (card.id !== "redevLM") olds = [];                      // 빈 땅에 앉히는 단지는 곁의 건물을 그대로 둔다
   const sp = landmarkSpec(coef, card, block, scale, a.ratio ?? null);
   const c2 = { ...card, w: sp.w, cost: sp.cost, m2: sp.m2 };
   const lv = builtOf(state, card.id).lv, main = mainSector(c2), M = modsOf(state, coef), D = coef.get("cost.demolish");
@@ -222,7 +236,7 @@ function evalPlace(state, ctx, a) {
   else {
     if (block.kind === "none") out.reasons.push("선택할 수 없는 블록(BLK-02)");
     if (parcelState(state, ctx, a.parcelId) !== "empty") out.reasons.push("비어 있는 필지가 아니다");
-    if (roomFor(coef, parcel, card.tier) < 1) out.reasons.push("필지가 좁다");
+    if (roomFor(coef, parcel, card) < 1) out.reasons.push("필지가 좁다");
   }
   if (out.reasons.length) return out;
   const sp = recruitSpec(coef, card), c2 = { ...card, ...sp }, lv = builtOf(state, card.id).lv;
@@ -290,7 +304,7 @@ function evalPolicy(state, ctx, a) {
   const out = { ok: false, reasons: common(state, ctx, card, false), warnings: [] };
   if (!card) return out;
   if (card.kind !== "policy") out.reasons.push("제도 카드가 아니다");
-  if (state.policies[card.id]) out.reasons.push("같은 제도는 판에 한 번");
+  if (state.policies[card.id]) out.reasons.push("이미 시행 중이다");
   if (out.reasons.length) return out;
   const w = evalW(card);
   const main = Object.keys(w)[0];
@@ -336,6 +350,7 @@ function evalDemolish(state, ctx, a) {
     unit = b.value ?? b.cost;
   }
   if (parcelState(state, ctx, parcelId) === "demolishing") return reasons(["이미 철거 중"]);
+  if (a.bid && state.occ[parcelId]) return reasons(["단지 안에 든 건물이다"]);
   const d = coef.get("cost.demolish");
   const tier = m2 <= d.small.maxM2 ? d.small : m2 <= d.mid.maxM2 ? d.mid : d.large;
   const cost = unit * tier.rate;
