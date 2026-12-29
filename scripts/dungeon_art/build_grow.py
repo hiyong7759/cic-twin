@@ -59,7 +59,7 @@ def turned(m, k, pose, P, W):
     return np.einsum("nb,bij,nj->ni", W, np.stack([g[:3, :3] for g in G]), P) - np.einsum("nb,bi->ni", W, np.stack([g[:3, :3] @ m.bp[i] - g[:3, 3] for i, g in enumerate(G)]))
 
 
-def finish(m, form=None):
+def finish(m, form=None, last=None):
     """단계마다 실제 키·반지름을 재서 모델에 적고 저장한다"""
     up = [1] * len(m.bn)
     for i, n in enumerate(m.bn): up[i] = max(up[m.par[i]] if m.par[i] >= 0 else 1, m.seed.g[n]["b"] if n in m.seed.g else 1)
@@ -73,6 +73,10 @@ def finish(m, form=None):
         B = [[0, 0]] * 2
         for k in range(2, N): q = born <= k + 1; V = turned(m, k, form, P[q], W[q] / W[q].sum(1, keepdims=True)) * m.seed.scale[k]; B.append([round(float(V[:, 1].max()), 2), round(float(np.abs(V[:, [0, 2]]).max()), 2)]); print(f"   변신 {k + 1}단계 키 {B[-1][0]:.2f} 바닥 {V[:, 1].min():+.2f} 폭 {np.ptp(V[:, 0]):.2f} 길이 {np.ptp(V[:, 2]):.2f}")
         extra = dict(form=3, sizeB=[b[0] for b in B], wideB=[b[1] for b in B])
+    if last:                                                             # 두 번째 변신(보스만)
+        C = [[0, 0]] * 2
+        for k in range(2, N): q = born <= k + 1; V = turned(m, k, last, P[q], W[q] / W[q].sum(1, keepdims=True)) * m.seed.scale[k]; C.append([round(float(V[:, 1].max()), 2), round(float(np.abs(V[:, [0, 2]]).max()), 2)]); print(f"   마지막 {k + 1}단계 키 {C[-1][0]:.2f} 바닥 {V[:, 1].min():+.2f} 폭 {np.ptp(V[:, 0]):.2f}")
+        extra.update(sizeC=[c[0] for c in C], wideC=[c[1] for c in C])
     m.growth = dict(**extra, name=m.name, size=size, wide=wide, scale=m.seed.scale, bones=m.seed.g); m.save(os.path.join(OUT, m.name + ".glb"))
 
 
@@ -101,8 +105,8 @@ def shards(m, w, c, n, r0, L, wd, up=(-.4, .6), arc=(0, 1), y=0.0, lean=0.0):
     for i in range(n): a = TAU * (arc[0] + (arc[1] - arc[0]) * (i + m.rng.uniform(.2, .8)) / n); e = m.rng.uniform(*up); d = A(sin(a) * cos(e) + cos(a) * lean, sin(e), cos(a) * cos(e) - sin(a) * lean); m.spike(A(*c) + d * r0 + A(0, y, 0), d, L * m.rng.uniform(.7, 1.2), wd * m.rng.uniform(.8, 1.2), w)
 
 
-def six(m, fn, cyc=(2.6, 1.1, .65), hit=(.75, .6, 1.2), alt=None, cycB=None):
-    """동작 여섯. fn(동작, t) 가 자세를 준다. alt(동작, t) = 변신한 뒤의 자세("Shift" 는 바뀌는 과정)"""
+def six(m, fn, cyc=(2.6, 1.1, .65), hit=(.75, .6, 1.2), alt=None, cycB=None, hitB=None, shift=1.3, last=None, cycC=None, hitC=None, shiftC=1.6):
+    """동작 여섯. fn(동작, t) 가 자세를 준다. alt(동작, t) = 변신한 뒤의 자세("Shift" 는 바뀌는 과정). last = 두 번째로 변신한 뒤의 자세(보스만)"""
     for n, s in zip(("Idle", "Walking", "Running"), cyc): m.anim(n, s, lambda t, n=n: fn(n, t))
     for n, s in zip(("Jump", "Punch", "Death"), hit): m.anim(n, s, lambda t, n=n: fn(n, t))
     high = [[t[1] for _, t in rest(m, k)] for k in range(N)]; mid = m.bn.index(next(b for b in ("mid", "bloom", "G_body") if b in m.bn))
@@ -116,9 +120,12 @@ def six(m, fn, cyc=(2.6, 1.1, .65), hit=(.75, .6, 1.2), alt=None, cycB=None):
         m.anim(f"Death{k + 1}", hit[2], small)
         if alt and k >= 2: m.anim(f"Death{k + 1}B", hit[2], lambda t, small=small: small(t, fn=alt, base=alt("Idle", 0)))
     if alt:
-        m.anim("Shift", 1.3, lambda t: alt("Shift", t))
-        for n, s in zip(("Idle", "Walking", "Running", "Jump", "Punch", "Death"), (*(cycB or cyc), *hit)): m.anim(n + "B", s, lambda t, n=n: alt(n, t))
-    finish(m, alt("Idle", 0) if alt else None)
+        m.anim("Shift", shift, lambda t: alt("Shift", t))
+        for n, s in zip(("Idle", "Walking", "Running", "Jump", "Punch", "Death"), (*(cycB or cyc), *(hitB or hit))): m.anim(n + "B", s, lambda t, n=n: alt(n, t))
+    if last:
+        m.anim("ShiftC", shiftC, lambda t: last("Shift", t))
+        for n, s in zip(("Idle", "Walking", "Running", "Jump", "Punch", "Death"), (*(cycC or cyc), *(hitC or hit))): m.anim(n + "C", s, lambda t, n=n: last(n, t))
+    finish(m, alt("Idle", 0) if alt else None, last("Idle", 0) if last else None)
 
 
 wv = lambda t, k=0.0, f=1: sin(TAU * (f * t - k))

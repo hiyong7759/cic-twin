@@ -22,24 +22,26 @@ export function grower(root) {
     const { index, cut } = order(o, birth, N), g = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
     g.setIndex(index); g.boundingSphere = o.geometry.boundingSphere; g.boundingBox = o.geometry.boundingBox; o.geometry = g; views.push([g, cut]);
   }
-  let formed = false, now = 0, goal = 1, from = 1, sec = 0, left = 0;
+  let formed = 0, now = 0, goal = 1, from = 1, sec = 0, left = 0;
   const read = (list, g) => { const x = clamp(g, 1, N) - 1, i = Math.min(N - 2, Math.floor(x)); return mix(list[i], list[i + 1], x - i); };
   const me = {
     max: N, name: T.name,
     get level() { return now; },
-    height: (g = now) => read(formed ? T.sizeB : T.size, formed ? Math.max(T.form, g) : g) * Math.max(1, 1 + (g - N) * 0.18),
-    radius: (g = now) => read(formed ? T.wideB : T.wide, formed ? Math.max(T.form, g) : g) * Math.max(1, 1 + (g - N) * 0.18),
+    height: (g = now) => read([T.size, T.sizeB, T.sizeC][formed], formed ? Math.max(T.form, g) : g) * Math.max(1, 1 + (g - N) * 0.18),
+    radius: (g = now) => read([T.wide, T.wideB, T.wideC][formed], formed ? Math.max(T.form, g) : g) * Math.max(1, 1 + (g - N) * 0.18),
     /** 동작 빠르기: 어릴 때는 잽싸고 클수록 묵직하다. mixer.timeScale 에 넣는다 */
     pace: (g = now) => mix(1.2, 0.72, clamp((g - 1) / (N - 1))),
     /** 지금 단계에 맞는 동작 이름. 쓰러짐만 단계마다 따로 있다(낮게 뜬 어린 적이 땅속으로 꺼지지 않게) */
-    anim(name) { if (name === 'Shift') return name; const end = formed ? 'B' : ''; return (name === 'Death' && now < N - 0.5 ? 'Death' + Math.max(formed ? T.form : 1, Math.round(now)) : name) + end; },
+    anim(name) { if (name === 'Shift') return formed > 1 ? 'ShiftC' : name; const end = ['', 'B', 'C'][formed]; return (name === 'Death' && formed < 2 && now < N - 0.5 ? 'Death' + Math.max(formed ? T.form : 1, Math.round(now)) : name) + end; },
     /** 변신할 수 있나(변신 모습이 있는 계통이고 충분히 자랐을 때) */
-    get canShift() { return !!T.form && now >= T.form - 0.01 && !formed; },
+    get canShift() { return !!T.form && now >= T.form - 0.01 && formed < me.shifts; },
+    /** 몇 번 변신했나(0 = 처음 모양). 졸개는 한 번, 보스는 두 번까지 */
     get formed() { return formed; },
+    shifts: T.sizeC ? 2 : T.form ? 1 : 0,
     /** 몇 단계부터 변신하나. 변신 모습이 없으면 0 */
     shiftAt: T.form || 0,
-    /** 변신한다. 부른 뒤 anim('Shift') 를 한 번 틀고, 끝나면 하던 동작을 anim(…) 으로 이어 간다. false 를 주면 처음 모양(판을 다시 시작할 때) */
-    shift(on = true) { if (on && !me.canShift) return false; formed = on; return true; },
+    /** 다음 모양으로 변신한다. 부른 뒤 anim('Shift') 를 한 번 틀고, 끝나면 하던 동작을 anim(…) 으로 이어 간다. false 를 주면 처음 모양(판을 다시 시작할 때) */
+    shift(on = true) { if (on && !me.canShift) return false; formed = on ? formed + 1 : 0; return true; },
     set(g) {
       g = Math.max(1, g); if (g === now) return me; now = goal = g; const x = Math.min(g, N) - 1, i = Math.min(N - 2, Math.floor(x)), f = x - i;
       top.scale.setScalar(mix(T.scale[i], T.scale[i + 1], ease(f)) * Math.max(1, 1 + (g - N) * 0.18));
