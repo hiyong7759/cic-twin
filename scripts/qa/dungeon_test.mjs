@@ -246,6 +246,12 @@ function finish(s) {
   let s = structuredClone(s0); s.runner.x = p.front[0]; s.runner.y = p.front[1]; s.runner.hp = 1e9; s = advance(s, still(3), ctx);
   ok(s.run.phase === 'go' && !s.cb.mobs.some((m) => m.boss), '엘리트를 봉인하기 전에는 보스가 깨어나지 않음');
   const done = finish(s0); ok(done.run.phase === 'done' && done.run.groups.filter((g) => !g.cleared).length === C['rft.groups'], '무리를 다 잡지 않아도 보스까지 갈 수 있음');
+  // 과열 용광로(공장 균열)만 두 번 변신한다: 절반 = 제자리에 선 공장, 1/4 = 다시 움직이고 돌진을 더함(CBT-05)
+  { const boss = (type) => { let b = structuredClone(s0); b.run.type = type; b.runner.hp = 1e9; for (const m of b.run.groups.find((g) => g.elite).mobs) m.weak = m.sealed = true; b = structuredClone(advance(b, still(1), ctx)); b.runner.x = p.front[0]; b.runner.y = p.front[1]; b = structuredClone(advance(b, still(1), ctx)); b.runner.cds = { '기본 공격': 99999 }; b.equipped = []; return b; }, it = (b) => b.cb.mobs.find((m) => m.boss);
+    const drop = (b, k, sec) => { b = structuredClone(b); const m = it(b); m.hp = m.max * k; m.mode = 'chase'; m.busy = 0; m.pending = null; m.st.inf = m.st.heat = 0; const at = [m.x, m.y]; b = structuredClone(advance(b, still(sec), ctx)); return [b, Math.hypot(it(b).x - at[0], it(b).y - at[1])]; };
+    let [f, d2] = drop(boss('기계 구역'), 0.5, 2); ok(it(f).phase === 2 && d2 < 0.5 && !it(f).pats.includes('돌진') && it(f).pats.length > 0, `용광로는 절반에서 공장이 되어 제자리에 섬(움직임 ${d2.toFixed(1)} m)`);
+    [f] = drop(f, 0.25, 2); ok(it(f).phase === 3 && it(f).pats.includes('돌진'), '용광로는 1/4 에서 두 번째로 변신해 돌진을 더함');
+    let [g] = drop(boss('네온 시장'), 0.5, 1); [g] = drop(g, 0.2, 1); ok(it(g).phase === 2, '다른 보스는 한 번만 바뀜'); }
   // 알아채기·포기: 벽이 없고 가까우면 쫓아오고, 자리에서 멀리 끌려 나오면 돌아가 체력을 되찾는다
   s = structuredClone(s0); s.runner.hp = 1e9; const x = s.run.x, y = s.run.y; s.runner.x = x + 8; s = structuredClone(advance(s, still(1), ctx));
   ok(s.run.groups[0].chasing && s.fx.some((f) => f.k === 'aggro'), '가까이 가면 무리가 알아챔');
