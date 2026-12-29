@@ -29,7 +29,8 @@ class Rig:
         s.q = m.rest_q[order]; s.p = m.rest_p[order]; s.root_q = m.rest_q[m.parent[order[0]]]; s.root_p = m.rest_p[m.parent[order[0]]]
         s.off = np.array([qrot(qinv(s.q[j]), s.p[k] - s.p[j]) if (j := s.parent[k]) >= 0 else s.p[k] for k in range(len(order))])
         s.leg = s.p[s.i["thigh_r"], 1] - s.p[s.i["foot_r"], 1]
-        s.sole = {x: np.array([[c + a, 0, z] for a in (-.036, .036) for z in ((410 - sy) * 1.72 / 636 for sy in (376, 400, 461))]) for x, c in (("l", 100 * 1.72 / 636), ("r", -41.3 * 1.72 / 636))}   # 밑창 앞·가운데·뒤(시트 값)
+        b = next((json.loads(n["extras"]["nv_body"]) for n in glb_json(path)[0]["nodes"] if "nv_body" in n.get("extras", {})), {}); u = 1.72 / 636      # 몸집이 다른 러너는 모델이 치수를 들고 있다(없으면 여자 러너의 시트 값)
+        s.stance = b.get("stance", .088); s.sole = {x: np.array([[c + a, 0, z] for a in (-b.get("sole_w", .036), b.get("sole_w", .036)) for z in b.get("sole_z", [(410 - sy) * u for sy in (376, 400, 461)])]) for x, c in zip("lr", b.get("sole_x", (100 * u, -41.3 * u)))}      # 밑창 앞·가운데·뒤
 
     def fk(s, D, pel):
         """D[프레임, 뼈, 4] = 기본 자세에서 돈 세계 회전 → 뼈 머리 위치"""
@@ -64,7 +65,7 @@ def retarget(rig, m, names=None):
     k_ = rig.leg / np.linalg.norm(hip(m.rest_p, "r") - ank(m.rest_p, "r")); a = at("pelvis"); pel = rig.p[0] + (m.p[:, a] - m.rest_p[a]) * k_
     tgt = {}
     for x, g in SIDES:
-        r = m.rest_p[at("foot_" + x)]; o = np.array([g * .088, rig.p[rig.i["foot_" + x], 1], rig.p[rig.i["foot_" + x], 2]]); tgt[x] = o + (ank(m.p, x) - r) * k_
+        r = m.rest_p[at("foot_" + x)]; o = np.array([g * rig.stance, rig.p[rig.i["foot_" + x], 1], rig.p[rig.i["foot_" + x], 2]]); tgt[x] = o + (ank(m.p, x) - r) * k_
     return D, pel, tgt
 
 

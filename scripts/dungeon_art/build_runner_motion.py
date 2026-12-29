@@ -9,7 +9,7 @@ import struct
 import numpy as np
 from runner_mocap import *
 
-HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.join(HERE, "out", "motion_src"); NPZ = os.path.join(HERE, "runner_clips.npz")
+HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.join(HERE, "out", "motion_src"); NPZ = os.path.join(HERE, "runner_clips.npz"); NPZ_M = os.path.join(HERE, "runner_m_clips.npz")
 CREDIT = "Runner motion: idle adapted from 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, 2022, CC BY 4.0, https://www.ianxmason.com/100style/); other clips adapted from Mesh2Motion (CC0)"
 LOOPS = ("idle", "ready", "walk", "jog", "run")
 
@@ -40,7 +40,8 @@ def alive(rig, D, pel, t, who, k=1.0):
     return D, pel
 
 
-def build(rig):
+def build(rig, male=False):
+    """male: 남자 러너. 같은 동작을 남자 뼈대에 옮기되 걷기·달리기는 남자가 걷고 뛴 기록을 섞고, 소매가 부풀어 팔을 조금 더 벌린다"""
     out = {}; meta = {}
     glb = lambda f: read_glb(os.path.join(SRC, "m2m", f + ".glb"), 0, 60)
     to = lambda m, nm=None: Clip(*retarget(rig, m, nm), m.fps)
@@ -127,10 +128,14 @@ def build(rig):
         c = solve(rig, join(rig, parts, 30, blend), floor); out[n] = c; meta[n] = {"loop": False, "dur": round((len(c.D) - 1) / 30, 4), "speed": 0}
 
     # ── 서 있기·이동(숫자는 원본의 프레임) ──
-    add_loop("idle", hang(look(bvh("ID", 420, 960), .13), 11, 10, 9), 15)
+    add_loop("idle", hang(look(bvh("ID", 420, 960), .13), 14 if male else 11, 10, 9), 15)
     add_loop("ready", (lambda c: Clip(np.concatenate([c.D, c.D[1:31]]), np.concatenate([c.pel, c.pel[1:31]]), {x: np.concatenate([v, v[1:31]]) for x, v in c.ank.items()}, 60))(m2m("fighting-idle")), 20)
-    add_gait("walk", hang(calm(even(cycle("walk-female")), .5, .55, .45), 6, 5, 6, .7), 1.02, 1.2)
-    add_gait("jog", upright(even(cycle("run-female")), 0, 11, 17), .76); add_gait("run", upright(cycle("run-female").mix(cycle("sprint"), .82), 6, 23, 27), .68, 1.03)
+    if male:
+        add_gait("walk", hang(calm(even(cycle("walk-female").mix(cycle("walk-relaxed"), .5)), .5, .5, .45), 8, 5, 6, .7), 1.06, 1.15)
+        add_gait("jog", upright(even(cycle("run-female").mix(cycle("jog"), .35)), 0, 10, 16), .74); add_gait("run", upright(cycle("jog").mix(cycle("sprint"), .82), 6, 22, 27), .66, 1.03)
+    else:
+        add_gait("walk", hang(calm(even(cycle("walk-female")), .5, .55, .45), 6, 5, 6, .7), 1.02, 1.2)
+        add_gait("jog", upright(even(cycle("run-female")), 0, 11, 17), .76); add_gait("run", upright(cycle("run-female").mix(cycle("sprint"), .82), 6, 23, 27), .68, 1.03)
     # ── 한 번 하는 동작: (원본, 시작 초, 끝 초, 나올 길이) ──
     late = lambda u: u ** 1.5; early = lambda u: 1 - (1 - u) ** 2
     for n, flip in (("shot", True), ("shot_l", False)):
@@ -160,10 +165,10 @@ def people(rig):
     np.savez_compressed(PEOPLE, credit=np.array(CREDIT), **out)
 
 
-def save(clips, meta):
+def save(clips, meta, npz=NPZ):
     d = {"meta": np.array(json.dumps({"credit": CREDIT, "clips": meta}))}
     for n, c in clips.items(): d[n + ".D"] = np.round(c.D * 32767).astype("<i2"); d[n + ".pel"] = c.pel.astype("<f4")
-    np.savez_compressed(NPZ, **d)
+    np.savez_compressed(npz, **d)
 
 
 def inject(path, npz=NPZ):
@@ -246,8 +251,10 @@ def slim(path):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--glb", default=os.path.join(HERE, "preview", "runner.glb")); ap.add_argument("--no-build", action="store_true"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--glb", default=os.path.join(HERE, "preview", "runner.glb")); ap.add_argument("--no-build", action="store_true"); ap.add_argument("--male", action="store_true", help="남자 러너(preview/runner_m.glb)"); a = ap.parse_args(); npz = NPZ_M if a.male else NPZ
+    if a.male and a.glb == ap.get_default("glb"): a.glb = os.path.join(HERE, "preview", "runner_m.glb")
     if not a.no_build:
-        rig = Rig(a.glb); clips, meta = build(rig); save(clips, meta); people(rig)
+        rig = Rig(a.glb); clips, meta = build(rig, a.male); save(clips, meta, npz)
+        if not a.male: people(rig)
         for n, m in meta.items(): print(f"{n:8} {m['dur']:.2f}초  속도 {m['speed']}")
-    inject(a.glb); slim(a.glb); print("동작 자료", os.path.getsize(NPZ) // 1024, "KB, 모델", round(os.path.getsize(a.glb) / 1e6, 2), "MB")
+    inject(a.glb, npz); slim(a.glb); print("동작 자료", os.path.getsize(npz) // 1024, "KB, 모델", round(os.path.getsize(a.glb) / 1e6, 2), "MB")

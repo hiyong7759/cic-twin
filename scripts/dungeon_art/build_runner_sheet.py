@@ -130,22 +130,6 @@ body = part("base", "body")
 flesh = Part("flesh", "x")
 
 
-def flow(rings, sub=3):
-    """단면 사이를 부드러운 곡선으로 잇는다(꺾인 윤곽이 나오지 않게)"""
-    R = [tuple(r) for r in rings]; n = len(R); K = min(map(len, R)); at_ = [0.0]
-    for a, b in zip(R, R[1:]): at_.append(at_[-1] + math.dist(a[:3], b[:3]) + .5)
-    T = []
-    for i in range(n):
-        a, b = max(0, i - 1), min(n - 1, i + 1); T.append([(R[b][k] - R[a][k]) / (at_[b] - at_[a]) for k in range(K)])
-    out = []
-    for i in range(n - 1):
-        h = at_[i + 1] - at_[i]
-        for j in range(sub):
-            t = j / sub; t2, t3 = t * t, t * t * t
-            out.append(tuple((2 * t3 - 3 * t2 + 1) * R[i][k] + (t3 - 2 * t2 + t) * h * T[i][k] + (3 * t2 - 2 * t3) * R[i + 1][k] + (t3 - t2) * h * T[i + 1][k] for k in range(K)))
-    return out + [R[-1][:K]]
-
-
 F = lambda rings, N=28, **k: flesh.loft(flow(rings), "skin", HEAD, N=N, smooth=True, **k)
 # 얼굴·머리통: 턱이 뾰족한 V자. 눈코입 없음. 앞머리에 가리는 70 위쪽은 머리카락을 떼도 어색하지 않게 넓힌다
 F([(192.3, 392, 100.6, 1.0, 2.5), fr(98.4, 187.5, 197.2, 387.5, 404, 2.0), fr(94.5, 180.5, 204, 384, 412, 2.1), fr(90, 174.3, 209.8, 381, 420, 2.3), fr(85.5, 172.4, 211.4, 379.3, 428, 2.4),
@@ -221,32 +205,7 @@ def w_body(p):
     return out
 
 
-def melt(src, voxel=.0024, smooth=7, tris=11000):
-    """겹쳐 놓은 통들을 한 겹의 매끈한 살로. 어깨·골반처럼 통이 만나는 곳은 더 많이 문질러 이음새를 없앤다"""
-    def run(me, *mods):
-        ob = bpy.data.objects.new("flesh", me); sc.collection.objects.link(ob)
-        for t, kw in mods:
-            m = ob.modifiers.new(t, t)
-            for k, v in kw.items(): setattr(m, k, v)
-        bm = bmesh.new(); bm.from_mesh(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data); bpy.data.objects.remove(ob); return bm
-    me = bpy.data.meshes.new("flesh"); me.from_pydata([tuple(v) for v in src.v], [], src.f)
-    bm = run(me, ("REMESH", dict(mode="VOXEL", voxel_size=voxel)), ("SMOOTH", dict(factor=.5, iterations=smooth)), ("TRIANGULATE", {}))
-    px = lambda v: (abs(v.co.x / S), GROUND - v.co.z / S)
-    seam = [v for v in bm.verts if (24 < px(v)[0] < 42 and 119 < px(v)[1] < 166) or (px(v)[0] < 62 and 268 < px(v)[1] < 326)]
-    for _ in range(45): bmesh.ops.smooth_vert(bm, verts=seam, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    n = len(bm.faces); me = bpy.data.meshes.new("flesh2"); bm.to_mesh(me); bm.free()
-    bm = run(me, ("DECIMATE", dict(ratio=min(1, tris / n))))
-    # 줄이면서 생긴 바늘 같은 면·뒤집힌 면을 없앤다(외곽선이 점처럼 새어 나온다)
-    for _ in range(3):
-        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=.0012); bmesh.ops.triangulate(bm, faces=bm.faces[:])
-        bmesh.ops.smooth_vert(bm, verts=bm.verts[:], factor=.25, use_axis_x=True, use_axis_y=True, use_axis_z=True); bm.normal_update()
-        bad = {min(f.edges, key=lambda e: e.calc_length()) for f in bm.faces if min(f.normal.dot(v.normal) for v in f.verts) < .35}
-        print("찌그러진 면", len(bad))
-        if bad: bmesh.ops.collapse(bm, edges=list(bad)); bm.normal_update()
-    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); return bm
-
-
-bm = melt(flesh)
+bm = melt(flesh, lambda ax, y: (24 < ax < 42 and 119 < y < 166) or (ax < 62 and 268 < y < 326))
 # 속옷 경계를 매끈한 선으로 자른다(가슴 띠 위·아래, 허리, 다리 둘레 양쪽)
 CUTS = [((194.5, 400, 153), (0, 0, 1)), ((194.5, 400, 189), (0, 0, 1)), ((194.5, 400, 262), (0, 0, 1)), ((197, 400, 310.5), (-.62, 0, .78)), ((197, 400, 310.5), (.62, 0, .78)), ((194.5 + 34.8, 400, 170), (1, 0, 0)), ((194.5 - 34.8, 400, 170), (1, 0, 0))]
 for i, (o_, n_) in enumerate(CUTS):                    # 팔다리까지 잘리지 않게 그 자리 면만 자른다
@@ -683,25 +642,12 @@ print("조각", len(OBJS), "삼각형", sum(sum(len(p.vertices) - 2 for p in o.d
 SOLE = {s: [P3(cx + a, sy, 656.5) for a in (-14, 14) for sy in (374, 460)] for s, cx in (("l", 294.5), ("r", 153.2))}
 
 
-def sway(name, parents, bones, part):
-    """자락 쪽 점을 흔들리는 뼈로 나눠 묶는다. part(x, sy, y) → (흔들릴 정도 0~1, 왼, 오른, 뒤 몫)"""
-    o = next(o for o in OBJS if o.name.startswith(name)); g = {b: o.vertex_groups.get(b) or o.vertex_groups.new(name=b) for b in bones}; idx = {o.vertex_groups[p].index: o.vertex_groups[p] for p in parents if p in o.vertex_groups}
-    for v in o.data.vertices:
-        x, sy, y = v.co.x / S, 412 + v.co.y / S, GROUND - v.co.z / S; k, *w = part(x, sy, y)
-        if k <= .02: continue
-        have = [(e.group, e.weight) for e in v.groups if e.group in idx]; t = sum(a for _, a in have) * k
-        for gi, a in have: idx[gi].add([v.index], a * (1 - k), "REPLACE")
-        w = [a if a > .12 else 0 for a in w]; n = sum(w) or 1
-        for b, a in zip(bones, w):
-            if a: g[b].add([v.index], t * a / n, "REPLACE")
-
-
 def three(x, back, half):                                                # 옆으로 간 정도와 뒤로 간 정도 → 왼·오른·뒤 몫
     b = ss(back); l = ss(.5 + x / half); return (l * (1 - b), (1 - l) * (1 - b), b)
 
 
-sway("slot_hair", ("Head",), ("hair_l", "hair_r", "hair_b"), lambda x, sy, y: (ss((y - 56) / 52) * (.45 + .55 * ss((sy - 388) / 16)), *three(x, (sy - 414) / 18, 26)))
-sway("slot_jacket", ("spine_01", "spine_02", "spine_03"), ("jkt_l", "jkt_r", "jkt_b"), lambda x, sy, y: (.85 * ss((y - 150) / 66) * (1 - ss((abs(x) - 44) / 8)), *three(x, (sy - 420) / 16, 20)))
+sway(OBJS, "slot_hair", ("Head",), ("hair_l", "hair_r", "hair_b"), lambda x, sy, y: (ss((y - 56) / 52) * (.45 + .55 * ss((sy - 388) / 16)), *three(x, (sy - 414) / 18, 26)))
+sway(OBJS, "slot_jacket", ("spine_01", "spine_02", "spine_03"), ("jkt_l", "jkt_r", "jkt_b"), lambda x, sy, y: (.85 * ss((y - 150) / 66) * (1 - ss((abs(x) - 44) / 8)), *three(x, (sy - 420) / 16, 20)))
 if not args.no_glb:
     gp = os.path.join(OUT, "runner.glb")
     export_glb(gp, [RIG] + OBJS, anim=False, extras=True)
@@ -710,22 +656,4 @@ if not args.no_glb:
 # ───────── 렌더: 시트와 같은 크기의 평행 투영 ─────────
 if args.hide:
     for o in OBJS: o.hide_render = o["nv_slot"] != "base" and (args.hide == "all" or o["nv_slot"] in args.hide.split(","))
-views = [v for v in args.views.split(",") if v]
-if views:
-    k = args.px; W_, H_ = 260, 660
-    sc.render.resolution_x, sc.render.resolution_y = int(W_ * k), int(H_ * k); sc.view_settings.view_transform = "Standard"
-    sc.world = bpy.data.worlds.new("w")
-    if args.flat:
-        sc.render.engine = "BLENDER_WORKBENCH"; sh = sc.display.shading; sh.light = "FLAT"; sh.color_type = "TEXTURE"; sh.show_backface_culling = True; sc.display.render_aa = "16"
-        sc.world.color = (.055, .05, .075)
-    else:
-        sky_world(sc, zenith=(.10, .09, .15), horizon=(.17, .14, .22), strength=1.0); setup_cycles(sc, int(W_ * k), int(H_ * k), 32)
-        for loc, col, e in (((-1.6, -3.2, 2.6), (1, .95, 1), 120), ((2.4, 1.8, 2.0), (1, .25, .95), 110), ((-2.4, 1.8, 1.6), (.2, .85, 1), 90)):
-            ld = bpy.data.lights.new("a", "AREA"); ld.energy = e; ld.color = col; ld.size = 1.6; lo = bpy.data.objects.new("a", ld); lo.location = loc; sc.collection.objects.link(lo)
-            lo.rotation_euler = (Vector((0, 0, .9)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-    mid = (GROUND - 330) * S
-    D = {"front": (0, -6, 0), "side": (6, 0, 0), "back": (0, 6, 0), "right": (-6, 0, 0), "q": (3.4, -4.9, .6), "qr": (-3.4, -4.9, .6), "qb": (3.6, 4.8, .6), "head": (2.2, -5.5, .3), "headr": (-3.8, -4.6, .3), "game": (0, -4.4, 5.2)}
-    for v in views:
-        hd = v.startswith("head"); tgt = Vector((0, -.01 if v in ("side", "right") else 0, 1.52 if hd else mid)); cam = camera("c_" + v, tuple(tgt + Vector(D[v])), tuple(tgt), 85)
-        cam.data.type = "ORTHO"; cam.data.ortho_scale = (150 if hd else H_) * S; sc.camera = cam
-        sc.render.filepath = os.path.join(OUT, f"sheet_{v}{'_bare' if args.hide else ''}.png"); bpy.ops.render.render(write_still=True)
+sheet_views(sc, [v for v in args.views.split(",") if v], args.px, args.flat, "sheet_", "_bare" if args.hide else "")

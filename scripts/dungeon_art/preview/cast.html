@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NEON-V 러너·적·동네 사람</title>
-<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 검은 옷의 러너, 어두운 붉은 각진 조각으로 된 적 여섯(네온 글자 떼, 연등, 폭주차, 연꽃, 거인, 용), 주황 빛의 동네 사람 셋을 돌려 보고 동작을 바꿔 본다. 색으로 내 편과 적을 가르는 피아식별 확인용. 어두운 네온 사이버펑크 무대, three.js.">
+<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 검은 옷의 러너, 어두운 붉은 각진 조각으로 된 적 여섯(네온 글자 떼, 연등, 폭주차, 연꽃, 거인, 용), 한 마리가 다섯 단계로 계속 자라고 체력이 절반이면 변신하는 적 열두 계통과 공장 보스, 주황 빛의 동네 사람 아홉을 돌려 보고 동작을 바꿔 본다. 색으로 내 편과 적을 가르는 피아식별 확인용. 어두운 네온 사이버펑크 무대, three.js.">
 <style>
 /* 배치: 화면 가득 3D 무대 + 아래 얇은 조작 띠. 색은 index.html 과 같다 */
 :root { --bg: #07041a; --panel: rgba(14, 8, 38, .82); --line: #3a2a7a; --fg: #e6e4ff; --dim: #a19bd0; --mag: #ff2bd6; --cya: #19f0ff; color-scheme: dark; }
@@ -15,6 +15,7 @@ button { font: inherit; color: var(--fg); background: var(--panel); border: 1px 
 @media (hover: hover) { button:hover { border-color: #8f86d8; } } button:focus-visible { outline: 2px solid var(--mag); outline-offset: 2px; }
 button[aria-pressed="true"] { border-color: var(--cya); color: var(--cya); }
 h1 { font-size: 18px; margin: 0; color: var(--cya); font-weight: 600; } p { margin: 0; color: var(--dim); max-width: 46em; }
+#slide { width: 180px; min-height: 36px; accent-color: var(--mag); flex: none; }
 @media (max-width: 700px) { .bottom .row { flex-wrap: nowrap; overflow-x: auto; } button { flex: none; min-height: 44px; } }
 </style>
 <canvas id="view"></canvas>
@@ -30,10 +31,29 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { holoize, holoTime } from "../../../web/dungeon/holo.js";      // 게임과 같은 재질(저장소의 web/dungeon)
+import { grower } from "../../../web/dungeon/grow.js";               // 자라는 적
 import { RunnerAnim } from "../../../web/dungeon/runner_anim.js";      // 게임과 같은 러너 재생기
+import { sparks, wounder, runnerWound } from "../../../web/dungeon/wound.js"; // 상처
 
+const isGrow = (id) => !!id && id.startsWith("mob_g_");
+const isTurn = (id) => id === "turn" || id === "turn2", isTogether = (id) => isTurn(id) || id === "grow" || id === "grow2";      // 여섯을 함께 보는 화면(2 = 처음 만든 여섯에서 자라난 것)
+const isMe = (id) => !!id && id.startsWith("runner");
 const CAST = [
-  ["runner", "러너", "나", "달리기를 누른 채 쏘기·구르기를 눌러 보세요. 셋째 줄 단추로 부품을 떼면 기본 몸이 나옵니다.", 4, 1.72],
+  ["runner", "러너 (여)", "나", "달리기를 누른 채 쏘기·구르기를 눌러 보세요. 셋째 줄 단추로 부품을 떼면 기본 몸이 나옵니다.", 4, 1.72],
+  ["runner_m", "러너 (남)", "나", "달리기를 누른 채 쏘기·구르기를 눌러 보세요. 셋째 줄 단추로 부품을 떼면 기본 몸이 나옵니다.", 4, 1.75],
+  ["mob_g_letter", "글자 회오리", "자라는 적", "떨어진 글자 한 자가 다른 간판의 글자를 끌어모아 돈다. 층이 쌓일수록 위가 넓은 회오리가 된다.", 1, 5.2],
+  ["mob_g_lantern", "등 무리", "자라는 적", "줄이 끊긴 연등 하나가 처마를 붙들고 다른 등을 거두어 매단다. 아래로 넓게 퍼진다.", 0, 6.4],
+  ["mob_g_lotus", "솟는 연꽃", "자라는 적", "투영기의 봉오리 하나가 줄기를 뽑고 꽃잎을 겹겹이 두른다. 다 자라면 곁꽃까지 핀다.", 0, 3.9],
+  ["mob_g_arrow", "화살표 떼", "자라는 적", "길을 가리키던 꺾쇠 하나. 제가 가리키는 쪽으로 달려들며 거대한 화살표가 된다.", 1, 1.8],
+  ["mob_g_box", "간판 상자 탑", "자라는 적", "떨어진 간판 상자 하나가 아무 상자나 위아래로 쌓아 모난 탑이 된다. 느리고 단단하다.", 3, 5.9],
+  ["mob_g_wheel", "네온 고리 바퀴", "자라는 적", "깨진 고리 하나가 저 혼자 구른다. 고리를 겹쳐 두르다 간판을 매단 큰 바퀴가 된다.", 1, 5.4],
+  ["mob_g_furnace", "과열 용광로", "보스 · 공장", "꺼지지 않는 용광로가 굴뚝과 프레스를 붙이며 자란다. 체력이 절반이면 터져 흩어진 부품이 둘레 땅에 꽂혀 러너를 가둔 공장이 되고, 마지막에는 통째로 빨려 들어가 작고 빠른 심만 남는다.", 1, 13],
+  ["mob_g_glyph", "글자 병풍", "자라는 적", "획 하나가 짝을 만나 글자가 되고, 글자판을 옆으로 이어 붙여 접었다 펴는 병풍이 된다. 변신하면 바람개비.", 1, 2.3],
+  ["mob_g_chain", "등 사슬", "자라는 적", "줄 끊긴 등 하나가 다른 등을 제 꼬리에 꿰며 길어진다. 변신하면 등을 휘돌리는 도리깨.", 1, 3.0],
+  ["mob_g_rush", "광고 열차", "자라는 적", "껍데기만 남은 차체가 간판 짐칸을 끌며 긴 열차가 된다. 변신하면 잔상이 갈라져 나란히 달린다.", 1, 2.6],
+  ["mob_g_pond", "전광 연못", "자라는 적", "투영기 위의 봉오리가 낮게 깔리며 넓어진다. 변신하면 꽃잎이 흩어져 겹겹의 칼날 고리로 돈다.", 1, 1.5],
+  ["mob_g_giant", "간판 거인", "자라는 적", "바닥의 왕관 하나가 몸통과 팔, 간판 어깨를 차례로 세운다. 변신하면 몸을 낮추고 팔 조각을 둘러 세운 가시 성.", 1, 5.6],
+  ["mob_g_dragon", "거리의 용", "자라는 적", "뿔도 간판도 없는 짧은 용이 간판을 등에 꽂을 때마다 자란다. 변신하면 몸을 풀어 둥글게 둘러싼다.", 1, 8.0],
   ["mob_glyph", "네온 글자 떼", "적 · 무리", "간판에서 떨어진 네온 글자들. 획을 접었다 펴며 떼 지어 날아온다.", 0, 1.0],
   ["mob_lantern", "떠도는 연등", "적 · 추격", "야시장 처마에서 끊어진 연등 사슬. 얼굴 자리에 깨진 간판 글자를 달고 물결치며 쫓아온다.", 1, 1.6],
   ["mob_rush", "잔상 폭주차", "적 · 돌진", "광고 속에서 뛰쳐나온 비행차. 너무 빨라 제 잔상을 겹겹이 끌고 들이받는다.", 3, 1.7],
@@ -43,9 +63,15 @@ const CAST = [
   ["npc_miro", "정비공 미로", "동네 사람 · 공방", "용접면을 쓰고, 등에 진 기계 팔 두 개로 일한다.", 4, 1.8],
   ["npc_harang", "쉼터지기 하랑", "동네 사람 · 쉼터", "연꽃이 피는 우산 아래에서 차를 내준다.", 4, 1.9],
   ["npc_vito", "소식꾼 비토", "동네 사람 · 소식", "두건 속 화면에 소식이 흐른다. 네온 종이비행기가 소식 글자를 끌고 곁을 맴돈다.", 4, 1.8],
+  ["npc_tori", "꼬마 배달부 토리", "동네 사람 · 새 얼굴", "제 몸보다 큰 상자 탑을 지고 골목을 누비는 아이.", 4, 1.15],
+  ["npc_manbok", "국숫집 주인 만복", "동네 사람 · 새 얼굴", "배가 나온 큰 몸집. 멜대 한쪽에 국수 솥, 한쪽에 찬장을 메고 다닌다.", 4, 1.75],
+  ["npc_buni", "꽃 할머니 분이", "동네 사람 · 새 얼굴", "허리가 굽은 작은 할머니. 등에 진 화분에서 네온 꽃이 머리 위로 자란다.", 4, 1.3],
+  ["npc_taesan", "짐꾼 태산", "동네 사람 · 새 얼굴", "2.3미터 거인. 넓은 어깨에 커다란 짐 상자를 얹고 다닌다.", 4, 2.3],
+  ["npc_sol", "등지기 솔", "동네 사람 · 새 얼굴", "가는 몸에 긴 쇠다리. 높은 데서 꺼진 등을 하나씩 켠다.", 4, 2.6],
+  ["npc_raon", "거리 악사 라온", "동네 사람 · 새 얼굴", "떠다니는 의자에 앉아 네온 줄 악기를 탄다. 등 뒤의 나팔 두 개에서 소리가 난다.", 4, 1.55],
 ];
 const TINT = [["분홍", 0xff2bd6, 0x19f0ff], ["하늘", 0x19d8ff, 0xff4be0], ["보라", 0x9a5bff, 0x19f0ff], ["주황", 0xff7a3a, 0x19f0ff], ["초록", 0x5dff6a, 0x19f0ff], ["은빛", 0xa9b8e8, 0x19f0ff]];
-const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0 };
+const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0, mob_g_letter: 1, mob_g_lantern: 1, mob_g_lotus: 1, mob_g_arrow: 1, mob_g_box: 1, mob_g_wheel: 1, mob_g_glyph: 1, mob_g_chain: 1, mob_g_rush: 1, mob_g_pond: 1, mob_g_giant: 1, mob_g_dragon: 1, mob_g_furnace: 1 };
 // 러너는 재생기가 동작을 잇는다: 걸음(가만히·걷기·달리기)을 고른 채 한 번 하는 동작을 누르면 그 위에 겹친다
 const ME = [["Idle", "가만히", "idle"], ["Walking", "걷기", "walk"], ["Running", "달리기", "run"], ["Punch", "쏘기", "shot"], ["Wave", "파동", "wave"], ["Trap", "잔상", "trap"], ["Guard", "반격막", "guard"], ["Sweep", "휩쓸기", "sweep"], ["Roll", "구르기", "roll"], ["Hurt", "맞음", "hurt"], ["Drink", "물약", "drink"], ["Death", "쓰러짐", "down"]];
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
@@ -58,44 +84,85 @@ const grid = new THREE.GridHelper(40, 40, 0x3a2a7a, 0x20164a); grid.position.y =
 const cam = new THREE.PerspectiveCamera(32, 1, .05, 200), ctl = new OrbitControls(cam, R.domElement); ctl.enableDamping = true;
 const comp = new EffectComposer(R); comp.addPass(new RenderPass(S, cam)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), +(Q.get("bloom") ?? .38), .45, .55); comp.addPass(bloom); comp.addPass(new OutputPass());
 const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; const lift = document.querySelector('.bottom').offsetHeight - document.querySelector('.top').offsetHeight; cam.setViewOffset(w, h, 0, Math.max(0, lift) / 2, w, h); cam.updateProjectionMatrix(); }; addEventListener("resize", () => { size(); if (window.__ready) look(cur); }); size();
-const L = new GLTFLoader(), all = {}, group = new THREE.Group(); S.add(group);
+const fx = sparks(S), spot = new THREE.Mesh(new THREE.RingGeometry(.52, .62, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35e8ff, transparent: true, opacity: .8 })); S.add(spot);      // 보스 옆에 선 러너의 자리 표시
+ const L = new GLTFLoader(), all = {}, group = new THREE.Group(); S.add(group);
 // 아티팩트는 .glb 를 올릴 수 없어 같은 파일을 .glb.wasm 으로 올린다 → 둘 중 있는 것을 읽는다
 async function load(url) { for (const u of [url, url + ".wasm"]) { const q = await fetch(u).catch(() => null); if (!q?.ok) continue; const b = await q.arrayBuffer(); if (new TextDecoder().decode(b.slice(0, 4)) === "glTF") return L.parseAsync(b, ""); } throw new Error("404 " + url); }
 await Promise.all(CAST.map(async ([id]) => {
   try {
-    const me = id === "runner", g = await load(me ? "runner.glb" : `cast/${id}.glb`), h = me ? { tint() {} } : holoize(g.scene), mx = new THREE.AnimationMixer(g.scene), box = new THREE.Box3().setFromObject(g.scene);
+    const me = isMe(id), g = await load(me ? `${id}.glb` : `cast/${id}.glb`), h = me ? { tint() {} } : holoize(g.scene), gr = me ? null : grower(g.scene), mx = new THREE.AnimationMixer(g.scene), box = new THREE.Box3().setFromObject(g.scene);
     let run = null; if (me) { g.scene.traverse((o) => { o.frustumCulled = false; }); run = new RunnerAnim(mx, Object.fromEntries(g.animations.map((a) => [a.name.toLowerCase(), a])), { inPlace: true }); g.animations = ME.map(([name, text]) => ({ name, text })); }
-    if (id in DEF) h.tint(TINT[DEF[id]][1], TINT[DEF[id]][2]); all[id] = { root: g.scene, holo: h, mx: run || mx, run, clips: g.animations, h: box.max.y, w: Math.max(box.max.x, -box.min.x) }; group.add(g.scene);
+    if (id in DEF) h.tint(TINT[DEF[id]][1], TINT[DEF[id]][2]); if (gr) g.animations = g.animations.map((a) => Object.assign(a, { hide: /^Death\d|[BC]$|^Shift/.test(a.name) })); all[id] = { root: g.scene, grow: gr, holo: h, mx: run || mx, run, clips: g.animations, h: gr ? gr.height(5) : box.max.y, w: gr ? gr.radius(5) : Math.max(box.max.x, -box.min.x) }; if (gr) all[id].wound = wounder(g.scene, { grow: gr, holo: h, fx }); if (me) all[id].wound = runnerWound(g.scene, { fx }); group.add(g.scene);
   } catch (e) { if (!/ 404/.test(String(e))) console.error(id, e?.stack || String(e)); }
 }));
 let cur = null;
 function runner(o, name) { const n = (ME.find((m) => m[0] === name) || ME[0])[2]; if (o.run.act?.n === "down") o.run.reset(); if (["idle", "walk", "run"].includes(n)) { o.run.locomote(n); o.gait = name; } else o.run.fire(n); }
-function play(name) { const list = cur ? [all[cur]] : Object.values(all); for (const o of list) { if (o.run) { runner(o, name); continue; } const c = o.clips.find((x) => x.name === name) || o.clips[0]; if (!c) continue; o.mx.stopAllAction(); const a = o.mx.clipAction(c); if (name === "Death") { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } a.reset().play(); } document.querySelectorAll("#act button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === name)); }
+// 맞고 때리기: 체력에 따라 부품이 떨어지고, 절반에서 변신하고(보스는 한 번 더), 다하면 쓰러진다
+let fight = null, near = 1;
+function strike(d = .125) {
+  const L = growing().filter((o) => o.now !== "Shift" && o.now !== "Death"), me = all.runner; if (!L.length) return; if (me?.root.visible) me.run.fire("shot"); let t = false, dead = false;
+  for (const o of L) { o.hp = Math.max(0, (o.hp ?? 1) - d); o.flash = .12; const n = o.grow.shifts, f = o.grow.formed, cut = n > 1 ? [.5, .25][f] ?? 0 : f < n ? .5 : 0, from = n > 1 ? [1, .5, .25][f] : f ? .5 : 1; o.wound.set(Math.min(1, (from - o.hp) / (from - cut)) * .98, new THREE.Vector3(0, 0, -1)); if (o.hp <= 0) dead = true; else if (o.hp <= cut + 1e-6 && f < n) t = true; }
+  if (dead) play("Death"); else if (t) turn();
+}
+function hurtMe() { const m = all.runner; if (!m?.root.visible) return; m.hp = Math.max(.1, (m.hp ?? 1) - .28); m.wound.set(1 - m.hp); m.wound.hit(); m.run.fire("hurt"); fx.burst(new THREE.Vector3(0, 1.1, 5.2), { n: 8, speed: 3, size: .5, color: 0x5fe6ff }); }
+function battle() { story = -1; stage(5); unturn(); const m = all.runner; if (m) { m.hp = 1; m.wound.set(0); } const S = [], n = growing()[0].grow.shifts, hit = () => strike(), go = (w, f) => S.push([w, f]); for (let i = 0; i < 4; i++) go(i ? .8 : 1.2, hit); go(n > 1 ? 4.7 : 2.8, () => play("Jump")); go(n > 1 ? 1.5 : 1.0, () => play("Punch")); go(.5, hurtMe); if (n > 1) { go(1.1, hurtMe); go(.8, () => play("Idle")); go(.5, hit); go(.9, hit); go(4.4, () => play("Jump")); go(.85, () => play("Punch")); go(.35, hurtMe); go(.65, () => play("Idle")); go(.6, hit); go(.9, hit); go(5.5, () => 0); } else { go(.7, () => play("Idle")); for (let i = 0; i < 4; i++) go(i ? .8 : .5, hit); go(3.4, () => 0); } fight = { S, i: 0, t: 0 }; mark(5); }
+function play(name) { const list = all[cur] ? [all[cur]] : Object.values(all).filter((o) => o.root.visible); for (const o of list) { if (o.run) { runner(o, name); continue; } const nm = o.grow ? o.grow.anim(name) : name, c = o.clips.find((x) => x.name === nm) || o.clips[0]; o.now = name; if (!c) continue; const a = o.mx.clipAction(c), soft = o.grow && o.act && o.act !== a && (name === "Shift" || o.was === "Shift"); if (soft) { a.reset(); a.crossFadeFrom(o.act, .18); } else o.mx.stopAllAction(); o.act = a; o.was = name; if (name === "Shift") o.end = c.duration; if (name === "Death" || name === "Shift") { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } if (!soft) a.reset(); a.play(); } document.querySelectorAll("#act button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === name)); }
+// 변신: 체력이 절반이 됐을 때의 모습. 변신할 만큼 안 자랐으면 다 자란 모습에서 한다
+function turn() { const list = growing().filter((o) => o.grow.shiftAt && o.grow.formed < o.grow.shifts); if (!list.length) { unturn(); return; } if (list[0].grow.level < list[0].grow.shiftAt) stage(5); for (const o of list) { o.grow.shift(); o.wound.heal(0, .5); } play("Shift"); lit(); if (list[0].grow.shifts > 1 && all.runner) all.runner.run.fire("roll"); }
+function unturn() { for (const o of growing()) { o.grow.shift(false); o.wound.heal(); o.hp = 1; } play("Idle"); lit(); }
+function lit() { const f = growing().every((o) => o.grow.formed >= o.grow.shifts), b = document.querySelector('#tone [data-k="turn"]'); if (b) { b.textContent = f ? "처음 모양으로" : growing().some((o) => o.grow.formed) ? "한 번 더 변신" : "변신"; b.setAttribute("aria-pressed", f); } }
 function look(id, az = 35, el = 14, k = 1, aim = null) {
-  const o = all[id], h = o ? o.h : 2.2, d = o ? Math.max(h * 1.15, o.w * 1.5, 1.1) / Math.tan(16 * Math.PI / 180) * .62 * k * Math.max(1, .95 / cam.aspect) : 17 * k * Math.max(1, 1.45 / cam.aspect), a = az * Math.PI / 180, e = el * Math.PI / 180, ty = o ? h * .5 : 1.7;
+  const o = all[id], h = o ? o.h : 2.2, d = isTurn(id) ? (cam.aspect > 1 ? 42 * Math.max(1, 1.6 / cam.aspect) : 30 * Math.max(1, .95 / cam.aspect)) * k : isTogether(id) ? (id === "grow2" ? 34 : 29) * k * Math.max(1, 1.25 / cam.aspect) : o ? Math.max(h * 1.15, o.w * 1.5, 1.1) / Math.tan(16 * Math.PI / 180) * .62 * k * Math.max(1, .95 / cam.aspect) : 19 * k * Math.max(1, 1.45 / cam.aspect), a = az * Math.PI / 180, e = el * Math.PI / 180, ty = o ? h * .5 : isTogether(id) ? 2.4 : 1.7;
   const [ox, oy, oz] = aim || [0, ty, 0]; ctl.target.set(ox, oy, oz); cam.position.set(ox + Math.sin(a) * Math.cos(e) * d, oy + Math.sin(e) * d, oz + Math.cos(a) * Math.cos(e) * d); ctl.update();
 }
 const btn = (box, txt, fn, k) => { const b = document.createElement("button"); b.textContent = txt; b.dataset.k = k ?? txt; b.onclick = fn; $(box).append(b); return b; };
 const ACT = { Idle: "가만히", Walking: "다가옴", Running: "빠르게", Jump: "공격 예고", Punch: "공격", Death: "약화", Talk: "말하기", Roll: "구르기" };
 // 러너 부품 떼고 붙이기: 기본 몸(slot_base_body)은 늘 있고 나머지는 그 위에 얹힌다. 부츠를 벗으면 굽 높이만큼 내려 맨발이 바닥에 닿는다
-const PARTS = [["hair", "머리카락"], ["chip", "귀 장치"], ["jacket", "재킷"], ["sleeve_l", "왼 소매"], ["top", "상의"], ["bottom", "반바지"], ["arm_l", "왼팔"], ["arm_r", "오른팔"], ["skin_legs", "왼다리"], ["boots", "부츠"]];
-const slot = (k) => { const r = []; all.runner?.root.traverse((o) => { if (o.name.startsWith(`slot_${k}_`)) r.push(o); }); return r; }, worn = (k) => slot(k)[0]?.visible ?? true;
-function part(k, on) { slot(k).forEach((o) => (o.visible = on)); if (k === "boots") all.runner.root.position.y = on ? 0 : -0.031; document.querySelectorAll("#tone button").forEach((b) => { if (b.dataset.k === k) b.setAttribute("aria-pressed", on); }); }
+const DROP = { runner: -0.031, runner_m: -0.034 }, PARTS = [["hair", "머리카락"], ["chip", "귀 장치"], ["jacket", "재킷"], ["sleeve_l", "왼 소매"], ["top", "상의"], ["bottom", "하의"], ["arm_l", "왼팔"], ["arm_r", "오른팔"], ["skin_legs", "왼다리"], ["boots", "부츠"]];
+const slot = (k) => { const r = []; all[cur]?.root?.traverse((o) => { if (o.name.startsWith(`slot_${k}_`)) r.push(o); }); return r; }, worn = (k) => slot(k)[0]?.visible ?? true, has = () => PARTS.filter(([k]) => slot(k).length);
+function part(k, on) { slot(k).forEach((o) => (o.visible = on)); if (k === "boots") all[cur].root.position.y = on ? 0 : DROP[cur]; document.querySelectorAll("#tone button").forEach((b) => { if (b.dataset.k === k) b.setAttribute("aria-pressed", on); }); }
 function show(id) {
   cur = id; const ids = Object.keys(all);
-  if (id) { for (const k of ids) { all[k].root.visible = k === id; all[k].root.position.set(0, k === "runner" && !worn("boots") ? -0.031 : 0, 0); } }
-  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_lantern: [-1.75, .6], mob_lotus: [1.8, .5], mob_glyph: [.2, 2.0], npc_miro: [-5.6, .4], npc_harang: [5.6, .5], npc_vito: [-4, 1.5], runner: [-1.6, 3.0] }; for (const k of ids) { all[k].root.visible = true; all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
-  const c = CAST.find((x) => x[0] === id); $("#name").textContent = c ? `${c[1]} — ${c[2]}` : "NEON-V 러너·적·동네 사람"; $("#desc").textContent = c ? c[3] : "빨강 = 적, 주황 = 동네 사람. 아래에서 하나를 골라 돌려 보세요.";
-  $("#act").innerHTML = ""; const names = id ? all[id].clips.map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", (id && all[id].clips.find((x) => x.name === n)?.text) || ACT[n] || n, () => play(n), n);
-  $("#tone").innerHTML = ""; if (id === "runner") { btn("#tone", "모두 떼기", () => PARTS.forEach(([k]) => part(k, false)), "-"); btn("#tone", "모두 입기", () => PARTS.forEach(([k]) => part(k, true)), "+"); for (const [k, t] of PARTS) btn("#tone", t, () => part(k, !worn(k)), k); PARTS.forEach(([k]) => part(k, worn(k))); }
-  if (id && id.startsWith("mob")) TINT.forEach(([t, a, b]) => btn("#tone", t, () => all[id].holo.tint(a, b)));
-  document.querySelectorAll("#who button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === (id || ""))); play("Idle"); size(); look(id);
+  ids.forEach((k) => (all[k].root.rotation.y = 0));
+  near = 1;
+  if (id === "grow") { const at = { mob_g_letter: [-8.8, -5], mob_g_lantern: [-2.6, -5], mob_g_box: [3.4, -5], mob_g_wheel: [9.2, -5], mob_g_lotus: [-5.4, 3], mob_g_arrow: [2.2, 3.4] }; for (const k of ids) { all[k].root.visible = !!at[k]; if (at[k]) all[k].root.position.set(at[k][0], 0, at[k][1]); if (/arrow|wheel/.test(k)) all[k].root.rotation.y = .75; } }
+  else if (id === "turn") { const at = cam.aspect > 1 ? { mob_g_letter: [-13.5, -5], mob_g_lantern: [0, -6], mob_g_box: [11, -5], mob_g_lotus: [-10, 6], mob_g_arrow: [0, 6], mob_g_wheel: [10, 6] } : { mob_g_letter: [-7, -13], mob_g_lantern: [5, -12], mob_g_box: [-5, 0], mob_g_wheel: [5, 0], mob_g_lotus: [-5, 10], mob_g_arrow: [4.5, 10] };      // 넓은 화면은 셋씩 두 줄, 세로 화면은 둘씩 세 줄
+    for (const k of ids) { all[k].root.visible = k in at; if (k in at) all[k].root.position.set(at[k][0], 0, at[k][1]); if (k === "mob_g_letter") all[k].root.rotation.y = .9; if (/arrow|wheel/.test(k)) all[k].root.rotation.y = .5; } }
+  else if (id === "grow2" || id === "turn2") {
+    const at = cam.aspect > 1 ? { mob_g_giant: [-11.5, -8], mob_g_dragon: [0, -7.5], mob_g_chain: [12.5, -9], mob_g_glyph: [-10.5, 6], mob_g_pond: [0, 7], mob_g_rush: [10.5, 6.5] } : { mob_g_giant: [-5.5, -13], mob_g_dragon: [4.5, -13], mob_g_chain: [-4.5, -1], mob_g_glyph: [5, -1], mob_g_pond: [-5, 10], mob_g_rush: [4.5, 10] };
+    for (const k of ids) { all[k].root.visible = k in at; if (k in at) all[k].root.position.set(at[k][0] * (id === "grow2" && cam.aspect > 1 ? .82 : 1), 0, at[k][1]); if (/chain|rush/.test(k)) all[k].root.rotation.y = .7; } }
+  else if (id) { for (const k of ids) { all[k].root.visible = k === id || (k === "runner" && all[id]?.grow?.shifts > 1); all[k].root.position.set(0, k === id && isMe(id) && !worn("boots") ? DROP[id] : 0, 0); } if (all[id]?.grow?.shifts > 1 && all.runner) { all.runner.root.position.set(0, 0, 5.6); all.runner.root.rotation.y = Math.PI; } }
+  else { const xs = { mob_dragon: [0, -3.4], mob_giant: [-3.6, -1.6], mob_rush: [3.7, -1.2], mob_lantern: [-1.75, .6], mob_lotus: [1.8, .5], mob_glyph: [.2, 2.0], npc_miro: [-5.9, .7], npc_harang: [5.6, .5], npc_vito: [-4.7, 1.3], npc_tori: [-3.3, 2.3], npc_manbok: [3.9, 1.6], npc_buni: [.9, 3.2], npc_taesan: [-7.6, -.2], npc_sol: [-9.2, -.6], npc_raon: [2.2, 2.7], runner: [-1.9, 3.0], runner_m: [-.9, 3.1] }; for (const k of ids) { all[k].root.visible = !!xs[k]; if (xs[k]) all[k].root.position.set(xs[k][0], 0, xs[k][1]); } }
+  const c = CAST.find((x) => x[0] === id); $("#name").textContent = c ? `${c[1]} — ${c[2]}` : id === "turn2" ? "변신하는 적 — 처음 여섯" : id === "grow2" ? "자라는 적 — 처음 여섯" : id === "turn" ? "변신하는 적 — 새 여섯" : id === "grow" ? "자라는 적 — 새 여섯" : "NEON-V 러너·적·동네 사람"; $("#desc").textContent = c ? c[3] : isTurn(id) ? "체력이 절반이 되면 크기는 그대로 두고 제 조각을 다시 짜 맞춘다. 모양이 바뀌면 공격도 바뀐다. 3단계부터 변신한다." : isTogether(id) ? "모두 심을 품은 작은 간판 조각 하나로 태어난다. 거리의 간판을 끌어다 붙이며 자란다." : "빨강 = 적, 주황 = 동네 사람. 아래에서 하나를 골라 돌려 보세요.";
+  $("#act").innerHTML = ""; const names = isTogether(id) ? ["Idle", "Walking", "Running", "Jump", "Punch", "Death"] : id ? all[id].clips.filter((x) => !x.hide).map((x) => x.name) : ["Idle", "Walking", "Punch"]; for (const n of names) btn("#act", (all[id] && all[id].clips.find((x) => x.name === n)?.text) || ACT[n] || n, () => { story = -1; fight = null; play(n); }, n);
+  $("#tone").innerHTML = ""; if (isMe(id)) { btn("#tone", "모두 떼기", () => has().forEach(([k]) => part(k, false)), "-"); btn("#tone", "모두 입기", () => has().forEach(([k]) => part(k, true)), "+"); for (const [k, t] of has()) btn("#tone", t, () => part(k, !worn(k)), k); has().forEach(([k]) => part(k, worn(k))); }
+  auto = -1; story = -1; fight = null; for (const o of Object.values(all)) { if (o.grow) { o.wound.heal(); o.grow.shift(false); } else o.wound?.set(0); o.hp = 1; }
+  if (isTogether(id) || isGrow(id)) { if (isTogether(id) || all[id]?.grow.shiftAt) btn("#tone", "변신", () => { story = -1; fight = null; if (auto >= 0) stage(5); turn(); }, "turn"); btn("#tone", "싸움 보기", () => battle(), "fight"); btn("#tone", "때리기", () => { story = -1; fight = null; if (auto >= 0) stage(5); strike(); }, "hit"); btn("#tone", "처음부터 자라기", () => { story = -1; fight = null; unturn(); auto = 0; }, "auto"); for (let g = 1; g <= 5; g++) btn("#tone", `${g}단계`, () => { story = -1; fight = null; stage(g, true); }, "g" + g); const s = document.createElement("input"); Object.assign(s, { type: "range", min: 1, max: 5, step: .01, id: "slide", ariaLabel: "자란 정도" }); s.oninput = () => { story = -1; fight = null; stage(+s.value); }; $("#tone").append(s); if (isTurn(id)) { stage(5); story = 0; } else if (id && all[id]?.grow?.shifts > 1) battle(); else { stage(1); auto = 0; } }
+  else if (id && id.startsWith("mob")) TINT.forEach(([t, a, b]) => btn("#tone", t, () => all[id].holo.tint(a, b)));
+  document.querySelectorAll("#who button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === (id || ""))); play("Idle"); size(); S.fog.density = isTogether(id) || all[id]?.grow?.shifts > 1 ? .009 : .03; if (id === "grow" || id === "grow2") look(id, 8, 20); else if (isTurn(id)) look(id, 0, cam.aspect > 1 ? 24 : 34); else if (all[id]?.grow?.shifts > 1) look(id, 28, 38, cam.aspect > 1 ? 1.42 : 1.8, [0, 1.3, 1]); else look(id);
 }
-btn("#who", "모두", () => show(null), ""); for (const c of CAST) if (all[c[0]]) btn("#who", c[1], () => show(c[0]), c[0]);
-show(all[Q.get("who")] ? Q.get("who") : null);
-const step = (dt) => { holoTime.value += dt; for (const o of Object.values(all)) if (o.root.visible) o.mx.update(dt); };
+// 자란 정도: 보고 있는 자라는 적(여섯을 함께 볼 때는 모두)
+let story = -1;                                                  // 0 이상 = 변신 보기를 차례로 보여 주는 중(초)
+const STORY = [[0, () => unturn()], [2, () => turn()], [3.6, () => play("Walking")], [6, () => play("Jump")], [6.8, () => play("Punch")], [7.4, () => play("Idle")], [9.5, () => 0]];
+let auto = -1;                                                           // 0 이상 = 저절로 자라는 중(초)
+function growing() { return Object.values(all).filter((o) => o.grow && o.root.visible); }
+function mark(g) { const s = $("#slide"); if (s) s.value = g; document.querySelectorAll("#tone button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === "auto" ? auto >= 0 : b.dataset.k === "fight" ? !!fight : auto < 0 && b.dataset.k === "g" + g)); }
+function stage(g, slow) { auto = -1; for (const o of growing()) { o.wound.heal(); o.hp = 1; if (slow) o.grow.to(g, .9); else o.grow.set(g); } mark(g); for (const o of growing()) if (o.grow.formed && g < o.grow.shiftAt) { unturn(); break; } if (growing()[0]?.now === "Death") play("Idle"); }
+function grown(dt) {                                                     // 한 단계 자라는 데 1초, 자란 모습을 1.3초 보여 주고, 다 자라면 처음으로
+  if (auto >= 0) { auto += dt; const c = auto % 13.5, i = Math.min(4, Math.floor(c / 2.3)), g = 1 + i + (i < 4 ? Math.max(0, c - i * 2.3 - 1.3) : 0); for (const o of growing()) o.grow.set(g); mark(g); }
+  if (story >= 0) { const was = story; story += dt; for (const [t, f] of STORY) if ((was < t || (!was && !t)) && story >= t) f(); if (story > 9.6) story = 0; }
+  for (const o of growing()) if (o.now === "Shift" && (o.end -= dt * o.mx.timeScale) <= .02) { play("Idle"); break; }
+  const boss = growing().find((o) => o.grow.shifts > 1), me = all.runner; if (boss && me) { const z = boss.grow.formed === 1 ? 3.5 : 5.6, p = me.root.position; p.z += (z - p.z) * Math.min(1, dt * 3.2); }      // 공장이 둘레에 서면 러너는 그 안에 갇힌다
+  if (boss) { const was = near; near += ((fight && boss.grow.formed === 2 ? .62 : 1) - near) * Math.min(1, dt * 2); if (was !== near) cam.position.sub(ctl.target).multiplyScalar(near / was).add(ctl.target); }      // 작아진 심은 다가가서 본다
+  spot.visible = !!(boss && me?.root.visible); if (spot.visible) spot.position.set(0, .12, me.root.position.z);
+  if (fight) { fight.t += dt; const x = fight.S[fight.i]; if (fight.t >= x[0]) { fight.t -= x[0]; fight.i++; x[1](); if (fight && fight.i >= fight.S.length) battle(); } }
+  for (const o of growing()) { o.grow.tick(dt); o.mx.timeScale = o.grow.pace(); }
+}
+btn("#who", "모두", () => show(null), ""); if (Object.keys(all).some(isGrow)) for (const [k, t] of [["mob_g_furnace", "보스 — 과열 용광로"], ["turn2", "변신 — 처음 여섯"], ["grow2", "성장 — 처음 여섯"], ["turn", "변신 — 새 여섯"], ["grow", "성장 — 새 여섯"]]) btn("#who", t, () => show(k), k); for (const c of CAST) if (all[c[0]] && c[0] !== "mob_g_furnace") btn("#who", c[1], () => show(c[0]), c[0]);
+show(all[Q.get("who")] || isTogether(Q.get("who")) ? Q.get("who") : Q.get("who") === "all" || !Object.keys(all).some(isGrow) ? null : "mob_g_furnace");
+const step = (dt) => { holoTime.value += dt; grown(dt); for (const o of Object.values(all)) if (o.root.visible) o.mx.update(dt); for (const o of Object.values(all)) if (o.root.visible && o.wound) { o.wound.tick(dt); if (o.flash > 0) { o.flash -= dt; o.holo.flash(Math.max(0, o.flash) * 5); } } fx.tick(dt); };
 // 확인용: 정해진 순간을 찍는다
-window.__cast = { THREE, S, L, cam, ctl, group, holoize, all, show, play, look, part, bare() { document.querySelectorAll(".bar").forEach((e) => (e.style.display = "none")); size(); }, shot(t) { window.__hold = true; step(t); comp.render(); }, size };
+window.__cast = { THREE, S, L, cam, ctl, group, holoize, all, show, play, look, part, stage, turn, strike, battle, fx, bare() { document.querySelectorAll(".bar").forEach((e) => (e.style.display = "none")); size(); }, shot(t) { window.__hold = true; step(t); comp.render(); }, size };
 if (!Q.has("hold")) { const ck = new THREE.Clock(); R.setAnimationLoop(() => { if (window.__hold) return; step(Math.min(ck.getDelta(), .05)); ctl.update(); comp.render(); }); }
 window.__ready = true;
 </script>

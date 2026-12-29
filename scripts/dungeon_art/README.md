@@ -25,13 +25,19 @@
 | `runner_body.py` (보류) | MPFB 2 로 여자 기본 몸을 만들어 매끈한 면으로 줄이고 눈코입 없는 머리로 바꾸고 game_engine 리그를 붙임 |
 | `build_runner.py` (보류) | 그 몸에서 옷·기계 파츠를 떠서(shrinkwrap 식 오프셋) 조각으로 나눔 → `runner.glb`(동작 idle/walk/run) + 렌더 |
 | `build_runner_sheet.py` | **지금 게임에 쓰는 러너.** 사용자 캐릭터 시트의 앞·옆·뒤 그림에서 잰 픽셀 치수로 몸·머리카락·옷·기계 팔다리를 처음부터 깎아 `runner.glb`(53뼈, 동작 12개)를 만든다. 추가 설치 없이 Blender 만 있으면 된다 |
-| `runner_kit.py` | 위 스크립트가 쓰는 도구(단면 쌓기·판 붙이기·만화식 색표·외곽선) |
-| `build_runner_motion.py` · `runner_mocap.py` · `motion_src.py` · `unpack_meshopt.mjs` | 사람을 기록한 동작을 러너 뼈대에 옮겨 `runner_clips.npz`(러너 16개)와 `cast_idle.npz`(동네 사람 셋의 서 있기)를 만든다 |
+| `build_runner_male.py` | **남자 러너.** 같은 시트의 남자 그림에서 같은 방식으로 깎아 `runner_m.glb` 를 만든다. 뼈 이름·동작 이름이 여자와 같아 같은 재생기로 움직인다 |
+| `runner_kit.py` | 두 러너가 같이 쓰는 도구(단면 쌓기·판 붙이기·한 겹 살로 녹이기·만화식 색표·외곽선·시트 크기로 찍기) |
+| `build_runner_motion.py` · `runner_mocap.py` · `motion_src.py` · `unpack_meshopt.mjs` | 사람을 기록한 동작을 러너 뼈대에 옮겨 `runner_clips.npz`(러너 15개)·`runner_m_clips.npz`(남자)와 `cast_idle.npz`(동네 사람 셋의 서 있기)를 만든다 |
 | `build_runner_stock.py` (보류) | 전에 쓰던 임시 러너. 공개(CC0) 모델 Quaternius 'Universal Base Characters' 여자 몸 + 머리 모양 하나를 받아 얼굴 조각을 빼고 피부를 시트 색으로 다시 칠해 `runner.glb`(65뼈, idle/walk/run) 를 만든다. 원본은 `out/ubc/` 에 풀어 두고 저장소에는 안 올린다(받는 곳은 파일 머리말). |
 | `../../web/dungeon/runner_anim.js` | 러너 동작 재생기(게임·미리 보기 공용). 걷기·달리기를 아랫몸/윗몸으로 쪼개 따로 돌려, 걷는 중에도 쏘기·맞기 같은 윗몸 동작을 겹쳐 한 번 재생한다 |
 | `compose_runner_compare.py` | 사용자 캐릭터 시트와 내 렌더를 나란히 붙인 비교 그림(out/ 에만, 시트는 저장소에 안 올림) |
 | `nv_textures.py` · `nv_common.py` | 창·간판·바닥 질감을 코드로 그림 / 공통 도구 |
 | `build_cast.py` · `cast_kit.py` | **적 6종과 동네 사람 3명.** Blender 없이 numpy 로 `preview/cast/*.glb` 를 만든다(아래 「적과 동네 사람」) |
+| `build_grow.py` | **자라는 적 여섯 계통.** `preview/cast/mob_g_*.glb`(아래 「자라는 적」) |
+| `build_grow_cast.py` | **처음 만든 적 여섯의 자라는 모습.** `build_cast.py` 의 모양을 그대로 가져와 단계와 변신을 입힌다 → `preview/cast/mob_g_{glyph,chain,rush,pond,giant,dragon}.glb` |
+| `build_boss.py` | **균열 유형마다 하나씩 두는 보스.** 지금은 공장 보스 `preview/cast/mob_g_furnace.glb` 하나 |
+| `../../web/dungeon/grow.js` | 자라는 적을 키우는 코드. 게임과 미리 보기 공용 |
+| `../../web/dungeon/wound.js` | 상처: 맞을수록 적의 부품이 떨어지고, 러너는 잠깐 끊긴다. 게임과 미리 보기 공용. 부르는 법: `fx = sparks(scene)`, `w = wounder(root, { grow, holo, fx })`, 맞을 때 `w.set(다친 정도 0~1, 밀리는 쪽)`, 변신할 때 `w.heal(0, .5)`, 프레임마다 `w.tick(dt)` 와 `fx.tick(dt)`. 러너는 `runnerWound(root)` 의 `set`·`hit`·`tick` |
 | `../../web/dungeon/holo.js` | 홀로그램 재질(비늘·결·주사선·지직거림·흩어짐). 게임과 미리 보기 공용 |
 | `preview/cast.html` | 적·동네 사람 미리 보기 |
 | `preview/` | three.js 미리 보기(`index.html`) + glb + `views.json` |
@@ -45,6 +51,7 @@ python3 -m venv .venv_art && .venv_art/bin/pip install bpy numpy pillow shapely 
 .venv_art/bin/python scripts/dungeon_art/zone_plan.py
 .venv_art/bin/python scripts/dungeon_art/build_city.py --views hero,street,aerial
 blender -b --python scripts/dungeon_art/build_runner_sheet.py -- --flat        # out/runner.glb + 앞·옆·뒤 그림(약 15초). 확인 뒤 preview/runner.glb 로 복사
+blender -b --python scripts/dungeon_art/build_runner_male.py -- --flat         # 남자: out/runner_m.glb → preview/runner_m.glb
 ```
 클라우드 서버는 EGL 이 없어 EEVEE 는 못 쓰고 Cycles(CPU)로 그린다. 안개까지 계산하는 1600×900 한 장에 CPU 4개로 약 5분.
 Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gpu` 를 붙이면 Cycles 를 Metal(GPU)로 그린다 —
@@ -109,7 +116,11 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 부품을 떼려면 그 칸 노드의 `visible` 을 끄면 된다(기본 몸이 드러남). **부츠를 떼면 러너를 0.031 m 내린다**(굽 높이만큼 뜨지 않게). 새 부품을 만들 때는 기본 몸보다 1픽셀(2.7 mm) 넘게 바깥에 두고, 같은 자리의 뼈 가중치 식(`TORSO`·`WARM`·`w_hip`·`WLEG`)을 써야 움직일 때 살이 비치지 않는다. 몸만 찍어 보기: `--hide all`, 일부만 떼기: `--hide jacket,top`.
 게임의 `applyGear` 는 아직 `arm_R`·`arm_L`(대문자)과 `stock` 변형을 찾으므로 지금 모델에서는 아무 부품도 떼지 않는다 — 장비에 따라 떼려면 칸 이름을 소문자로 맞추고 `visible=false` 로 꺼야 한다.
 
-속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다. 남자 버전은 아직 없다.
+속성 칩 구멍(GER-13) = 사이버 팔의 `chip_gem` 재질(색만 바꾸면 됨). 눈 렌즈·가슴 갑옷은 요청으로 뺐다(남자도 같다).
+
+**남자 러너(`runner_m.glb`)** 는 칸 이름이 같고 변형만 다르다: hair `spiky`(짧고 삐죽한 머리), jacket `open`(오른 소매만 붙음), top `tank`(목 높은 민소매 + 가슴의 X 자 끈), bottom `cargo`(건빵바지 + 벨트와 늘어진 끈), boots `high`(발목 높은 부츠, 떼면 0.034 m 내린다). `skin_legs` 칸은 없다. 앞·옆·뒤 그림이 서로 다른 곳은 앞모습을 따랐다.
+몸집이 여자와 달라서 몸통·팔 두께와 밑창 치수를 모델이 `nv_body` 로 들고 있고, 동작을 옮길 때(`runner_mocap.py`)와 재생할 때(`runner_anim.js`) 그 값을 읽는다(없으면 여자 값).
+게임에서 쓰려면 `runner.glb` 대신 `runner_m.glb` 를 읽으면 된다. 고르는 화면은 아직 없다.
 
 ## 한계
 - 보류한 `build_runner.py` 를 돌리려면 MPFB 2 확장(2.0.18)이 Blender 에 있어야 한다.
@@ -152,8 +163,8 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app/tree/main/static/assets/human/animations) → `out/motion_src/m2m/` | 달리기와 싸움 동작 | CC0 |
 
 1. Mesh2Motion 파일은 압축돼 있어 한 번 푼다: `node scripts/dungeon_art/unpack_meshopt.mjs scripts/dungeon_art/out/motion_src/m2m`
-2. `.venv/bin/python scripts/dungeon_art/build_runner_motion.py` → 두 npz 를 만들고 `preview/runner.glb` 의 동작을 갈아 끼운다. 구간·길이는 `build()`, 무게 옮기기와 둘러보는 때는 `ALIVE` 표에서 고친다.
-3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito`. 러너 모델을 새로 만들면(`build_runner_sheet.py`) 저장된 동작이 저절로 들어간다. 두 경우 모두 마지막에 `slim()` 이 모양은 그대로 두고 겹치는 윤곽선 꼭짓점을 합쳐 파일을 줄인다.
+2. `.venv/bin/python scripts/dungeon_art/build_runner_motion.py` → 두 npz 를 만들고 `preview/runner.glb` 의 동작을 갈아 끼운다. 남자는 `--male`(`runner_m_clips.npz`, `preview/runner_m.glb`). 구간·길이는 `build()`, 무게 옮기기와 둘러보는 때는 `ALIVE` 표에서 고친다.
+3. 동네 사람은 이어서 `build_cast.py npc_miro npc_harang npc_vito` 와 `build_folk.py`. 러너 모델을 새로 만들면(`build_runner_sheet.py`·`build_runner_male.py`) 저장된 동작이 저절로 들어간다. 두 경우 모두 마지막에 `slim()` 이 모양은 그대로 두고 겹치는 윤곽선 꼭짓점을 합쳐 파일을 줄인다.
 
 ## 적과 동네 사람 (2026-12-22)
 글리치 = **간판에서 뜯겨 나온 홀로그램.** NEON-V 작품에 되풀이되는 용·연꽃과 거리의 등·비행차·네온 글자가 부서진 간판 틀과 전선을 매단 채 떠돈다. **적은 실제 동물을 닮게 만들지 않는다**(CBT-02. 쓰러뜨리는 적이 동물로 보이면 동물 애호가가 불편해할 수 있다 — 사용자 2026-12-22). 눈·입·이빨·지느러미를 붙이지 않는다. 작품 그림은 저장소에 넣지 않고 모양만 참고했다. 간판 글자는 획을 조합한 가짜 글자다(실제 상호 없음).
@@ -169,6 +180,79 @@ Mac 에서는 Python 3.13 + bpy 5.3.1 로 돌아가고(2026-12-16 확인), `--gp
 | `mob_giant` | 투영 거인 | 엘리트 | 3.1 |
 | `mob_dragon` | 간판 용 | 보스 | 6.5(뿔 끝), 머리 4.8 |
 | `npc_miro` `npc_harang` `npc_vito` | 정비공 미로·쉼터지기 하랑·소식꾼 비토 | 공방·쉼터·소식 | 1.8 안팎 |
+| `npc_tori` | 꼬마 배달부 토리: 제 몸보다 큰 상자 탑을 진 아이 | 미정 | 1.15(깃발까지 1.95) |
+| `npc_manbok` | 국숫집 주인 만복: 배가 나온 큰 몸집, 멜대에 솥과 찬장 | 미정 | 1.75(너비 2.45) |
+| `npc_buni` | 꽃 할머니 분이: 허리가 굽은 노인, 등에 네온 꽃 화분 | 미정 | 1.3(꽃까지 2.0) |
+| `npc_taesan` | 짐꾼 태산: 어깨가 넓은 거인, 어깨 위 짐 상자 | 미정 | 2.25(상자까지 2.65) |
+| `npc_sol` | 등지기 솔: 가는 몸에 긴 쇠다리, 긴 점등 막대 | 미정 | 2.6(등까지 2.9) |
+| `npc_raon` | 거리 악사 라온: 떠다니는 의자에 앉은 사람, 나팔 둘과 줄 악기 | 미정 | 1.55(너비 1.6) |
+
+**동네 사람은 옷보다 몸을 먼저 정한다**(사용자 2026-12-24 "동네 사람이랑 몸을 좀더 다양하게 만들어줘", 정도는 "멀리서도 구분되게"). 까맣게 칠한 그림자만 봐도 누구인지 알 수 있어야 한다. 미로·하랑·비토는 `build_cast.py`, 나머지 여섯은 `build_folk.py` 가 만든다(`.venv/bin/python scripts/dungeon_art/build_folk.py [이름 …]`). 몸은 `frame`(뼈 높이·굽은 정도)과 `trunk`(높이마다 너비·앞뒤 두께) 숫자로 정한다. 동작은 아홉 명 모두 `Idle`·`Talk` 두 개다.
+
+### 자라는 적 (2026-12-29)
+사용자 "몹도 다양하게 만들고 특히 그냥 다양성만 하지말고 성장가능한 형태로 만들어 하나가 계속 성장하는 형태로 만들어". 모두 **심 하나를 품은 작은 간판 조각**으로 태어나, 거리의 간판을 끌어다 붙이며 다섯 단계로 자란다. 심은 끝까지 보이는 자리에 남아 같은 놈인 줄 안다. 어떤 계통을 어느 유형·등급에 쓰고 게임에서 언제 자라는지는 아직 정하지 않았다.
+
+만들기: `.venv/bin/python scripts/dungeon_art/build_grow.py [이름 …]`
+
+| 파일 | 이름 | 다 자란 윤곽 | 키 1 → 5단계(m) |
+|---|---|---|---|
+| `mob_g_letter` | 글자 회오리 | 위로 벌어지는 회오리 | 0.9 → 5.7 |
+| `mob_g_lantern` | 등 무리 | 아래로 퍼지는 등 무리 | 1.5 → 6.5 |
+| `mob_g_lotus` | 솟는 연꽃 | 줄기 위의 꽃 | 1.1 → 3.9 |
+| `mob_g_arrow` | 화살표 떼 | 납작하고 긴 화살표 | 0.7 → 1.8(길이 1.3 → 7.7) |
+| `mob_g_box` | 간판 상자 탑 | 모난 탑 | 0.9 → 5.9 |
+| `mob_g_wheel` | 네온 고리 바퀴 | 둥근 바퀴 | 1.0 → 5.4 |
+
+단계마다 모델을 바꿔 끼우지 않는다(다른 놈으로 보인다). 모델 하나에 다 자란 모습까지 들어 있고, 아직 안 붙은 조각은 그리지 않는다. 게임에 붙일 때:
+```js
+const holo = holoize(root), grow = grower(root);   // holoize 가 먼저(윤곽선도 함께 자란다). 자라는 모델이 아니면 null
+grow.set(2);  grow.to(3, 0.9);                     // 바로 2단계 · 0.9초에 걸쳐 3단계로. 2.4 같은 사이 값도 된다
+grow.tick(dt);  mixer.timeScale = grow.pace();     // 프레임마다. 클수록 묵직하게 움직인다
+clip = grow.anim('Death');                         // 쓰러짐만 단계마다 따로 있다(Death1~4, 5단계는 Death)
+grow.height(); grow.radius();                      // 체력 막대 높이, 맞는 크기
+```
+
+**변신 (2026-12-29)** 성장과 따로다. 성장은 등급이 정하고, 변신은 싸움 중 **체력이 절반이 될 때** 일어난다(사용자 "그냥 등급에 따라 하는 거고, 싸움 중에 바뀌는 거는 조금 다른 형태로 그 변환", "체력이 절반일 때"). 크기는 그대로 두고 제 조각을 다시 짜 맞춰 다른 모양이 되고 싸우는 법도 바뀐다. 3단계부터 한다.
+
+| 파일 | 평소 → 변신 | 5단계 크기 | 변신한 뒤 공격 |
+|---|---|---|---|
+| `mob_g_letter` | 회오리 → 긴 창 | 키 5.7 → 길이 8.6 | 뒤로 당겼다 길게 찌른다 |
+| `mob_g_lantern` | 매달린 등 탑 → 넓은 고리 | 키 6.5 → 폭 8.6 | 벌렸다가 확 조여 가둔다 |
+| `mob_g_lotus` | 활짝 핀 꽃 → 닫힌 봉오리 | 키 3.9 → 4.9 | 꽉 다물어 심을 숨겼다가 앞을 터뜨려 쏜다 |
+| `mob_g_arrow` | 큰 화살표 → 흩어진 작은 화살표들 | 길이 7.7 → 폭 8.5 | 벌려 한 점을 겨눈 뒤 하나씩 꽂힌다 |
+| `mob_g_box` | 탑 → 벽 | 키 5.9 → 폭 7.1 | 몸을 젖혔다 통째로 밀어붙인다 |
+| `mob_g_wheel` | 구르는 바퀴 → 누운 톱날 | 키 5.4 → 폭 5.3(키 2.5) | 거꾸로 감았다가 커지며 둘레를 쓸어 낸다 |
+
+```js
+if (hp <= max / 2 && grow.canShift) { grow.shift(); play(grow.anim('Shift')); }   // 1.3초, 한 번. 앞 동작에서 0.18초쯤 겹쳐 넘긴다
+play(grow.anim('Idle'));                            // 끝나면 이어 간다. 변신한 뒤에는 anim() 이 알아서 변신용 동작(IdleB …)을 준다
+grow.shift(false);                                  // 처음 모양으로(판을 다시 시작할 때). grow.shiftAt = 몇 단계부터 변신하나(0 = 변신 없음)
+```
+
+**처음 만든 적 여섯도 자란다 (2026-12-29)** 사용자 "기존 것도 하고 성장도 싹 다 만들어". 쓰는 법은 위와 똑같다. 원래 모습이 3단계다. 원래 파일 `mob_*.glb` 는 바뀌지 않았으므로, 게임은 파일 이름을 바꿔 끼울 때까지 지금 그대로다.
+
+만들기: `.venv/bin/python scripts/dungeon_art/build_grow_cast.py [이름 …]`
+
+| 파일 | 원래 → 다 자란 모습 | 키 1 → 5단계(m) | 변신 | 변신한 뒤 공격 |
+|---|---|---|---|---|
+| `mob_g_glyph` | 네온 글자 떼 → 글자 병풍(접었다 폄) | 0.8 → 2.3 | 바람개비 | 날을 모아 거꾸로 감았다가 날아든다 |
+| `mob_g_chain` | 떠도는 연등 → 등 일곱을 꿴 사슬 | 1.1 → 3.0 | 도리깨 | 줄을 감아 치켜들었다가 크게 휘두른다 |
+| `mob_g_rush` | 잔상 폭주차 → 짐칸 둘을 끄는 광고 열차 | 0.8 → 2.6 | 나란히 달리는 잔상 | 다섯 대가 한 줄로 들이받는다 |
+| `mob_g_pond` | 전광 연꽃 → 작은 꽃을 거느린 연못 | 0.9 → 1.5 | 흩어진 꽃잎 고리 | 고리를 조였다가 사방으로 터뜨린다 |
+| `mob_g_giant` | 투영 거인 → 간판 어깨와 등 고리를 두른 거인 | 1.4 → 5.6 | 가시 성 | 둘러선 조각을 모두 뽑아 들었다가 내리꽂는다 |
+| `mob_g_dragon` | 간판 용 → 간판 관을 쓴 거리의 용 | 2.5 → 8.0 | 둘러싼 고리 | 목을 세웠다가 고리째 돌며 내리꽂는다 |
+
+모양을 고치려면 `build_cast.py` 한 곳만 고친다(원래 적과 자란 적이 함께 바뀐다). 조각이 붙는 단계는 거기 적힌 `m.tag(이름, 단계, 자리)` 이고, 4·5단계에 새로 붙는 조각과 변신은 `build_grow_cast.py` 에 있다.
+
+**균열 유형 보스 (2026-12-29)** 사용자 "보스 만들기". 졸개와 같은 규칙으로 자라고 변신하며 쓰는 법도 같다. 몸에서 균열 유형(RFT-06)과 몹 성질(KNW-07)이 읽히게 하고, 평소 공격과 변신 뒤 공격을 설계의 보스 패턴(CBT-05)에 하나씩 맞춘다.
+
+만들기: `.venv/bin/python scripts/dungeon_art/build_boss.py [이름 …]`
+
+| 파일 | 균열 유형 | 키 1 → 5단계(m) | 평소 공격(예고 Jump → Punch) | 체력 절반 변신 → 공격 |
+|---|---|---|---|---|
+| `mob_g_furnace` 과열 용광로 | 공장(기계 구역, 냉각 약함) | 3.0 → 6.9 | 장판: 프레스 넷을 끌어올렸다 한꺼번에 내리찍는다 | **두 번 변신한다.** ① 체력 절반: 터져 흩어진 부품이 둘레 땅에 꽂혀 러너를 가둔 공장이 된다(폭 16) → 프레스 넷이 시계처럼 차례로 내리찍는다 ② 체력 1/4: 공장이 심으로 빨려 들어가 작고 빠른 놈(높이 4.2)이 된다 → 들이받으며 가시를 편다 |
+
+상가는 간판 용이 맡는다. 업무·교육·주거·공원 보스는 아직 없다. 날아가는 탄과 바닥 예고 표시는 모델에 없고 게임이 그린다.
 
 ### 피아식별 색 (사용자 2026-12-22 「피아식별 해결 방법」)
 | 누구 | 몸 | 윤곽선 | 색이 안 보여도 구분되는 것 |

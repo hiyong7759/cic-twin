@@ -8,6 +8,7 @@
     S 를 곱해 미터로 바꾼다. 러너는 -Y 를 본다.
 """
 import math, os
+import bmesh
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -213,10 +214,10 @@ class Part:
                         u, v = .5 + (i / nu - .5) * (1 - pull * .06), .5 + (j / nv - .5) * (1 - pull * .02)
                         A = [(1 - u) * a + u * b for a, b in zip(q[0], q[1])]; B = [(1 - u) * a + u * b for a, b in zip(q[3], q[2])]
                         p = [(1 - v) * a + v * b for a, b in zip(A, B)]
-                        if view == "front": o, d = P3(p[0], 0, p[1]) + Vector((0, -2, 0)), Vector((0, 1, 0))
-                        elif view == "back": o, d = P3(CX - (p[0] - CXB), 0, p[1]) + Vector((0, 3, 0)), Vector((0, -1, 0))
-                        elif view == "left": o, d = P3(0, p[0], p[1]) + Vector((3, 0, 0)), Vector((-1, 0, 0))
-                        elif view == "right": o, d = P3(0, p[0], p[1]) + Vector((-3, 0, 0)), Vector((1, 0, 0))
+                        if view == "front": o, d = P3(p[0], CYS, p[1]) + Vector((0, -2, 0)), Vector((0, 1, 0))
+                        elif view == "back": o, d = P3(CX - (p[0] - CXB), CYS, p[1]) + Vector((0, 3, 0)), Vector((0, -1, 0))
+                        elif view == "left": o, d = P3(CX, p[0], p[1]) + Vector((3, 0, 0)), Vector((-1, 0, 0))
+                        elif view == "right": o, d = P3(CX, p[0], p[1]) + Vector((-3, 0, 0)), Vector((1, 0, 0))
                         else:
                             ax = axis(p[1]) if callable(axis) else axis; ph = math.radians(p[0]); d = Vector((-math.sin(ph), math.cos(ph), 0)); o = P3(ax[0], ax[1], p[1]) - d * .35
                         hit, nrm, fi, dist = tree.ray_cast(o, d)
@@ -334,3 +335,81 @@ def chain(joints, blend):
             out[names[i]] = out.get(names[i], 0) + k
         return {b: v for b, v in out.items() if v > 1e-3}
     return w
+
+
+# ───────── 두 러너(여자·남자)가 같이 쓰는 것 ─────────
+def flow(rings, sub=3):
+    """단면 사이를 부드러운 곡선으로 잇는다(꺾인 윤곽이 나오지 않게)"""
+    R = [tuple(r) for r in rings]; n = len(R); K = min(map(len, R)); at_ = [0.0]
+    for a, b in zip(R, R[1:]): at_.append(at_[-1] + math.dist(a[:3], b[:3]) + .5)
+    T = []
+    for i in range(n):
+        a, b = max(0, i - 1), min(n - 1, i + 1); T.append([(R[b][k] - R[a][k]) / (at_[b] - at_[a]) for k in range(K)])
+    out = []
+    for i in range(n - 1):
+        h = at_[i + 1] - at_[i]
+        for j in range(sub):
+            t = j / sub; t2, t3 = t * t, t * t * t
+            out.append(tuple((2 * t3 - 3 * t2 + 1) * R[i][k] + (t3 - 2 * t2 + t) * h * T[i][k] + (3 * t2 - 2 * t3) * R[i + 1][k] + (t3 - t2) * h * T[i + 1][k] for k in range(K)))
+    return out + [R[-1][:K]]
+
+
+def melt(src, seam, voxel=.0024, smooth=7, tris=11000):
+    """겹쳐 놓은 통들을 한 겹의 매끈한 살로. 어깨·골반처럼 통이 만나는 곳(seam(가운데서 옆으로, 세로 y) = 참)은 더 많이 문질러 이음새를 없앤다"""
+    def run(me, *mods):
+        ob = bpy.data.objects.new("flesh", me); bpy.context.scene.collection.objects.link(ob)
+        for t, kw in mods:
+            m = ob.modifiers.new(t, t)
+            for k, v in kw.items(): setattr(m, k, v)
+        bm = bmesh.new(); bm.from_mesh(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data); bpy.data.objects.remove(ob); return bm
+    me = bpy.data.meshes.new("flesh"); me.from_pydata([tuple(v) for v in src.v], [], src.f)
+    bm = run(me, ("REMESH", dict(mode="VOXEL", voxel_size=voxel)), ("SMOOTH", dict(factor=.5, iterations=smooth)), ("TRIANGULATE", {}))
+    px = lambda v: (abs(v.co.x / S), GROUND - v.co.z / S)
+    join = [v for v in bm.verts if seam(*px(v))]
+    for _ in range(45): bmesh.ops.smooth_vert(bm, verts=join, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    n = len(bm.faces); me = bpy.data.meshes.new("flesh2"); bm.to_mesh(me); bm.free()
+    bm = run(me, ("DECIMATE", dict(ratio=min(1, tris / n))))
+    # 줄이면서 생긴 바늘 같은 면·뒤집힌 면을 없앤다(외곽선이 점처럼 새어 나온다)
+    for _ in range(3):
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=.0012); bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bmesh.ops.smooth_vert(bm, verts=bm.verts[:], factor=.25, use_axis_x=True, use_axis_y=True, use_axis_z=True); bm.normal_update()
+        bad = {min(f.edges, key=lambda e: e.calc_length()) for f in bm.faces if min(f.normal.dot(v.normal) for v in f.verts) < .35}
+        print("찌그러진 면", len(bad))
+        if bad: bmesh.ops.collapse(bm, edges=list(bad)); bm.normal_update()
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); return bm
+
+
+def sway(OBJS, name, parents, bones, part):
+    """자락 쪽 점을 흔들리는 뼈로 나눠 묶는다. part(x, sy, y) → (흔들릴 정도 0~1, 왼, 오른, 뒤 몫)"""
+    o = next(o for o in OBJS if o.name.startswith(name)); g = {b: o.vertex_groups.get(b) or o.vertex_groups.new(name=b) for b in bones}; idx = {o.vertex_groups[p].index: o.vertex_groups[p] for p in parents if p in o.vertex_groups}
+    for v in o.data.vertices:
+        x, sy, y = v.co.x / S, CYS + v.co.y / S, GROUND - v.co.z / S; k, *w = part(x, sy, y)
+        if k <= .02: continue
+        have = [(e.group, e.weight) for e in v.groups if e.group in idx]; t = sum(a for _, a in have) * k
+        for gi, a in have: idx[gi].add([v.index], a * (1 - k), "REPLACE")
+        w = [a if a > .12 else 0 for a in w]; n = sum(w) or 1
+        for b, a in zip(bones, w):
+            if a: g[b].add([v.index], t * a / n, "REPLACE")
+
+
+def sheet_views(sc, views, px, flat, name, tail=""):
+    """시트와 같은 크기의 평행 투영으로 찍는다(겹쳐 비교하려고)"""
+    from nv_common import OUT, sky_world, setup_cycles, camera
+    if not views: return
+    k = px; W_, H_ = 260, 660
+    sc.render.resolution_x, sc.render.resolution_y = int(W_ * k), int(H_ * k); sc.view_settings.view_transform = "Standard"
+    sc.world = bpy.data.worlds.new("w")
+    if flat:
+        sc.render.engine = "BLENDER_WORKBENCH"; sh = sc.display.shading; sh.light = "FLAT"; sh.color_type = "TEXTURE"; sh.show_backface_culling = True; sc.display.render_aa = "16"
+        sc.world.color = (.055, .05, .075)
+    else:
+        sky_world(sc, zenith=(.10, .09, .15), horizon=(.17, .14, .22), strength=1.0); setup_cycles(sc, int(W_ * k), int(H_ * k), 32)
+        for loc, col, e in (((-1.6, -3.2, 2.6), (1, .95, 1), 120), ((2.4, 1.8, 2.0), (1, .25, .95), 110), ((-2.4, 1.8, 1.6), (.2, .85, 1), 90)):
+            ld = bpy.data.lights.new("a", "AREA"); ld.energy = e; ld.color = col; ld.size = 1.6; lo = bpy.data.objects.new("a", ld); lo.location = loc; sc.collection.objects.link(lo)
+            lo.rotation_euler = (Vector((0, 0, .9)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    mid = (GROUND - 330) * S
+    D = {"front": (0, -6, 0), "side": (6, 0, 0), "back": (0, 6, 0), "right": (-6, 0, 0), "q": (3.4, -4.9, .6), "qr": (-3.4, -4.9, .6), "qb": (3.6, 4.8, .6), "head": (2.2, -5.5, .3), "headr": (-3.8, -4.6, .3), "game": (0, -4.4, 5.2)}
+    for v in views:
+        hd = v.startswith("head"); tgt = Vector((0, -.01 if v in ("side", "right") else 0, 1.52 if hd else mid)); cam = camera("c_" + v, tuple(tgt + Vector(D[v])), tuple(tgt), 85)
+        cam.data.type = "ORTHO"; cam.data.ortho_scale = (150 if hd else H_) * S; sc.camera = cam
+        sc.render.filepath = os.path.join(OUT, f"{name}{v}{tail}.png"); bpy.ops.render.render(write_still=True)
