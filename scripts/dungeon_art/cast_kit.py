@@ -344,6 +344,8 @@ class Model:
         for d in self.prim.values():
             for P, M in zip(d["P"], d["M"]): q = M[:, ids].sum(1) > .99 * M.sum(1); P[q] = c + (P[q] - c) * k
 
+    def tag(self, *_): """여기부터 그리는 것이 몇 단계에 붙는 조각인지 적는 자리. 보통 모델은 무시하고, 자라는 모델(build_grow_cast.py)만 쓴다"""
+
     # 동작 ------------------------------------------------------------------------------------
     growth = None                                                        # 자라는 적만 쓴다: 단계마다 뼈의 크기·자리(build_grow.py 가 채우고 web/dungeon/grow.js 가 읽는다)
     phys = None                                                          # 적만 쓴다: dict(hz=되돌아오는 빠르기, z=멎는 정도, soft={뼈 이름 앞부분: hz}, sway=흔들림 세기)

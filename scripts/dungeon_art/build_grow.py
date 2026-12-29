@@ -105,7 +105,7 @@ def six(m, fn, cyc=(2.6, 1.1, .65), hit=(.75, .6, 1.2), alt=None, cycB=None):
     """동작 여섯. fn(동작, t) 가 자세를 준다. alt(동작, t) = 변신한 뒤의 자세("Shift" 는 바뀌는 과정)"""
     for n, s in zip(("Idle", "Walking", "Running"), cyc): m.anim(n, s, lambda t, n=n: fn(n, t))
     for n, s in zip(("Jump", "Punch", "Death"), hit): m.anim(n, s, lambda t, n=n: fn(n, t))
-    high = [[t[1] for _, t in rest(m, k)] for k in range(N)]; mid = m.bn.index("mid" if "mid" in m.bn else "bloom")
+    high = [[t[1] for _, t in rest(m, k)] for k in range(N)]; mid = m.bn.index(next(b for b in ("mid", "bloom", "G_body") if b in m.bn))
     for k in range(N - 1):                                              # 어린 적은 떠 있는 높이가 낮다 → 그만큼만 내려앉게 단계마다 쓰러짐을 따로 둔다(Death1~4, 다 자라면 Death)
         def low(b, h=0.0, k=k): i = m.bn.index(b); i = mid if i == 0 else i; return min(1.0, max(0.0, (high[k][i] + h) / max(.01, high[-1][i] + h)))
         def small(t, low=low, fn=fn, base={}):                          # base = 변신한 자세의 자리. 거기서 떨어지는 만큼만 줄인다
