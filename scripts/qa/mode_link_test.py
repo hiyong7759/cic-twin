@@ -30,6 +30,17 @@ with sync_playwright() as p:
     pg.click("#ctlBtn"); pg.click("#toNeon"); pg.wait_for_url("**/dungeon/"); pg.wait_for_function(GAME)
     pg.get_by_role("button", name="이어하기").click(); pg.wait_for_function("!!window.__dungeon.state")
     check("돌아오면 하던 판이 이어진다", pg.evaluate("window.__dungeon.state?.deaths === 3"))
+    # 휴대폰으로 열면 게임을 받기 전에 PC 게임이라고 알린다(DGE-12). 화면이 좁아도 글과 단추가 잘리지 않아야 한다
+    for w, h in ((390, 844), (320, 568), (844, 390)):
+        c = b.new_context(viewport={"width": w, "height": h}, screen={"width": w, "height": h}, is_mobile=True, has_touch=True); ph = c.new_page(); got = []
+        ph.on("pageerror", lambda e: errs.append(str(e))); ph.on("request", lambda r: got.append(r.url)); ph.goto("http://localhost:8000/dungeon/"); ph.wait_for_selector("#msg .ask")
+        out = ph.evaluate("[...document.querySelectorAll('#msg .ask > *')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map(e => e.textContent)")
+        check(f"휴대폰 {w}×{h}: 안내가 다 보이고 게임은 아직 받지 않는다", not out and not any("main.js" in u or ".glb" in u for u in got))
+        if out: print(out)
+        if w == 390:
+            ph.get_by_role("button", name="그래도 열기").tap(); ph.wait_for_function("!!window.__dungeon", timeout=120000); check("그래도 열기를 누르면 게임을 받는다", True)
+            ph.goto("http://localhost:8000/dungeon/"); ph.get_by_role("link", name="현실 지도로 돌아가기").tap(); ph.wait_for_url("http://localhost:8000/"); check("안내에서 현실 지도로 돌아간다", True)
+        c.close()
     check("화면 오류 없음", not errs)
     if errs: print(errs[:3])
     b.close()
