@@ -2,7 +2,7 @@
 # 회귀 검수 일괄 실행 (서버가 http://localhost:8000 에서 떠 있어야 함: ./serve.sh)
 # 헤드리스 CPU 렌더링이라 수 분 걸림. 스크린샷은 OUT 디렉터리(기본 /tmp/cic-qa)에 저장
 # 이름 없이 부르면 전부 돈다. GitHub 자동 검사(.github/workflows/qa.yml)는 묶음 이름을 하나씩 주어 여러 컴퓨터에서 동시에 돌린다:
-#   ./scripts/qa/run_all.sh base   (묶음: base 문서·계산·서버 / pad 던전 컨트롤러 / comfort 던전 편의 / view 던전 모습·오가기 / map 지도 화면)
+#   ./scripts/qa/run_all.sh base   (묶음: base 문서·계산·서버 / pad 던전 컨트롤러 / comfort 던전 편의 / view 던전 모습·오가기 / map 지도 화면 / sim 「충북혁신도시 키우기」)
 # 검사를 새로 넣을 때는 아래 묶음 가운데 하나에 넣는다. 묶음을 늘리면 GROUPS_ALL 과 qa.yml 의 목록을 같이 고친다(어긋나면 base 가 실패한다)
 set -e
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -10,7 +10,7 @@ ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$ROOT"
 OUT=${OUT:-/tmp/cic-qa}; mkdir -p $OUT
 PY=$(pick_python)
-GROUPS_ALL="base pad comfort view map"
+GROUPS_ALL="base pad comfort view map sim"
 PICK=${*:-$GROUPS_ALL}
 for g in $PICK; do case " $GROUPS_ALL " in *" $g "*) ;; *) echo "모르는 묶음: $g (있는 것: $GROUPS_ALL)"; exit 1;; esac; done
 on() { case " $PICK " in *" $1 "*) return 0;; *) return 1;; esac; }
@@ -46,5 +46,10 @@ if on map; then
   echo "▶ 이름표·충전소 핀 정합"; "$PY" scripts/qa/pin_fit.py
   echo "▶ 차량·보행자 위치";   "$PY" scripts/qa/traffic_check.py
   node -e "require('gltf-validator').validateBytes(new Uint8Array(require('fs').readFileSync('$OUT/export.glb'))).then(r=>{console.log('glTF 검증 오류', r.issues.numErrors); if (r.issues.numErrors) process.exit(1)})"
+fi
+if on sim; then
+  echo "▶ /sim 지을 자리가 건물·도로·물과 안 겹치는지";   "$PY" scripts/qa/lots_test.py
+  echo "▶ /sim 첫 과제 한 판·계획·연말·놀이·휴대폰(토막을 나란히)";   "$PY" scripts/qa/sim_test.py $OUT/sim
+  echo "▶ /sim 혼자 끝까지 해 보기";   "$PY" scripts/qa/sim_play.py
 fi
 echo "통과"
