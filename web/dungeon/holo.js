@@ -32,8 +32,9 @@ export function holoize(root, { tint, tip } = {}) {
   const heart = (hex) => { if (foe) for (const [m, e] of solid) if (m.name === 'core' && e) { e.set(hex); m.emissive.copy(e); m.color.set(hex); } };   // 적의 심 = 성질 색
   // 어두운 색을 주면(약화·꺼짐) 불빛과 윤곽을 함께 낮춘다 — 쓰러진 적이 살아 있는 적과 같은 빨강으로 보이지 않게
   const dim = (hex) => { if (!foe) return; const c = new THREE.Color(hex), k = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.15 ? 0.3 : 1; if (k === u.uDim.value) return; u.uDim.value = k; rim.color(SIDE.foe); rim.material.uniforms.uCol.value.multiplyScalar(k); for (const [m] of solid) if (m.name === 'sign' || m.name === 'hot') m.emissiveIntensity = 1.7 * k; };
-  heart(tint);
+  heart(tint); let side0 = SIDE.foe;
   return {
+    foe() { if (!foe || side0 === SIDE.foe) return; side0 = SIDE.foe; rim.color(side0); rim.material.uniforms.uCol.value.multiplyScalar(u.uDim.value); },   // 설정에서 적의 색을 바꾸면 이미 나와 있는 적도 바뀐다
     uniforms: u, rim,
     tint(a, b) { u.uA.value.set(a); if (b !== undefined) u.uB.value.set(b); heart(a); dim(a); },
     glow(hex) { u.uGlow.value.set(hex); },                  // 상태 빛(감전·과열·젖음). 0 이면 없음
@@ -50,7 +51,8 @@ const SHARD = `vec2 q = fract(g); float id = h2(floor(vec2(vG * 977.0, vG * 131.
       else if (g.x > 2009.0) { base = mix(vec3(0.05, 0.004, 0.012), red, 0.10 + 0.75 * g.y * g.y); }
       else { vec2 f = vec2(g.x - 2000.0, g.y); float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), w = fwidth(e) * 1.2 + 0.001; float ln = 1.0 - smoothstep(0.018, 0.030 + w, e);
         float hot = step(0.90, id) * (0.35 + 0.65 * step(0.4, fract(uTime * (0.6 + id) + id * 9.0)));                                  // 몇 조각은 깜빡인다
-        base = mix(vec3(0.022, 0.004, 0.012), vec3(0.085, 0.008, 0.020), up * (0.45 + 0.55 * id)) + red * (0.26 * hot + 0.75 * ln * (0.45 + 0.55 * id) + 0.10 * fr); }`;
+        float key = max(0.0, dot(normalize(normal), normalize(vec3(-0.45, 0.80, 0.40))));   // 왼쪽 위에서 오는 빛: 판마다 밝기가 달라야 선 그림이 아니라 덩어리로 보인다
+        base = mix(vec3(0.030, 0.010, 0.022), vec3(0.52, 0.17, 0.20), key * key * (0.6 + 0.4 * id)) + red * (0.30 * hot + 0.34 * ln * (0.45 + 0.55 * id)) + vec3(0.10, 0.34, 0.50) * pow(fr, 2.0) * 0.8; }`;
 
 function patch(m, kind, u) {
   m.transparent = true; m.depthWrite = true; m.emissive?.setHex(0);

@@ -5,7 +5,10 @@
 // 바뀌는 정보: color(색) · fade(흩어짐) · opacity(비침)
 import * as THREE from 'three';
 
-export const SIDE = { npc: 0xff7414, foe: 0xff1f35 };
+export const SIDE = { npc: 0xff7414, foe: 0xff1f35, hot: 0xff2a1c, map: '#ff3a5a' };   // foe 적의 윤곽, hot 탄·겨눔 줄·위험한 바닥, map 지도의 점
+// 적·위험 표시 색 고르기: 빨강은 분홍·보라 바닥과 밝기가 비슷해 색을 덜 느끼는 눈에는 잘 안 갈린다(밝기 차이 1.1~1.8배, 노랑·하양·하늘은 3~7배)
+export const FOES = { red: [0xff1f35, 0xff2a1c, '#ff3a5a'], yellow: [0xffd000, 0xffc400, '#ffe600'], white: [0xffffff, 0xffffff, '#ffffff'], sky: [0x3fd8ff, 0x3fd8ff, '#5ff0ff'] };
+export function setFoe(k) { [SIDE.foe, SIDE.hot, SIDE.map] = FOES[k] || FOES.red; }
 const cache = new WeakMap();
 
 /** root 안의 모든 몸에 테두리를 두른다. px = 가장 굵을 때(화면 픽셀) */
