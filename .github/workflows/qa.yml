@@ -1,8 +1,9 @@
-# 화면 회귀 검수(scripts/qa/run_all.sh)를 PR 마다 자동으로 돌린다.
-# 왜: 이 검수는 지금까지 사람이 기억해서 맥에서 돌려야만 했고, deploy.yml 이 하는 검사는 `node --check` 하나뿐이라
-#     클릭·검색·층별 안내·GLB·핀·교통이 깨져도 합치기 전에 걸러지지 않았다(2026-12-03).
+# 회귀 검수(scripts/qa/run_all.sh)를 GitHub 에서 돌린다. PR 마다 자동으로 도는 것은 2~3분에 끝나는 base(문서·계산·서버)뿐이다.
+# 화면 검사 묶음(pad·comfort·view·map·sim)은 하나에 8~21분이 걸려(2026-12-29 측정) PR 을 기다리게 하므로 자동으로 돌리지 않는다.
+# 필요할 때 Actions 화면의 qa → Run workflow 를 누르면 여섯 묶음이 모두 돈다.
+# 왜: 사람이 기억해서 돌려야만 하면 깨진 것이 합치기 전에 걸러지지 않는다(2026-12-03).
 # 묶음마다 컴퓨터를 따로 써서 동시에 돌린다: 한 줄로 돌리면 던전 검사가 길어져 45분을 넘기거나, 앞의 것이 실패하면 뒤가 돌지도 못했다(2026-12-23).
-# 헤드리스 CPU 렌더링이라 느리다. 문서·설명글만 바꾼 PR 에서는 돌지 않는다.
+# 문서·설명글만 바꾼 PR 에서는 돌지 않는다.
 name: qa
 on:
   pull_request:
@@ -20,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false   # 하나가 실패해도 나머지 결과는 본다
       matrix:
-        group: [base, pad, comfort, view, map, sim]   # scripts/qa/run_all.sh 의 GROUPS_ALL 과 같게
+        # 앞은 손으로 돌릴 때(scripts/qa/run_all.sh 의 GROUPS_ALL 과 같게), 뒤는 PR 마다 자동으로 돌릴 때
+        group: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["base","pad","comfort","view","map","sim"]' || '["base"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
