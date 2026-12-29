@@ -9,7 +9,7 @@ import bpy, bmesh
 from mathutils import Vector, Matrix, geometry
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get("NV_OUT") or os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
 TEX = os.path.join(OUT, "tex"); os.makedirs(TEX, exist_ok=True)
 
 # media-art-writer data/artists.json 의 NEON-V 팔레트(#FF00FF #00FFFF #1A0033 #FF6B35)
@@ -43,7 +43,7 @@ def load_img(path, srgb=True):
 
 
 def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_tex=None, emit_tex=None,
-             rough=0.6, metal=0.0, double=False, alpha=None, mr_tex=None):
+             rough=0.6, metal=0.0, double=False, alpha=None, mr_tex=None, nm_tex=None, nm_k=1.0, cut=False):
     """재질 하나. base/emit 은 sRGB 0~1. 그림이 있으면 그림이 색을 대신한다."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -56,6 +56,11 @@ def make_mat(name, base=(0.02, 0.015, 0.05), emit=None, emit_strength=1.0, base_
         nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
     else:
         bsdf.inputs["Base Color"].default_value = (*srgb2lin(base), 1)
+    if base_tex and cut:     # 바탕이 투명한 그림(벽보·낙서)
+        nt.links.new(t.outputs["Alpha"], bsdf.inputs["Alpha"])
+    if nm_tex:      # 굴곡 그림
+        t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = load_img(nm_tex, False); nn = nt.nodes.new("ShaderNodeNormalMap"); nn.inputs["Strength"].default_value = nm_k
+        nt.links.new(t2.outputs["Color"], nn.inputs["Color"]); nt.links.new(nn.outputs["Normal"], bsdf.inputs["Normal"])
     if mr_tex:      # 금속·거칠기 그림(G=거칠기, B=금속): 벽은 거칠고 창은 유리처럼 반사
         t = nt.nodes.new("ShaderNodeTexImage"); t.image = load_img(mr_tex, False)
         sep = nt.nodes.new("ShaderNodeSeparateColor")
@@ -93,6 +98,7 @@ class MB:
         self.prefix = prefix
         self.bm = {}
         self.mats = {}
+        self.tile = {}       # 재질 이름 → 그림 한 장이 덮는 크기(m). 적어 두면 quad 가 실제 길이로 그림을 되풀이한다
 
     def _b(self, mat):
         if mat not in self.bm:
@@ -106,6 +112,9 @@ class MB:
             f = b.faces.new(vs)
         except ValueError:
             return None
+        if uv is None and mat in self.tile:
+            t = self.tile[mat]; u, v = (vs[1].co - vs[0].co).length / t, (vs[3].co - vs[0].co).length / t
+            uv = [(0, 0), (u, 0), (u, v), (0, v)]
         uv = uv or [(0, 0), (1, 0), (1, 1), (0, 1)]
         for l, t in zip(f.loops, uv):
             l[uvl].uv = t
@@ -197,9 +206,20 @@ class MB:
                     faces.append(b.faces.new(ring))
                 except ValueError:
                     pass
-        for f in faces:
-            for l in f.loops:
-                l[uvl].uv = (0.5, 0.5)
+        T = self.tile.get(mat)
+        if T:                       # 둘레·길이를 따라 그림을 되풀이(고가 기둥에 콘크리트 결이 보이게)
+            per = [0.0]
+            for j in range(n): per.append(per[-1] + (vs[0][(j + 1) % n].co - vs[0][j].co).length)
+            run = [0.0]
+            for i in range(len(vs) - 1): run.append(run[-1] + (vs[i + 1][0].co - vs[i][0].co).length)
+            for q, f in enumerate(faces[:(len(vs) - 1) * n]):
+                i, j = divmod(q, n)
+                for l, (a_, b_) in zip(f.loops, ((per[j], run[i]), (per[j + 1], run[i]), (per[j + 1], run[i + 1]), (per[j], run[i + 1]))):
+                    l[uvl].uv = (a_ / T, b_ / T)
+        else:
+            for f in faces:
+                for l in f.loops:
+                    l[uvl].uv = (0.5, 0.5)
         bmesh.ops.recalc_face_normals(b, faces=faces)
         return faces
 
@@ -211,6 +231,9 @@ class MB:
             me = bpy.data.meshes.new(self.prefix + name)
             b.to_mesh(me); b.free()
             me.materials.append(mats[name])
+            if not any(n.type == "TEX_IMAGE" for n in mats[name].node_tree.nodes):      # 그림 없는 재질은 UV 를 버려 glb 를 줄인다
+                while me.uv_layers:
+                    me.uv_layers.remove(me.uv_layers[0])
             ob = bpy.data.objects.new(self.prefix + name, me)
             (collection or bpy.context.scene.collection).objects.link(ob)
             objs.append(ob)
@@ -265,7 +288,11 @@ def setup_cycles(sc, w, h, samples=64, gpu=False):
     sc.render.resolution_x, sc.render.resolution_y = w, h
     sc.render.resolution_percentage = 100
     sc.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in sc.view_settings.bl_rna.properties["view_transform"].enum_items] else "Standard"
-    sc.view_settings.look = "None"
+    looks = [i.identifier for i in sc.view_settings.bl_rna.properties["look"].enum_items]
+    try:
+        sc.view_settings.look = "AgX - Medium High Contrast"
+    except TypeError:
+        sc.view_settings.look = "None"
 
 
 def sky_world(sc, zenith=(0.02, 0.0, 0.06), horizon=(0.55, 0.08, 0.45), strength=1.0):
