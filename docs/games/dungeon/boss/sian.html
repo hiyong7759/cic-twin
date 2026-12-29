@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>보스전 건물 시안</title>
+<meta name="claude:search" content="네온 도시 게임에 넣을 보스 전용 건물의 화면 시안. 간판 용과 과열 용광로 두 보스의 싸움을 장면마다 눌러 넘겨 보고, 문이 열리는 때와 규칙, 바뀌는 정보를 함께 본다.">
+<!-- 존재 이유: 보스 전용 건물을 만들기 전에 사용자가 장면을 넘겨 보고 설계를 승인하기 위한 시안. 장소는 2026-12-29 사용자가 "보스 전용 건물"을 고름. 나머지는 승인 전 제안. 그림은 게임 화면에 시험용 방을 지어 찍은 것(게임 코드에는 없음) -->
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:#0b0d1c;color:#f3f0ff;font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+.in{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+h1{font-size:clamp(28px,4.4vw,42px);line-height:1.15;margin:0 0 6px;padding-top:22px}h2{font-size:clamp(21px,3vw,28px);line-height:1.25;margin:0 0 14px}p{margin:0 0 10px;max-width:44em}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}
+button{font:inherit;font-weight:700;color:inherit;min-height:44px;padding:6px 14px;border-radius:8px;border:1.5px solid #56609c;background:#171b38;cursor:pointer}
+button[aria-pressed=true]{background:#ff8a3a;border-color:#ff8a3a;color:#1b0b00}button:focus-visible{outline:3px solid #5fe9ff;outline-offset:2px}
+#pic{display:block;width:100%;max-width:1240px;margin:auto;aspect-ratio:16/9;background:#000}
+#cap{min-height:5.2em;padding-top:12px}#cap b{font-size:19px;display:block}
+section{padding:clamp(28px,4vw,48px) 0}.lt{background:#151936}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid #353c6b}th{color:#ffb27a;width:9em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px;align-items:center}.two img{width:100%;display:block}
+@media(max-width:560px){td,th{display:block;width:auto;padding-right:0}th{border:0;padding-bottom:0}td{padding-top:2px}}
+</style></head><body>
+<div class="in"><h1>보스 하나와만 싸우는 건물</h1><p>졸개를 쓸어버리는 90초 폭주와 달리, 큰 적 하나의 공격을 읽고 피하며 쓰러뜨린다.</p>
+<div class="bar" id="who"></div></div>
+<img id="pic" alt=""><div class="in"><div class="bar" id="st"></div><div id="cap" aria-live="polite"></div></div>
+<section class="lt"><div class="in"><h2>존재 이유</h2><p>지금은 싸움이 90초 폭주 하나뿐이라 키운 힘을 시험할 상대가 없다. 폭주로 모은 정화도가 보스 문을 열고, 보스를 이기면 정화도가 크게 오른다.</p></div></section>
+<section><div class="in"><h2>한 판의 규칙</h2><table>
+<tr><th>문이 켜지는 때</th><td>구역 정화도 60%부터 보스 문 하나가 켜진다. 폭주 한 판이 5%라 12판이다. 문 색은 주황이라 폭주의 분홍 문과 구별된다.</td></tr>
+<tr><th>등급</th><td>지금 내 힘으로 「벅참」이 아닌 가장 높은 등급의 건물에 켜진다.</td></tr>
+<tr><th>나오는 보스</th><td>처음은 간판 용, 이기면 다음은 과열 용광로. 그 뒤로 번갈아 나온다. 이길 때마다 문은 다른 건물로 옮긴다.</td></tr>
+<tr><th>방</th><td>가로 32 m, 세로 28 m. 가슴 높이 기둥 넷이 탄을 막는다. 졸개는 보스가 부를 때만 나온다.</td></tr>
+<tr><th>시간</th><td>제한이 없다. 알맞은 등급에서 2~3분에 끝나게 맞춘다.</td></tr>
+<tr><th>폭주와 다른 점</th><td>카드로 스킬을 키우지 않는다. 밖에서 갖춘 스킬과 부품 그대로 싸운다. 조작은 같다.</td></tr>
+<tr><th>쓰러지면</th><td>보상만 없고 가진 것은 그대로다. 바로 다시 하면 보스는 체력을 모두 되찾는다.</td></tr>
+<tr><th>이기면</th><td>상자에서 재화와 재료, 30% 확률로 장비가 나온다. 정화도는 30% 오른다. 보스마다 처음 이기면 속성 칩 하나를 꼭 준다(간판 용은 전기, 과열 용광로는 열).</td></tr></table></div></section>
+<section class="lt"><div class="in two"><div><h2>테스트 기간에는 바로 들어간다</h2><p>G 키 창에서 「보스전」을 고르면 정화도와 상관없이 등급과 보스를 골라 들어간다.</p></div><img src="quick.webp" alt="바로 입장 창에 90초 폭주와 보스전을 고르는 단추가 있고, 등급마다 간판 용과 과열 용광로가 있다"></div></section>
+<section><div class="in"><h2>바뀌는 정보</h2><p>새로 받는 자료는 없다. 내 게임 저장에 아래 것만 더한다.</p><table>
+<tr><th>보스 문의 자리</th><td>정화도가 60%가 될 때, 보스를 이길 때 바뀐다</td></tr>
+<tr><th>다음에 나올 보스</th><td>보스를 이길 때 바뀐다</td></tr>
+<tr><th>이긴 기록</th><td>보스와 등급마다 가장 빨리 이긴 시간. 첫 칩을 이미 주었는지도 이것으로 안다</td></tr>
+<tr><th>정화도</th><td>지금 있는 값을 쓴다. 폭주 5%, 보스 30%</td></tr></table>
+<p style="margin-top:14px">그림은 게임 화면에 시험용 방을 지어 찍었다. 문 앞 간판의 분홍색은 실제로는 주황이 된다.</p></div></section>
+<script>{
+const $=q=>document.querySelector(q),IN='들어가면 등 뒤의 문이 닫힌다. ',END=['끝','loot','봉인하면 상자','체력을 다 깎고 곁에서 1.5초 버티면 봉인된다. 가운데에 상자가 떨어지고, 열면 나갈 수 있다.'];
+const B={dragon:['간판 용',[['싸움','d1','공격 두세 가지를 번갈아 쓴다','둥글게 퍼지는 탄은 틈으로 빠지거나 기둥 뒤로 숨는다. 맞을수록 간판 조각이 떨어져 나간다.'],['체력 절반','d2','변신하고 공격이 하나 는다','노란 테 안이 곧 터질 자리다. 벗어나거나 구른다.'],END]],
+furnace:['과열 용광로',[['입장','f0','보스는 안쪽에서 기다린다',IN+'8 m 안으로 다가가면 깨어난다.'],['싸움','f1','공격 두세 가지를 번갈아 쓴다','노란 테 안이 곧 터질 자리다. 벗어나거나 구른다.'],['체력 절반','f2','공장으로 변하고 바닥이 좁아진다','보스는 제자리에 서고, 방 바깥쪽 4 m 바닥이 달아올라 안쪽에서 싸워야 한다. 밟고 있으면 체력이 준다.'],['체력 1/4','f3','공장을 빨아들여 작고 빨라진다','달아오른 바닥이 식어 다시 넓게 움직인다. 보스는 붉은 줄을 따라 들이받는다.'],END]]};
+let who='furnace',i=0;
+function draw(){const L=B[who][1],s=L[i];$('#who').innerHTML=Object.keys(B).map(k=>`<button data-b="${k}" aria-pressed="${k===who}">${B[k][0]}</button>`).join('');
+$('#st').innerHTML=L.map((x,j)=>`<button data-i="${j}" aria-pressed="${j===i}">${x[0]}</button>`).join('');$('#pic').src=s[1]+'.webp';$('#pic').alt=B[who][0]+' — '+s[2];$('#cap').innerHTML=`<b>${s[2]}</b>${s[3]}`}
+$('#who').onclick=e=>{const b=e.target.dataset.b;if(b){who=b;i=0;draw();$(`[data-b=${b}]`).focus()}};
+$('#st').onclick=e=>{const n=e.target.dataset.i;if(n){i=+n;draw();$(`[data-i="${n}"]`).focus()}};
+i=2;draw();
+}</script></body></html>

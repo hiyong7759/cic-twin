@@ -2,19 +2,16 @@
 // 존재 이유: 몹이 들어오는 수·체력 같은 계수를 바꿨을 때, 등급과 러너 성장마다 어려움이 「여유·알맞음·벅참」 이름표와 맞는지 숫자로 본다.
 // 사용: node scripts/dungeon/headless_rush.mjs [판 수=12] [rsh.mob_hp=0.5 …]
 import fs from 'node:fs';
-import { makeCtx, newGame, step, advance, landOf, mobsOf, skillCd, maxHp, castSize, GROW } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, step, advance, landOf, mobsOf, skillCd, maxHp, castSize } from '../../web/dungeon/engine/game.js';
 import { doorFront, fitOf, fitRatio, rushEdge, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { penTry } from '../../web/dungeon/engine/pen.js';
 import { TRAIT_ATTR, TRAIT_RESIST, PEN_TREE } from '../../web/dungeon/engine/data.js';
 import { dodge } from './dodge.mjs';
+import { BUILDS, dress } from './builds.mjs';
 import { len } from '../../web/dungeon/engine/core.js';
 const J = (f) => JSON.parse(fs.readFileSync(new URL('../../web/dungeon/data/' + f, import.meta.url)));
 const coef = J('coef.json'); for (const a of process.argv.slice(3)) { const [k, v] = a.split('='); if (!(k in coef)) throw new Error('없는 계수 ' + k); coef[k] = JSON.parse(v); }   // 고치기 전에 값만 바꿔 재 보기
 const ctx = makeCtx(coef, J('city.json')), N = +(process.argv[2] || 12);
-const sk = (l) => ({ level: l, xp: 0, xpBy: {}, embodied: false, branch: null });
-// 러너 성장: [팔·피부 등급, 강화, 스킬 숙련들, 행동 단계, 지식, 직업 등급들]. 등급마다 하나씩 알맞은 러너가 있고, 끝에 「다 키움」을 하나 더 둔다
-const BUILDS = { 처음: [0, 0, []], '1등급 뒤': [0, 3, [['휩쓸기', 1], ['파동', 1]], 2], 마법: [1, 3, [['휩쓸기', 4], ['파동', 3], ['잔상', 2]], 5], 희귀: [2, 3, [['휩쓸기', 6], ['파동', 6], ['디지털 비', 3]], 10, 1, [['레인메이커', 2]]],
-  끝까지: [2, 5, [['휩쓸기', 10], ['반격막', 9], ['디지털 비', 7]], 18, 1, [['레인메이커', 3], ['실드', 2]]], '다 키움': [2, 5, [['씨앗비', 10], ['전력망', 10], ['중계 사슬', 10], ['데이터', 10], ['휩쓸기', 10]], 40, 1, [['레인메이커', 4], ['아카이버', 4], ['하드와이어', 4], ['링커', 4], ['브로드캐스터', 4], ['클라우드 시더', 3], ['그리드 위버', 3], ['릴레이', 3]]] };
 // FAM=충격: 팔 계열을 바꿔 재기(기본 공격 마무리가 계열마다 달라 치우치지 않는지)
 const PEN = process.env.PEN === undefined ? null : +process.env.PEN;   // PEN=<수>: 가두기 나무에서 익힌 수(0 = 없음)
 const EYES = process.env.EYES === undefined ? null : +(process.env.EYES || 0.3);   // EYES=0.3: 예고가 뜨고 이만큼 뒤부터 걸어서 비키는 손, MISS=0.33: 셋에 하나는 놓침(RSH-11). 사람에 가까운 기준은 EYES=0.45 MISS=0.35
@@ -29,10 +26,8 @@ let PENON = null;   // 가두기 나무에서 이것만 익힌 러너(PENS 로 �
 let ring = null; const RING = +(process.env.RING || 3.5), LOOP = !!process.env.LOOP;   // LOOP=1: 몹 둘레를 돌며 가두는 손(SKL-17)
 const CHIP = process.env.CHIP;   // CHIP=맞음|틀림: 팔 칩의 상성까지 재기. 비우면 칩 없음
 export function begin(seed, tier, build, force = {}) {   // force: { attr, trait } 건물 몹, chip 팔 칩 속성
-  let s = structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: process.env.FAM || '날' }, ctx)); const [g, up, L, act = 0, know = 0, jobs = []] = BUILDS[build];
-  for (const k of ['arm', 'skin']) { s.gear[k].grade = g; s.gear[k].up = up; } for (const [id, l] of L) { s.skills[id] = sk(l); s.equipped.push(id); }
-  s.grow = {}; for (const k of GROW) s.grow[k] = act * ctx.C['skl.grow_unit'][k]; for (const [j, q] of jobs) s.jobs[j] = q; if (build === '다 키움') s.rank = 5;
-  const p = s.places.find((q) => q.tier === tier); [s.runner.x, s.runner.y] = doorFront(p); if (force.trait) { p.attr = force.attr; p.trait = force.trait; }
+  let s = structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: process.env.FAM || '날' }, ctx)); const know = dress(s, ctx, build);
+  const p = s.places.find((q) => q.kind === 'rush' && q.tier === tier); [s.runner.x, s.runner.y] = doorFront(p); if (force.trait) { p.attr = force.attr; p.trait = force.trait; }
   { const T = PEN_TREE.map((q) => q.id), k = PEN ?? Math.max(0, tier * 2 - 2); s.pen = { n: k ? ctx.C['skl.pen_need'][k - 2] || 0 : 0, on: T.slice(0, k), walk: 0 }; if (PENON) s.pen = { n: 0, on: [...PENON], walk: PENON.length ? 0 : -1e9 }; }   // 가두기 나무(SKL-17): 등급마다 둘씩 더 익힌 러너
   if (force.chip) { s.chips.push({ id: 'cx', attr: force.chip }); s.gear.arm.chips = ['cx']; }
   if (CHIP) { const T = p.trait || '쇠 몸', a = CHIP === '맞음' ? TRAIT_ATTR[T] : TRAIT_RESIST[T]; s.chips.push({ id: 'cx', attr: a }); s.gear.arm.chips = ['cx']; if (know) s.knowledge.push(a + '#1'); }

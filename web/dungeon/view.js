@@ -15,6 +15,7 @@ import { grower } from './grow.js';
 import { sparks, wounder, runnerWound } from './wound.js';
 import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift, twiceBoss } from './engine/game.js';
 import { isRush, rushPlan, rushEdge, fitOf, RUSH_ROOM } from './engine/rush.js';
+import { isBoss, inRoom as inHall, roomOf, bossPlan, bossEdge, BOSS_ROOM } from './engine/boss.js';
 import { aimRays } from './engine/moves.js';
 import { PLACE_NAME } from './engine/data.js';
 import { Doors, RushRoom, RoomBoxes, PLACE_COLOR, borrow } from './place.js';
@@ -107,7 +108,7 @@ export class View {
   // 놀기 전에 그림 처리 프로그램·그림·모양을 모두 그래픽 장치에 올려 둔다. 처음 쓰는 순간에 만들면 그때마다 0.1~0.3초씩 멈춘다(싸움터에 들어갈 때, 첫 적이 나올 때, 건물이 처음 비칠 때)
   // 조명 수가 다르면 프로그램도 따로라서 도시와 싸움터 두 상태로 만들고, 흩어지는 적·비치는 건물처럼 투명해진 모습도 함께 만든다
   async warm(ctx) {
-    this.buildMinimap(ctx); this.occ = new Occluder(this, ctx.city); this.rushRoom = new RushRoom(this); this.boxes = new RoomBoxes(this, ctx.C['fld.boxes']); this.roomIn.enter(ctx.city.buildings.findIndex((b) => b.look === 'shelf'), ctx.city, this.occ, ROOM_FLOOR);
+    this.buildMinimap(ctx); this.occ = new Occluder(this, ctx.city); this.rushRoom = new RushRoom(this); this.bossRoom = new RushRoom(this, BOSS_ROOM, 'boss'); this.boxes = new RoomBoxes(this, ctx.C['fld.boxes']); this.roomIn.enter(ctx.city.buildings.findIndex((b) => b.look === 'shelf'), ctx.city, this.occ, ROOM_FLOOR);
     const pool = []; for (const [t, n] of Object.entries({ 무리: 44, 추격: 24, 원거리: 12, 돌진: 12, 엘리트: 2 })) for (let i = 0; i < n; i++) { const o = this.castObj(CAST_OF[t]); if (i === 0) { o.holo.fade(0.5); } pool.push(o); if (i % 6 === 5) await rest(); }
     for (const k of Object.values(NPC_CAST)) { const o = this.castObj(k); (this.spareNpc ||= {})[k] = o; }
     const need = new Set(this.occ.parts.map((p) => p.o)), glass = []; for (let b = 1; b < this.occ.first && need.size && glass.length < 12; b++) { let hit = false; for (const p of this.occ.parts) if (need.has(p.o) && p.at[b + 1] > p.at[b]) { need.delete(p.o); hit = true; } if (hit) { const e = this.occ.make(b); glass.push(e); } }
@@ -115,11 +116,11 @@ export class View {
     const map = this.instances.doorO.material.map, plain = new THREE.PlaneGeometry(1, 1), keep = [{ map, alphaTest: 0.5 }, { map }, {}].map((q) => new THREE.Mesh(plain, new THREE.MeshBasicMaterial(q))); this.scene.add(...keep); this.kept = [...keep, ...glass];
     const all = [], old = this.scene.children.map((o) => [o, o.visible]); this.scene.traverse((o) => { if (o.isMesh || o.isLine) { all.push([o, o.frustumCulled]); o.frustumCulled = false; } if (o.isInstancedMesh && o.count === 0) { o.count = 1; o.userData.none = true; } });
     this.cam.position.set(0, 60, 60); this.cam.lookAt(0, 0, 0); this.cam.updateMatrixWorld(); const r = this.renderer, rt = this.post.rt; r.setRenderTarget(rt); rt.scissorTest = true; rt.scissor.set(0, 0, 1, 1);   // 실제로 그리는 그림(post.js)에 대고 만들어야 같은 프로그램이 나온다
-    for (const rush of [false, true]) {
-      for (const [o] of old) o.visible = true; this.cityG.visible = !rush; this.rushRoom.G.visible = rush; for (const e of glass) e.G.visible = !rush;
+    for (const hall of [null, this.rushRoom, this.bossRoom]) {   // 도시, 폭주 방, 보스 방
+      for (const [o] of old) o.visible = true; this.cityG.visible = !hall; for (const h of [this.rushRoom, this.bossRoom]) h.G.visible = h === hall; for (const e of glass) e.G.visible = !hall;
       await r.compileAsync(this.scene, this.cam); r.render(this.scene, this.cam); await rest();
     }
-    rt.scissorTest = false; rt.scissor.set(0, 0, rt.width, rt.height); r.setRenderTarget(null); this.post.render(this.scene, this.cam); for (const [o, v] of all) { o.frustumCulled = v; if (o.userData.none) { o.count = 0; delete o.userData.none; } } for (const [o, v] of old) o.visible = v; this.rushRoom.G.visible = false;
+    rt.scissorTest = false; rt.scissor.set(0, 0, rt.width, rt.height); r.setRenderTarget(null); this.post.render(this.scene, this.cam); for (const [o, v] of all) { o.frustumCulled = v; if (o.userData.none) { o.count = 0; delete o.userData.none; } } for (const [o, v] of old) o.visible = v; this.rushRoom.G.visible = this.bossRoom.G.visible = false;
     for (const e of glass) this.scene.remove(e.G); this.scene.remove(...keep); for (const o of pool) { o.holo.fade(0); this.putAway(o); } this.roomIn.enter(-1); this.riftKey = undefined;
   }
   // 최근 1.5초의 장면 간격을 보고 밀리면 그릴 점 수를 줄인다. 다시 올리지는 않는다(오르내리면 그때마다 화면이 튄다)
@@ -301,11 +302,11 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) img.data.set(at(i, j) ? [92, 40, 128, 255] : [26, 10, 44, 255], ((n - 1 - j) * n + i) * 4);
     g.putImageData(img, 0, 0); this.plan = p; this.cut.win.value.set(cx, -cy, W, 1);
   }
-  // 90초 폭주 방: 한 번 지어 두고 다시 쓴다. 도시는 통째로 숨긴다(안에서는 바깥과 단절)
-  enterRush(ctx) {
-    this.rushRoom ||= new RushRoom(this); this.plan = rushPlan(ctx); this.bits = null; this.cut.win.value.w = 0; this.rushRoom.edge = 0;
-    const l = this.plan.land, n = l.n, cv = this.riftImg = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d'), { w, h } = RUSH_ROOM;
-    g.fillStyle = '#a83480'; g.fillRect(n / 2 - w / 2 - 1, n / 2 - h / 2 - 1, w + 2, h + 2); g.fillStyle = '#141822'; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (l.g[j * n + i] === 0) g.fillRect(i, n - 1 - j, 1, 1);
+  // 90초 폭주 방·보스전 방: 한 번 지어 두고 다시 쓴다. 도시는 통째로 숨긴다(안에서는 바깥과 단절)
+  enterRush(ctx, boss) {
+    this.rushRoom ||= new RushRoom(this); this.bossRoom ||= new RushRoom(this, BOSS_ROOM, 'boss'); this.plan = boss ? bossPlan(ctx) : rushPlan(ctx); this.bits = null; this.cut.win.value.w = 0; (boss ? this.bossRoom : this.rushRoom).edge = 0;
+    const l = this.plan.land, n = l.n, cv = this.riftImg = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d'), { w, h } = boss ? BOSS_ROOM : RUSH_ROOM;
+    g.fillStyle = boss ? '#a85426' : '#a83480'; g.fillRect(n / 2 - w / 2 - 1, n / 2 - h / 2 - 1, w + 2, h + 2); g.fillStyle = '#141822'; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (l.g[j * n + i] === 0) g.fillRect(i, n - 1 - j, 1, 1);
   }
   // 한 장면 그리기. a = 틱 사이 보간(0~1)
   render(s, prev, ctx, a, dt, hover) {
@@ -314,11 +315,11 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     if (!this.runner || !s || !s.runner) { this.post?.render(this.scene, this.cam); return; }
     if (!this.mapImg) this.buildMinimap(ctx);
     this.occ ||= new Occluder(this, ctx.city);
-    const inRift = s.mode === 'rift', rush = isRush(s);
-    const rk = inRift ? s.run.rift + ':' + s.run.x + ',' + s.run.y : '';
-    if (this.riftKey !== rk) { this.riftKey = rk; if (rush) this.enterRush(ctx); else if (inRift) this.buildRift(s.run, ctx); else this.cut.win.value.w = 0; this.scene.background.setHex(rush ? 0x040510 : inRift ? 0x0c0216 : SKY); this.scene.fog.color.setHex(rush ? 0x0c0e22 : inRift ? 0x1a0628 : MIST); }
+    const inRift = s.mode === 'rift', rush = inHall(s);   // rush: 싸움터 건물 안(폭주·보스전)
+    const rk = inRift ? s.run.kind + s.run.rift + ':' + s.run.x + ',' + s.run.y : '';
+    if (this.riftKey !== rk) { this.riftKey = rk; if (rush) this.enterRush(ctx, isBoss(s)); else if (inRift) this.buildRift(s.run, ctx); else this.cut.win.value.w = 0; this.scene.background.setHex(rush ? 0x040510 : inRift ? 0x0c0216 : SKY); this.scene.fog.color.setHex(rush ? 0x0c0e22 : inRift ? 0x1a0628 : MIST); }
     if (this.crowdOn !== rush) { this.crowdOn = rush; for (const o of this.crowd) o.visible = rush; }
-    this.riftG.visible = inRift && !rush; this.cityG.visible = !rush; if (this.rushRoom) { this.rushRoom.G.visible = rush; if (rush) this.rushRoom.update(s, ctx, performance.now() / 1000); } this.scene.fog.density = inRift ? 0.01 : 0.0034;
+    this.riftG.visible = inRift && !rush; this.cityG.visible = !rush; { const now = isBoss(s) ? this.bossRoom : this.rushRoom; for (const h of [this.rushRoom, this.bossRoom]) if (h) h.G.visible = rush && h === now; if (rush) now.update(s, ctx, performance.now() / 1000); } this.scene.fog.density = inRift ? 0.01 : 0.0034;
     const lerp = (o, key) => { const p = prev && prev.get(key); return p && !inRift === !p.rift ? [p.x + (o.x - p.x) * a, p.y + (o.y - p.y) * a] : [o.x, o.y]; };
     const R = s.runner, [rx, ry] = lerp(R, 'runner');
     // 바닥 높이: 도시의 보도는 길보다 솟아 있다(FLD-08). 납작한 표시는 둘레에서 가장 높은 바닥에 맞춰 턱에 걸쳐도 묻히지 않게 한다
@@ -354,7 +355,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     // 폭주 방에서는 카메라가 러너를 덜 따라가 방 가운데로 치우친다: 벽에 붙으면 화면 절반이 벽 너머 빈 곳이 되고 몹이 안 보였다. 비율이라 어디서도 툭 멈추지 않는다
     const boxed = rush && s.run.opened && (this.focusBox || performance.now() < (this.boxTill || 0));   // 상자를 여는 동안 카메라가 상자 쪽으로 다가간다
     const cm = rush ? CAM_RUSH : inRift ? CAM_RIFT : CAM;
-    const [fx, fy, fh] = this.follow.step(boxed ? [rx * 0.35 + RUSH_ROOM.box[0] * 0.65, ry * 0.35 + RUSH_ROOM.box[1] * 0.65, rh] : rush ? [...RUSH_LEAN(rx, ry), rh] : [rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
+    const [fx, fy, fh] = this.follow.step(boxed ? [rx * 0.35 + roomOf(s).box[0] * 0.65, ry * 0.35 + roomOf(s).box[1] * 0.65, rh] : rush ? [...RUSH_LEAN(rx, ry), rh] : [rx, ry, rh], dt, far || this.wasRift !== inRift), cutTo = this.wasRift !== inRift; this.wasRift = inRift;
     const camT = V(fx, fy + cm.ahead, 0);
     this.zoom += (this.zoomT * (boxed ? 0.72 : rush && s.run.phase === 'loot' && !s.run.opened ? 1.18 : 1) - this.zoom) * Math.min(1, dt * (boxed || this.wasBoxed || (rush && s.run.phase === 'loot') ? 3 : 8));   // 다 버티면 한 발 물러나 가운데 떨어지는 상자가 보이게 한다
     this.wasBoxed = boxed || (this.wasBoxed && this.zoom < this.zoomT * 0.97);
@@ -417,6 +418,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.ghosts = this.ghosts.filter((o) => o.root.parent); sh.count = ns; sh.instanceMatrix.needsUpdate = true;
     holoTime.value += dt; this.sparks.tick(dt);
     if (inRift && !rush && s.run) this.fetchCast(bossCast(twiceBoss(s.run)));
+    else { const p = isBoss(s) ? s.run : !inRift && (s.places || []).find((q) => q.kind === 'boss' && len2(q.x - rx, q.y - ry) < 60 * 60); if (p) this.fetchCast(bossCast(p.boss === 'furnace')); }   // 보스 문에 다가가면 그 보스를 미리 받아 둔다
     this.drawNpcs(ctx, dt, inRift, rx, ry);
     // 탄
     { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300);
@@ -429,7 +431,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       for (const b of s.cb.shots) { const v = Math.hypot(b.vx, b.vy) || 1; put(b.x, b.y, 0.9, 2.6, b.vx / v, b.vy / v, 0, 3, -0.42); }
       im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     this.fxv.update(dt, bx, by, rh); this.fxv.areas(s.cb.areas, ctx);   // 싸움 효과와 바닥에 남은 장판(vfx.js)
-    this.pen.update(rush ? s : null, ctx, rx, ry, dt);
+    this.pen.update(isRush(s) ? s : null, ctx, rx, ry, dt);
     if (inRift && !rush && this.bits) {   // 떠 있는 조각·보스 자리
       this.bits.forEach((q, i) => this.bitMesh.setMatrixAt(i, M.compose(P.set(q.x, q.h + Math.sin(t * 0.7 + q.ph) * 0.25, q.z), Q.setFromEuler(new THREE.Euler(q.e[0], q.e[1] + t * 0.1, q.e[2])), S.setScalar(q.sc)))); this.bitMesh.instanceMatrix.needsUpdate = true;
       const open = s.run.groups.some((g) => g.elite && g.cleared); this.bossRing.visible = s.run.phase === 'go'; this.bossRing.material.opacity = open ? 0.65 + 0.3 * Math.sin(t * 4) : 0.25;
@@ -485,7 +487,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       const span = inRift ? this.plan.w * 2 + 6 : ctx.city.n / this.mapZ, mid = inRift ? [this.plan.cx, this.plan.cy] : this.mapC; this.mapBox = inRift ? null : { ox, oy, W, span, mid, half: ctx.city.half };
       if (!inRift) { const g = this.og; g.fillStyle = 'rgba(5,3,14,.66)'; g.fillRect(0, 0, this.oW, this.oH); }   // 도시에서는 뒤를 어둡게: 러너와 간판이 비쳐 지도를 읽기 어려웠다. 싸우는 중에는 몹이 보여야 하므로 그대로 비친다
       this.mapInto(this.og, ox, oy, W, W, span, s, ctx, rx, ry, inRift, mobs, inRift ? 0.8 : 0.97, mid); if (!inRift && ox > 236) this.mapKey(ox - 222, oy);
-      const g = this.og, tx = rush ? PLACE_NAME.rush : inRift ? '변형된 거리' : document.body.classList.contains('pad') ? 'NEON-V 구역' : `NEON-V 구역 — ${this.mapRifts.length ? '문을 누르면 바로 이동, 빈 곳을 누르면 길 표시' : '누르면 길 표시'}, 휠로 당겨 보기${this.mapZ > 1 ? ', 끌어서 옮기기' : ''}`;   // 컨트롤러를 쥐면 쓰는 법은 아래 단추 안내가 맡는다
+      const g = this.og, tx = rush ? PLACE_NAME[s.run.kind] : inRift ? '변형된 거리' : document.body.classList.contains('pad') ? 'NEON-V 구역' : `NEON-V 구역 — ${this.mapRifts.length ? '문을 누르면 바로 이동, 빈 곳을 누르면 길 표시' : '누르면 길 표시'}, 휠로 당겨 보기${this.mapZ > 1 ? ', 끌어서 옮기기' : ''}`;   // 컨트롤러를 쥐면 쓰는 법은 아래 단추 안내가 맡는다
       g.strokeStyle = '#6a56b8'; g.lineWidth = 1.5; g.strokeRect(ox, oy, W, W); g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 4; g.strokeText(tx, this.oW / 2, oy - 8); g.fillStyle = '#ffd6f6'; g.fillText(tx, this.oW / 2, oy - 8);
     }
   }
@@ -504,7 +506,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   mapShow(x, y) { const b = this.mapBox; if (!b) return; const r = b.half / this.mapZ * 0.86; if (Math.abs(x - this.mapC[0]) > r || Math.abs(y - this.mapC[1]) > r) { this.mapC = [x, y]; this.mapPan(0, 0); } }
   // 큰 지도 옆의 기호 풀이
   mapKey(x, y) {
-    const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문(90초 폭주)'], ['ring', '지금은 벅찬 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물'], ['dim', '흐린 곳은 안 가 본 곳']];
+    const g = this.og, L = [['#19f0ff', '나'], ['#ff2bd6', '불 켜진 문(90초 폭주)'], ['#ff7a2a', '불 켜진 문(보스전)'], ['ring', '지금은 벅찬 문'], ['#ff9a3c', '동네 사람'], ['#ffffff', '내가 찍은 곳'], ['way', '걸어갈 길'], ['#ffc04a', '덜 찾아본 건물'], ['dim', '흐린 곳은 안 가 본 곳']];
     g.fillStyle = 'rgba(8,4,24,.86)'; g.fillRect(x, y, 206, L.length * 24 + 18); g.strokeStyle = '#4a3a90'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, 205, L.length * 24 + 17); g.font = `600 13px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
     L.forEach(([c, t], i) => { const cy = y + 21 + i * 24; if (c === 'way') { g.strokeStyle = '#ff8ef0'; g.lineWidth = 3; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(x + 10, cy); g.lineTo(x + 30, cy); g.stroke(); g.setLineDash([]); } else if (c === 'dim') { g.fillStyle = 'rgb(44,38,76)'; g.fillRect(x + 11, cy - 6, 18, 12); g.strokeStyle = '#6a5f9e'; g.lineWidth = 1; g.strokeRect(x + 11.5, cy - 5.5, 17, 11); } else if (c === 'ring') { g.strokeStyle = '#8f7fc8'; g.lineWidth = 1.5; g.beginPath(); g.arc(x + 20, cy, 5.5, 0, 7); g.stroke(); } else { g.fillStyle = c; g.beginPath(); g.arc(x + 20, cy, 5, 0, 7); g.fill(); } g.fillStyle = '#e6e4ff'; g.fillText(t, x + 40, cy); });
     g.textAlign = 'center';
@@ -612,8 +614,8 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
  const tx = `${d.text} ${Math.round(Math.hypot(dx, dy))} m`; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
         const w = g.measureText(tx).width + 18; sx = this.dodge(sx, sy - 14, sy + 14, w + 30, 400); const a = seen ? Math.atan2(qy - sy, qx - sx) : Math.atan2(dy, dx); g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 12, w, 23); g.strokeStyle = d.c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2, sy - 12, w, 23); g.fillStyle = d.c; g.fillText(tx, sx, sy + 7); this.doorPt = [sx, sy, a, seen];
         const r = Math.abs(Math.cos(a)) * (w / 2) + Math.abs(Math.sin(a)) * 12 + 12; g.save(); g.translate(sx + Math.cos(a) * r, sy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, 7); g.lineTo(-5, -7); g.closePath(); g.fill(); g.restore(); }); }
-    if (!inRift && !this.room) for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 45 * 45) { const back = this.doors.behind(p, rx, ry); tag(p.x, p.y, back ? 3.1 : 5.7, `${back ? PLACE_NAME[p.kind] + ' ' : ''}${p.tier}등급 · ${fitOf(s, ctx, p.tier, p)}`, '#ff8ed6'); }   // 뒤쪽에서는 간판이 안 보이니 이름까지
-    if (isRush(s)) { if (s.run.phase === 'loot' && !s.run.opened) tag(RUSH_ROOM.box[0], RUSH_ROOM.box[1], 2, '보상 상자', '#ffd24a'); return; }
+    if (!inRift && !this.room) for (const p of s.places || []) if (len2(p.x - rx, p.y - ry) < 45 * 45) { const back = this.doors.behind(p, rx, ry); tag(p.x, p.y, back ? 3.1 : 5.7, `${back ? PLACE_NAME[p.kind] + ' ' : ''}${p.tier}등급 · ${fitOf(s, ctx, p.tier, p)}`, p.kind === 'boss' ? '#ffb27a' : '#ff8ed6'); }   // 뒤쪽에서는 간판이 안 보이니 이름까지
+    if (inHall(s)) { if (s.run.phase === 'loot' && !s.run.opened) tag(roomOf(s).box[0], roomOf(s).box[1], 2, '보상 상자', '#ffd24a'); return; }
     if (!this.room) for (const r of inRift ? [s.run] : s.rifts) {                  // 균열 이름(땅 위 글자, 장르 관례)
       if (len2(r.x - rx, r.y - ry) > 45 * 45) continue;
       const [sx, sy, ok] = this.at(r.x, r.y, 9.6); if (!ok) continue;
@@ -646,7 +648,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   }
   drawMinimap(s, ctx, rx, ry, inRift, mobs) {
     this.mg.clearRect(0, 0, MM, MM);
-    this.mapInto(this.mg, 0, 0, MM, MM, isRush(s) ? 54 : inRift ? 80 : this.mapW || 110, s, ctx, rx, ry, inRift, mobs, 1, isRush(s) ? [0, 0] : undefined);
+    this.mapInto(this.mg, 0, 0, MM, MM, isRush(s) ? 54 : isBoss(s) ? 42 : inRift ? 80 : this.mapW || 110, s, ctx, rx, ry, inRift, mobs, 1, inHall(s) ? [0, 0] : undefined);
   }
   // 지도 그리기: 미니맵(오른쪽 위)과 Tab 큰 지도가 같이 쓴다. span = 보이는 범위(m)
   mapInto(g, ox, oy, W, H, span, s, ctx, rx, ry, inRift, mobs, alpha, mid = [rx, ry]) {
@@ -669,15 +671,15 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
        
         if (alpha === 1) { const dx = x - W / 2, dy = y - H / 2, q = Math.min(1, (W / 2 - 8) / (Math.hypot(dx, dy) || 1)); cx = W / 2 + dx * q; cy = H / 2 + dy * q; }   // 둥근 미니맵: 먼 균열은 테두리 안쪽에 점으로
         const hard = alpha < 1 && r.kind && fitOf(s, ctx, r.tier, r) === '벅참';   // 큰 지도에서 지금 힘에 벅찬 문은 속이 빈 표시(CTY-06: 등급은 보이되 막지 않는다)
-        g.fillStyle = hard ? '#1a0f3c' : r.found || alpha === 1 ? '#ff2bd6' : 'rgba(255,43,214,.45)'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill();
-        if (alpha < 1 && r.found) { this.mapRifts.push({ id: r.id, x: ox + cx, y: oy + cy }); g.globalAlpha = 1; g.strokeStyle = hot === r.id ? '#ffffff' : hard ? '#8f7fc8' : '#ff8ef0'; g.lineWidth = hot === r.id ? 3 : 1.5; g.beginPath(); g.arc(cx, cy, hot === r.id ? 13 : 10, 0, 7); g.stroke(); g.globalAlpha = alpha; } }
+        g.fillStyle = hard ? '#1a0f3c' : r.kind === 'boss' ? '#ff7a2a' : r.found || alpha === 1 ? '#ff2bd6' : 'rgba(255,43,214,.45)'; g.beginPath(); g.arc(cx, cy, x === cx && y === cy ? 5 : 3.5, 0, 7); g.fill();
+        if (alpha < 1 && r.found) { this.mapRifts.push({ id: r.id, x: ox + cx, y: oy + cy }); g.globalAlpha = 1; g.strokeStyle = hot === r.id ? '#ffffff' : hard ? '#8f7fc8' : r.kind === 'boss' ? '#ffb27a' : '#ff8ef0'; g.lineWidth = hot === r.id ? 3 : 1.5; g.beginPath(); g.arc(cx, cy, hot === r.id ? 13 : 10, 0, 7); g.stroke(); g.globalAlpha = alpha; } }
       for (const bd of c.buildings) {
         if (alpha < 1 ? !s.surveyed[bd.id] : len2(bd.c[0] - rx, bd.c[1] - ry) > span * span) continue;   // 큰 지도에는 조사하다 만 건물만(전부 찍으면 지도를 덮는다)
         const got = s.surveyed[bd.id] || 0, n = ctx.C['fld.boxes'];
         if (got !== (1 << n) - 1) for (const d of bd.doors.length ? bd.doors : [bd.c]) { const [x, y] = P(d[0], d[1]); g.fillStyle = alpha < 1 ? 'rgba(255,192,74,.8)' : '#19f0ff'; g.fillRect(x - 2, y - 2, 4, 4); }
       }
-    } else if (isRush(s)) {   // 방 하나가 다 보인다: 벽·기둥, 몹이 들어오는 문 넷, 위험한 바닥, 보상 상자
-      const p = this.plan, [x0, y0] = P(-p.w, p.w), e = rushEdge(s, ctx), { w, h, gates, box } = RUSH_ROOM, dot = (x, y, c, q) => { const [a, b] = P(x, y); g.fillStyle = c; g.fillRect(a - q, b - q, q * 2, q * 2); };
+    } else if (inHall(s)) {   // 방 하나가 다 보인다: 벽·기둥, 몹이 들어오는 문 넷, 위험한 바닥, 보상 상자
+      const p = this.plan, [x0, y0] = P(-p.w, p.w), e = isBoss(s) ? bossEdge(s, ctx) : rushEdge(s, ctx), { w, h, gates, box } = roomOf(s), dot = (x, y, c, q) => { const [a, b] = P(x, y); g.fillStyle = c; g.fillRect(a - q, b - q, q * 2, q * 2); };
       g.imageSmoothingEnabled = false; g.drawImage(this.riftImg, x0, y0, p.w * 2 * k, p.w * 2 * k);
       if (e) { const [a, b] = P(-w / 2 + e / 2, h / 2 - e / 2); g.save(); g.globalAlpha *= 0.55; g.strokeStyle = SIDE.map; g.lineWidth = e * k; g.strokeRect(a, b, (w - e) * k, (h - e) * k); g.restore(); }
       if (s.run.phase !== 'loot') for (const [x, y] of gates) dot(x, y, '#ff9a3c', 3); else if (!s.run.opened) dot(box[0], box[1], '#ffd24a', 5);
@@ -696,10 +698,10 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     if (alpha < 1 && !inRift) { g.globalAlpha = 1; g.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
       // 이름은 문의 위 → 아래 → 오른쪽 → 왼쪽 중 다른 이름과 문 표시를 덜 가리는 곳에 둔다. 고른 문이 먼저 자리를 잡고, 지도 밖으로 잘리지 않게 안으로 민다
       const put = this.mapNames = [], G = gatesOf(s).filter((r) => r.found), dots = G.map((r) => [...P(r.x, r.y), r.id]);
-      for (const r of G.sort((p, q) => (q.id === this.hoverRift) - (p.id === this.hoverRift))) { const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier, r), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
+      for (const r of G.sort((p, q) => (q.id === this.hoverRift) - (p.id === this.hoverRift))) { const [x, y] = P(r.x, r.y), fit = r.kind && fitOf(s, ctx, r.tier, r), hot = this.hoverRift === r.id, tx = !r.kind ? gateName(r) : hot ? `${gateName(r)} · ${fit} · ${Math.round(Math.hypot(r.x - rx, r.y - ry))} m` : `${r.kind === 'boss' ? '보스 ' : ''}${r.tier}등급 · ${fit}`; if (x < 0 || y < 0 || x > W || y > H) continue;
         const hw = g.measureText(tx).width / 2 + 4, bad = ([a, b]) => put.reduce((n, q) => n + (Math.abs(q[0] - a) < q[2] + hw && Math.abs(q[1] - b) < 15 ? 3 : 0), 0) + dots.reduce((n, q) => n + (q[2] !== r.id && Math.abs(q[0] - a) < hw + 8 && Math.abs(q[1] - (b - 7)) < 15 ? 1 : 0), 0);
         const cx = Math.max(hw, Math.min(W - hw, x)), at = [[cx, y - 14], [cx, y + 28], [x + 14 + hw, y + 7], [x - 14 - hw, y + 7]].filter(([a, b]) => b >= 16 && b <= H - 2 && a >= hw && a <= W - hw), [lx, ly] = at.reduce((p, q) => (bad(q) < bad(p) ? q : p)); put.push([lx, ly, hw]);
-        g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, lx, ly); g.fillStyle = hot ? '#ffffff' : fit === '벅참' ? '#a99dd8' : '#ff8ef0'; g.fillText(tx, lx, ly); }
+        g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(tx, lx, ly); g.fillStyle = hot ? '#ffffff' : fit === '벅참' ? '#a99dd8' : r.kind === 'boss' ? '#ffb27a' : '#ff8ef0'; g.fillText(tx, lx, ly); }
       if (this.mapZ >= 4) for (const n of npcSpots(ctx)) { const [x, y] = P(n.x, n.y); g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = 3; g.strokeText(n.name, x, y - 8); g.fillStyle = '#ffc48a'; g.fillText(n.name, x, y - 8); } }   // 당겨 보면 사람 이름도
     g.restore();
   }
@@ -795,7 +797,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'flask') this.fireAnim('drink');
       else if (f.k === 'hurt' && this.ra.t - (this.hurtAt ?? -9) > 0.6) { this.hurtAt = this.ra.t; this.fireAnim('hurt'); }
       if (f.k === 'hurt') this.rw.hit();
-      if (f.k === 'hurt' && run && isRush(s)) { this.litC = 0xff2030; this.lit = 1.5; this.fxv.ouch(run.x, run.y, f); }   // 맞은 순간: 러너 둘레가 붉게 번쩍이고 조각이 튄다(RSH-10)
+      if (f.k === 'hurt' && run && inHall(s)) { this.litC = 0xff2030; this.lit = 1.5; this.fxv.ouch(run.x, run.y, f); }   // 맞은 순간: 러너 둘레가 붉게 번쩍이고 조각이 튄다(RSH-10)
       if (f.k === 'skill') { this.fxv.skill(f, ctx); if (f.id !== '기본 공격') { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 0.6 + 0.14 * (f.stage || 3); } }   // 스킬을 쓰는 순간 둘레가 그 색으로 밝아진다(단계가 높을수록 환하게)
       else if (f.k === 'hit') { const dir = away(f), w = this.lateOf(f), fin = this.cast1?.fin, big = f.react || f.open || (this.cast1 && this.cast1.id !== '기본 공격'); this.hitT.set(f.id, { w, dir, hold: big ? 0.1 : fin ? 0.08 : 0.05, amp: f.eff < 0 ? 0.45 : big ? 1.5 : fin ? 1.25 : 0.8 }); this.fxv.hit(f, dir, w); }
       else if (f.k === 'fin') { this.fxv.fin(f); if (f.fam === '장치') { let x0 = f.tx, y0 = f.ty; for (const [x1, y1] of f.to) { this.flashes.push({ kind: 'line', x0, y0, x1, y1, t: 0.14 + 0.02 * f.stage, c: 0x5fffe0 }); x0 = x1; y0 = y1; } } }   // 마무리 한 방(SKL-16)
@@ -811,12 +813,12 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
       else if (f.k === 'weak') this.fxv.weak(f);
       else if (f.k === 'seal') { const w = this.lateOf(f), dir = away(f), o = this.mobObjs.get(f.id), gone = this.hitT.delete(f.id), hard = this.cast1 && this.cast1.id !== '기본 공격'; if (o) Object.assign(o, { gw: w, g0: null, dir, gv: f.boss || f.elite ? 0 : hard ? 26 : 17 }); this.fxv.seal(f, dir, w + (f.boss || f.elite ? 0 : 0.16)); }   // 봉인 = 강제 재부팅(CBT-03)
-      else if (f.k === 'boom') { if (isRush(s)) this.fxv.slam(f); else this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + (isRush(s) ? 0.3 : 0.5)); }
+      else if (f.k === 'boom') { if (inHall(s)) this.fxv.slam(f); else this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + (inHall(s) ? 0.3 : 0.5)); }
       else if (f.k === 'groupClear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
       else if (f.k === 'clear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
       else if (f.k === 'itemDrop') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.6, t: 0.5, T: 0.5, c: [0xd8d8e8, 0x8f9bff, 0xffe66b][f.grade] ?? 0xffffff, grow: true });   // 장비가 떨어지는 순간 등급 색 고리
       else if (f.k === 'pickup') this.loot.push({ x: f.x, y: f.y, text: groundText(f), c: groundColor(f), big: 0, t: 1, pull: 0.001 });   // 주운 이름표가 러너에게 빨려 들어간다
-      else if (f.k === 'hurt' && f.v > 8 && !isRush(s)) this.shake = Math.min(1, (this.shake || 0) + 0.3);
+      else if (f.k === 'hurt' && f.v > 8 && !inHall(s)) this.shake = Math.min(1, (this.shake || 0) + 0.3);
       else if (f.k === 'burst') this.fxv.burst(f);   // 키운 기본 공격이 터진다(RSH-03)
       else if (f.k === 'rushEnd') { for (const [x, y] of f.at) this.fxv.seal({ x, y }, away({ x, y }), 0.02 * Math.hypot(x - (run?.x || 0), y - (run?.y || 0))); if (s?.runner) this.fxv.grow(s.runner.x, s.runner.y, 0xff1fb4); }   // 종이 울리며 남은 몹이 한꺼번에 봉인
       else if (f.k === 'box') this.fxv.found(f.x, f.y);

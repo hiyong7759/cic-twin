@@ -7,6 +7,7 @@ import { isRush, doorFront, atDoor, fitOf, fitRatio, chipFit, rushPlan, rushEdge
 import { MOVES, movesOpen } from '../../web/dungeon/engine/moves.js';
 import { dodge } from '../dungeon/dodge.mjs';
 import { penPoints } from '../../web/dungeon/engine/pen.js';
+import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
@@ -633,5 +634,41 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   const K = {}; let most = 0; for (const tier of [1, 5]) { K[tier] = new Set(); for (const seed of [11, 12, 13, 14, 15, 16]) { let s = structuredClone(step(structuredClone(begin(seed)), { t: 'quick', tier }, ctx)); for (let i = 0; i < 25 / ctx.dt && s.run.phase === 'fight'; i++) { s.runner.hp = 1e6; s = advance(s, [{ x: 0, y: 0 }], ctx); for (const m of s.cb.mobs) if (!m.elite) K[tier].add(m.type); most = Math.max(most, s.cb.mobs.filter((m) => !m.elite).length); } } }
   const hard = (q) => q.has('원거리') || q.has('돌진'); ok(!hard(K[1]) && hard(K[5]), `처음 25초에 나오는 몹: 1등급은 ${[...K[1]].join('·')}, 5등급은 ${[...K[5]].join('·')}`);
   ok(most <= ctx.C['rsh.cap'][0], `처음 30초에 살아 있는 졸개는 ${ctx.C['rsh.cap'][0]}마리까지(${most})`);
+}
+// ───────── 보스전(BOS) ─────────
+{
+  const idle = (n) => Array(n).fill({ x: 0, y: 0 }), open = (seed, z = 60) => { const s = begin(seed); s.zones.z0.purify = z; return s; }, doors = (s) => s.places.filter((p) => p.kind === 'boss');
+  const lit = (s, ...a) => { const q = structuredClone(s); lightBoss(q, ctx, ...a); return q; }, near = coef['cty.boss_at'] - 1;
+  ok(!doors(lit(open(3, near))).length && doors(lit(open(3))).length === 1, `보스 문은 정화도 ${coef['cty.boss_at']}% 부터 하나`);
+  { const s = lit(open(3)), p = doors(s)[0]; ok(p.boss === 'dragon' && p.tier === 1 && s.places.every((q) => q === p || q.b !== p.b), `처음은 간판 용, 새 러너에게는 1등급, 다른 문과 겹치지 않는 건물(${p.b})`);
+    const t = structuredClone(s); for (const k of ['arm', 'skin']) { t.gear[k].grade = 2; t.gear[k].up = 5; } lightBoss(t, ctx); const d = doors(t); ok(d.length === 1 && d[0].tier > 1 && fitOf(t, ctx, d[0].tier) !== '벅참' && (d[0].tier === 5 || fitOf(t, ctx, d[0].tier + 1) === '벅참'), `힘이 자라면 벅차지 않은 가장 높은 등급(${d[0].tier})으로 옮김`);
+    // 문으로 걸어 들어가 끝까지
+    let r = structuredClone(s); [r.runner.x, r.runner.y] = doorFront(p); r = step(r, { t: 'door', place: p.id }, ctx); ok(isBoss(r) && r.run.phase === 'go' && bossOf(r).mode === 'idle' && r.cb.mobs.length === 1, '들어가면 보스 하나가 안쪽에서 기다림');
+    r = advance(r, idle(200), ctx); ok(r.run.phase === 'go' && r.run.time === 0, '다가가지 않으면 깨어나지 않고 시간도 재지 않음');
+    let hit = structuredClone(r); bossOf(hit).hp -= 1; hit = advance(hit, idle(1), ctx); ok(hit.run.phase === 'fight', '멀리서 먼저 때려도 깨어남');
+    r = structuredClone(r); r.runner.y = BOSS_ROOM.boss[1] - 6; r = advance(r, idle(2), ctx); ok(r.run.phase === 'fight' && bossOf(r).mode !== 'idle', '가까이 가면 깨어남');
+    r = structuredClone(r); { const m = bossOf(r); m.hp = 0.001; m.pats = []; r.runner.x = m.x; r.runner.y = m.y - m.r - 1; r.runner.hp = 1e9; }
+    for (let i = 0; i < 400 && r.run.phase !== 'loot'; i++) { const m = bossOf(r); r = advance(r, [{ x: 0, y: 0, ax: m?.x || 0, ay: m?.y || 0, auto: true, cast: '기본 공격' }], ctx); }
+    ok(r.run.phase === 'loot' && !r.cb.mobs.length && !r.run.opened, '체력을 다 깎고 곁에 서면 봉인되고 상자가 남음');
+    r = structuredClone(r); [r.runner.x, r.runner.y] = [BOSS_ROOM.box[0], BOSS_ROOM.box[1] - 1.5]; const w = step(r, { t: 'box' }, ctx), rw = w.run.reward;
+    ok(w.zones.z0.purify === Math.min(100, 60 + coef['cty.purify_per_boss']) && w.credit > r.credit && rw.first && w.chips.length === r.chips.length + 1 + (rw.item?.kind === 'chip' ? 1 : 0) && w.chips.some((c) => c.attr === '전기'), `상자: 정화도 ${w.zones.z0.purify}%, 크롬, 첫 봉인 전기 칩`);
+    ok(nextBoss(w) === 'furnace' && doors(w).length === 1 && doors(w)[0].boss === 'furnace' && doors(w)[0].b !== p.b, '이기면 문이 다른 건물로 옮기고 과열 용광로 차례');
+    ok(w.bossWins.dragon.n === 1 && w.bossWins.dragon.best[1] > 0, `가장 빨리 이긴 시간이 남음(${w.bossWins.dragon.best[1]}초)`);
+    const twice = step(w, { t: 'box' }, ctx); ok(twice.credit === w.credit, '상자는 한 번만 열림');
+    const again = upgradeSave(structuredClone(w), ctx); ok(JSON.stringify(again.places) === JSON.stringify(w.places) && again.bossWins.dragon.n === 1, '저장했다 불러와도 보스 문과 기록이 그대로');
+    let q = step(w, { t: 'quick', tier: 1, boss: 'dragon' }, ctx); q = structuredClone(q); q.run.phase = 'loot'; q.cb.mobs = []; [q.runner.x, q.runner.y] = [BOSS_ROOM.box[0], BOSS_ROOM.box[1] - 1.5]; const z = step(q, { t: 'box' }, ctx); ok(z.run.opened && !z.run.reward.first && !z.run.reward.chip, '같은 보스를 또 이기면 첫 칩은 없음'); }
+  { const old = open(4, 80); delete old.bossWins; ok(doors(upgradeSave(old, ctx)).length === 1, '정화도가 이미 높은 예전 저장은 불러오면 보스 문이 켜짐'); }
+  // 과열 용광로: 두 번 변신, 공장일 때만 바깥 바닥이 아픔
+  { let s = structuredClone(step(begin(5), { t: 'quick', tier: 1, boss: 'furnace' }, ctx)); ok(isBoss(s) && s.run.boss === 'furnace' && s.run.attr === '열', '바로 입장으로 고른 보스가 나옴');
+    s.run.phase = 'fight'; const m = bossOf(s); m.mode = 'chase'; m.hp = m.max * 0.45; [s.runner.x, s.runner.y] = [0, -BOSS_ROOM.h / 2 + 1]; s.runner.hp = 1e6; s = structuredClone(advance(s, idle(1), ctx)); ok(bossOf(s).phase === 2 && bossEdge(s, ctx) === coef['bos.edge_m'], '체력 절반에서 공장이 되고 바깥 바닥이 달아오름');
+    bossOf(s).pats = []; s = advance(s, idle(Math.round(0.9 / ctx.dt)), ctx); const h0 = s.run.took?.['위험한 바닥'] || 0; s = advance(s, idle(Math.round(2 / ctx.dt)), ctx); ok(!h0 && s.run.took['위험한 바닥'] > 0, '붉게 보인 뒤에야 아픔');
+    s = structuredClone(s); bossOf(s).hp = bossOf(s).max * 0.2; s = advance(s, idle(1), ctx); ok(bossOf(s).phase === 3 && bossEdge(s, ctx) === 0, '작아지면 바닥이 식음');
+    s = structuredClone(s); s.runner.hp = 0.001; s.runner.roll = 0; hurtRunner(s, ctx, 50, null, '보스'); for (let i = 0; i < 5 && !s.run.dead; i++) s = advance(s, idle(1), ctx); ok(s.run.dead, '쓰러짐');
+    const c = s.credit; s = step(s, { t: 'restart' }, ctx); ok(!s.run.dead && s.run.phase === 'go' && bossOf(s).hp === bossOf(s).max && s.runner.hp === maxHp(s, ctx) && s.credit === c, '바로 다시: 보스도 러너도 체력 가득, 잃은 것 없음');
+    s = step(s, { t: 'leave' }, ctx); ok(s.mode === 'field', '도시로 나갈 수 있음'); }
+  { // 곁에서 때리는 것도 먼저 바닥에 보인다(BOS-03)
+    let s = structuredClone(step(begin(5), { t: 'quick', tier: 1, boss: 'dragon' }, ctx)); s.run.phase = 'fight'; const m = bossOf(s); m.mode = 'chase'; m.pats = []; m.cd = 0; [s.runner.x, s.runner.y] = [m.x, m.y - m.r - 1]; const h = s.runner.hp; s = advance(s, idle(3), ctx); ok(s.cb.tele.length === 1 && s.runner.hp === h, '곁에서 때리기 전에 붉은 원이 보임');
+    s = advance(s, idle(Math.round(1.2 * coef['cbt.telegraph_s'] / ctx.dt)), ctx); ok(s.runner.hp < h, '원 안에 서 있으면 맞음'); }
+  { const run = () => JSON.stringify(advance(step(begin(9), { t: 'quick', tier: 2, boss: 'furnace' }, ctx), Array.from({ length: 1200 }, (_, i) => ({ x: Math.sign((i % 80) - 40) * 0.6, y: i < 100 ? 1 : 0, auto: true, cast: '기본 공격' })), ctx)); ok(run() === run(), '보스전도 같은 seed·입력이면 같은 결과'); }
 }
 if (fail) process.exit(1);
