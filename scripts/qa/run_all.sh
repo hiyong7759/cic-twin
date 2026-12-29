@@ -42,6 +42,7 @@ if on map; then
   echo "▶ 클릭·검색·토글";   "$PY" scripts/qa/func_test.py
   echo "▶ 층별 안내·출처 범례";   "$PY" scripts/qa/floor_test.py $OUT/floor
   echo "▶ 통합검색·필터·링크"; "$PY" scripts/qa/search_test.py $OUT/search
+  echo "▶ 겉모습(셰이더·간판 상호)"; "$PY" scripts/qa/look_test.py
   echo "▶ GLB 내보내기";      "$PY" scripts/qa/export_test.py $OUT/export.glb
   echo "▶ 이름표·충전소 핀 정합"; "$PY" scripts/qa/pin_fit.py
   echo "▶ 차량·보행자 위치";   "$PY" scripts/qa/traffic_check.py

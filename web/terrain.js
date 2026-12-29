@@ -4,34 +4,29 @@
 // 바뀌는 정보: 조각 파일의 고도(h_*.bin)·바닥 그림(g_*.jpg)·수면·공사 필지, data/outer.json(원경). 쓰는 곳: tiles.js(조각 불러오기·내리기), main.js.
 import * as THREE from "three";
 import { rand } from "./util.js";
+import { U, GLSL, LITE } from "./look.js";
+import { ROAD } from "./roadsheet.js";
+import { GROUND_PARS, GROUND_MAP } from "./ground.js";
 
 /** 바닥 그림 해상도 단계(0~3)별 지형 격자 간격. 먼 조각일수록 거칠게 */
 export const STRIDE = [1, 2, 2, 4];
 /** 거칠기가 다른 이웃 사이의 틈을 가리는 가장자리 치마 깊이(m) */
 const SKIRT = 6;
 
-/** 지형·수면·공사 필지 그룹을 장면에 올리고, 조각 하나분의 지형·수면·필지를 만드는 함수들을 돌려준다 */
-export function createTerrain({ scene, renderer, index, Y, changed }) {
+/** 지형·수면·공사 필지 그룹을 장면에 올리고, 조각 하나분의 지형·수면·필지를 만드는 함수들을 돌려준다.
+ *  keepImage: 참이면 바닥 그림을 버리지 않고 들고 있는다 — 지도의 도로판(roadsheet.js)이 그 그림을 다시 읽어 도로 폭을 잰다. /sim 은 도로판이 없어 버린다 */
+export function createTerrain({ scene, renderer, index, Y, changed, keepImage }) {
   const { width: W, depth: D, nx, ny } = index;
-  // 미세 질감: 4m 반복 노이즈 → 가까이서 흐린 바닥 텍스처를 보완
-  const detailTex = (() => {
-    const c = document.createElement("canvas"); c.width = c.height = 256;
-    const x = c.getContext("2d"), img = x.createImageData(256, 256);
-    for (let i = 0; i < 256 * 256; i++) { const v = 118 + Math.random() * 20 + (Math.random() < 0.02 ? -25 : 0); img.data.set([v, v, v, 255], i * 4); }
-    x.putImageData(img, 0, 0); x.filter = "blur(0.6px)"; x.drawImage(c, 0, 0);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-  })();
-  const roadGlow = { value: 0 };   // 밤 정도(0 낮 ~ 1 밤). 모든 조각 바닥이 같이 쓴다: 밤에 아스팔트(도로)가 은은히 빛나게
   const terrainGroup = new THREE.Group();
   scene.add(terrainGroup);
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = Math.min(LITE ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   const texLoader = new THREE.TextureLoader();
   // 바닥 그림. 큰 그림(2053²)을 푸는 일이 그리는 순간에 몰리면 화면이 멈칫하므로, 브라우저가 뒤에서 풀게 한 뒤에 넘긴다.
   // 푼 그림은 한 장에 16MB 라 그래픽 메모리에 올린 뒤 버리고, 받은 파일(blob)만 들고 있다가 그래픽 메모리를 잃으면 그것으로 다시 푼다
   const drawnTex = new Set(), blank = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }), unpack = (blob) => createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
   const look = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; };
   async function loadGroundTex(url) {
-    if (typeof createImageBitmap !== "function") return look(await texLoader.loadAsync(url));
+    if (keepImage || typeof createImageBitmap !== "function") return look(await texLoader.loadAsync(url));
     const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); const blob = await r.blob(); let bmp;
     try { bmp = await unpack(blob); } catch { return look(await texLoader.loadAsync(url)); }             // 못 푸는 브라우저는 예전 방식으로
     const t = look(new THREE.Texture(bmp)); t.flipY = false; t.userData.blob = blob; t.needsUpdate = true; drawnTex.add(t);
@@ -39,16 +34,14 @@ export function createTerrain({ scene, renderer, index, Y, changed }) {
     return t;
   }
   renderer.domElement.addEventListener("webglcontextrestored", () => { for (const t of drawnTex) unpack(t.userData.blob).then((bmp) => { if (!drawnTex.has(t)) return bmp.close(); t.userData.again = true; t.dispose(); t.userData.again = false; t.image = bmp; t.needsUpdate = true; changed?.(); }).catch(() => {}); });
-  // 조각 한 장의 바닥 재질. 미세 질감은 조각 그림 좌표를 전체 그림 좌표로 되돌려 이웃 조각과 이어지게 한다
+  // 조각 한 장의 바닥 재질. 결은 땅 좌표로 정해 이웃 조각과 이어지게 한다(ground.js)
   function groundMaterial(m, tex) {
-    const [X0, Y0, X1, Y1] = m.win, { iw, ih } = index;
-    const rep = new THREE.Vector2((X1 - X0) / iw * W / 4, (Y1 - Y0) / ih * D / 4), off = new THREE.Vector2(X0 / iw * W / 4, (1 - Y1 / ih) * D / 4);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.detailMap = { value: detailTex }; sh.uniforms.detailRep = { value: rep }; sh.uniforms.detailOff = { value: off }; sh.uniforms.roadGlow = roadGlow;
-      sh.fragmentShader = "uniform sampler2D detailMap; uniform vec2 detailRep; uniform vec2 detailOff; uniform float roadGlow;\n" + sh.fragmentShader.replace("#include <map_fragment>",
-        "#include <map_fragment>\n // 아스팔트색(바닥 그림의 도로색 88,90,94 를 선형으로 바꾼 값)에 가까운 곳만 도로로 보고, 밤에 따뜻한 빛을 더한다\n float roadM = 1.0 - smoothstep(0.02, 0.07, length(diffuseColor.rgb - vec3(0.098, 0.102, 0.112)));\n diffuseColor.rgb *= 0.5 + texture2D(detailMap, vMapUv * detailRep + detailOff).r * 0.94;\n float roadG = roadM * roadGlow;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight += roadG * vec3(1.0, 0.55, 0.2) * 0.2;\n #include <opaque_fragment>");
+      Object.assign(sh.uniforms, U, ROAD);
+      sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vWp = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
+      sh.fragmentShader = "varying vec3 vWp;\n" + GLSL + GROUND_PARS + sh.fragmentShader.replace("#include <map_fragment>", GROUND_MAP)
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += ( diffuseColor.rgb + 0.02 ) * streetLight( vWp );");
     };
     return mat;
   }
@@ -195,7 +188,7 @@ export function createTerrain({ scene, renderer, index, Y, changed }) {
     return grp;
   }
   scene.add(bridgeGroup);
-  return { roadGlow, terrainGroup, waterGroup, siteGroup, bridgeGroup, waterNormal, loadGroundTex, groundMaterial, terrainGeometry, addWater, addSites, addBridges };
+  return { terrainGroup, waterGroup, siteGroup, bridgeGroup, waterNormal, loadGroundTex, groundMaterial, terrainGeometry, addWater, addSites, addBridges };
 }
 
 /** 원경 지형(±15km, 150m 격자)을 장면에 올린다: 경사지·고지대는 숲색, 평지는 논밭색, 안개로 흐려진다 */
@@ -217,6 +210,7 @@ export async function addOuterTerrain({ scene, Y, minH }) {
   og.setIndex(idx); og.computeVertexNormals();
   const outer = new THREE.Mesh(og, new THREE.MeshLambertMaterial({ vertexColors: true }));
   outer.receiveShadow = true;
+  outer.renderOrder = 1;                             // 가까운 땅·건물 다음에 그린다(가려진 곳은 계산하지 않게)
   scene.add(outer);
   return outer;
 }

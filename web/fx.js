@@ -4,7 +4,10 @@
 // 바뀌는 정보: 위치·문구·시간표는 fx-config.json. 불꽃놀이는 저녁(해 진 뒤 ~ 밤 11시)에만, 그 시간이 되면 안내 → 발사 → 쉼을 되풀이한다.
 // 개발용 스위치(주소 뒤 ?fx=): off 끄기 · on 낮이든 밤이든 계속 발사 · test 낮이든 밤이든 짧은 주기(8초 안내 → 40초 발사 → 10초 쉼).
 import * as THREE from "three";
+import { LITE, U } from "./look.js";
 
+// 아래 셰이더들은 화면에 보일 색을 바로 낸다. 컴퓨터는 마지막에 색 처리를 한 번 더 하므로(post.js) 그 앞 단계인 빛 세기로 바꿔 낸다
+const NIGHT = LITE ? "" : "uniform float uNight; ", OUT = LITE ? "" : "gl_FragColor.rgb = pow( gl_FragColor.rgb, vec3( 2.2 ) ); if ( uNight >= 0.5 ) gl_FragColor.a = pow( gl_FragColor.a, 2.2 ) * 0.8;";
 // 화면 글꼴(맥·윈도우 모두 한글이 나오는 순서)
 const FONT = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 const PARTICLES = 9000;      // 불꽃 알갱이 상한: 이 화면은 CPU 로 그려 느려서 적게 잡음. 넘치면 가장 오래된 알갱이부터 덮어씀 (근거 없음: 설계 판단, 느리면 줄인다)
@@ -36,13 +39,13 @@ const TIME_UNIFORM = { value: 0 };   // 모든 홀로그램이 같이 쓰는 시
 /** 줄무늬가 흐르고 살짝 깜빡이는 홀로그램 글자판 재질 */
 function panelMaterial(tex) {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, time: TIME_UNIFORM, op: { value: 1 } },
+    uniforms: { uNight: U.uNight, map: { value: tex }, time: TIME_UNIFORM, op: { value: 1 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `uniform sampler2D map; uniform float time, op; varying vec2 vUv;
+    fragmentShader: `${NIGHT}uniform sampler2D map; uniform float time, op; varying vec2 vUv;
       void main(){ vec4 t = texture2D(map, vUv);
         float scan = 0.82 + 0.18 * sin(vUv.y * 260.0 - time * 4.0);
         float flick = 0.93 + 0.07 * sin(time * 23.0) * sin(time * 7.0);
-        gl_FragColor = vec4(t.rgb * 1.3, t.a * scan * flick * op); }`,
+        gl_FragColor = vec4(t.rgb * 1.3, t.a * scan * flick * op); ${OUT} }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -50,18 +53,18 @@ function panelMaterial(tex) {
 /** 수박 모양 홀로그램(세로 줄무늬 타원체, 가장자리가 밝고 가로 줄무늬가 흐름) */
 function watermelonMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { time: TIME_UNIFORM, op: { value: 1 } },
+    uniforms: { uNight: U.uNight, time: TIME_UNIFORM, op: { value: 1 } },
     vertexShader: `varying vec3 vL, vN, vV, vW;
       void main(){ vL = position; vN = normalize(normalMatrix * normal);
         vec4 mv = modelViewMatrix * vec4(position,1.0); vV = -mv.xyz; vW = (modelMatrix * vec4(position,1.0)).xyz;
         gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float time, op; varying vec3 vL, vN, vV, vW;
+    fragmentShader: `${NIGHT}uniform float time, op; varying vec3 vL, vN, vV, vW;
       void main(){
         float s = 0.5 + 0.5 * sin(atan(vL.x, vL.z) * 8.0);
         vec3 col = mix(vec3(0.45,1.0,0.55), vec3(0.05,0.55,0.28), smoothstep(0.4,0.6,s));
         float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
         float scan = 0.7 + 0.3 * sin(vW.y * 0.8 - time * 3.0);
-        gl_FragColor = vec4(col, (0.22 + 0.78 * rim) * scan * op); }`,
+        gl_FragColor = vec4(col, (0.22 + 0.78 * rim) * scan * op); ${OUT} }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -69,9 +72,9 @@ function watermelonMaterial() {
 /** 땅에서 전광판으로 올라가는 빛기둥(위가 넓고 아래가 좁음, 위쪽이 밝음) */
 function beamMaterial(color) {
   return new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(color) }, op: { value: 1 } },
+    uniforms: { uNight: U.uNight, color: { value: new THREE.Color(color) }, op: { value: 1 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: "uniform vec3 color; uniform float op; varying vec2 vUv; void main(){ gl_FragColor = vec4(color, pow(vUv.y, 1.6) * 0.38 * op); }",
+    fragmentShader: `${NIGHT}uniform vec3 color; uniform float op; varying vec2 vUv; void main(){ gl_FragColor = vec4(color, pow(vUv.y, 1.6) * 0.38 * op); ${OUT} }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -134,13 +137,13 @@ function makeSparks(camera) {
   geo.setAttribute("a", new THREE.BufferAttribute(life, 1).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute("sz", new THREE.BufferAttribute(siz, 1).setUsage(THREE.DynamicDrawUsage));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { px: { value: 1000 }, time: TIME_UNIFORM },
+    uniforms: { uNight: U.uNight, px: { value: 1000 }, time: TIME_UNIFORM },
     vertexShader: `attribute float a; attribute float sz; attribute vec3 color; varying float vA; varying vec3 vC; uniform float px, time;
       void main(){ vA = a * (0.78 + 0.22 * sin(time * 31.0 + float(gl_VertexID))); vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0);
         gl_PointSize = max(2.0, sz * (0.35 + 0.65 * a) * px / -mv.z); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vA; varying vec3 vC;
+    fragmentShader: `${NIGHT}varying float vA; varying vec3 vC;
       void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0 || vA <= 0.0) discard;
-        float g = (1.0 - d) * (1.0 - d); gl_FragColor = vec4(vC * (1.0 + 1.4 * g), vA * (0.25 + 0.75 * g)); }`,
+        float g = (1.0 - d) * (1.0 - d); gl_FragColor = vec4(vC * (1.0 + 1.4 * g), vA * (0.25 + 0.75 * g)); ${OUT} }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const points = new THREE.Points(geo, mat); points.frustumCulled = false; points.renderOrder = 11;

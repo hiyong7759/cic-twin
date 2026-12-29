@@ -10,6 +10,7 @@ import { createTerrain, addOuterTerrain } from "./terrain.js";
 import { createSky } from "./sky.js";
 import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
+import { filmMats, filmGround } from "./game/ui/film.js";
 import { createApp } from "./game/ui/app.js";
 import { createPace } from "./game/ui/pace.js";
 import { getJson } from "./game/index.js";
@@ -47,12 +48,11 @@ const Y = (h) => h - minH;
 
 // 바닥: 지금 바닥 그림을 밝게(바닥 재질 색 한 곳, SCN-06). 조각 관리자가 이 함수로 재질을 만든다
 const terrain = createTerrain({ scene, renderer, index, Y, changed: () => touch(200, true) });
-const baseGround = terrain.groundMaterial;
 // 계절 빛(SCN-15): 게임 달력의 달에 따라 땅 색만 조금 바꾼다. 봄 · 여름 · 가을 · 겨울, 보고 정함
 const SEASON = [[1.22, 1.24, 1.12], [1.02, 1.26, 0.96], [1.62, 1.14, 0.8], [1.42, 1.33, 1.54]], ground = new THREE.Color().setRGB(...SEASON[0]), groundTo = ground.clone();
-terrain.groundMaterial = (m, tex) => { const mt = baseGround(m, tex); mt.color.copy(ground); return mt; };
+terrain.groundMaterial = (m, tex) => { const mt = filmGround(tex); mt.color.copy(ground); return mt; };
 // 하늘: 맑은 낮 고정(날씨·시각과 연결하지 않음, GEN-02)
-const sky = createSky({ scene, sun, hemi, ctx: { nightMats: [] }, label: document.createElement("span") });
+const sky = createSky({ renderer, scene, sun, hemi, ctx: {}, label: document.createElement("span") });
 sky.setWeather("맑음"); sky.setSun(13.5);
 // 그늘진 벽이 갈색으로 죽지 않게 하늘빛을 올리고 땅에서 되비치는 빛을 밝게(SCN-06 「밝은 3D 미니어처」)
 hemi.intensity = 1.75; hemi.groundColor.set(0xe9e6f2); sun.intensity = 2.1; sun.color.set(0xfff4e0);
@@ -63,7 +63,7 @@ const under = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2)
 under.renderOrder = 1; /* 땅을 다 그린 뒤에 — 이미 땅이 있는 곳은 칠하지 않는다 */ under.position.y = -3; under.material.color.copy(GRASS).multiply(ground); scene.add(under);
 
 // 건물: 옆으로만 1.25배(SCN-06, 보고 정함). 게임이 지은 건물은 카드 모형이라 game/ui/world.js 가 따로 세운다(SCN-07)
-const bld = createBuildings({ scene, Y, widen: 1.25 });
+const bld = createBuildings({ scene, Y, widen: 1.25, mats: filmMats });
 const noForest = { off: true, addTile() {}, removeTile() {}, nearCount: 0 };   // 나무 끔(SCN-06·11)
 const app = { onTile: null }, calm = matchMedia("(prefers-reduced-motion: reduce)");
 const tiles = createTiles({ index, camera, forest: noForest, terrain, bld, getSelected: () => null, soft: () => opened, hold: () => app.covered, onData: (T) => { app.onTile?.(T); if (rises) rise(T); else touch(0, true); } });
