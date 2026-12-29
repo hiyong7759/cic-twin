@@ -5,6 +5,7 @@
  "cbt.base_count": 12.0,
  "cbt.blackout_r": 8.0,
  "cbt.boss_dash": 40.0,
+ "cbt.boss_last_at": 0.25,
  "cbt.boss_patterns": [
   2.0,
   3.0

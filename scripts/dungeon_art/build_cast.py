@@ -89,7 +89,7 @@ def glyph():
 def lantern():
     """야시장 처마에 줄줄이 달렸던 전광 연등. 줄이 끊긴 뒤 사슬째 물결치며 따라온다. 얼굴 자리에는 깨진 간판 글자"""
     y = 1.0; bz = (.12, -.18, -.46, -.72, -.98); m = Model("mob_lantern", [("root", None, (0, y, .5))] + [(f"b{i}", f"b{i-1}" if i else "root", (0, y, z)) for i, z in enumerate(bz)] + [("finl", "root", (.30, y, .42)), ("finr", "root", (-.30, y, .42)), ("frame", "b0", (0, y, -.03))] + [(f"tas{i}", b, (0, y - r, z)) for i, (b, r, z) in enumerate((("root", .40, .50), ("b1", .29, -.18), ("b3", .19, -.72)))])
-    m.tube([(0, y, .5), (0, y, 0), (0, y, -.5), (0, y, -1.0)], .016, (["root", "b0", "b1", "b2", "b3", "b4"], lin(0, 1, 16)), "tube", n=16, grad=1)          # 가운데 줄
+    for i, b in enumerate(["root", "b0", "b1", "b2", "b3", "b4"]): m.tube([(0, y, .5 - .25 * i), (0, y, .25 - .25 * i)], .016, b, "tube", n=3, grad=1)          # 가운데 줄: 마디마다 따로 있어야 등이 떨어져 나갈 때 고무줄처럼 늘어나지 않는다
     LN = (("root", .50, .36, .27, 0), ("b1", -.18, .26, .19, 1), ("b3", -.72, .165, .125, 2))
     for b, z, R, hw, k in LN:                                           # 등 셋: 살이 비치는 통 + 위아래 테
         q = lin(-1, 1, 19); ribs = 1 + .035 * np.cos(q * pi * 7); r = R * (1 - .52 * abs(q) ** 2.6) * ribs; m.sweep(np.stack([0 * q, y + 0 * q, z + hw * q], 1), np.stack([r * 1.04, r], 1), "Main", b, 28, scale=(-9, 14), grad=np.clip(.30 * k + .28 * (1 - q) / 2 * 1.4, 0, 1))

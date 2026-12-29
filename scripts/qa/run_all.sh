@@ -19,7 +19,7 @@ if on base; then
   echo "▶ 손으로 돌리는 GitHub 검사가 모든 묶음을 돌리는지"; grep -qF "[\"$(echo "$GROUPS_ALL" | sed 's/ /","/g')\"]" .github/workflows/qa.yml || { echo "qa.yml 의 묶음 목록이 GROUPS_ALL 과 다르다"; exit 1; }
   echo "▶ 시뮬 설계 문서 검사";   "$PY" scripts/docs/build_sim_docs.py --check
   echo "▶ 핵앤슬래시 설계 문서 검사";   "$PY" scripts/docs/build_dungeon_docs.py --check
-  echo "▶ 던전 계수표·규칙부";   "$PY" scripts/dungeon/build_coef.py --check; "$PY" scripts/dungeon/build_city_data.py --check; node --no-warnings scripts/qa/dungeon_test.mjs; node --no-warnings scripts/dungeon/build_manual.mjs --check
+  echo "▶ 던전 계수표·규칙부";   "$PY" scripts/dungeon/build_coef.py --check; "$PY" scripts/dungeon/build_city_data.py --check; "$PY" scripts/dungeon_art/pack_cast.py --check; node --no-warnings scripts/qa/dungeon_test.mjs; node --no-warnings scripts/dungeon/build_manual.mjs --check
   echo "▶ 작성 화면 본문·메일 주소 계산"; node --no-warnings scripts/qa/write_intake_test.mjs
   echo "▶ 관리자 화면 서버";   "$PY" scripts/qa/admin_test.py
   echo "▶ 현장 층 확인 서버";   "$PY" scripts/qa/field_test.py

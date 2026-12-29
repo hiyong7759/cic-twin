@@ -796,6 +796,7 @@ function handleFx(fx) {
       case 'rushGrow': SFX.grow(); if (f.hand > f.was) setTimeout(() => SFX.warm(f.hand), 420); hudKey = ''; grewAt = performance.now(); grewId = f.id; finN = 0; banner(`${f.id} ${f.stage}단계`, `${growSaid(f.how)} · ${stageSay(f.id, f.stage)}${f.id !== '기본 공격' && f.hand > f.was ? ` · 기본 공격 ${f.hand}단계: ${stageSay('기본 공격', f.hand)}` : ''}`, true, 'grew'); log(`${f.id} ${f.stage}단계 — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
+      case 'phase3': SFX.elite(); toast('보스 3단계 — 작고 빨라졌다', 'mag'); break;
       case 'phase2': SFX.elite(); toast(`보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': SFX.dodge(); num(state.runner.x, state.runner.y, '피함'); break;
       case 'hurt': { SFX.hurt(); rumble(Math.min(1, 0.25 + f.v / (maxHp(state, ctx) * 0.25)), 0.3, 140); if (Math.round(f.v) >= 1 && state?.runner) num(state.runner.x, state.runner.y, '-' + Math.round(f.v), '#ff5a6e', false, 'me');   // 내가 맞은 피해 숫자(붉은색, 크게)
@@ -997,7 +998,7 @@ function renderHud(force) {
     tg.querySelector('.tname').className = 'tname ' + rc;
     tg.querySelector('.tname').textContent = seen ? tm.kind : `? ${tm.boss ? '보스' : tm.elite ? '엘리트' : tm.type}`;
     tg.querySelector('.tbar i').style.width = Math.max(0, tm.hp / tm.max * 100) + '%';
-    let ph = tg.querySelector('.tbar b'); if (tm.boss) { if (!ph) { ph = el('b'); tg.querySelector('.tbar').append(ph); } ph.style.left = C['cbt.boss_phase_at'] * 100 + '%'; } else if (ph) ph.remove();
+    let ph = tg.querySelector('.tbar b'); if (tm.boss) { if (!ph) { ph = el('b'); tg.querySelector('.tbar').append(ph); } ph.style.left = C[tm.twice && tm.phase > 1 ? 'cbt.boss_last_at' : 'cbt.boss_phase_at'] * 100 + '%'; } else if (ph) ph.remove();
     tg.querySelector('.tsub').textContent = tm.weak ? '약화됨 — 가까이 서서 봉인' : seen ? `성질: ${tm.trait} · ${goodFor(tm.trait)}` : '성질: ?';
     // 겨눈 몹에 걸린 상태(PoE2 처럼 체력 막대 아래 작은 딱지로): 남은 초
     const ms = tm.weak ? [] : [[tm.st.wet, '젖음', '#3c7bff'], [tm.st.shock, '감전', '#5fd8ff'], [tm.st.stun, '멈춤', '#c8c8ff'], [tm.st.off, '꺼짐', '#888'], [tm.st.inf, '감염', '#6bff6b'], [tm.mark, '표시', '#e0b800'], [tm.seed?.t, '씨앗', '#9dff5f']].filter(([v]) => v > 0);
