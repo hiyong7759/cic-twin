@@ -507,7 +507,9 @@ export class CityProps {
     }
   }
   deepOn(on) { if (this.deep !== on) { this.deep = on; for (const s of this.sets) for (const d of [s.dn, s.dh]) if (d) d.visible = on && d.count > 0; } }      // 물건을 잘라 그리는 동안(게임의 건물 안 등)은 깊이 먼저 찍기를 끈다
-  nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.lo) s.lo.visible = !on && s.lo.count > 0; if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
+  nearOnly(on) { for (const s of this.sets) { s.mesh.count = on ? s.near : s.total; s.mesh.visible = s.mesh.count > 0; if (s.lo) s.lo.visible = !on && s.lo.count > 0;
+    if (s.hi && s.hi.count) { if (!on) { if (s.fullG) s.hi.geometry = s.fullG; s.fullG = null; } else if (s.hi.material === s.mesh.material || s.hi.geometry.attributes.position === s.mesh.geometry.attributes.position) { s.fullG = s.hi.geometry; s.hi.geometry = s.mesh.geometry; } }      // 흐린 반사에는 정교한 모형 대신 간추린 것
+    if (s.shade) s.shade.visible = !on && s.near > 0; } this.lights.visible = !on && this.night !== false; if (this.sky) this.sky.visible = this.lights.visible; }
 }
 
 // *_near.bin 의 머리말을 읽고, pack_near.mjs 가 앞 값과의 차이로 적어 둔 묶음을 제자리에서 도로 편다
