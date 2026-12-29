@@ -88,7 +88,7 @@ def rvec(q): q = q if q[3] >= 0 else -q; s = float(np.linalg.norm(q[:3])); retur
 def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settle=.45):
     """정해 준 자세를 목표로만 삼고, 조각마다 스프링으로 따라가게 한다 → 늦게 따라오고, 지나쳤다 돌아오고, 몸이 움직이면 끝이 끌린다.
     스프링 때문에 늦는 만큼(2z/w) 목표를 앞당겨 읽어 때리는 순간은 어긋나지 않는다. (시각, 프레임마다 fn 과 같은 모양) 을 돌려준다"""
-    cyc = LOOPS.get(name, 0); dur = sec * (cyc or 1) + (settle if name == "Death" else 0); H = 1 / 240; B = len(m.bn); N = round(dur / H); wrap = {}; seed = sum(map(ord, m.name + name)); rnd = np.random.default_rng(seed).uniform(0, 2 * math.pi, (3, 3))
+    cyc = LOOPS.get(name, 0); dur = sec * (cyc or 1) + (settle if name.startswith("Death") else 0); H = 1 / 240; B = len(m.bn); N = round(dur / H); wrap = {}; seed = sum(map(ord, m.name + name)); rnd = np.random.default_rng(seed).uniform(0, 2 * math.pi, (3, 3))
     if cyc:
         a, b = fn(0), fn(1)                                             # 한 바퀴에 끝까지 돌아오지 않는 뼈(빙글 도는 고리)는 돈 만큼 쌓아 간다
         for k in b:
@@ -123,7 +123,7 @@ def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settl
     def at(k): return raw[k % N if cyc else min(k, N)]
     f0 = np.array([next((h for p, h in soft.items() if b.startswith(p)), hz) for b in m.bn]); f0[0] = max(9.0, hz * 2); w = 2 * math.pi * f0; ze = np.full(B, z); ze[0] = .8; lead = 2 * ze / w; spin = np.array([b in wrap for b in m.bn]); L = np.round(lead / H).astype(int)
     kid = [next((j for j, p in enumerate(m.par) if p == i), None) for i in range(B)]; tip = np.array([nrm(m.bp[kid[i]] - m.bp[i]) if kid[i] is not None and np.linalg.norm(m.bp[kid[i]] - m.bp[i]) > 1e-6 else (nrm(m.bp[i] - m.bp[m.par[i]]) if m.par[i] >= 0 and np.linalg.norm(m.bp[i] - m.bp[m.par[i]]) > 1e-6 else A(0, 0, 0)) for i in range(B)])
-    par = np.array(m.par); x, mv, sc = (v.copy() for v in at(0)); vx, vm, vs = np.zeros((B, 3)), np.zeros((B, 3)), np.zeros(B); ax = np.zeros((B, 3)); T, K = [], []; step = 8; runs = 3 if cyc else 1; I = np.arange(B)
+    par = np.array([over(m, i) for i in range(B)]); still = np.array([b.startswith("G_") for b in m.bn]); x, mv, sc = (v.copy() for v in at(0)); vx, vm, vs = np.zeros((B, 3)), np.zeros((B, 3)), np.zeros(B); ax = np.zeros((B, 3)); T, K = [], []; step = 8; runs = 3 if cyc else 1; I = np.arange(B)
     for k in range(N * runs + 1):
         keep = k >= N * (runs - 1)
         if keep and (k - N * (runs - 1)) % step == 0 or k == N * runs:
@@ -134,7 +134,7 @@ def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settl
                     u = kk * H / sec if cyc else min(1.0, kk * H / sec); c = math.floor(u + 1e-9) if cyc else 0; a = float(np.linalg.norm(wrap[b])); q = qlist(([(tuple(wrap[b] / a), a * c)] if a > 1e-3 else []) + list(fn(max(0.0, u - c)).get(b, {}).get("r", []))); n = float(np.linalg.norm(q[:3])); fr[b]["r"] = [(tuple(q[:3] / n) if n > 1e-9 else "x", 2 * math.atan2(n, float(q[3])))]
             T.append(kk * H); K.append(fr)
         G = [at(k + l) for l in sorted(set(L))]; ix = {l: n for n, l in enumerate(sorted(set(L)))}; gr = np.array([G[ix[l]][0][i] for i, l in enumerate(L)]); gm = np.array([G[ix[l]][1][i] for i, l in enumerate(L)]); gs = np.array([G[ix[l]][2][i] for i, l in enumerate(L)])
-        W = w[:, None]; Z_ = ze[:, None]; am = W * W * (gm - mv) - 2 * Z_ * W * vm; pull = np.zeros((B, 3)); q = par >= 0; pull[q] = -sway * ax[par[q]]; pull[1:] -= sway * np.cross(tip[1:], am[0]) * .6      # 몸이 갑자기 움직이면 끝은 뒤에 남으려 한다
+        W = w[:, None]; Z_ = ze[:, None]; am = W * W * (gm - mv) - 2 * Z_ * W * vm; pull = np.zeros((B, 3)); q = par >= 0; pull[q] = -sway * ax[par[q]]; pull[1:] -= sway * np.cross(tip[1:], am[0]) * .6; pull[still] = 0      # 몸이 갑자기 움직이면 끝은 뒤에 남으려 한다
         ax = np.clip(W * W * (gr - x) - 2 * Z_ * W * vx + np.clip(pull, -120, 120), -4000, 4000); vx += ax * H; x = x + vx * H; vm += am * H; mv = mv + vm * H; vs += (w * w * (gs - sc) - 2 * ze * w * vs) * H; sc = sc + vs * H
     if cyc: K[-1] = {b: {**K[0][b], "r": K[-1][b]["r"] if b in wrap else K[0][b]["r"]} for b in K[0]}
     for b in m.bn:                                                      # 한 번도 안 움직인 값은 뺀다(파일 크기)
@@ -142,6 +142,13 @@ def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settl
         if all(max(map(abs, k[b]["m"])) < 1e-5 for k in K): [k[b].pop("m") for k in K]
         if all(abs(k[b]["s"] - 1) < 1e-4 for k in K): [k[b].pop("s") for k in K]
     return np.array(T), K
+
+
+def over(m, i):
+    """부모 뼈. 자라는 크기만 맡는 뼈(G_, build_grow.py)는 건너뛰어 흔들림이 그 너머로 이어지게 한다"""
+    i = m.par[i]
+    while i >= 0 and m.bn[i].startswith("G_"): i = m.par[i]
+    return i
 
 
 def qlist(r):
@@ -338,6 +345,7 @@ class Model:
             for P, M in zip(d["P"], d["M"]): q = M[:, ids].sum(1) > .99 * M.sum(1); P[q] = c + (P[q] - c) * k
 
     # 동작 ------------------------------------------------------------------------------------
+    growth = None                                                        # 자라는 적만 쓴다: 단계마다 뼈의 크기·자리(build_grow.py 가 채우고 web/dungeon/grow.js 가 읽는다)
     phys = None                                                          # 적만 쓴다: dict(hz=되돌아오는 빠르기, z=멎는 정도, soft={뼈 이름 앞부분: hz}, sway=흔들림 세기)
 
     def anim(self, name, sec, fn, fps=15):
@@ -383,7 +391,7 @@ class Model:
         for i, p in enumerate(self.par):
             if p >= 0: nodes[p].setdefault("children", []).append(i)
         ibm = np.tile(np.eye(4), (B, 1, 1)); ibm[:, 3, :3] = -self.bp; roots = [i for i, p in enumerate(self.par) if p < 0]
-        nodes += [dict(name=self.name + "_mesh", mesh=0, skin=0), dict(name=self.name, children=roots + [B])]
+        nodes += [dict(name=self.name + "_mesh", mesh=0, skin=0), dict(name=self.name, children=roots + [B], **({"extras": {"grow": self.growth}} if self.growth else {}))]
         an = []
         for name, T, K in self.anims:
             ti = put(T.astype("f"), "SCALAR", mm=True); ch, sa = [], []
