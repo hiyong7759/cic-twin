@@ -14,4 +14,6 @@ run merge_buildings make_city_zone make_pois
 if [ "$1" != "--local" ]; then run fetch_outer fetch_sangga fetch_opendata fetch_license fetch_places fetch_permit fetch_facility fetch_hub fetch_trade fetch_lamps fetch_bus fetch_hours; fi
 # 나무 위치는 공개 자료(ESA WorldCover·OSM)에서 먼저 정하고(make_trees), 바닥 그림·나무는 build_scene 이 조각마다 칠한다 (paint_ground.py 는 모듈)
 run make_trees build_scene
+# /sim 게임 블록(BLK-04 — 조각의 도로로 나눈 임시 블록, web/data/game)
+"$PY" -W ignore scripts/game/map_blocks.py || { echo "실패: game/map_blocks"; exit 1; }
 echo "완료: web/data 갱신됨"
