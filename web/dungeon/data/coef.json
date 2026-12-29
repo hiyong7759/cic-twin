@@ -1,4 +1,25 @@
 {
+ "bos.dmg": [
+  0.27,
+  0.24,
+  0.23,
+  0.2,
+  0.18
+ ],
+ "bos.edge_m": 4.0,
+ "bos.hp": [
+  2.5,
+  2.3,
+  2.7,
+  2.9,
+  2.5
+ ],
+ "bos.near": 8.0,
+ "bos.smash_r": 2.8,
+ "bos.target_min": [
+  2,
+  3
+ ],
  "cbt.assist_max": 0.8,
  "cbt.assist_start": 0.2,
  "cbt.assist_step": 0.02,

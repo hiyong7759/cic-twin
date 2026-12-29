@@ -7,6 +7,7 @@ import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
 import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 import { stageOf } from './stage.js';
+import { lightBoss, inRoom, roomOf } from './boss.js';
 import { penTick, penReset, penPick } from './pen.js';
 import { MOVES, movesOpen, nextMove, packMove, clawAt, pounceAt, shootAt, aimRays, chargeAt, stompAt, bigAt, windupTick, dashTick } from './moves.js';
 
@@ -15,7 +16,7 @@ export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 // ───────── 불 켜진 문(CTY-08) ─────────
 // 등급은 자리가 정한다: 시작 자리에서 멀수록 높다(rsh.ring_m 마다 한 등급). 러너를 따라 강해지지 않는다
 const tierAt = (ctx, x, y) => { const [sx, sy] = startPoint(ctx); return Math.min(ctx.C['cty.tiers'], 1 + Math.floor(len(x - sx, y - sy) / ctx.C['rsh.ring_m'])); };
-function spotsOf(ctx) {
+export function spotsOf(ctx) {
   if (ctx.cache.spots) return ctx.cache.spots;
   const R = reachable(ctx), B = ctx.city.buildings, out = {};
   for (const [x, y, nx, ny, b] of ctx.city.spots) if (B[b].area >= ctx.C['rsh.area_m2'] && R.at(x + nx * 3, y + ny * 3) && [2, 2.5, 3].every((d) => !ctx.city.prop(x + nx * d, y + ny * d))) (out[tierAt(ctx, x, y)] ||= []).push({ x, y, nx, ny, b });
@@ -25,7 +26,7 @@ function spotsOf(ctx) {
 export function lightDoors(s, ctx, not = -1) {
   if (!s.places) s.places = [];
   const [sx, sy] = startPoint(ctx), C = ctx.C;
-  for (let tier = 1; tier <= C['cty.tiers']; tier++) while (s.places.filter((p) => p.tier === tier).length < C['rsh.doors']) {
+  for (let tier = 1; tier <= C['cty.tiers']; tier++) while (s.places.filter((p) => p.kind === 'rush' && p.tier === tier).length < C['rsh.doors']) {
     const k = s.placeSeq = (s.placeSeq || 0) + 1;
     const can = (spotsOf(ctx)[tier] || []).filter((q) => s.places.every((p) => p.b !== q.b)), other = can.filter((q) => q.b !== not), all = other.length ? other : can, far = all.filter((q) => s.places.every((p) => len(p.x - q.x, p.y - q.y) >= C['rsh.gap_m'])), list = far.length ? far : all;
     if (!list.length) break;
@@ -60,13 +61,13 @@ export const RUSH_ROOM = { w: 40, h: 28, n: 64, pillars: [[-10, -6], [10, -6], [
   // 벽에 붙은 물건: [그림 이름, x, y, 높이, 돌린 90도 수, 막는 칸 x0, y0, x1, y1]. 그림(place.js)과 막는 자리가 어긋나지 않게 한 표를 같이 쓴다
   props: [['vending', -17, 13.4, 2, 3, -18, 13, -15, 14], ['vending', -15.7, 13.4, 2, 3], ['vending', 15.7, 13.4, 2, 3, 15, 13, 18, 14], ['vending', 17, 13.4, 2, 3],
     ['bench', -19.4, -8, 0.8, 0, -20, -9, -19, -7], ['bench', 19.4, 8, 0.8, 0, 19, 7, 20, 9], ['barrier', -15, -13.4, 0.9, 0, -16, -14, -14, -13], ['barrier', 14, -13.4, 0.9, 0, 13, -14, 15, -13], ['bags2', -19, 10, 0.9, 0, -20, 9, -18, 11]] };
-export function rushPlan(ctx) {
-  if (ctx.cache.rushPlan) return ctx.cache.rushPlan;
-  const { w, h, n, pillars, pillarR: r } = RUSH_ROOM, g = new Int32Array(n * n).fill(1), put = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[(y + n / 2) * n + x + n / 2] = v; };
+export const rushPlan = (ctx) => (ctx.cache.rushPlan ||= roomPlan(RUSH_ROOM));
+export function roomPlan(room) {             // 방 하나의 걸을 수 있는 땅과 거리 지도(폭주 방·보스 방)
+  const { w, h, n, pillars, pillarR: r } = room, g = new Int32Array(n * n).fill(1), put = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[(y + n / 2) * n + x + n / 2] = v; };
   put(-w / 2, -h / 2, w / 2, h / 2, 0); for (const [x, y] of pillars) put(x - r, y - r, x + r, y + r, 1);
-  for (const [, , , , , x0, y0, x1, y1] of RUSH_ROOM.props) if (x0 !== undefined) put(x0, y0, x1, y1, 1);
+  for (const [, , , , , x0, y0, x1, y1] of room.props) if (x0 !== undefined) put(x0, y0, x1, y1, 1);
   const land = makeLand(g, n, -n / 2, -n / 2), at = distMap(land, 0, 0);
-  return (ctx.cache.rushPlan = { cx: 0, cy: 0, w: n / 2, land, from: at, back: at, boss: [0, 0], front: [0, 0], homes: [], length: 0 });
+  return { cx: 0, cy: 0, w: n / 2, land, from: at, back: at, boss: [0, 0], front: [0, 0], homes: [], length: 0 };
 }
 
 // ───────── 한 판(RSH-01) ─────────
@@ -205,7 +206,7 @@ function endRush(s, ctx) {
   s.seals = sealTotal(s) + left.length; run.seals += left.length; run.phase = 'loot'; clearGroup(s, ctx, run.tier);
   s.cb.mobs = []; s.cb.shots = []; s.cb.tele = []; s.cb.areas = []; penReset(run); s.runner.st = { ...s.runner.st, wet: 0, shock: 0, stun: 0, off: 0, heat: 0, inf: 0 };
 }
-export const nearBox = (s, ctx) => isRush(s) && s.run.phase === 'loot' && !s.run.opened && len(RUSH_ROOM.box[0] - s.runner.x, RUSH_ROOM.box[1] - s.runner.y) <= ctx.C['fld.pick_r'];
+export const nearBox = (s, ctx) => inRoom(s) && s.run.phase === 'loot' && !s.run.opened && len(roomOf(s).box[0] - s.runner.x, roomOf(s).box[1] - s.runner.y) <= ctx.C['fld.pick_r'];
 // 보상 상자(RSH-05): 재화·재료, 장비는 운 보정과 함께. 이 문은 꺼지고 다른 건물에 켜진다
 export function openRushBox(s, ctx) {
   const C = ctx.C, run = s.run, p = s.places.find((q) => q.id === run.place), attr = run.attr || D.ATTRS[Math.floor(rng(s.seed, 'drop', run.rift, 'mat') * 4)];
@@ -215,7 +216,7 @@ export function openRushBox(s, ctx) {
   s.zones.z0.purify = Math.min(100, s.zones.z0.purify + C['rsh.purify']);
   s.best = Math.max(s.best || 0, run.seals); s.bests = { ...s.bests, [run.tier]: Math.max(s.bests?.[run.tier] || 0, run.seals) };
   if (run.tier >= s.openTier && s.openTier < C['cty.tiers']) s.openTier = run.tier + 1;
-  s.places = s.places.filter((q) => q !== p); lightDoors(s, ctx, p.b); rw.relit = s.places.some((q) => q.b === p.b); fillRoad(s, ctx);   // relit: 남은 건물이 없어 같은 건물에 다시 켜졌는지(CTY-08)
+  s.places = s.places.filter((q) => q !== p); lightDoors(s, ctx, p.b); rw.relit = s.places.some((q) => q.b === p.b); fillRoad(s, ctx); lightBoss(s, ctx);   // relit: 남은 건물이 없어 같은 건물에 다시 켜졌는지(CTY-08)
   run.opened = true; run.reward = rw; note(s, 'rushBox', rw);
 }
 

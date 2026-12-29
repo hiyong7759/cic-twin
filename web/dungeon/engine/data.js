@@ -40,10 +40,13 @@ export const ACT_UNIT_KEY = { '계열별 처치': '처치', '걷기': '걷기', 
 //   elite: 엘리트가 보스에서 떨어진 길이, front: 「보스 앞에서 다시」 자리가 보스에서 떨어진 길이
 export const RIFT_LAYOUT = { first: 0.2, last: 0.78, band: 0.06, detour: 24, elite: 15, front: 10 };
 // 싸움터 건물 이름(CTY-08)과 90초 폭주에서 30초마다 섞이는 몹(RSH-02). 처음은 가까이 오는 몹만, 뒤로 갈수록 쏘고 달려드는 몹이 섞인다
-export const PLACE_NAME = { rush: '90초 폭주' };
+export const PLACE_NAME = { rush: '90초 폭주', boss: '보스전' };
+// 보스 둘(BOS-01). 속성과 성질은 싸움과 첫 칩에 쓴다: 간판 용은 상가(네온 시장), 과열 용광로는 공장(기계 구역)의 것(RFT-06)
+export const BOSSES = { dragon: { name: '간판 용', attr: '전기', trait: '쇠 몸' }, furnace: { name: '과열 용광로', attr: '열', trait: '냉각 약함' } };
+export const BOSS_IDS = Object.keys(BOSSES);
 // 그 장소를 보는 시점(FLD-10): 'top' = 위에서(사방에서 많은 적이 몰려오는 곳), 'chase' = 뒤따라가기(그 밖). 건물에 들어갔다고 바뀌는 것이 아니라 장소의 컨셉으로 정한다
 // (사용자 2026-12-23 "컨셉에 따라서 바뀌는 게 어떨까 … 많이 잡아야 되는 그런 장소에서는 탑뷰로 바뀌고, 아닌 곳에서는 굳이 바뀔 필요 없지 않나?"). 새 장소를 만들면 여기에 적는다
-export const PLACE_VIEW = { rush: 'top' };
+export const PLACE_VIEW = { rush: 'top', boss: 'top' };
 export const viewOf = (s) => (s?.mode === 'field' ? 'chase' : PLACE_VIEW[s?.run?.kind] || 'top');
 export const RUSH_MIX = [{ 무리: 0.6, 추격: 0.4 }, { 무리: 0.42, 추격: 0.3, 원거리: 0.28 }, { 무리: 0.36, 추격: 0.24, 원거리: 0.2, 돌진: 0.2 }];   // 한 떼가 어떤 몹인지의 몫(한 떼는 모두 같은 몹)
 // 몹 연구 2단계 「습성 한 줄」(KNW-06)
