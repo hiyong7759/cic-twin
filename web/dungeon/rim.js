@@ -32,10 +32,11 @@ export function addRim(root, { color = SIDE.foe, px = 2.5, size = 0.03, shared =
 function rimGeometry(list) {
   const key = list[0].geometry; if (cache.has(key)) return cache.get(key);
   const P = [], SI = [], SW = [], F = [], at = new Map();
+  // 자리가 같아도 붙은 뼈가 다르면 따로 둔다. 하나로 묶으면 맞아서 부품이 떨어질 때(wound.js) 윤곽선만 길게 늘어난다
   for (const { geometry: g } of list) {
     const p = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, id = new Int32Array(p.count);
     for (let i = 0; i < p.count; i++) {
-      const k = `${Math.round(p.getX(i) * 5000)},${Math.round(p.getY(i) * 5000)},${Math.round(p.getZ(i) * 5000)}`; let j = at.get(k);
+      const k = `${si.getX(i)},${Math.round(p.getX(i) * 5000)},${Math.round(p.getY(i) * 5000)},${Math.round(p.getZ(i) * 5000)}`; let j = at.get(k);
       if (j === undefined) { j = P.length / 3; at.set(k, j); P.push(p.getX(i), p.getY(i), p.getZ(i)); SI.push(si.getX(i), si.getY(i), si.getZ(i), si.getW(i)); SW.push(sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)); }
       id[i] = j;
     }

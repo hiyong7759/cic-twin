@@ -147,7 +147,7 @@ def g_letter():
     for n, (b, dy, *_) in TP.items(): q.part("p" + n, "o" + n, (0, y + dy, 0), b)
     q.part("tail", "mid", (0, y - .55, 0), 3)
     m = q.model(hz=4.2, soft={"tail": 2.4, "a": 3.2, "b": 3.0}, sway=.45)
-    heart(m, "mid", (0, y, .02), .15); letter(m, "mid", (0, y, -.16), 1.15, (1, 0, 0), 0, thick=1.15); shards(m, "mid", (0, y, -.10), 7, .26, .26, .055)
+    heart(m, "mid", (0, y, .02), .15); heart(m, "mid", (0, y, -.36), .15); letter(m, "mid", (0, y, -.16), 1.15, (1, 0, 0), 0, thick=1.15); shards(m, "mid", (0, y, -.10), 7, .26, .26, .055)
     m.sweep([(0, y - .62, -.16), (0, y - .5, -.16), (0, y + .5, -.16), (0, y + .62, -.16)], [(.02, .02), (.05, .05), (.05, .05), (.02, .02)], "toon", "mid", 6, col="steel", flat=True, caps=True, line=.007)
     for n, b, dy, R, cnt, h, k in TI:
         o = "o" + n; Y = y + dy; m.ring((0, Y - h * .5, 0), R * .93, .014 + .003 * k, o, "hot" if k % 2 else "tube", N=44, n=5, arc=(.04, .70), grad=.6); m.ring((0, Y - h * .5 - .05, 0), R * .96, .008, o, N=40, n=4, arc=(.16, .97), grad=1)
@@ -215,7 +215,7 @@ def g_lantern():
     for i in range(8): a = TAU * i / 8; H.append((f"j{i}", "wide", 5, (2.15 * sin(a), -.40 - .10 * (i % 2), 2.15 * cos(a)), .31))
     for n, p, b, d, R in H: q.part(n, p, A(*q.at(p)) + A(d[0], -.02, d[2]), b)
     m = q.model(hz=2.8, z=.34, soft={"h": 1.9, "i": 1.7, "j": 1.5, "hoop": 2.6, "wide": 2.2}, sway=.60)
-    lamp(m, "mid", (0, y, 0), .60, .52, tas=.75); m.sweep([(0, y, .42), (0, y, .60)], [(.30, .30), (.26, .26)], "toon", "mid", 8, (1, 0, 0), col="frame", flat=True, caps=True, line=.010); heart(m, "mid", (0, y, .64), .15); shards(m, "mid", (0, y + .62, 0), 5, .12, .30, .05, (.5, 1.3)); m.tube([(0, y + .60, 0), (.03, y + .80, .02), (-.05, y + 1.02, -.03)], .022, "mid", "toon", N=5, n=6, col="inner")
+    lamp(m, "mid", (0, y, 0), .60, .52, tas=.75); m.sweep([(0, y, .42), (0, y, .60)], [(.30, .30), (.26, .26)], "toon", "mid", 8, (1, 0, 0), col="frame", flat=True, caps=True, line=.010); heart(m, "mid", (0, y, .64), .15); heart(m, "mid", (0, y, -.64), .15); shards(m, "mid", (0, y + .62, 0), 5, .12, .30, .05, (.5, 1.3)); m.tube([(0, y + .60, 0), (.03, y + .80, .02), (-.05, y + 1.02, -.03)], .022, "mid", "toon", N=5, n=6, col="inner")
     for n, a_, b_, w in (("beam", (-1.23, .06, -.55), (1.20, -.05, .54), .15), ("cross", (1.07, -.03, -.75), (-1.07, .05, .75), .13)):
         o = A(*q.at(n)); a_, b_ = o + A(*a_), o + A(*b_); m.bar(a_, b_, w, w * .9, "frame", n, line=.010); d = nrm(b_ - a_)
         for e, s in ((a_, -1), (b_, 1)): m.spike(e, d * s + A(0, .25, 0), .34, .075, n); m.spike(e, d * s * .6 - A(0, .5, 0), .22, .06, n)
@@ -252,7 +252,7 @@ def g_lantern():
         for b, (dy, w, f) in HP.items(): u = k(b); x = (1 - u) + u * w * wide; d[b] = dict(r=[("y", WAY[b] * spin)], m=(0, (dy + lift) * u, 0), s=x)
         for b in ("hoop", "wide"): d[b + "c"] = dict(d[b], s=A(1, 0, 1) * d[b]["s"] + A(0, (1 - k(b)) + k(b) * HP[b][2], 0))
         for h, b in HB.items(): d[h] = dict(r=[((D[h][2], 0, -D[h][0]), -sag)], s=1 / d[b]["s"])
-        u = k("mid"); d["mid"] = dict(m=(0, (-.55 + lift) * u, 0)); d["roof"] = dict(m=(0, (-1.0 + lift) * u, 0), s=A(1 + .45 * u, 1 - .25 * u, 1 + .45 * u)); d["top"] = dict(m=(0, (-1.0 + lift) * u, 0), s=1 - .38 * u)
+        u = k("mid"); d["mid"] = dict(m=(0, (-.55 + lift) * u, 0)); d["roof"] = dict(m=(0, (-1.0 + lift) * u, 0), s=A(1 - .48 * u, 1 - .25 * u, 1 - .48 * u)); d["top"] = dict(m=(0, (-1.0 + lift) * u, 0), s=1 - .38 * u)
         return d
 
     def alt(n, t):
@@ -435,7 +435,7 @@ def g_box():
     for n, b, d, *_ in SH: q.part("t" + n, "root", A(0, y, 0) + A(*d), b, None, up)
     q.part("top", "root", (.1, y + 2.38, 0), 5); q.part("cord", "root", (0, y - .3, -.5), 3, None, up)
     m = q.model(hz=4.6, z=.50, soft={"s": 3.0, "t": 3.0, "cord": 1.8, "top": 3.0}, sway=.30)
-    crate(m, "mid", (0, y, 0), (.98, .98, .94), 0, 0, 0, hurt=2); m.sweep([(0, y, .40), (0, y, .56)], [(.33, .33), (.29, .29)], "toon", "mid", 8, (1, 0, 0), col="frame", flat=True, caps=True, line=.010); heart(m, "mid", (0, y, .60), .15); shards(m, "mid", (0, y, .50), 6, .26, .20, .05, (-.2, .4))
+    crate(m, "mid", (0, y, 0), (.98, .98, .94), 0, 0, 0, hurt=2); m.sweep([(0, y, .40), (0, y, .56)], [(.33, .33), (.29, .29)], "toon", "mid", 8, (1, 0, 0), col="frame", flat=True, caps=True, line=.010); heart(m, "mid", (0, y, .60), .15); m.sweep([(0, y, -.40), (0, y, -.56)], [(.33, .33), (.29, .29)], "toon", "mid", 8, (1, 0, 0), col="frame", flat=True, caps=True, line=.010); heart(m, "mid", (0, y, -.60), .15); shards(m, "mid", (0, y, .50), 6, .26, .20, .05, (-.2, .4))
     for n, b, d, s, ry, rz, k in BX: crate(m, n, A(0, y, 0) + A(*d), s, ry, rz, k, hurt=2)
     for n, b, d, s, k in SL: g = 1 if d[0] > 0 else -1; c = A(0, y, 0) + A(*d); crate(m, "s" + n, c, s, g * -.12, g * .04, k, hurt=2); [m.spike(c + A(g * s[0] * .1, -s[1] * .5, z * s[2] * .3), (g * .1, -1, z * .3 + .15), s[1] * .26, s[0] * .20, "s" + n) for z in (1, 0, -1)]
     for n, b, d, s, k in SH: g = 1 if d[0] > 0 else -1; crate(m, "t" + n, A(0, y, 0) + A(*d), s, g * .3, g * -.10, k, hurt=2)
