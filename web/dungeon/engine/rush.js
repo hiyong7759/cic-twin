@@ -8,6 +8,7 @@ import * as D from './data.js';
 import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 import { stageOf } from './stage.js';
 import { lightBoss, inRoom, roomOf } from './boss.js';
+import { edgeReset } from './edge.js';
 import { penTick, penReset, penPick } from './pen.js';
 import { MOVES, movesOpen, nextMove, packMove, clawAt, pounceAt, shootAt, aimRays, chargeAt, stompAt, bigAt, windupTick, dashTick } from './moves.js';
 
@@ -81,7 +82,7 @@ export function startRush(s, ctx, p) {
 }
 export function restartRush(s, ctx) {        // 바로 다시: 이 판의 봉인 수와 키운 스킬만 처음으로. 숙련·행동 기록은 그대로(RSH-05)
   s.ground = s.ground.filter((d) => d.where !== 'rift');
-  Object.assign(s.run, { phase: 'fight', time: 0, due: ctx.C['rsh.first'], born: 0, packs: 0, gate: -1, at: [0, 0], v: [0, 0], seals: 0, grown: {}, cards: null, trail: 0, opened: false, startT: s.t, atBoss: false }); penReset(s.run);
+  Object.assign(s.run, { phase: 'fight', time: 0, due: ctx.C['rsh.first'], born: 0, packs: 0, gate: -1, at: [0, 0], v: [0, 0], seals: 0, grown: {}, cards: null, trail: 0, opened: false, startT: s.t, atBoss: false }); penReset(s.run); edgeReset(s);
   standUp(s, ctx, 0, 0);
 }
 export const rushLeft = (s, ctx) => Math.max(0, ctx.C['rsh.time_s'] - s.run.time * ctx.dt);

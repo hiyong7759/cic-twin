@@ -29,7 +29,7 @@ DOCS = [("README.md", "입구 · 공통 원칙"), ("decisions.md", "결정 · �
         ("links.md", "연계 표"), ("engine.md", "엔진"), ("research.md", "선례 조사"), ("worldview.md", "세계관 초안"), ("story-draft.md", "서사 초안"), ("skills-draft.md", "스킬 갈래 초안"), ("party-draft.md", "서브 캐릭터 초안")]
 OWNER = {"DG": "README.md", "DGE": "engine.md"}
 EXT = {"지도 자료": ("MAP", "지도 자료")}
-ORDER = ["CTY", "FLD", "RSH", "BOS", "RFT", "CBT", "KNW", "SKL", "GER"]  # 연계도에서 선이 덜 꼬이는 순서
+ORDER = ["CTY", "FLD", "RSH", "EDG", "BOS", "RFT", "CBT", "KNW", "SKL", "GER"]  # 연계도에서 선이 덜 꼬이는 순서
 ERR = []
 
 # 전체 그림에 쓰는 요약. 글은 짧게, 근거는 규칙 번호로만 단다(번호는 검사한다).

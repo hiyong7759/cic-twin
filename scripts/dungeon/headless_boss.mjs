@@ -7,7 +7,7 @@ import { fitOf, fitRatio } from '../../web/dungeon/engine/rush.js';
 import { bossOf, bossEdge, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
 import { BOSSES, BOSS_IDS } from '../../web/dungeon/engine/data.js';
 import { len } from '../../web/dungeon/engine/core.js';
-import { dodge } from './dodge.mjs';
+import { dodge, press } from './dodge.mjs';
 import { BUILDS, dress } from './builds.mjs';
 const J = (f) => JSON.parse(fs.readFileSync(new URL('../../web/dungeon/data/' + f, import.meta.url)));
 const coef = J('coef.json'); for (const a of process.argv.slice(3)) { const [k, v] = a.split('='); if (!(k in coef)) throw new Error('없는 계수 ' + k); coef[k] = JSON.parse(v); }
@@ -21,18 +21,18 @@ function hand(s, how) {
   else { const e = bossEdge(s, ctx); if (e) { if (Math.abs(R.x) > BOSS_ROOM.w / 2 - e - 0.6) x = -Math.sign(R.x) * 1.4; if (Math.abs(R.y) > BOSS_ROOM.h / 2 - e - 0.6) y = -Math.sign(R.y) * 1.4; } const w = dodge(s, ctx, how.react, how.miss); if (w) [x, y] = w; }
   const id = s.run.phase === 'go' ? null : s.equipped.find((q) => !(R.cds[q] > 0) && R.mp >= ctx.skills[q]['마나'] && d < 9) || '기본 공격';
   const inp = { x, y, ax: near.x, ay: near.y, auto: true, cast: id }; if (R.hp < maxHp(s, ctx) * 0.4 && R.flasks[0] >= 1 && !R.heal.length) inp.flask = 0;
-  return inp;
+  return press(s, ctx, how.edge, inp);
 }
 export function run(seed, tier, build, boss, how) {
   let s = structuredClone(step(newGame(seed, ctx), { t: 'pickArm', family: process.env.FAM || '날' }, ctx)); dress(s, ctx, build);
-  const fit = `${fitOf(s, ctx, tier)}(${fitRatio(s, ctx, tier).toFixed(2)})`; s = step(s, { t: 'quick', tier, boss }, ctx); let left = 1;
-  while (s.run.phase !== 'loot' && !s.run.dead && s.run.time < LIMIT) { s = advance(s, [hand(s, how)], ctx); const m = bossOf(s); if (m) left = Math.max(0, m.hp / m.max); }
-  return { fit, live: s.run.phase === 'loot', t: s.run.time * ctx.dt, left, took: Object.values(s.run.took || {}).reduce((a, b) => a + b, 0) / maxHp(s, ctx) * 100, by: s.run.dead ? s.lastHit?.src : '' };
+  const fit = `${fitOf(s, ctx, tier)}(${fitRatio(s, ctx, tier).toFixed(2)})`; s = step(s, { t: 'quick', tier, boss }, ctx); let left = 1, overs = 0;
+  while (s.run.phase !== 'loot' && !s.run.dead && s.run.time < LIMIT) { s = advance(s, [hand(s, how)], ctx); overs += s.fx.some((f) => f.k === 'overload'); const m = bossOf(s); if (m) left = Math.max(0, m.hp / m.max); }
+  return { fit, live: s.run.phase === 'loot', t: s.run.time * ctx.dt, left, took: Object.values(s.run.took || {}).reduce((a, b) => a + b, 0) / maxHp(s, ctx) * 100, by: s.run.dead ? s.lastHit?.src : '', edges: s.run.edges, overs };
 }
-const avg = (l, f) => (l.length ? Math.round(l.reduce((p, q) => p + f(q), 0) / l.length) : '-'), EYE = { react: 0.45, miss: 0.35 };
-console.log('보스 | 성장 | 등급 | 이름표 | 이김(보고 피함/서서) | 이긴 초 | 진 초 · 남은 보스 체력% | 맞은 피해% | 쓰러뜨린 것');
+const avg = (l, f) => (l.length ? Math.round(l.reduce((p, q) => p + f(q), 0) / l.length) : '-'), EYE = { react: 0.45, miss: 0.35, edge: +(process.env.EDGE || 0.4) };   // EDGE = 간발로 구르는 몫(기본 0.4)
+console.log('보스 | 성장 | 등급 | 이름표 | 이김(보고 피함/서서) | 이긴 초 | 진 초 · 남은 보스 체력% | 맞은 피해% | 간발·과부하 | 쓰러뜨린 것');
 for (const b of BOSS_IDS) if (!process.env.ONLY || process.env.ONLY === b) for (const [i, bd] of NAMES.entries()) for (let t = 1; t <= 5; t++) {
   if (process.env.TIER && +process.env.TIER !== t) continue; if (!process.env.ALL && Math.min(i, 4) + 1 !== t) continue;
   const g = Array.from({ length: N }, (_, k) => run('r' + k, t, bd, b, EYE)), w = Array.from({ length: N }, (_, k) => run('r' + k, t, bd, b, { stand: true })), live = g.filter((r) => r.live), dead = g.filter((r) => !r.live);
-  console.log(`${BOSSES[b].name} | ${bd} | ${t} | ${g[0].fit} | ${Math.round(live.length / N * 100)}% / ${Math.round(w.filter((r) => r.live).length / N * 100)}% | ${avg(live, (r) => r.t)} | ${avg(dead, (r) => r.t)} · ${avg(dead, (r) => r.left * 100)} | ${avg(g, (r) => r.took)} | ${[...new Set(dead.map((r) => r.by))].join('·')}`);
+  console.log(`${BOSSES[b].name} | ${bd} | ${t} | ${g[0].fit} | ${Math.round(live.length / N * 100)}% / ${Math.round(w.filter((r) => r.live).length / N * 100)}% | ${avg(live, (r) => r.t)} | ${avg(dead, (r) => r.t)} · ${avg(dead, (r) => r.left * 100)} | ${avg(g, (r) => r.took)} | ${avg(g, (r) => r.edges)}·${avg(g, (r) => r.overs)} | ${[...new Set(dead.map((r) => r.by))].join('·')}`);
 }

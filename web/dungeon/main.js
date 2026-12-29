@@ -245,8 +245,9 @@ function draw(now) {
     const inputs = [];
     while (acc >= T && n < 5) { acc -= T; n++; inputs.push(curInput(n === 1)); }
     if (n) {
-      prevPos = snapshot(state);
+      prevPos = snapshot(state); if (!slowOn()) worldPrev = prevPos;
       state = advance(state, inputs, ctx);
+      if (slowOn()) { if ((state.run.beat - 1) % ctx.C['edg.slow_rate'] < n) worldPrev = prevPos; const q = new Map(worldPrev); q.set('runner', prevPos.get('runner')); prevPos = q; }
       handleFx(state.fx); { const R = state.runner, f = state.mode === 'rift'; hear(state, { inside: f, run: R.moving > ctx.C['fld.walk_speed'] * 0.65, low: f && !state.run.dead && state.run.phase === 'fight' && R.hp < maxHp(state, ctx) * 0.3, quiet: !!state.run?.dead }); }
       renderHud(false);
       if (now > saveAt) { saveAt = now + 5000; writeSave(state); }
@@ -254,6 +255,7 @@ function draw(now) {
   }
   curtain(); if (opt.fps) fpsStep(now);
   if (!state && stage.show) { view.chase.on = true; if (!document.body.classList.contains('calm')) view.chase.yaw += dt * 0.045; view.render(stage.show, null, ctx, 1, dt); return; }
+  { const on = slowOn(), k = on && ctx.C['edg.slow_rate']; view.worldA = on ? ((state.run.beat - 1) % k + Math.min(1, acc / ctx.dt)) / k : null; document.body.classList.toggle('slowmo', on); }
   view.render(state, prevPos, ctx, Math.min(1, acc / ctx.dt), paused && !still ? 0 : dt, hoverMob()); talkStep(dt);   // 멈춘 동안은 효과·흔들림도 그 자리에. 이어 할 때(still)는 시점이 제자리를 잡게 둔다
 }
 // 사진 찍기(CBT-10): 화면의 글과 표시를 모두 감추고 돌아다니며, 원하면 그림 파일로 내려받는다. 게임은 멈추지 않는다
@@ -270,6 +272,7 @@ let placeKey = '';
 function curtain() { const k = !state ? 'title' : state.mode + (state.run?.place ?? state.run?.rift ?? ''); if (k === placeKey) return; const first = !placeKey; placeKey = k; if (first) return; const f = $('#fade'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 const fps = { n: 0, t: 0 }; function fpsStep(now) { fps.n++; if (now - fps.t < 500) return; $('#fps').textContent = `초당 ${Math.round((fps.n * 1000) / (now - fps.t))}장`; fps.n = 0; fps.t = now; }
 let savedT = 0; const SAVE_AT = ['pickArm', 'box', 'leave', 'quick', 'travel']; function savedMark() { const e = $('#saved'); e.classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => e.classList.remove('on'), 1400); }
+let worldPrev = new Map(); const slowOn = () => !!state && inRoom(state) && state.run.slow > 0 && state.run.phase === 'fight';   // 간발의 회피로 세상이 느려진 동안: 몹은 여러 틱에 걸쳐 한 걸음을 고르게 옮긴다
 function snapshot(s) {
   const m = new Map(); if (!s?.runner) return m;
   const rift = s.mode === 'rift';
@@ -282,7 +285,7 @@ const WALK = 0.28;   // 걷기 = 달리기의 몇 배(6 m/s → 1.7 m/s, 걷는 
 const typing = () => !$('#center').hidden && $('#center').dataset.kind === 'start';
 // 조금 일찍 누른 것도 받아 준다: 구르는 중에 누른 구르기, 톡 누르고 뗀 스킬은 0.25초 안에 할 수 있게 되면 나간다(누름이 씹힌 느낌이 없게)
 const EARLY = 5; const tap = { k: null, t: -99 };   // 0.25초(틱 다섯). 게임 시간으로 재야 화면이 느린 컴퓨터에서도 누른 것을 놓치지 않는다
-const cannot = (R) => R.roll > 0 || R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
+let pendBurst = false; const cannot = (R) => R.roll > 0 || inRoom(state) && R.rest > 0 || R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
 function curInput(first) {
   let x = 0, y = 0;
   if (keys.has(bind.left) || keys.has('ArrowLeft')) x -= 1; if (keys.has(bind.right) || keys.has('ArrowRight')) x += 1;
@@ -294,6 +297,7 @@ function curInput(first) {
   const now = state.t, k = held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null, auto: inRoom(state), stick: pad.aiming && pad.stick };   // 폭주에서는 기본 공격이 저절로 나가고 스킬은 몰린 쪽을 스스로 겨눈다(CBT-01). 오른쪽 스틱을 기울이면 그쪽
   if (first) { if (pendDodge !== false && !cannot(state.runner)) { inp.dodge = true; pendDodge = false; SFX.roll(); } else if (pendDodge !== false && now - pendDodge > EARLY) pendDodge = false;  if (pendFlask !== null) inp.flask = pendFlask; pendFlask = null; }
+  if (first && pendBurst) { inp.burst = true; pendBurst = false; }
   return inp;
 }
 // 칸 번호 → 스킬. 0 = 기본 공격, 1.. = 장착 순서(SKL-09). 장착 칸 수(skl.slots)를 넘는 칸은 잠김
@@ -361,6 +365,7 @@ function tryPick(d) {
 function pickKey() {
   if (!state?.runner || state.run?.dead || state.run?.phase === 'pick') return;
   if (boxOpen() && $('#center').dataset.kind === 'clear') { if (early() || show.skip()) return; if (!rushOut() || leftOver().length) return closeCenter(); }   // 상자를 열던 F 연타가 보상을 보기 전에 도시로 나가 버리지 않게(early). 다 본 뒤에는 한 번에 나가고, 남은 것이 있으면 창만 닫는다
+  if (inRoom(state) && state.run.phase === 'fight' && state.run.rage >= 100) { pendBurst = true; return; }   // 가득 찬 과부하가 줍기보다 먼저다(EDG-02)
   const R = state.runner, aimed = groundItemAt(true);
   if (aimed && Math.hypot(aimed.x - R.x, aimed.y - R.y) <= ctx.C['fld.pick_r']) return tryPick(aimed);
   const near = lootList()[0]; pickT = performance.now() + 350;
@@ -803,6 +808,13 @@ function handleFx(fx) {
       case 'rushGrow': SFX.grow(); if (f.hand > f.was) setTimeout(() => SFX.warm(f.hand), 420); hudKey = ''; grewAt = performance.now(); grewId = f.id; finN = 0; banner(`${f.id} ${f.stage}단계`, `${growSaid(f.how)} · ${stageSay(f.id, f.stage)}${f.id !== '기본 공격' && f.hand > f.was ? ` · 기본 공격 ${f.hand}단계: ${stageSay('기본 공격', f.hand)}` : ''}`, true, 'grew'); log(`${f.id} ${f.stage}단계 — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
+      case 'edge': SFX.dodge(); SFX.penBurst({ x: f.x, y: f.y, n: Math.min(5, 2 + f.n) }); rumble(0.7, 0.9, 260); num(f.x, f.y, f.n ? '간발! 반격' : '간발!', '#ffffff', false, 'edge'); break;   // 간발의 회피(EDG-01)
+      case 'rageFull': SFX.grow(); rumble(0.2, 0.6, 200); break;
+      case 'overload': SFX.ult(null, armAttr(state)); SFX.burst(2); rumble(1, 1, 500); banner('과부하', '', true, 'over'); break;
+      case 'overEnd': SFX.ui(); break;
+      case 'bossOpen': SFX.weak(f); num(f.x, f.y, '빈틈! 몰아쳐라', '#ffe14a', false, 'edge'); break;   // 몰아친 뒤 지침(BOS-06)
+      case 'shift': { const b = BOSSES[f.boss], T = b.turn[f.phase - 2]; SFX.boss(); SFX.charge(); rumble(0.8, 0.6, 900); banner(T[0], `${b.name} ${f.phase}단계 — ${T[1]}`, false, 'shift'); log(`${b.name} ${f.phase}단계`, 'mag'); break; }   // 변신(BOS-07)
+      case 'shiftEnd': SFX.burst(2); SFX.land(); rumble(1, 1, 400); break;
       case 'phase3': SFX.elite(); toast('보스 3단계 — 작고 빨라졌다', 'mag'); break;
       case 'phase2': SFX.elite(); toast(isBoss(state) && state.run.boss === 'furnace' ? '보스 2단계 — 공장이 되어 제자리에 선다. 바깥쪽 바닥이 달아오른다' : `보스 2단계${f.pat ? ' — ' + f.pat + ' 더함' : ''}`, 'mag'); break;
       case 'dodge': SFX.dodge(); num(state.runner.x, state.runner.y, '피함'); break;
@@ -887,6 +899,7 @@ function coachTick() {
   box.classList.toggle('wait', !$('#center').hidden || !!view.bigMap);   // 빈 값을 넘기면 켜졌다 꺼졌다 한다(큰 지도를 열기 전까지 카드가 깜빡였다)
   if (!opt.coach || busy || !box.hidden || now < coach.next || now - coach.t < 300) return; coach.t = now;
   const s = state, R = s.runner, fight = s.mode === 'rift', want = {
+    edge: fight && inRoom(s) && s.run.time * ctx.dt > 12 && s.cb.tele.length > 0, over: fight && s.run.rage >= 100,
     move: !fight, look: !fight && looking(), low: fight && !s.run.dead && R.hp < maxHp(s, ctx) * 0.5 && R.flasks?.[0] > 0, tele: fight && s.cb.tele.length > 0, mana: fight && R.mp < maxMp(s, ctx) * 0.25 && R.flasks?.[1] > 0,
     fight, pen: fight && penHas(s, PEN_ROOT) && s.run.phase === 'fight' && (s.run.line?.length || 0) > 8, state: fight && (R.st.wet > 0 || R.st.heat > 0 || R.st.inf > 0 || R.st.shock > 0), drop: (s.ground || []).some((d) => d.kind === 'item' && (d.where || 'field') === s.mode && Math.hypot(d.x - R.x, d.y - R.y) < 9), door: !fight && !!doorHere(), city: !fight, better: !fight && betterSet().length > 0, merge: !fight && mergeSets().length > 0,
     chip: !fight && state.chips.length > 0 && !['arm', 'skin', 'nerve'].some((k) => state.gear[k]?.chips?.length) };
@@ -1035,7 +1048,7 @@ function renderHud(force) {
     const rr = nearGate(state, R.x, R.y), L = gatesOf(state);
     fill(ob, el('div', { class: 'h' }, 'NEON-V 구역 · 안전지대'), view.mark ? el('div', {}, `찍은 곳 ${wayM(view.mark, R)} m`) : rr ? el('div', {}, `${gateName(rr)} ${wayM(rr, R)} m`) : null, el('div', { class: 's' }, `불 켜진 문 ${L.length} · 찾은 문 ${L.filter((r) => r.found).length}`), canQuick() ? el('div', { class: 's quick' }, '바로 입장 ', keyEl('quick')) : null, ...pinRows());
   }
-  $('#skillBar').classList.toggle('safe', state.mode === 'field');   // 도시에서는 스킬 칸을 흐리게(쓸 수 없음, FLD-01)
+  rageHud(); $('#skillBar').classList.toggle('safe', state.mode === 'field');   // 도시에서는 스킬 칸을 흐리게(쓸 수 없음, FLD-01)
   // 균열 입구에 서면 등급 고르기(RFT-03), 균열 안 입구에서는 나가기(RFT-05)
   const near = gateHere(), out = exitHere(), door = doorHere(), pk = '{pick}', tap = dev.pad ? '' : '누르거나 ';
   if ((!near && $('#center').dataset.kind === 'rift') || (!out && $('#center').dataset.kind === 'exit')) closeCenter();
@@ -1101,6 +1114,12 @@ const grownText = () => Object.entries(state.run.grown).map(([id, g]) => `${id} 
 // 힘 단계 칸 다섯. next = 고르면 켜질 칸이 깜빡인다
 const stagePips = (st, next) => el('span', { class: 'pips' }, Array.from({ length: STAGES }, (_, k) => el('i', { class: k < st ? 'has' : next && k === st ? 'new' : '' })));
 // 맞은 까닭(RSH-10): 체력 구슬 위에 「누구에게 얼마」를 두 줄까지. 사용자 2026-12-24 "피가 왜 다는지 잘 모르겠고 안 보여. 내가 맞는 건지도"
+// 과부하 게이지(EDG-02): 싸우는 동안 아래 가운데에. 차면 누를 단추가 커지고, 쓰는 동안은 남은 시간이 줄어든다
+function rageHud() {
+  const box = $('#rage'), run = state.run, on = inRoom(state) && !run.dead && (run.phase === 'fight' || run.phase === 'pick'); if (box.hidden === on) box.hidden = !on; if (!on) return;
+  const hot = run.over > 0, full = !hot && run.rage >= 100, v = hot ? run.over * ctx.dt / ctx.C['edg.over_s'] * 100 : run.rage || 0, key = `${Math.round(v)}${hot}${full}${dev.pad}`; if (box.dataset.k === key) return; box.dataset.k = key;
+  box.className = hot ? 'hot' : full ? 'full' : ''; box.querySelector('i').style.width = v + '%'; box.querySelector('b').replaceChildren(...(full ? [keyEl('pick'), ' 과부하'] : ['과부하']));
+}
 const HIT_SAID = { 무리: '무리에게 물림', 추격: '추격이 덮침', '날아온 탄': '날아온 탄에 맞음', 돌진: '돌진에 받힘', '위험한 바닥': '위험한 바닥을 밟음',
   '떼로 달리기': '무리가 떼로 달려듦', 조여들기: '무리가 조여듦', '되돌아 덮치기': '추격이 되돌아 덮침', 할퀴기: '추격이 할큄', '따라 떨구기': '떨어진 것에 맞음', '튕겨 달리기': '튕겨 온 돌진에 받힘', '발 구르기': '돌진의 발 구르기', 내려치기: '엘리트가 내려침', '안팎 치기': '엘리트의 안팎 치기', '십자 치기': '엘리트의 십자 치기' };   // 공격 이름(RSH-11)이 있으면 그것부터
 function lost(text, v) {

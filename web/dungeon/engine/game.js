@@ -12,6 +12,8 @@ import { isRush, rushMob, lightDoors, atDoor, walkIn, doorFront, rushPlan, start
 import { isBoss, inRoom, roomOf, bossPlan, startBossRun, restartBoss, bossRunTick, openBossBox, lightBoss, quickBoss } from './boss.js';
 import { penShare } from './pen.js';
 import { stageOf, stageSize, echoes, finEvery, finSize } from './stage.js';
+import { tryEdge, overload, worldTurn, edgeTick, over, gain } from './edge.js';
+import { bossAct, bossFloor } from './bossmoves.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
@@ -648,7 +650,8 @@ function tick(s, stick, ctx) {
   const frozen = R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
   if (frozen) { sx = 0; sy = 0; }
   // 구르기(Space): 움직이는 쪽(없으면 조준 쪽)으로 cbt.roll_m. 구르는 동안 맞지 않는다
-  if (manual && stick.dodge && R.roll <= 0 && !frozen) {
+  if (manual && stick.dodge && R.roll <= 0 && !frozen && !(inRoom(s) && R.rest > 0)) {
+    if (inRoom(s)) { R.rest = sec(ctx, C['cbt.roll_s'] + C['edg.rest_s']); tryEdge(s, ctx); }   // 맞기 직전이면 간발의 회피(EDG-01)
     let dx = sx, dy = sy;
     if (len(dx, dy) < 0.05) { dx = stick.ax - R.x; dy = stick.ay - R.y; }
     if (len(dx, dy) < 1e-6) { dx = R.fx; dy = R.fy; }
@@ -670,7 +673,7 @@ function tick(s, stick, ctx) {
   for (const h of R.heal) { if (h.k === 0) R.hp = Math.min(maxHp(s, ctx), R.hp + h.per); else R.mp = Math.min(maxMp(s, ctx), R.mp + h.per); h.t--; }
   R.heal = R.heal.filter((h) => h.t > 0);
   R.mp = Math.min(maxMp(s, ctx), R.mp + C['cbt.mana_regen'] * dt);
-  const sp = C['fld.walk_speed'] * dt * (1 + growBonus(s, ctx, '걷기') + jobStat(s, ctx, '이동'));   // 걷기 보상(SKL-15), 직업 지속 능력(SKL-14)
+  const sp = C['fld.walk_speed'] * dt * (1 + growBonus(s, ctx, '걷기') + jobStat(s, ctx, '이동')) * (over(s) ? C['edg.over_speed'] : 1);   // 걷기 보상(SKL-15), 직업 지속 능력(SKL-14)
   const ox = R.x, oy = R.y;
   if (R.iframe > 0) R.iframe--;
   if (R.safe > 0) R.safe--;
@@ -691,22 +694,22 @@ function tick(s, stick, ctx) {
     return;
   }
   if (moved > 0) addAct(s, ctx, '걷기', moved);   // 걷기 행동 수치는 균열 안에서만(SKL-02)
-  if (isRush(s)) rushTick(s, ctx, moved); else if (isBoss(s)) bossRunTick(s, ctx); else riftTick(s, ctx);
+  const world = !inRoom(s) || (edgeTick(s), worldTurn(s, ctx, R.x - ox, R.y - oy));   // 간발의 회피로 느려진 동안 몹·탄·예고·남은 시간은 드물게만 움직인다(EDG-01)
+  if (!world) ; else if (isRush(s)) rushTick(s, ctx, moved); else if (isBoss(s)) bossRunTick(s, ctx); else riftTick(s, ctx);
   if (s.run.phase === 'pick') return;
   // 3) 몹 움직임과 공격
   const all = mobsOf(s);
-  for (const m of all) mobTick(s, ctx, m);
-  separate(s, ctx, all);
+  if (world) { for (const m of all) mobTick(s, ctx, m); separate(s, ctx, all); }
+  if (manual && stick.burst) overload(s, ctx);   // 과부하(EDG-02)
   // 4) 러너 공격(CBT-01): 기본 공격은 저절로 가장 가까운 적에게, 스킬은 누르는 동안. 화면 없는 실행기는 모두 자동
   const calm = isBoss(s) && s.run.phase === 'go';   // 기다리는 보스를 저절로 때려 깨우지 않는다(BOS-02)
   if (manual) { manualFire(s, ctx, all, stick); if (stick.auto && stick.cast !== '기본 공격' && !calm) autoBasic(s, ctx, all); } else if (!calm) autoFire(s, ctx, all);
   // 5) 탄·예고·장판
-  shotsTick(s, ctx, all);
-  teleTick(s, ctx, all);
+  if (world) { shotsTick(s, ctx, all); teleTick(s, ctx, all); }
   areasTick(s, ctx, all);
   // 6) 상태 시간 줄이기·감염 피해
   statusTick(s, ctx, R, true);
-  for (const m of all) statusTick(s, ctx, m, false);
+  if (world) for (const m of all) statusTick(s, ctx, m, false);
   // 7) 봉인(CBT-03)·정리
   sealTick(s, ctx, all);
   jobTick(s, ctx);
@@ -722,7 +725,7 @@ export function moveBody(s, ctx, b, dx, dy, r0) {
 }
 // 러너는 벽 말고도 거리 물건·동네 사람·보상 상자에 막힌다(FLD-08). 정면으로 막히면 비스듬히 비켜 간다 — 볼라드 하나에 멈춰 서지 않게
 //   이미 겹친 자리(예전 저장, 발밑에 생긴 상자)에서는 막지 않아 언제나 빠져나올 수 있다
-function moveRunner(s, ctx, dx, dy) {
+export function moveRunner(s, ctx, dx, dy) {
   const R = s.runner, C = ctx.C, c = landOf(s, ctx), r = C['cbt.wall_r'], f = C['fld.body_r'], room = inRoom(s);
   if (!dx && !dy) return;
   const prop = s.mode !== 'rift' && !ctx.city.prop(R.x, R.y) ? ctx.city.prop : null;
@@ -739,7 +742,7 @@ function moveRunner(s, ctx, dx, dy) {
   if (dx) go(dx, 0); if (dy) go(0, dy);
 }
 export const blocked = (s, ctx, x0, y0, x1, y1) => landOf(s, ctx).blocked(x0, y0, x1, y1);
-const solidAt = (s, ctx, x, y) => landOf(s, ctx).solid(x, y);
+export const solidAt = (s, ctx, x, y) => landOf(s, ctx).solid(x, y);
 // 몹이 러너 쪽으로 가는 방향: 곧장 보이면 곧장, 벽이 막으면 돌아가는 길로
 export function toRunner(s, ctx, m) {
   const R = s.runner, land = landOf(s, ctx);
@@ -911,6 +914,7 @@ function mobTick(s, ctx, m) {
     moveBody(s, ctx, m, dir[0] * spd, dir[1] * spd, m.r);
   };
   if (isRush(s)) return rushMob(s, ctx, m, d, ux, uy, spd, hidden);   // 90초 폭주: 몹마다 움직임이 다르다(RSH-07)
+  if (m.boss && isBoss(s)) return bossAct(s, ctx, m, d, ux, uy, spd);   // 보스전의 박자와 변신(BOS-06·07)
   if (m.boss) return bossTick(s, ctx, m, d, ux, uy, spd, hidden);
   switch (m.type) {
     case '돌진': {                          // 바닥에 줄을 예고한 뒤 직선 돌진
@@ -972,10 +976,7 @@ function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   const ready = m.pats.find((p) => m.pcd[p] <= 0);
   if (ready && !hidden) { startPattern(s, ctx, m, ready, ux, uy); m.pcd[ready] = sec(ctx, P[ready]['간격 초']); return; }
   if (d > m.range + m.r) { if (m.twice && m.phase === 2) return; const v = toRunner(s, ctx, m); moveBody(s, ctx, m, v[0] * spd, v[1] * spd, m.r); }
-  else if (m.cd <= 0 && isBoss(s)) {         // 보스 방에서는 곁에서 때리는 것도 먼저 보인다: 앞쪽 바닥에 원을 채운 뒤 내려친다(BOS-03)
-    m.cd = m.cdMax + (m.busy = sec(ctx, C['cbt.telegraph_s'])); note(s, 'pattern', { p: '내려치기' });
-    addTele(s, ctx, { kind: 'circle', x: m.x + ux * (m.r + 1), y: m.y + uy * (m.r + 1), r: C['bos.smash_r'], t: m.busy, dmg: m.dmg, attr: m.attr, src: m.id });
-  } else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
+  else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
 }
 // 큰 공격은 바닥에 범위를 cbt.telegraph_s 먼저 보인다(CBT-05)
 function startPattern(s, ctx, m, p, ux, uy) {
@@ -1038,7 +1039,7 @@ export function skillDamage(s, ctx, id) {
   const hand = id === '기본 공격' ? (1 + growBonus(s, ctx, '때리기')) * (isRush(s) ? C['rsh.hand'] : 1) : 1;                        // 때리기 보상(SKL-15)
   return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해') * hand * (1 + jobStat(s, ctx, '피해')) * jobSkillMod(s, ctx, id).dmg;   // 직업: 지속 능력·세게·별(SKL-14)
 }
-export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * (isRush(s) && id !== '기본 공격' ? ctx.C['rsh.skill_cd'] : 1) * famMod(s, ctx, '재사용') * jobSkillMod(s, ctx, id).cd;
+export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * (isRush(s) && id !== '기본 공격' ? ctx.C['rsh.skill_cd'] : 1) * (over(s) ? ctx.C['edg.over_cd'] : 1) * famMod(s, ctx, '재사용') * jobSkillMod(s, ctx, id).cd;
 const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리') * (1 + jobStat(s, ctx, '사거리')) * jobSkillMod(s, ctx, id).wide;
 const shapeOf = (ctx, id) => ctx.skills[id]['모양'];
 // 이번에 나가는 한 번의 크기. 직업 스킬이 궁극 차례(skl.job_ult_every 번째)면 피해·범위가 커진다(SKL-14 Ⅳ)
@@ -1052,7 +1053,7 @@ function castMods(s, ctx, id) {
   const ult = m.ultOn && ((s.jobUlt || {})[id] || 0) % ctx.C['skl.job_ult_every'] === ctx.C['skl.job_ult_every'] - 1;
   const pile = id === '데이터' ? 1 + (s.jobData || 0) * ctx.C['skl.job_data']['쌓임당'] : 1;   // 모았다가 터뜨림
   const g = growMod(s, ctx, id), stage = stageOf(s, ctx, id), z = stageSize(s, ctx, id), rad = sk['반경 m'] * m.wide * z * (ult ? U['범위'] : 1);
-  return { ult, stage, ends: [], dmg: (ult ? U['피해'] : 1) * pile, rad: g ? Math.min(rad, Math.max(sk['반경 m'], ctx.C['rsh.grow_cap'])) : rad, reach: (ult ? U['범위'] : 1) * z, rays: g?.rays || 1, burst: g?.burst || 0, big: !!g };
+  return { ult, stage, ends: [], dmg: (ult ? U['피해'] : 1) * pile, rad: g ? Math.min(rad, Math.max(sk['반경 m'], ctx.C['rsh.grow_cap'])) : rad, reach: (ult ? U['범위'] : 1) * z, rays: g?.rays || 1, burst: Math.max(g?.burst || 0, over(s) ? ctx.C['edg.over_burst'] : 0), big: !!g };
 }
 // 지금 단계의 크기(화면 설명·실행기가 읽는다): r = 반경, l = 사거리
 export const castSize = (s, ctx, id) => { const M = castMods(s, ctx, id); return { r: M.rad, l: skillRange(s, ctx, id) * M.reach }; };
@@ -1253,7 +1254,7 @@ function extraFx(s, ctx, id, m, dmg, attr) {
 }
 // 이번 판 요약(CBT-11): 무엇으로 얼마나 깎았고 무엇에 맞았는지. 화면에 보일 뿐 규칙에는 쓰지 않는다. 남은 체력보다 큰 피해는 남은 만큼만 센다
 function tally(s, side, id, v) { if (!s.run || !(v > 0)) return; const t = (s.run[side] ||= {}); t[id] = (t[id] || 0) + v; }
-function hitFx(s, ctx, id, m, dmg, attr) {
+export function hitFx(s, ctx, id, m, dmg, attr) {
   s.cb.by = id; extraFx(s, ctx, id, m, dmg, attr); hitMob(s, ctx, m, dmg, attr); s.cb.by = null;
   if (isRush(s) && !m.elite && !m.weak && !m.sealed && m.mode !== 'caught') { const dx = m.x - s.runner.x, dy = m.y - s.runner.y, d = len(dx, dy) || 1, q = ctx.C['rsh.push']; moveBody(s, ctx, m, dx / d * q, dy / d * q, m.r); }   // 맞으면 조금 밀린다(RSH-07)
 }
@@ -1271,8 +1272,13 @@ function halt(s, ctx, m, k, t) { if (m.boss && k === 'stun' || m.free > s.t) ret
 // 감전: 풀린 뒤 cbt.shock_calm 초 동안은 다시 걸리지 않고, 전기가 덜 듣는 몸은 아예 걸리지 않는다.
 // 왜: 기본 공격(0.45초)이 감전(0.4초)과 거의 같은 빠르기라 맞는 몹이 내내 얼어 있었다. 전기 칩 하나가 모든 몹에게 가장 좋았고, 덜 듣는 몹에게도 손해가 없었다
 function jolt(s, ctx, m) { if (m.jolt > s.t || attrFit('전기', m.trait) < 0) return; m.st.shock = sec(ctx, ctx.C['cbt.shock_s']); m.jolt = s.t + m.st.shock + sec(ctx, ctx.C['cbt.shock_calm']); }
+// 몹 체력을 깎는 곳은 모두 여기로: 보스전에서는 변신할 체력 아래로 한 번에 내려가지 않고(BOS-07), 깎은 만큼 과부하가 찬다(EDG-02)
+function lose(s, ctx, m, v) {
+  if (m.mode === 'shift') return; if (!m.boss || !isBoss(s)) { m.hp -= v; return; }
+  const was = m.hp; m.hp = Math.max(bossFloor(ctx, m), m.hp - v); gain(s, ctx, (was - m.hp) / m.max * ctx.C['edg.gain_boss']);
+}
 function hitMob(s, ctx, m, dmg, attr, depth = 0) {
-  if (m.weak || m.sealed) return;
+  if (m.weak || m.sealed || m.mode === 'shift') return;   // 변신하는 동안은 다치지 않는다(BOS-07)
   const C = ctx.C, eff = attrFit(attr, m.trait), open = m.mode === 'tired' || m.mode === 'caught', raw = dmg * C['cbt.chain_dmg'];   // raw: 옮겨 가는 피해. 옮겨 간 몹의 상성은 그 몹이 따로 셈한다
   dmg *= attrMult(ctx, attr, m.trait) * openMult(ctx, m);
   if (m.mark > 0) dmg *= 1 + C['skl.job_mark']['피해'];   // 표시(스캐너 계열): 약점이 드러난 몹은 무엇에 맞든 더 아프다
@@ -1323,7 +1329,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
       if (m.trait === '연결됨') { react = D.REACT_NAME[m.trait]; reveal(); }
     }
   }
-  tally(s, 'gave', s.cb.by || '씨앗', Math.min(dmg, m.hp)); m.hp -= dmg; grow(s, ctx, '때리기', dmg);
+  tally(s, 'gave', s.cb.by || '씨앗', Math.min(dmg, m.hp)); lose(s, ctx, m, dmg); grow(s, ctx, '때리기', dmg);
   note(s, 'hit', { x: m.x, y: m.y, v: Math.round(dmg), attr, react: react || (open ? '빈틈!' : null), eff, open, id: m.id, trait: m.trait });
   if (m.mode === 'caught' && depth === 0) penShare(s, ctx, m, dmg);   // 한 몸(SKL-17)
   if (m.hp <= 0) weaken(s, ctx, m);
@@ -1331,7 +1337,7 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
 // 상성·속성 없이 그만큼만 깎는다(가두기에서 이어지는 스킬, SKL-17). quiet = 숫자를 띄우지 않는다
 export function drain(s, ctx, m, v, by, quiet = false) {
   if (m.weak || m.sealed || !(v > 0)) return;
-  tally(s, 'gave', by, Math.min(v, m.hp)); m.hp -= v; if (!quiet) note(s, 'hit', { x: m.x, y: m.y, v: Math.round(v), attr: null, react: null, eff: 0, open: false, id: m.id, by });
+  tally(s, 'gave', by, Math.min(v, m.hp)); lose(s, ctx, m, v); if (!quiet) note(s, 'hit', { x: m.x, y: m.y, v: Math.round(v), attr: null, react: null, eff: 0, open: false, id: m.id, by });
   if (m.hp <= 0) weaken(s, ctx, m);
 }
 function steam(s, ctx, m) {                 // 김: 젖음·과열이 서로 풀리고 시야를 가린다(CBT-08 5)
@@ -1387,6 +1393,7 @@ export function sealMob(s, ctx, m) {
   grow(s, ctx, '봉인', one);
   if (jobGrade(s, '아카이버') >= 1) s.jobData = Math.min(C['skl.job_data']['최대'], (s.jobData || 0) + 1);   // 데이터 스킬: 봉인할 때마다 조각이 쌓임(SKL-14)
   s.seals = sealTotal(s) + 1;
+  if (inRoom(s)) gain(s, ctx, ctx.C[m.elite ? 'edg.gain_elite' : 'edg.gain_seal']);
   if (rush) { s.run.seals++; s.runner.mp = Math.min(maxMp(s, ctx), s.runner.mp + C['rsh.mana_seal']); }   // 폭주 안에서는 봉인할 때마다 마나가 조금 차서 계속 쓸 수 있다(RSH-03)
   const R = s.runner, add = C['cbt.flask_refill'][m.boss ? '보스' : m.elite ? '엘리트' : '졸개'] * one * (1 + growBonus(s, ctx, '봉인'));   // 봉인 보상(SKL-15)
   if (R.flasks) R.flasks = R.flasks.map((f) => Math.min(C['cbt.flask_max'], f + add));
@@ -1440,7 +1447,7 @@ function statusTick(s, ctx, b, isRunner) {
     st.inf--;
     const d = st.infDps * ctx.dt;
     if (isRunner) { const q = isRush(s) ? Math.min(d, Math.max(0, b.hp - 1)) : d; tally(s, 'took', '감염', q); b.hp -= q; if (b.hp <= 0) s.lastHit = { src: '감염', attr: '바이러스', v: Math.round(d) }; if (isRush(s) && st.inf % sec(ctx, 1) === 0) note(s, 'infect', { v: st.infDps }); }   // 폭주에서는 감염만으로 쓰러지지 않고, 1초마다 얼마나 닳는지 보인다
-    else if (!b.weak) { tally(s, 'gave', '감염', Math.min(d, b.hp)); b.hp -= d; if (b.hp <= 0) weaken(s, ctx, b); }
+    else if (!b.weak) { tally(s, 'gave', '감염', Math.min(d, b.hp)); lose(s, ctx, b, d); if (b.hp <= 0) weaken(s, ctx, b); }
     if (st.inf === 0) st.infDps = 0;
   }
 }
@@ -1489,7 +1496,7 @@ function areasTick(s, ctx, mobs) {
   for (const a of s.cb.areas) {
     if (a.follow) { a.x = s.runner.x; a.y = s.runner.y; }   // 따라붙음(하드와이어 계열): 깔린 회로가 러너를 따라다님
     if (a.kind === 'trap') for (const m of mobs) if (!m.weak && len(m.x - a.x, m.y - a.y) < a.r + m.r) { const rot = a.id && m.st.inf > 0 && ctx.skills[a.id]['부가'] === '곪음' ? 1 + ctx.C['skl.job_fester'] : 1, q = a.dps * rot * attrMult(ctx, a.attr, m.trait) * openMult(ctx, m) * ctx.dt;   // 곪음(덤프 러너): 이미 감염된 몹은 더 아프다
-      if (a.id) extraFx(s, ctx, a.id, m, a.dps); tally(s, 'gave', a.id || '장판', Math.min(q, m.hp)); m.hp -= q; grow(s, ctx, '때리기', q); if (m.hp <= 0) weaken(s, ctx, m); }
+      if (a.id) extraFx(s, ctx, a.id, m, a.dps); tally(s, 'gave', a.id || '장판', Math.min(q, m.hp)); lose(s, ctx, m, q); grow(s, ctx, '때리기', q); if (m.hp <= 0) weaken(s, ctx, m); }
     if (--a.t > 0) keep.push(a);
     else if (a.echo) { const e = { id: a.id, sh: '장판', k: 1, r: a.r * ctx.C['skl.echo_grow'], dmg: echoDmg(ctx, '장판', a.dps), stage: a.stage }; blast(s, ctx, e, a.x, a.y, mobs); if (a.echo > 1) (s.cb.echo ||= []).push({ ...e, k: 2, r: e.r * ctx.C['skl.echo_grow'], t: sec(ctx, ctx.C['skl.echo_s']), at: [[a.x, a.y]] }); }   // 사라질 때 터진다(SKL-16)
   }
