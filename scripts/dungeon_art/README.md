@@ -41,6 +41,7 @@
 | `../../web/dungeon/holo.js` | 홀로그램 재질(비늘·결·주사선·지직거림·흩어짐). 게임과 미리 보기 공용 |
 | `preview/cast.html` | 적·동네 사람 미리 보기 |
 | `preview/` | three.js 미리 보기(`index.html`) + glb + `views.json` |
+| `preview/measure.js` | 휴대폰 속도 재기. 미리 보기를 `#phone` 으로 열면 네온시티 다섯 자리를 저절로 돌며 초당 장수를 재서 크게 보인다(약 1분). 재다가 꺼졌으면 다음에 열 때 어디서 꺼졌는지 알린다 |
 | `renders/` | Blender 렌더(JPEG) |
 | `run_city.sh` | 실행 순서 |
 
