@@ -16,11 +16,12 @@ from build_grow import crate, rim, heart, six, shards
 def furnace():
     """꺼지지 않는 용광로. 굴뚝을 꽂고 프레스 기계를 둘러 세우며 자란다. 평소에는 프레스 넷을 내리찍고(장판),
     변신하면 뚜껑이 열려 심이 솟고 굴뚝이 사방으로 누워 포문이 된다(탄막). 껍데기 틈이 늘 벌겋게 달아 있어 '냉각 약함'이 보인다"""
-    y = 2.0; q = Seed("mob_g_furnace", y, [.66, .76, .88, 1.02, 1.2]); up = [(0, v, 0) for v in (-.02, .0, .0, 0, 0)]
+    y = 2.0; q = Seed("mob_g_furnace", y, [.70, .82, .96, 1.12, 1.32]); up = [(0, v, 0) for v in (-.02, .0, .0, 0, 0)]
     dr = lambda a: A(sin(a), 0, cos(a)); sd = lambda a: A(cos(a), 0, -sin(a))
-    q.part("mid", "root", (0, y, 0), 1, None, up); q.part("top", "mid", (0, 3.05, 0), 1); q.part("heart", "mid", (0, 3.12, 0), 1, [.8, .9, 1, 1.1, 1.2]); q.part("gear", "mid", (0, .85, 0), 2, [0, .72, .9, 1, 1.12], fly=0); q.part("belt", "mid", (0, 1.55, 0), 4, fly=0); q.part("rail", "mid", (0, 3.55, 0), 5, fly=0)
-    ST = [(1, 2.35, .30), (4, 1.70, .25), (3, 1.15, .28), (4, 1.45, .24), (2, 1.75, .30), (4, 2.75, .33)]; SA = [TAU * (150 + 60 * i) / 360 for i in range(6)]; SA = [SA[0], TAU * 90 / 360, TAU * 30 / 360, TAU * 330 / 360, TAU * 270 / 360, TAU * 210 / 360]      # 붙는 단계·높이·굵기. 1·2·3단계 굴뚝이 120도씩 벌어져 있어 셋만으로도 변신이 고르다
-    for i, (b, L, r) in enumerate(ST): q.part(f"s{i}", "top", A(0, 2.98, 0) + dr(SA[i]) * .86, b, [0 if k + 1 < b else (.8, .9, 1, 1, 1.1)[k] for k in range(N)])
+    q.part("mid", "root", (0, y, 0), 1, None, up); q.part("top", "mid", (0, 3.05, 0), 1); q.part("heart", "mid", (0, 3.05, 0), 1, [.80, .88, .95, 1, 1.06]); q.part("gear", "mid", (0, .85, 0), 2, [0, .72, .9, 1, 1.12], fly=0); q.part("belt", "mid", (0, 1.55, 0), 4, fly=0); q.part("rail", "mid", (0, 3.20, 0), 5, fly=0)
+    ST = [(1, 1.95, .28), (4, 1.45, .24), (3, 1.10, .27), (4, 1.30, .24), (2, 1.60, .28), (4, 2.15, .30)]; SA = [TAU * (150 + 60 * i) / 360 for i in range(6)]; SA = [SA[0], TAU * 90 / 360, TAU * 30 / 360, TAU * 330 / 360, TAU * 270 / 360, TAU * 210 / 360]      # 붙는 단계·높이·굵기. 1·2·3단계 굴뚝이 120도씩 벌어져 있어 셋만으로도 변신이 고르다
+    SR = 1.52                                                            # 굴뚝은 몸 옆에 낮게 선다 → 가운데가 비어 심이 어느 쪽에서도 보인다(사용자 "중심부 저게 숨어버리면은 안 될 것 같은데")
+    for i, (b, L, r) in enumerate(ST): q.part(f"s{i}", "top", A(0, 2.20, 0) + dr(SA[i]) * SR, b, [0 if k + 1 < b else (.8, .9, 1, 1, 1.1)[k] for k in range(N)])
     for i in range(6): q.part(f"w{i}", "top", A(0, 3.05, 0) + dr(TAU * i / 6) * .98, 5)
     PB = (2, 3, 2, 3); PA = [TAU * (i + .5) / 4 for i in range(4)]; RH = 2.55
     for i in range(4): q.part(f"b{i}", "mid", A(0, 2.35, 0) + dr(PA[i]) * 1.12, PB[i], [0 if k + 1 < PB[i] else (0, .74, .84, .95, 1.05)[k] for k in range(N)]); q.part(f"h{i}", f"b{i}", A(0, 2.95, 0) + dr(PA[i]) * RH, PB[i])
@@ -40,23 +41,24 @@ def furnace():
     for i in range(12): a = TAU * i / 12; m.ball(dr(a) * 1.03 + A(0, 3.12, 0), .055, "mid", "toon", 6, col="steel")
     m.sweep([(0, .92, 0), (0, .55, 0)], [(.62, .62), (.30, .30)], "toon", "mid", 10, (1, 0, 0), col="inner", flat=True, caps=True, line=.010); m.ring((0, .62, 0), .44, .035, "mid", "hot", N=24, n=6); shards(m, "mid", (0, .60, 0), 6, .20, .34, .08, (-1.3, -.7))
     # 심: 뚜껑 자리에서 위로 드러나 내려다봐도 보인다
-    m.ball((0, 3.22, 0), .30, "heart", "core", 16)                       # 다른 적처럼 집게·조각이 심 앞을 지나면 솟았을 때 눈·입처럼 보인다 → 앞을 비우고 아래에서만 받친다
-    m.sweep([(0, 2.98, 0), (0, 3.06, 0)], [(.30, .30), (.44, .44)], "toon", "heart", 12, (1, 0, 0), col="frame", flat=True, caps=True, line=.008); m.ring((0, 3.07, 0), .45, .030, "heart", "hot", N=32, n=6)
-    for i in range(12): a = TAU * i / 12; m.spike(dr(a) * .47 + A(0, 3.05, 0), dr(a) + A(0, .18, 0), .34 + .12 * (i % 2), .065, "heart")
+    m.sweep([(0, 2.95, 0), (0, 3.25, 0), (0, 3.62, 0)], [(.62, .62), (.40, .40), (.34, .34)], "Main", "heart", 14, (1, 0, 0)); [m.bar(dr(TAU * i / 6) * .66 + A(0, 3.0, 0), dr(TAU * i / 6) * .42 + A(0, 3.70, 0), .10, .12, "frame", "heart", up=dr(TAU * i / 6), line=.008) for i in range(6)]
+    m.ball((0, 4.08, 0), .42, "heart", "core", 18)                       # 다른 적처럼 집게·조각이 심 앞을 지나면 솟았을 때 눈·입처럼 보인다 → 앞을 비우고 아래에서만 받친다
+    m.sweep([(0, 3.66, 0), (0, 3.78, 0)], [(.36, .36), (.54, .54)], "toon", "heart", 12, (1, 0, 0), col="frame", flat=True, caps=True, line=.008); m.ring((0, 3.79, 0), .55, .032, "heart", "hot", N=32, n=6)
+    for i in range(12): a = TAU * i / 12; m.spike(dr(a) * .57 + A(0, 3.74, 0), dr(a) + A(0, .10, 0), .34 + .12 * (i % 2), .065, "heart")
     # 톱니바퀴
     o = A(0, .85, 0); rim(m, "gear", o, 1.42, .13, "y", (0, 1), 40); m.ring(o + A(0, .14, 0), 1.42, .024, "gear", "hot", N=44, n=5, arc=(.03, .80))
     for i in range(12): a = TAU * i / 12; d = dr(a); m.bar(o + d * 1.44, o + d * 1.80, .34, .22, "grey" if i % 3 else "frame", "gear", line=.012, taper=.66)
     for i in range(6): a = TAU * (i + .5) / 6; m.bar(o + dr(a) * .70, o + dr(a) * 1.38, .12, .10, "steel", "gear", line=.008); m.spike(o + dr(a) * 1.5 - A(0, .10, 0), dr(a) * .8 - A(0, .7, 0), .36, .09, "gear")
     # 굴뚝: 붉은 통 + 검은 띠, 끝은 벌겋게 단 포문
     for i, (b, L, r) in enumerate(ST):
-        w = f"s{i}"; c = A(0, 2.98, 0) + dr(SA[i]) * .86; e = A(0, 1, 0); t = lin(0, 1, 9)
-        m.bar(c - e * .12, c + e * .20, r * 2.7, r * 2.7, "frame", w, up=dr(SA[i]), line=.012); m.sweep(np.stack([c[0] + 0 * t, c[1] + .15 + (L - .15) * t, c[2] + 0 * t], 1), np.stack([r * (1.05 - .25 * t)] * 2, 1), "Main", w, 16, (1, 0, 0), grad=.3)
+        w = f"s{i}"; c = A(0, 2.20, 0) + dr(SA[i]) * SR; e = A(0, 1, 0); t = lin(0, 1, 9)
+        m.bar(c - e * .12, c + e * .20, r * 2.7, r * 2.7, "frame", w, up=dr(SA[i]), line=.012); m.bar(c - dr(SA[i]) * .45 + e * .02, c + e * .02, .30, .20, "steel", w, line=.010); m.sweep(np.stack([c[0] + 0 * t, c[1] + .15 + (L - .15) * t, c[2] + 0 * t], 1), np.stack([r * (1.05 - .25 * t)] * 2, 1), "Main", w, 16, (1, 0, 0), grad=.3)
         for f in (.34, .68): band(w, c + e * L * f, r * (1.16 - .25 * f), .13)
         for g in (0, 1, 2): a = SA[i] + TAU * (g + .5) / 3; k = dr(a) * r * 1.06; m.tube([c + k + e * .25, c + k * .92 + e * L * .92], .020, w, "hot" if g else "tube", N=5, grad=.4)
         n_ = c + e * L; m.sweep([n_ - e * .10, n_ + e * .16], [(r * .98, r * .98), (r * 1.18, r * 1.18)], "toon", w, 12, (1, 0, 0), col="frame", flat=True, caps=True, line=.012); m.sweep([n_ + e * .165, n_ + e * .19], [(r * .86, r * .86), (r * .80, r * .80)], "hot", w, 10, (1, 0, 0), caps=True)
         for g in range(4): a = TAU * (g + .3 * i) / 4; m.spike(n_ + dr(a) * r * .55 + e * .2, dr(a) * .35 + e, .30 + .12 * (g % 2), .06, w)                                  # 뿜다 굳은 불 조각
     # 굴뚝 사이의 공장 간판
-    for i in range(6): a = TAU * i / 6; d = dr(a); sign_blade(m, A(0, 3.05, 0) + d * .98, A(0, 1, 0) + d * .35, sd(a), (1.05, 1.35, 1.6, 1.75, 1.6, 1.35)[i], .42, i, f"w{i}", th=.07, rows=4, start=i % 4); m.bar(A(0, 2.95, 0) + d * .9, A(0, 3.2, 0) + d * 1.02, .30, .14, "frame", f"w{i}", up=d, line=.008)
+    for i in range(6): a = TAU * i / 6; d = dr(a); sign_blade(m, A(0, 3.05, 0) + d * .98, A(0, 1, 0) + d * .75, sd(a), (.62, .78, .92, 1.0, .92, .78)[i], .42, i, f"w{i}", th=.07, rows=4, start=i % 4); m.bar(A(0, 2.95, 0) + d * .9, A(0, 3.2, 0) + d * 1.02, .30, .14, "frame", f"w{i}", up=d, line=.008)
     # 컨베이어: 허리를 도는 띠와 실려 가는 상자
     o = A(0, 1.55, 0); [m.ring(o + A(0, g, 0), 1.72, .034, "belt", "toon", N=44, n=5, col="steel", line=.006) for g in (-.10, .10)]
     for i in range(24): a = TAU * i / 24; m.bar(o + dr(a) * 1.52, o + dr(a) * 1.90, .30, .07, "inner" if i % 2 else "frame", "belt", line=.006)
@@ -74,7 +76,7 @@ def furnace():
         for g in (-1, 1): m.spike(k + d * .50 + s * g * .46, d + s * g * .8 - u * .2, .34, .09, h); m.spike(k - d * .42 + s * g * .46 + u * .30, s * g - u * -.6, .28, .08, h)
         cable(m, [p + u * .1 + s * .3, p + d * .5 + s * .42 - u * .35, e + s * .36 - u * .35 - d * .3, e + s * .33], w, .026)
     # 프레스 넷을 잇는 천장 레일
-    o = A(0, 3.86, 0); rim(m, "rail", o, RH, .12, "y", (0, 1), 56); m.ring(o + A(0, .13, 0), RH, .022, "rail", "hot", N=60, n=5, arc=(.02, .86))
+    o = A(0, 3.52, 0); rim(m, "rail", o, RH, .12, "y", (0, 1), 56); m.ring(o + A(0, .13, 0), RH, .022, "rail", "hot", N=60, n=5, arc=(.02, .86))
     for i in range(8): a = TAU * i / 8; m.spike(o + dr(a) * (RH + .08), dr(a) + A(0, .30, 0), .50, .10, "rail"); m.bar(o + dr(a) * (RH - .16), o + dr(a) * (RH + .16), .16, .24, "steel", "rail", line=.008)
     for i in range(4): a = TAU * i / 4; sign_blade(m, o + dr(a) * (RH + .06) - A(0, .62, 0), A(0, 1, 0), sd(a), 1.15, .52, i * 2 + 1, "rail", th=.08, rows=3, start=i)
 
@@ -89,16 +91,16 @@ def furnace():
         if n == "Jump": k = ss(t * 1.3); s = .03 * k * sin(26 * pi * t); return mix(press(lambda i: 1.05 * k + s), {f"b{i}": dict(r=[out(PA[i], -.16 * k)]) for i in range(4)}, lay(lambda i: -.10 * k), {"gear": dict(r=[("y", -.6 * k)]), "mid": dict(m=(0, .22 * k, 0)), "heart": dict(s=1 + .30 * k)})      # 프레스 넷을 끝까지 끌어올린다
         if n == "Punch": a, d = aim(t); return mix(press(lambda i: 1.05 * a - .98 * d), {f"b{i}": dict(r=[out(PA[i], -.16 * a + .06 * d)]) for i in range(4)}, lay(lambda i: -.10 * a + .22 * d), sign(.20 * d), {"gear": dict(r=[("y", -.6 * a)]), "mid": dict(m=(0, .22 * a - .10 * d, 0)), "heart": dict(s=1 + .30 * a - .1 * d)})      # 한꺼번에 내리찍고 굴뚝이 덜컹 벌어진다
         k = ss(t); f = lambda i, v: v * bounce(min(1, t * (1.0 + .07 * i)), .55, .06)
-        return mix(lay(lambda i: f(i, (1.15, .7, 1.75, 1.3, .9, 1.45)[i])), sign(.9 * k), press(lambda i: -.30 * k), {f"b{i}": dict(r=[out(PA[i], f(i, (.10, .16, .06, .13)[i]))]) for i in range(4)}, {"gear": dict(r=[("y", .8 * k), ("x", .10 * k)]), "rail": dict(m=(0, -1.2 * bounce(t, .62, .05), 0), r=[("x", .10 * k), ("z", -.08 * k)]), "mid": dict(m=(0, -.45 * bounce(t), 0), r=[("z", .10 * k)]), "heart": dict(s=1 - .45 * k, m=(0, -.25 * k, 0))})
+        return mix(lay(lambda i: f(i, (1.15, .7, 1.75, 1.3, .9, 1.45)[i])), sign(.9 * k), press(lambda i: -.30 * k), {f"b{i}": dict(r=[out(PA[i], f(i, (.10, .16, .06, .13)[i]))]) for i in range(4)}, {"gear": dict(r=[("y", .8 * k), ("x", .10 * k)]), "rail": dict(m=(0, -1.2 * bounce(t, .62, .05), 0), r=[("x", .10 * k), ("z", -.08 * k)]), "mid": dict(m=(0, -.45 * bounce(t), 0), r=[("z", .10 * k)]), "heart": dict(s=1 - .30 * k, m=(0, -.75 * bounce(t), 0), r=[("z", -.25 * k)])})
 
     # 변신 = 열린 용광로: 프레스 넷을 땅에 박아 몸을 버티고, 굴뚝과 간판이 사방으로 누워 돌며 심이 솟는다
     LS = (0, .10, .05, .14, .08, .03)
 
     def open_(k=lambda b: 1.0, spin=0.0, lie=0.0, push=0.0, core=0.0):
         d = {"top": dict(r=[("y", spin)]), "gear": dict(r=[("y", -spin)]), "belt": dict(r=[("y", spin)])}
-        for i in range(6): u = k(f"s{i}"); d[f"s{i}"] = dict(r=[out(SA[i], (1.50 + lie) * u)], m=tuple(dr(SA[i]) * (.20 + push) * u + A(0, .42 * u, 0)), s=1 + (1.95 / ST[i][1] * (1.25 if i % 2 else 1.45) - 1) * .55 * u); u = k("w"); d[f"w{i}"] = dict(r=[out(TAU * i / 6, .72 * u + .4 * lie)])
+        for i in range(6): u = k(f"s{i}"); d[f"s{i}"] = dict(r=[out(SA[i], (1.50 + lie) * u)], m=tuple(dr(SA[i]) * (-.28 + push) * u + A(0, .92 * u, 0)), s=1 + (1.95 / ST[i][1] * (1.25 if i % 2 else 1.45) - 1) * .55 * u); u = k("w"); d[f"w{i}"] = dict(r=[out(TAU * i / 6, .72 * u + .4 * lie)])
         for i in range(4): d[f"b{i}"] = dict(r=[out(PA[i], .10 * k("b"))], m=tuple(dr(PA[i]) * .10 * k("b"))); d[f"h{i}"] = dict(m=(0, -.84 * k("b"), 0))
-        u = k("heart"); d["heart"] = dict(m=(0, (.85 + core) * u, 0), s=1 + (.34 + .6 * core) * u); d["mid"] = dict(m=(0, -.08 * k("b"), 0)); u = k("rail"); d["rail"] = dict(m=(0, -2.62 * u, 0), s=1 + .20 * u); return d
+        u = k("heart"); d["heart"] = dict(m=(0, (.10 + .5 * core) * u, 0), s=1 + (.18 + .5 * core) * u); d["mid"] = dict(m=(0, -.08 * k("b"), 0)); u = k("rail"); d["rail"] = dict(m=(0, -2.28 * u, 0), s=1 + .20 * u); return d
 
     def alt(n, t):
         if n == "Shift": lt = {"b": 0, "rail": .12, "w": .16, "heart": .34, **{f"s{i}": .20 + LS[i] for i in range(6)}}; return mix(open_(lambda b: ss((t - lt[b]) / .42), TAU * ss(t)), {"root": dict(r=[("y", .03 * sin(18 * pi * t) * (1 - t))])})      # 프레스를 땅에 박고 → 굴뚝이 차례로 넘어가고 → 심이 솟는다
