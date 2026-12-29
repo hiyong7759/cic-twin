@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>던전 서사 방향 시안</title>
+<meta name="claude:search" content="던전 게임의 서사 방향을 승인받기 위한 한 장짜리 시안. 쓰러진 기록이 다음 판의 작전이 되고, 뒤집은 순간이 모여 플레이어가 만든 이야기 한 편이 되는 흐름을 화면 그림과 예시 글로 보여 준다. 어두운 네온 색 게임 화면 모양.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 존재 이유: 서사를 게임에 넣기 전에, 사용자가 방향 하나를 눈으로 보고 승인하기 위한 시안. 승인 전 제안이며 게임 코드와 이어져 있지 않다. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#07041a;color:#efedff;color-scheme:dark;font:17px/1.65 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:break-word}
+section,header{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+section>*,header>*{max-width:1160px;margin-inline:auto}
+h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.15;margin-block:0 16px}
+h1{font-size:clamp(32px,6vw,52px)}h2{font-size:clamp(26px,4vw,36px)}
+h3{font-size:20px;margin:14px 0 4px}p{margin-block:0 12px;max-width:68ch}
+header>p,section>p{max-width:1160px}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;align-items:center}
+svg{display:block;width:100%;height:auto;background:#120a30;border:1px solid #4a3a8a}
+svg text{font:700 14px "Noto Sans KR",system-ui,sans-serif;fill:#efedff}
+.steps{background:#ff2bd6;color:#1a0014}
+.steps ol{list-style:none;padding:0;margin-block:24px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:32px 24px}
+.steps svg text{fill:#efedff}
+.book{background:#efedff;color:#150d33}
+.book article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px}
+.book q{quotes:none;display:block;font-size:20px;line-height:1.8;max-width:60ch}
+small{font-size:14px}
+dl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:14px 24px;margin-block:0}dt{font-weight:700;color:#19f0ff}dd{margin:0}
+@media(max-width:700px){.top,.book article,dl{grid-template-columns:minmax(0,1fr)}dl{gap:2px}dd{margin-bottom:14px}}
+</style></head><body>
+<header><div class="top"><div>
+<h1>내가 쓰러지고 뒤집은 일이 이야기가 된다</h1>
+<p>게임이 줄거리를 들려주지 않는다. 내가 한 일을 적어 두었다가, 다음 판의 작전으로 쓰게 하고, 마지막에 한 편으로 묶어 돌려준다.</p>
+<p><small>제안이며 승인 전이다. 그림과 예시 글은 이해를 돕기 위해 지어낸 것이다.</small></p>
+</div>
+<svg viewBox="0 0 400 290" role="img" aria-label="싸움터를 위에서 본 그림. 지난번에 쓰러진 자리와 지난번의 내 그림자, 지금의 내가 보인다">
+<rect x="14" y="40" width="372" height="236" fill="#1a1142" stroke="#7a66cc" stroke-width="2"/>
+<g fill="#ff9a3c"><rect x="175" y="36" width="50" height="8"/><rect x="175" y="272" width="50" height="8"/><rect x="10" y="135" width="8" height="46"/><rect x="382" y="135" width="8" height="46"/></g>
+<g fill="#33246e" stroke="#7a66cc"><rect x="95" y="88" width="22" height="22"/><rect x="283" y="88" width="22" height="22"/><rect x="95" y="206" width="22" height="22"/><rect x="283" y="206" width="22" height="22"/></g>
+<path d="M345 158L165 158L185 130" fill="none" stroke="#ffd21f" stroke-width="22" opacity=".28"/>
+<path d="M345 158L165 158L185 130" fill="none" stroke="#ffd21f" stroke-width="2"/>
+<path d="M352 142l14 16-14 16-20-16z" fill="#ff4d4d"/><text x="304" y="196">돌진</text>
+<path d="M60 240Q130 235 165 165" fill="none" stroke="#aaa3d6" stroke-width="2" stroke-dasharray="5 6"/>
+<circle cx="165" cy="158" r="19" fill="none" stroke="#ff2bd6" stroke-width="3"/><path d="M157 150l16 16m0-16l-16 16" stroke="#ff2bd6" stroke-width="4"/>
+<text x="24" y="132">지난번 쓰러진 자리</text>
+<circle cx="120" cy="222" r="9" fill="#aaa3d6" opacity=".55"/><text x="30" y="264">지난번의 나</text>
+<circle cx="222" cy="222" r="11" fill="#19f0ff"/><circle cx="222" cy="222" r="20" fill="none" stroke="#19f0ff" opacity=".5" stroke-width="2"/><text x="248" y="250">지금의 나</text>
+<text x="14" y="26">58초</text><rect x="58" y="15" width="328" height="10" fill="#33246e"/><rect x="58" y="15" width="211" height="10" fill="#19f0ff"/><rect x="279" y="10" width="4" height="20" fill="#ff2bd6"/>
+</svg></div></header>
+
+<section class="steps"><h2>한 번 지고 다시 이기기까지, 다섯 장면</h2><ol id="s"></ol></section>
+
+<section class="book"><article><div><h2>장이 끝나면 이런 한 편이 나온다</h2><p>제목과 적의 별명, 마지막 장면은 내가 정한다. 나머지는 실제로 한 일만 적는다.</p></div>
+<q>제목: 꺾인 길<br><br>네온 상가에서 61초에 쓰러졌다. 벽에 튕겨 돌아온 돌진을 보지 못했다. 나는 그 녀석을 「부메랑」이라고 불렀다.<br><br>다시 들어가며 다짐했다. 벽을 등지지 않는다.<br><br>58초, 부메랑이 또 벽으로 달렸다. 이번에는 꺾인 길 밖에 서 있었다. 되받아친 한 번에 열두 마리가 사라졌다.<br><br>90초. 상가에 불이 켜졌다.</q></article></section>
+
+<section><h2>정해 두는 것</h2><dl>
+<dt>고르기 문답 없음</dt><dd>누구를 구할지 고르는 식의 선택지는 넣지 않는다. 싸우는 방법이 곧 선택이다.</dd>
+<dt>안 쓰러지는 사람</dt><dd>체력이 가장 낮았던 순간이 흉터가 된다.</dd>
+<dt>일부러 지기 방지</dt><dd>되받아치기는 흉터 하나에 한 번뿐이다.</dd>
+<dt>싫으면 건너뛰기</dt><dd>돌아보기와 다짐은 넘길 수 있고, 넘겨도 손해가 없다.</dd>
+<dt>바뀌는 정보</dt><dd>쓰러진 곳과 시각, 맞은 공격, 고른 카드, 다짐, 별명. 판이 끝날 때 내 브라우저에만 저장한다.</dd>
+<dt>지난 초안의 자리</dt><dd>이 땅의 역사와 아홉 작가의 이야기는 줄거리가 아니라 도시와 적의 배경으로 남긴다.</dd>
+</dl></section>
+<script>{
+const box=(t)=>`<svg viewBox="0 0 300 170" aria-hidden="true">${t}</svg>`,T=(x,y,s,c='')=>`<text x="${x}" y="${y}" ${c}>${s}</text>`,
+btn=(y,s,on)=>`<rect x="20" y="${y}" width="260" height="32" fill="${on?'#0f4a66':'#1a1142'}" stroke="${on?'#19f0ff':'#7a66cc'}"/>`+T(34,y+21,s);
+const S=[
+['흉터','쓰러지면 언제, 어디서, 무엇에 당했는지가 그 건물에 남는다.',T(20,34,'네온 상가 3등급')+'<path d="M128 62l44 44m0-44l-44 44" stroke="#ff2bd6" stroke-width="8"/>'+T(20,146,'61초, 튕겨 돌아온 돌진에 받힘')],
+['돌아보기','그 문 앞에 다시 서면 마지막 10초가 그림자로 되풀이된다.','<path d="M30 130Q110 130 150 80" fill="none" stroke="#aaa3d6" stroke-width="3" stroke-dasharray="6 7"/><circle cx="30" cy="130" r="9" fill="#aaa3d6" opacity=".35"/><circle cx="98" cy="118" r="9" fill="#aaa3d6" opacity=".6"/><circle cx="150" cy="80" r="11" fill="#aaa3d6"/><path d="M280 80H170" stroke="#ffd21f" stroke-width="12" opacity=".6"/>'+T(20,34,'지난번의 마지막 10초')],
+['작전','나를 쓰러뜨린 적에게 별명을 붙이고, 이번 판의 다짐 하나를 건다.',T(20,30,'별명: 부메랑')+btn(44,'벽을 등지지 않는다',1)+btn(84,'부메랑부터 잡는다')+btn(124,'직접 쓰기')],
+['뒤집기','나를 쓰러뜨렸던 그 공격을 피하는 순간, 스킬이 모두 차올라 크게 되받아친다.','<circle cx="150" cy="96" r="58" fill="none" stroke="#19f0ff" stroke-width="3" opacity=".4"/><circle cx="150" cy="96" r="38" fill="none" stroke="#19f0ff" stroke-width="7"/><circle cx="150" cy="96" r="13" fill="#19f0ff"/><path d="M230 60l18 10-12 14zM60 60l-14 14 18 8zM226 134l20 4-14 14zM70 130l-20 8 16 12z" fill="#ff2bd6"/>'+T(20,28,'흉터를 넘었다')],
+['한 편','뒤집은 순간들이 차례로 이어져 한 장의 이야기가 된다. 제목은 내가 붙인다.','<path d="M150 40Q90 20 30 40V146Q90 126 150 146Q210 126 270 146V40Q210 20 150 40V146" fill="#efedff" stroke="#7a66cc" stroke-width="2"/><g stroke="#7a66cc" stroke-width="4"><path d="M48 98H130M48 114H116M170 62H252M170 80H240M170 98H252"/></g><text x="48" y="72" style="fill:#150d33">꺾인 길</text>']];
+document.getElementById('s').innerHTML=S.map(([h,p,g])=>`<li>${box(g)}<h3>${h}</h3><p>${p}</p></li>`).join('');
+}</script></body></html>
