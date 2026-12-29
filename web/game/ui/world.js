@@ -246,9 +246,10 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   }
   /** 카드를 집었을 때 좋은 자리 몇 곳의 입지 배율 */
   function buildTags(list) { clear(tags); for (const t of list) { const b = blockMap.get(t.blockId); const m = { cut: false }, at = t.at ?? b.centroid; mark(tags, t.html + `<i class="toedge">${ic("play")}</i>`, at[0], at[1], t.up ?? 24, "tag " + (t.cls ?? ""), () => onTag?.(b, m.cut, at)); tags.at(-1).edge = t.cls?.includes("top") ? m : null; } }
+  const EDGE = 30;                                                          // 카드를 집었을 때의 표시는 화면 옆 끝 30px 안에서는 글자가 잘린다 → 감춘다. 「추천」은 감추지 않고 여기서부터 가장자리 표시로 바꾼다(기준이 다르면 그 사이에서 사라진다)
   // 추천 땅이 화면 밖이면 표시를 가장자리에 붙이고 그쪽을 가리킨다. 누르면 그리로 간다(SCN-13)
   function toEdge(m, p, [l, t, r, b]) {
-    const x = Math.max(l, Math.min(r, p[0])), y = Math.max(t, Math.min(b, p[1])), cut = p[0] < 0 || p[0] > innerWidth || p[1] < t - 40 || p[1] > innerHeight - 40;
+    const x = Math.max(l, Math.min(r, p[0])), y = Math.max(t, Math.min(b, p[1])), cut = p[0] <= EDGE || p[0] >= innerWidth - EDGE || p[1] < t - 40 || p[1] > innerHeight - 40;
     if (cut !== m.edge.cut) { m.edge.cut = cut; m.el.classList.toggle("cut", cut); }
     if (cut) { m.el.style.setProperty("--to", `${Math.atan2(p[1] - y, p[0] - x)}rad`); p[0] = x; p[1] = y; }
   }
@@ -256,7 +257,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   map.app.live = () => !!ghost;                                             // 놓기 전 모형이 떠 있는 동안은 계속 그린다
   map.app.frame = (t) => {
     const small = innerWidth <= 700, flat = innerHeight <= 500, box = [small ? 100 : 210, small ? 150 : 110, innerWidth - (small ? 114 : flat ? 250 : 90), innerHeight - (flat ? 150 : small ? 250 : 250)];
-    for (const m of [...marks, ...tags]) { const p = showMarks ? map.screenOf(m.x, m.n, m.up) : null; if (m.edge && p) toEdge(m, p, box); const gap = m.edge === undefined ? -40 : 30, on = p && p[0] > gap && p[0] < innerWidth - gap && p[1] > 0 && p[1] < innerHeight + 40; m.el.style.display = on ? "" : "none"; if (on) m.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
+    for (const m of [...marks, ...tags]) { const p = showMarks ? (m.edge ? map.aimOf : map.screenOf)(m.x, m.n, m.up) : null; if (m.edge && p) toEdge(m, p, box); const gap = m.edge === undefined ? -40 : EDGE, on = p && p[0] > gap && p[0] < innerWidth - gap && p[1] > 0 && p[1] < innerHeight + 40; m.el.style.display = on ? "" : "none"; if (on) m.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
     for (const m of siteG.children) if (m.userData.spin) m.rotation.y = m.position.x + Math.sin(t / 1900 + m.position.z) * 1.3;
     if (ghost) { ghost.g.position.y = ghost.y + 1.5 + Math.sin(t / 260) * 1.5; const k = (t % 1100) / 1100; pulse.scale.setScalar(ghost.s.half * (0.95 + k * 0.5)); pulse.material.opacity = 0.9 * (1 - k); }
   };

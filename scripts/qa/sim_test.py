@@ -201,14 +201,24 @@ def spot(p):                          # 지을 자리(BLK-11): 추천은 지어�
         if (p.land === "공" && !c.park) out.push(c.id + " 공원 땅"); if (c.site === "road" && L.some((q) => q[4] > 8)) out.push(c.id + " 길에서 멀다");
         if (!c.max && S.E.preview({ ...st, deck: [c.id], occ: {} }, { type: "build", cardId: c.id, blockId: b.id, parcelId: p.id, count: 2 }).ok) out.push(c.id + " 둘씩 지어진다"); if (out.length > 9) return out; }
       if (!n) out.push(c.id + " 지을 곳이 없다"); } return out; }"""); need(not odd, f"DCK-11 카드마다 말이 되는 곳에 말이 되는 만큼만 {odd}")
+    # 추천 표시는 어디를 보고 있든 화면 안에 있어야 한다: 땅이 뒤쪽에 있거나 옆 끝에 걸려도(그 두 자리에서 사라지던 적이 있다). 매번 새로 집어 표시가 처음 뜨는 순간을 본다
+    lost = pg.evaluate("""async (c) => { const S = __sim, m = S.map, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = [], card = document.querySelector(`.hand .card[data-id="${c}"]`), esc = () => dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      card.click(); await wait(300); const [x, n] = S.bestBlock().centroid; esc(); let behind = 0, side = 0;
+      const see = async (name) => { await wait(400); card.click(); await wait(600); const e = document.querySelector(".mk.tag.top"), r = e?.getBoundingClientRect(); if (!r?.width || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) out.push(name); esc(); };
+      for (const [dx, dn] of [[0, 300], [0, 1000], [0, 1500], [600, 900], [-600, 900]]) { m.flyTo(x + dx, n + dn, 500, 0); await wait(100); if (!m.screenOf(x, n, 24)) behind++; await see(`뒤 ${dx},${dn}`); }
+      m.flyTo(x, n, 1600, 0); await wait(100); const w = innerWidth, t = m.controls.target, p = m.camera.position;       // 옆 끝 15px 에 걸리게 카메라를 옆으로 민다
+      const R = [Math.cos(Math.atan2(p.x - t.x, p.z - t.z)), -Math.sin(Math.atan2(p.x - t.x, p.z - t.z))];
+      for (const want of [15, w - 15]) { for (let i = 0; i < 12; i++) { const q = m.screenOf(x, n, 24), d = (q[0] - want) * p.distanceTo(t) / 1400; t.x += R[0] * d; p.x += R[0] * d; t.z += R[1] * d; p.z += R[1] * d; await wait(60); } const q = m.screenOf(x, n, 24); if (Math.abs(q[0] - want) < 14) side++; await see(`옆 끝 ${want}`); }
+      return { out, behind, side }; }""", three[0])
+    need(not lost["out"] and lost["behind"] > 0 and lost["side"] == 2, f"SCN-13 추천 표시는 땅이 뒤쪽·옆 끝에 있어도 사라지지 않는다 {lost}")
     for c in S(pg, "state.deck"):
         if S(pg, f"E.ctxOf(__sim.state).cardMap.get('{c}').kind") not in ("build", "landmark") or n >= 6: continue
         js(pg, f'.hand .card[data-id="{c}"]'); pg.wait_for_timeout(700)
         if pg.locator(".mk.tag.top").count():
             n += 1; pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(1500)
-            if not pg.locator('.vp [data-k="add"]').count(): pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(600)      # 화면 밖이면 첫 번째는 그리로 날아간다
-            if not pg.locator('.vp [data-k="add"]').count() or pg.locator('.vp [data-k="add"]').is_disabled(): bad.append(c)
-        many = S(pg, f"data.cardMap.get('{c}').max"); chip = pg.locator('.vp [data-o="count"]').count(); need(chip == 0 if not many else chip in (0, 2, 3), f"DCK-11 {c}: 몇 채 고르기 {chip}칸")
+            if not pg.locator('.vp:not(.hidden) [data-k="add"]').count(): pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(600)      # 화면 밖이면 첫 번째는 그리로 날아간다
+            if not pg.locator('.vp:not(.hidden) [data-k="add"]').count() or pg.locator('.vp:not(.hidden) [data-k="add"]').is_disabled(): bad.append(c)
+        many = S(pg, f"data.cardMap.get('{c}').max"); chip = pg.locator('.vp:not(.hidden) [data-o="count"]').count(); need(chip == 0 if not many else chip in (0, 2, 3), f"DCK-11 {c}: 몇 채 고르기 {chip}칸")
         pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     need(n >= 3 and not bad, f"SCN-13 「추천」을 누르면 그대로 지을 수 있다({n}장, 안 되는 것 {bad})")
     b.close()
