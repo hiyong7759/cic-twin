@@ -138,18 +138,18 @@
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `pop.laborRate` | 0.5 | ✗ | 야간 인구 중 일하는 사람 |
-| `pop.jobsPerArea` | `{industry:25,tech:25,shop:15,culture:15,edu:15,care:15,traffic:4,green:4,housing:2}` | ✗ | POP-02 |
+| `pop.laborRate` | 0.5 | ✓ 각 ×0.5~×2(범위 근거 없음) | 야간 인구 중 일하는 사람 |
+| `pop.jobsPerArea` | `{industry:25,tech:25,shop:15,culture:15,edu:15,care:15,traffic:4,green:4,housing:2}` | ✓ 각 ×0.5~×2(범위 근거 없음) | POP-02 |
 | `pop.inflowRate` | 0.10 | ✓ 0.03~0.3 | 일자리 여유 1명당 월 유입 |
 | `pop.settleRate` | 0.002 | ✓ 0~0.006 | 정착 유입 |
 | `pop.outflowRate` | 0.003 | ✓ 0.001~0.008 | 월 이탈률 |
-| `pop.outflowLowQ` | 2.0 | ✗ | 정주여건 < 하한선이면 이탈 ×2 |
-| `pop.clamp` | 0.03 | ✗ | 월 인구 변화 상한 |
-| `pop.commuteRate` | 0.6 | ✗ | 못 채운 일자리 중 출퇴근 몫 |
-| `pop.era` | `{cliff:0.5,normal:1.0,boom:1.5}` | ✗ | 시대 보정 |
-| `absorb.housingPeople` | 32 | ✗ | 한 달 15호 × 2.1명 |
+| `pop.outflowLowQ` | 2.0 | ✓ 각 ×0.5~×2(범위 근거 없음) | 정주여건 < 하한선이면 이탈 ×2 |
+| `pop.clamp` | 0.03 | ✓ 각 ×0.5~×2(범위 근거 없음) | 월 인구 변화 상한 |
+| `pop.commuteRate` | 0.6 | ✓ 각 ×0.5~×2(범위 근거 없음) | 못 채운 일자리 중 출퇴근 몫 |
+| `pop.era` | `{cliff:0.5,normal:1.0,boom:1.5}` | ✓ 각 ×0.5~×2(범위 근거 없음) | 시대 보정 |
+| `absorb.housingPeople` | 32 | ✗ 환산·자료 | 한 달 15호 × 2.1명 |
 | `absorb.shopStores` | 3 | ✓ 1~8 | 한 달에 차는 점포 |
 | `absorb.industryM2` | 2000 | ✓ 800~6000 | 한 달에 차는 공장 연면적 |
-| `shop.m2PerStore` | 60 | ✗ | 점포 환산 |
-| `shop.backPerStore` | 120 | ✗ | 점포 하나에 필요한 배후 |
-| `shop.dayWeight` | 0.5 | ✗ | 배후 = 야간 + 주간 × 0.5 |
+| `shop.m2PerStore` | 60 | ✗ 환산·자료 | 점포 환산 |
+| `shop.backPerStore` | 120 | ✓ 각 ×0.5~×2(범위 근거 없음) | 점포 하나에 필요한 배후 |
+| `shop.dayWeight` | 0.5 | ✓ 각 ×0.5~×2(범위 근거 없음) | 배후 = 야간 + 주간 × 0.5 |

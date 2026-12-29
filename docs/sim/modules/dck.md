@@ -146,12 +146,12 @@ n번째 비용 배율 = 1 + 0.15 × (n − 1)          n = 마지막 업그레�
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `cost.repeatStep` | 0.15 | ✗ | DCK-06 |
-| `cost.lvCost` | `[1,1.5,2.0]` | ✗ | DCK-07 |
-| `cost.lvAt` | `[3,5]` | ✗ | DCK-07 |
-| `cost.maxMonths` | 24 | ✗ | DCK-05 |
-| `cost.road` | `{cost:180,months:3}` | ✗ | DCK-09 |
+| `cost.repeatStep` | 0.15 | ✓ 각 ×0.5~×2(범위 근거 없음) | DCK-06 |
+| `cost.lvCost` | `[1,1.5,2.0]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 첫 값 1 고정 · 순서 유지 | DCK-07 |
+| `cost.lvAt` | `[3,5]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 순서 유지 | DCK-07 |
+| `cost.maxMonths` | 24 | ✓ 각 ×0.5~×2(범위 근거 없음) | DCK-05 |
+| `cost.road` | `{cost:180,months:3}` | ✓ 각 ×0.5~×2(범위 근거 없음) | DCK-09 |
 | `cost.cardMult.<부문>` | 각 1.0 | ✓ 0.6~1.5 | 그 부문 카드 비용 배율 |
 | `cost.monthsMult` | 1.0 | ✓ 0.7~1.2 | 공사 기간 배율 |
-| `score.tierRatio` | `{S:0.20,M:0.25,L:0.30,LM:0.32}` | ✗ | DCK-03 |
-| `unlock.start` | DCK-08 목록 | ✗ | 처음 해금 |
+| `score.tierRatio` | `{S:0.20,M:0.25,L:0.30,LM:0.32}` | ✓ 각 ×0.5~×2(범위 근거 없음) | DCK-03 |
+| `unlock.start` | DCK-08 목록 | ✗ 환산·자료 | 처음 해금 |

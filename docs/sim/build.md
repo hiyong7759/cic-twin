@@ -8,12 +8,12 @@
 
 | 단계 | 만들 것 | 완료 기준 |
 |---|---|---|
-| 1-1 | ENG-02 난수 · ENG-06 계수(검사 포함) · BLK-09 합성 자료 · ENG-08 · 상태 틀 · `newGame`·`setPlan`·`setDeck` | 같은 seed → 같은 해시. 계수 키 누락·범위 밖이면 에러. `lever:false` 값을 바꾼 계수로 실행기를 돌리면 거부 |
+| 1-1 | `build_sim_docs.py` 가 모듈 「구현」 표 → `coef.json`·`coef.design.json`, `dck-cards.md` → `cards.json` 생성 · ENG-02 난수 · ENG-06 계수(검사 포함) · BLK-09 합성 자료 · ENG-08 · 상태 틀 · `newGame`·`setPlan`·`setDeck` | 생성물이 `--check` 로 문서와 일치. 같은 seed → 같은 해시. 계수 키 누락·범위 밖이면 에러. `lever:false` 값을 바꾼 계수로 실행기를 돌리면 거부 |
 | 1-2 | SEC · POP · FIN(FIN-01~05·07) · 한 달의 순서 · 진행(RUN-07) | `idle` 12개월·48개월 불변식 위반 0 |
 | 1-3 | PRJ-02·04·05·06·07·09·10 · DCK-04~07·09 · SCR-01~03 · FIN-03·06 | 미리보기 == 확정 결과(무작위 1,000건). FIN-04 · DCK-06 · DCK-07 시험 |
 | 1-4 | SCR-04·05·08·09·10 · PLN-06 · RUN-03·04 · EVT-04·05 | 축소판 한 판이 끝나고 등급·🥉🥈🥇·과제 실패가 나옴 |
 | 1-5 | 실행기(BAL-16 기준) + 봇 `normal`·`greedy`·`idle`·`random` | 축소판 기준 넷 통과 또는 구조 문제 보고 |
-| 1-6 | BLK-04 임시 블록 · SCN-01~07·09 · RUN-12 | `./serve.sh` 에서 축소판 한 판을 손으로 끝까지. `scripts/qa/sim_test.py` 통과. 캡처 |
+| 1-6 | BLK-04 임시 블록 · SCN-06 게임 필름 · SCN-01~07·09 · RUN-12. 화면은 시안 `docs/sim-screen-sian.html` 그대로 | `./serve.sh` 에서 축소판 한 판을 손으로 끝까지. `scripts/qa/sim_test.py` 통과. 시안과 나란히 이전/지금 캡처. 지도 뷰어(`index.html`) qa 도 그대로 통과(필름이 뷰어를 바꾸지 않음) |
 | | → **사용자 테스트 승인** | PR 미리 보기 주소 |
 
 ## 2차 — 전체 판

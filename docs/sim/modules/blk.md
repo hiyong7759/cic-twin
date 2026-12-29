@@ -135,8 +135,8 @@
 
 | 키 | 출발값 | 레버 | 근거 |
 |---|---|---|---|
-| `block` | `{landmarkMinHa:2,landmarkMinRoad:12,nbrM:400}` | ✗ | BLK-02·03 |
-| `useGuess` | BLK-05 추정표 | ✗ | 미상 용도 |
-| `ref.m2PerPerson` | 부문별 | ✗ | 원시 충족률(BLK-07) |
-| `pop.m2PerResident` | 40 | ✗ | 85㎡ 한 호에 약 2.1명 |
-| `pop.dayBase` | 0.3 | ✗ | 주간에 남는 거주민 |
+| `block` | `{landmarkMinHa:2,landmarkMinRoad:12,nbrM:400}` | ✗ 환산·자료 | BLK-02·03 |
+| `useGuess` | BLK-05 추정표 | ✗ 환산·자료 | 미상 용도 |
+| `ref.m2PerPerson` | 부문별 | ✗ 환산·자료 | 원시 충족률(BLK-07) |
+| `pop.m2PerResident` | 40 | ✗ 환산·자료 | 85㎡ 한 호에 약 2.1명 |
+| `pop.dayBase` | 0.3 | ✓ 각 ×0.5~×2(범위 근거 없음) | 주간에 남는 거주민 |

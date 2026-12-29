@@ -142,12 +142,12 @@
 |---|---|---|---|
 | `era` · `outside` | EVT-03 표 | 효과 크기만 ✓ | |
 | `windBias` | 0 | ✓ −0.3~0.3 | 역풍 확률 치우침 |
-| `news.count` | `[0.7,0.3]` | ✗ | 한두 줄 |
-| `news.kinds` | `{material:35,offer:30,notice:15,labor:10,rate:10}` | ✗ | EVT-04 |
+| `news.count` | `[0.7,0.3]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | 한두 줄 |
+| `news.kinds` | `{material:35,offer:30,notice:15,labor:10,rate:10}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-04 |
 | `news.material` · `news.offer` | `[0.85,1.15]` · 0.8 | ✓ 크기만 | |
 | `news.notice` | `{deadline:[3,6],amount:[300,800]}` | ✓ 금액만 | EVT-05 |
-| `shock.perYear` | `[0.3,0.5,0.2]` | ✗ | 해마다 0~2회 |
-| `shock.kinds` | `{leave:50,fundCut:25,rival:25}` | ✗ | EVT-06 |
+| `shock.perYear` | `[0.3,0.5,0.2]` | ✓ 각 ×0.5~×2(범위 근거 없음) · 합 1 유지 | 해마다 0~2회 |
+| `shock.kinds` | `{leave:50,fundCut:25,rival:25}` | ✓ 각 ×0.5~×2(범위 근거 없음) · 비중 | EVT-06 |
 | `shock.fundCut` | `{noticeMult:0.5,subsidyMult:0.5,months:6}` | ✓ 크기만 | |
 | `shock.rival` | `{absorbMult:0.7,scoreMult:0.8,months:12}` | ✓ 크기만 | |
 | `shock.respond` | `{A:{costYears:2,months:6},B:{months:12,share:0.5}}` | ✓ | 대응 보상 |

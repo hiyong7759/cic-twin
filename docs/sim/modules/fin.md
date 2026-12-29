@@ -135,9 +135,9 @@
 | `money.perPop` | 0.012 | ✓ 0.005~0.04 | 야간 1명당 월 수입 |
 | `money.perM2` | 0.00004 | ✓ 0.00001~0.0002 | 차 있는 연면적 1㎡당 월 수입 |
 | `money.upkeepRate` | 0.004 | ✓ 0.001~0.01 | 지은 것 원가 × 월 비율 |
-| `money.vacantUpkeepMult` | 2.0 | ✗ | 빈 건물 유지비 ×2 |
-| `money.reserveRatio` | 0.5 | ✗ | FIN-04 |
-| `money.debtLimit` | 0.6 | ✗ | 차입 한도 |
-| `money.interestYear` | 0.04 | ✗ | 연 이자 |
-| `money.stallPenalty` | 0.02 | ✗ | 중단 한 달 위약금 = 총액 × 2% |
-| `money.cancelAfter` | 2 | ✗ | 2개월 연속 중단이면 해지 |
+| `money.vacantUpkeepMult` | 2.0 | ✓ 각 ×0.5~×2(범위 근거 없음) | 빈 건물 유지비 ×2 |
+| `money.reserveRatio` | 0.5 | ✓ 각 ×0.5~×2(범위 근거 없음) | FIN-04 |
+| `money.debtLimit` | 0.6 | ✓ 각 ×0.5~×2(범위 근거 없음) | 차입 한도 |
+| `money.interestYear` | 0.04 | ✓ 각 ×0.5~×2(범위 근거 없음) | 연 이자 |
+| `money.stallPenalty` | 0.02 | ✓ 각 ×0.5~×2(범위 근거 없음) | 중단 한 달 위약금 = 총액 × 2% |
+| `money.cancelAfter` | 2 | ✓ 각 ×0.5~×2(범위 근거 없음) | 2개월 연속 중단이면 해지 |
