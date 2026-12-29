@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>던전 말풍선 시안</title>
+<meta name="claude:search" content="네온 도시 게임에서 동네 사람이 말하는 방식을 눌러 보는 화면 시안. 실제 게임 화면 위에서 사람을 바라보면 말풍선이 뜬다. 뒤따라가는 시점과 위에서 보는 시점을 바꿔 볼 수 있고, 규칙과 지금 화면 비교가 함께 있다.">
+<!-- 존재 이유: 동네 사람 말풍선(FLD)을 만들기 전에 사용자가 직접 눌러 보고 설계를 승인하기 위한 시안. 승인 전 제안이며 게임에는 붙어 있지 않다. 배경은 게임 화면 캡처(2026-12-29) -->
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:#0d0820;color:#f1ecff;font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+.in{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+header{padding:22px 0 14px}h1{font-size:clamp(26px,4.4vw,40px);line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:clamp(21px,3vw,28px);line-height:1.25;margin:0 0 14px}p{margin:0 0 10px;max-width:44em}
+#stage{position:relative;overflow:hidden;height:min(62vh,600px);min-height:400px;background:#000;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage.top{cursor:crosshair}#stage img{position:absolute;top:0;left:0;height:100%;max-width:none;pointer-events:none}
+#dot{position:absolute;left:50%;top:39%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0009;pointer-events:none}.top #dot{display:none}
+.who{position:absolute;transform:translate(-50%,-100%);pointer-events:none;display:flex;flex-direction:column;align-items:center}
+.dots{position:relative;background:#120a26;border:2px solid #ff9a3c;border-radius:14px;padding:5px 11px;display:flex;gap:4px}
+.dots i{width:6px;height:6px;border-radius:50%;background:#ffc48a}
+.dots b{position:absolute;left:0;bottom:-6px;height:3px;background:#fff;width:0;border-radius:2px}
+.say{width:max-content;max-width:min(300px,76vw);background:#120a26f2;border:2px solid #ff9a3c;border-radius:12px;padding:10px 14px;font-size:16px;line-height:1.45;position:relative;pointer-events:auto}
+.say::after{content:"";position:absolute;left:calc(50% + var(--t,0px));bottom:-9px;width:14px;height:14px;margin-left:-7px;background:#120a26;border:solid #ff9a3c;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.say small{display:block;color:#ffb066;font-size:13px;font-weight:700}
+.say.mut{border-color:#8d80b8}.say.mut::after{border-color:#8d80b8}.say.mut small{color:#b9add9}
+button{font:inherit;font-weight:700;color:inherit;min-height:44px;padding:6px 14px;border-radius:8px;border:1.5px solid #6a56b8;background:#1c1238;cursor:pointer}
+button[aria-pressed=true]{background:#ff9a3c;border-color:#ff9a3c;color:#1a0d00}button:focus-visible{outline:3px solid #5fe9ff;outline-offset:2px}
+.say button{display:block;width:100%;margin-top:8px;background:#ff9a3c;border-color:#ff9a3c;color:#1a0d00}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0}.bar span{align-self:center;color:#c9bee8;margin-left:8px}
+#tip{color:#c9bee8;margin:0;padding-bottom:4px}
+section{padding:clamp(28px,4vw,52px) 0}.lt{background:#1a1036}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}figure{margin:0}figure img{width:100%;display:block}figcaption{padding-top:8px;color:#c9bee8}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid #43346f}th{color:#ffb066;width:8.5em}
+@media(max-width:560px){td,th{display:block;width:auto;padding-right:0}th{border:0;padding-bottom:0}td{padding-top:2px}td+td{padding-top:0}}
+</style></head><body>
+<div class="in"><header><h1>바라보면 말한다</h1><p>할 말이 있는 사람 머리 위에만 「…」이 뜨고, 그 사람을 0.5초 바라보면 말풍선이 된다.</p>
+<div class="bar" style="padding:6px 0 0"><button id="v1" aria-pressed="true">뒤따라가는 시점</button><button id="v2" aria-pressed="false">위에서 보는 시점</button></div></header></div>
+<div id="stage"><img id="pic" alt="네온 도시 게임 화면. 주황색 동네 사람 셋이 서 있다"><div id="men"></div><div id="dot"></div></div>
+<div class="in"><div class="bar" id="st"></div><p id="tip"></p></div>
+<section class="lt"><div class="in"><h2>지금과 비교</h2><div class="two">
+<figure><img src="now.webp" alt="지금 게임: F 키를 누르면 화면 가운데에 대화 창이 뜬다"><figcaption>지금: 3 m 앞까지 가서 F 를 누르면 큰 창이 뜬다.</figcaption></figure>
+<figure><img src="new.webp" alt="시안: 사람 머리 위에 말풍선이 뜬다"><figcaption>시안: 8 m 안에서 바라보면 머리 위에 뜬다.</figcaption></figure></div></div></section>
+<section><div class="in"><h2>존재 이유</h2><p>말을 걸기 전에 누가 나에게 쓸모 있는 말을 할지 알게 하고, 창을 여닫느라 멈추지 않게 한다.</p>
+<h2 style="margin-top:32px">규칙</h2><table>
+<tr><th>「…」이 뜨는 때</th><td>아래 형편일 때만 뜬다. 말을 듣고 나면 형편이 바뀔 때까지 다시 뜨지 않는다.</td></tr>
+<tr><th>말하는 때</th><td>8 m 안에서 0.5초 바라볼 때. 뒤따라가는 시점은 화면 가운데 점, 위에서 보는 시점은 마우스, 컨트롤러는 가운데 점이나 러너가 보는 쪽.</td></tr>
+<tr><th>혼잣말</th><td>「…」이 없는 사람을 바라봐도 한마디 한다. 바라보지 않으면 아무도 말하지 않는다.</td></tr>
+<tr><th>동시에</th><td>한 번에 한 명만 말한다. 눈을 돌리면 1.5초 뒤 사라진다.</td></tr>
+<tr><th>단추</th><td>쉬기, 강화, 길 표시처럼 고를 것이 있을 때만 말풍선 안에 F 하나가 붙는다.</td></tr>
+<tr><th>보이는 모양</th><td>화면 위에 그려 늘 정면이고, 멀어도 글자 크기가 같다. 화면 끝에서는 안쪽으로 밀리고 꼬리는 그 사람을 가리킨다.</td></tr></table></div></section>
+<section class="lt"><div class="in"><h2>바뀌는 정보</h2><p>새로 받는 자료는 없다. 내 게임 상태만 보고 정한다.</p><table>
+<tr><th>쉼터지기 하랑</th><td>체력이나 물약이 닳았을 때</td></tr><tr><th>정비공 미로</th><td>지금 가진 재료로 강화할 수 있는 부품이 있을 때</td></tr><tr><th>소식꾼 비토</th><td>내 힘에 알맞은 문이 있는데 아직 길을 찍지 않았을 때</td></tr>
+<tr><th>거리의 행인</th><td>이번에는 말하지 않는다</td></tr></table><p style="margin-top:14px">대사는 보기로 쓴 글이다.</p></div></section>
+<script>{
+const $=q=>document.querySelector(q),S=$('#stage'),P=$('#pic'),M=$('#men');
+// 사람 자리는 캡처할 때 게임이 알려 준 머리 위 좌표(그림 픽셀)
+const V={chase:{src:'wide.webp',w:2400,h:900,at:{h:[694,300],m:[1224,335],v:[1636,330]}},top:{src:'top.webp',w:1440,h:900,at:{h:[229,470],m:[720,290],v:[1052,350]}}};
+const W={h:{n:'쉼터지기 하랑',on:1,st:'체력이 닳음',say:'많이 닳았네. 앉았다 가.',btn:'F  쉬기',done:'다 채웠어. 조심히 가.',idle:'오늘은 거리가 조용하네.'},
+m:{n:'정비공 미로',on:1,st:'강화할 수 있음',say:'그 팔, 지금 재료면 한 단계 올릴 수 있어.',btn:'F  강화할 것 고르기',done:'가방에서 부품을 골라.',idle:'나사가 또 어디 갔지.'},
+v:{n:'소식꾼 비토',on:1,st:'알맞은 문 있음',say:'네 힘에 맞는 문이 열렸어. 북동쪽 40&nbsp;m야.',btn:'F  길 표시',done:'흰 화살표만 따라가.',idle:'귀가 간지러운데.'}};
+let mode='chase',gz=960,pan=0,k=1,cur=null,hold=0,talk=null,left=0,mx=-1,my=-1,drag=null,last=0,note='';
+const heard={};
+// 바라보는 곳(gz)이 기준이고, 그림 끝에 닿으면 그림 대신 점이 움직인다
+const lim=()=>{gz=Math.max(500,Math.min(1900,gz));const w=S.clientWidth,a=w-V[mode].w*k;pan=mode==='chase'?w/2-gz*k:pan;pan=a>0?a/2:Math.max(a,Math.min(0,pan));$('#dot').style.left=gz*k+pan+'px'};
+function size(){k=Math.max(S.clientHeight/V[mode].h,S.clientWidth/V[mode].w*(mode==='top'?1:1.25));P.style.height=V[mode].h*k+'px';lim();draw()}
+function set(m){mode=m;P.src=V[m].src;S.classList.toggle('top',m==='top');$('#v1').ariaPressed=m==='chase';$('#v2').ariaPressed=m==='top';talk=cur=null;hold=0;mx=-1;size();gz=960;pan=(S.clientWidth-V.top.w*k)/2;lim();draw();
+$('#tip').textContent=m==='chase'?'화면을 옆으로 끌어 가운데 점을 사람에게 맞춘다.':'사람 위에 마우스를 올리거나 손가락으로 누른다.'}
+const pos=id=>{const[a,b]=V[mode].at[id];return[a*k+pan,b*k]};
+function seen(){let b=null,bd=1e9;for(const id in W){const[x,y]=pos(id),d=mode==='chase'?Math.abs(x-gz*k-pan):mx<0?1e9:Math.hypot(x-mx,(y+70*k-my)*.7);if(d<(mode==='chase'?75*k+14:95*k+16)&&d<bd){b=id;bd=d}}return b}
+function draw(){P.style.left=pan+'px';let h='';for(const id in W){const w=W[id],[x,y]=pos(id);if(x<-40||x>S.clientWidth+40)continue;
+if(talk===id){const live=w.on&&!heard[id],t=note||(live?w.say:w.idle);h+=`<div class="who" data-id="${id}" style="left:${x}px;top:${y-12}px"><div class="say${live||note?'':' mut'}"><small>${w.n}</small>${t}${live&&!note?`<button data-go="${id}">${w.btn}</button>`:''}</div></div>`}
+else if(w.on&&!heard[id])h+=`<div class="who" style="left:${x}px;top:${y-8}px"><div class="dots"><i></i><i></i><i></i>${cur===id&&!talk?`<b style="width:${Math.min(100,hold/5)}%"></b>`:''}</div></div>`}
+if(h!==draw.h){M.innerHTML=draw.h=h;const e=M.querySelector('.say');if(e){const p=e.parentNode,r=e.offsetWidth/2+8,x=parseFloat(p.style.left),c=Math.max(r,Math.min(S.clientWidth-r,x));p.style.left=c+'px';e.style.setProperty('--t',Math.max(-r+24,Math.min(r-24,x-c))+'px');const o=e.offsetHeight+12-parseFloat(p.style.top);if(o>0)p.style.top=e.offsetHeight+14+'px'}}}
+function tick(t){const dt=Math.min(250,t-last);last=t;const s=seen();
+if(talk){if(s===talk)left=1500;else{left-=dt;if(left<=0||(s&&s!==talk)){if(note&&W[talk])heard[talk]=1;talk=null;note='';hold=0}}}
+if(!talk){if(s!==cur){cur=s;hold=0}else if(s){hold+=dt;if(hold>=500){talk=s;left=1500;note=''}}}
+draw();requestAnimationFrame(tick)}
+S.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-go]');if(g){note=W[g.dataset.go].done;return}
+if(mode==='chase'){drag=[e.clientX,gz];S.setPointerCapture(e.pointerId)}else mv(e)});
+const mv=e=>{const r=S.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top};
+S.addEventListener('pointermove',e=>{if(e.target.closest('.say'))return;if(mode==='top')mv(e);else if(drag){gz=drag[1]-(e.clientX-drag[0])/k;lim()}});
+for(const x of['pointerup','pointercancel'])S.addEventListener(x,()=>drag=null);
+S.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')mx=-1});
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='f'&&talk&&W[talk].on&&!heard[talk]&&!note)note=W[talk].done;if(mode==='chase'&&/^Arrow(Left|Right)$/.test(e.key)){gz+=e.key==='ArrowLeft'?-50:50;lim()}});
+$('#v1').onclick=()=>set('chase');$('#v2').onclick=()=>set('top');
+$('#st').innerHTML='<span style="margin:0">형편 바꾸기</span>'+Object.keys(W).map(i=>`<button data-s="${i}" aria-pressed="true">${W[i].st}</button>`).join('');
+$('#st').onclick=e=>{const i=e.target.dataset.s;if(!i)return;const w=W[i];w.on=w.on&&!heard[i]?0:1;delete heard[i];if(talk===i){talk=null;hold=0;note=''}};
+setInterval(()=>document.querySelectorAll('[data-s]').forEach(b=>b.ariaPressed=!!(W[b.dataset.s].on&&!heard[b.dataset.s])),200);
+new ResizeObserver(size).observe(S);set('chase');requestAnimationFrame(tick)
+}</script></body></html>
