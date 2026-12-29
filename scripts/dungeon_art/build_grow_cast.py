@@ -26,7 +26,8 @@ def turn_of(q):
 class Grown(Model):
     """build_cast.py 의 함수가 만드는 모델을 가로채 자라는 뼈를 끼운다.
     wrap = {뼈: 붙는 단계·단계별 크기}, move = {뼈: 새 부모}, hubs = [(함께 도는 뼈, 부모, 자리)], up = 단계별 높이"""
-    def __init__(self, name, scale, bones, wrap={}, move={}, hubs=(), up=UP0):
+    def __init__(self, name, scale, bones, wrap={}, move={}, hubs=(), up=UP0, one=False):
+        self.one = one                                                   # 심을 새로 하나만 둔다: 원래 모양 속에 묻혀 안 보이던 심(등 속·손에 쥔 구슬·받침)은 붉은 불씨로 바꾼다
         r = bones[0]; q = self.seed = Seed(name, r[2][1], scale); q.B = [r]; q.part("body", "root", r[2], 1, None, up, still=True, fly=0); self.mark = None; self.acts = {}; self.live = False
         fix = lambda p: "G_body" if p == "root" else p; done = {"root"}; hubs = list(hubs)
         for n, p, pos in bones[1:]:
@@ -39,6 +40,17 @@ class Grown(Model):
         i = len(self.seed.B); r = self.seed.part(n, par, pos, b, **k)
         for a, p, x in self.seed.B[i:]: self.bn.append(a); self.par.append(self.bn.index(p)); self.bp = np.vstack([self.bp, x])
         self.old[n] = was or par; return r
+
+    def _shard(self, mat, q, kind, idn, M):
+        """몸 조각은 뼈 하나에만 붙인다. 두 뼈에 걸친 조각은 맞아서 부품이 떨어질 때 고무줄처럼 늘어난다"""
+        one = np.zeros_like(M); one[:, int(M.mean(0).argmax())] = 1; super()._shard(mat, q, kind, idn, one)
+
+    def _push(self, mat, *a): super()._push("hot" if mat == "core" and self.one else mat, *a)
+
+    def core(self, par, c, r, up, post, ax="z"):
+        """어느 쪽에서 봐도 보이게 몸 꼭대기에 올린 심 하나(up = 단계별로 더 올리는 높이, post = 받침대가 내려가는 길이).
+        왜: 심은 어디를 때릴지 알려 주는 곳이라 가려지면 안 된다(사용자 2026-12-29 "저게 숨어버리면은 안 될 것 같은데")"""
+        self.one = False; c = A(*c); w = self.part("heart", par, c, 1, p=up); heart(self, w, c, r, ax); self.tube([c - A(0, post, 0), c - A(0, r * .9, 0)], (.030, .045), w, "toon", N=6, n=2, col="steel", line=.005)
 
     def tag(self, n=None, b=1, at=None): self.mark = (n, b, at) if n else None
 
@@ -114,7 +126,7 @@ def g_glyph():
             for i in range(3): u = (i + .5) / 3; m.spike(o + D * L * u + A(0, yc - y + h * .52, 0), D * .55 + A(0, 1, 0), h * .20, .035, w)
         x, z = x + d[0] * (L + .03), z + d[2] * (L + .03)
     o = A(0, y + .20, -.02); w = m.part("crest", "hub", o, 4, s=[0, 0, 0, .8, 1.15]); [sign_blade(m, o + A(v * .05, 0, -.03 * abs(v)), (v * .42, 1, -.1), (1, -v * .42, 0), h, .17, 2 + i, w, th=.035, rows=3, start=i) for i, (v, h) in enumerate(((0, .62), (1, .44), (-1, .44)))]
-    w = m.part("mid", "hub", (0, y, .07), 1, s=[.8, .9, 1, 1.25, 1.55]); heart(m, w, (0, y, .07), .085)
+    w = m.part("mid", "hub", (0, y, .07), 1, s=[.8, .9, 1, 1.25, 1.55]); heart(m, w, (0, y, .07), .085); heart(m, w, (0, y, -.12), .085)          # 앞뒤로 하나씩: 글자가 가운데를 막아 뒤에서 안 보인다
     ALL = ["wl", "wr"] + PN; act = m.acts
 
     def fn(n, t):
@@ -155,13 +167,14 @@ def barrel(m, b, z, R, hw, k, y=1.0):
 
 def g_chain():
     """줄 끊긴 등 하나가 떠돌며 다른 등을 제 꼬리에 꿴다. 자랄수록 길어지고, 뒤에 달린 등일수록 굵다"""
-    m = born(C.lantern, name="mob_g_chain", scale=[.80, .92, 1.05, 1.20, 1.38], wrap={"b1": B_(2), "b3": B_(3), "b4": B_(3), "frame": B_(3), "finl": B_(2), "finr": B_(2)}, move={b: "hub" for b in ("b0", "b1", "b2", "b3", "b4", "frame")}, hubs=[("hub", "root", (0, 1.0, .5))])
+    m = born(C.lantern, name="mob_g_chain", one=True, scale=[.80, .92, 1.05, 1.20, 1.38], wrap={"b1": B_(2), "b3": B_(3), "b4": B_(3), "frame": B_(3), "finl": B_(2), "finr": B_(2)}, move={b: "hub" for b in ("b0", "b1", "b2", "b3", "b4", "frame")}, hubs=[("hub", "root", (0, 1.0, .5))])
     y = 1.0; CZ = [("c0", 4, -1.50, .27, .20, 3), ("c1", 4, -2.10, .33, .24, 5), ("c2", 5, -2.82, .40, .29, 6), ("c3", 5, -3.62, .34, .26, 0)]; last = "b4"; pz = -.90
     for n, b, z, R, hw, k in CZ: m.part(n, "hub", (0, y, z + hw + .08), b, was=last); barrel(m, n, z, R, hw, k); m.tube([(0, y, z + hw), (.02, y - .03, (z + hw + pz) / 2), (0, y, pz)], .018, n, "toon", N=5, n=5, col="inner"); last = n; pz = z - hw
     for i, a in enumerate((.7, 2.3, 3.9, 5.5)): d = A(sin(a), cos(a), 0); m.spike((0, y, pz) + d * .10, d * .5 + A(0, 0, -1), .55, .06, "c3")
     o = A(0, y + .30, .5); w = m.part("eave", "root", o, 4, s=[0, 0, 0, .85, 1.1])                                                                 # 맨 앞 등이 쓴 부서진 처마
     for i in range(5): a = TAU * i / 5; d = A(sin(a), 0, cos(a)); s = A(cos(a), 0, -sin(a)); L = (.50, .38, .46, .34, .44)[i]; t = lin(0, 1, 5)[:, None]; m.grid(np.stack([o + d * (.05 + L * t) + A(0, .22, 0) * (1 - t) ** 1.8 + s * g * (.05 + .42 * L * t) for g in (-1, 0, 1)], 1), "Main", w, out=(0, y, .5)); m.tube(np.concatenate([o + d * (.05 + L * t) + A(0, .23, 0) * (1 - t) ** 1.8]), .013, w, "tube", N=5, grad=.4)
     for i in range(3): a = TAU * i / 3; sign_blade(m, o + A(sin(a) * .10, .16, cos(a) * .10), (sin(a) * .25, 1, cos(a) * .25), (cos(a), 0, -sin(a)), (.62, .5, .42)[i], .19, i * 2, w, th=.035, rows=3, start=i)
+    m.core("hub", (0, y + .50, .5), .13, [(0, 0, 0), (0, .30, 0), (0, .30, 0), (0, .72, 0), (0, .80, 0)], .75)
     H = A(0, y, .5); TI = [("tie0", 3, 90, 1.15), ("tie1", 3, 270, 1.15), ("tie2", 4, 0, 1.2), ("tie3", 4, 180, 1.2), ("tie4", 5, 90, 2.55), ("tie5", 5, 270, 2.55)]                                       # 도리깨 줄: 평소에는 맨 앞 등 속에 접혀 있다
     for n, b, *_ in TI: m.part(n, "hub", H, b, fly=0); m.tube([H + A(0, .02 * sin(i * 2.1), v) for i, v in enumerate(lin(0, 1, 8))], .022, n, "toon", N=5, n=9, col="steel"); m.tube([H + A(0, .05, 0), H + A(0, .05, 1)], .010, n, "hot", N=4, n=2)
     CH = ["b0", "b1", "b2", "b3", "b4", "c0", "c1", "c2", "c3", "frame"]; act = m.acts; NEW = ["c0", "c1", "c2", "c3"]; fold = {n: dict(s=.02) for n, *_ in TI}
@@ -289,7 +302,7 @@ def g_pond():
 def g_giant():
     """투영기 위에 뜬 왕관 하나. 제 몸이 있던 자리를 거리의 조각으로 채워 몸통·팔·간판 어깨를 차례로 세운다"""
     P6 = [f"{p}{n}" for n in "lr" for p in ("arm", "fore", "hand")]
-    m = born(C.giant, name="mob_g_giant", scale=[.80, .95, 1.10, 1.28, 1.48], wrap={"waist": B_(1, None, p=[(0, -1.42, 0), (0, -.52, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]), **{"arm" + n: B_(3) for n in "lr"}, **{"fore" + n: B_(3) for n in "lr"}, **{"hand" + n: B_(3, [0, 0, 1, 1.12, 1.28]) for n in "lr"}, "ring2": B_(2, None, p=[(0, -.5, 0), (0, -.4, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]), "ring3": B_(3), "shard": B_(3)}, move={p: "hub" for p in P6}, hubs=[("hub", "root", (0, 1.2, 0))])
+    m = born(C.giant, name="mob_g_giant", one=True, scale=[.80, .95, 1.10, 1.28, 1.48], wrap={"waist": B_(1, None, p=[(0, -1.42, 0), (0, -.52, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]), **{"arm" + n: B_(3) for n in "lr"}, **{"fore" + n: B_(3) for n in "lr"}, **{"hand" + n: B_(3, [0, 0, 1, 1.12, 1.28]) for n in "lr"}, "ring2": B_(2, None, p=[(0, -.5, 0), (0, -.4, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]), "ring3": B_(3), "shard": B_(3)}, move={p: "hub" for p in P6}, hubs=[("hub", "root", (0, 1.2, 0))])
     for g, n in ((1, "l"), (-1, "r")):                                   # 4단계: 어깨에 진 간판 탑
         o = A(g * .72, 2.36, -.10); w = m.part("tow" + n, "hub", o, 4, was="arm" + n); crate(m, w, o + A(g * .04, .16, 0), (.46, .40, .46), g * .3, g * -.12, 2 + g, hurt=2)
         for i, (x, h) in enumerate(((.10, 1.05), (-.12, .74))): sign_blade(m, o + A(g * x, .34, -.04 * i), (g * (.30 + .12 * i) * (1 if i == 0 else -.2), 1, -.12), (1, -g * .3, 0), h, .28, 1 + i * 2 + (g < 0), w, th=.05, rows=5, start=i)
@@ -299,6 +312,7 @@ def g_giant():
     for i in range(9): a = lin(.42, TAU - .42, 9)[i]; d = A(sin(a), cos(a), 0); s = A(cos(a), -sin(a), 0); (sign_blade(m, o + d * 1.44, d, s, .74 if i % 2 else .50, .30, i % 8, w, th=.055, rows=3, start=i % 4) if cos(a) > -.75 else m.spike(o + d * 1.44, d, .42, .09, w))
     w = m.part("step", "root", (0, .10, 0), 5, fly=.3); m.sweep([(0, .01, 0), (0, .09, 0), (0, .13, 0)], [(.98, .98), (.98, .98), (.86, .86)], "toon", w, 10, col="inner", flat=True, caps=True, line=.012); m.ring((0, .10, 0), 1.0, .022, w, "hot", N=44); [m.spike((sin(a) * .95, .08, cos(a) * .95), (sin(a), .30, cos(a)), .55, .11, w) for a in lin(0, TAU * 9 / 10, 10)]
     c = A(0, 2.50, .0); w = m.part("crown", "head", c, 4, s=[0, 0, 0, 1, 1.3]); [m.spike(c + A(sin(a) * .16, .06, cos(a) * .12), (sin(a) * .85, .95, cos(a) * .5 - .15), L, .075, w, tw=.8) for a, L in ((.9, .52), (-.9, .52), (1.7, .40), (-1.7, .40), (2.6, .36), (-2.6, .36))]
+    m.core("head", (0, 3.05, .10), .14, [(0, 0, 0)] * 3 + [(0, .12, 0), (0, .30, .05)], .55)
     act = m.acts; FL = P6 + ["towl", "towr"]; fn = lambda n, t: m.flat(act[n](t), FL)
     # 변신 = 가시 성: 몸통이 투영기까지 내려앉고, 떨어져 나온 팔·손 조각이 둘레에 박혀 울타리가 되어 돈다
     CT = dict(arm=(.60, 2.05, 0), fore=(.79, 1.38, .14), hand=(.92, .78, .34), tow=(.78, 2.95, -.1)); RG = dict(handl=(30, 1.12, .80), armr=(90, 1.12, .62), forel=(150, 1.12, .72), handr=(210, 1.12, .80), arml=(270, 1.12, .62), forer=(330, 1.12, .72), towl=(60, 1.95, 1.02), towr=(240, 1.95, 1.02)); LT = dict(waist=0, arml=.05, armr=.09, forel=.14, forer=.18, handl=.23, handr=.27, towl=.10, towr=.16)
@@ -324,12 +338,13 @@ def g_dragon():
     """뿔도 간판도 없는 짧은 용. 거리의 세로 간판을 등에 꽂을 때마다 길어지고, 뿔·구슬·목걸이를 갖춘 거리의 주인이 된다"""
     up_, dn = [f"s{i}" for i in range(6, 13)], [f"s{i}" for i in range(4, 0, -1)]
     wrap = {**{b: B_(1, [.80, .90, 1, 1, 1], fly=0) for b in dn}, **{b: B_(1, [.93, .965, 1, 1, 1], fly=0) for b in up_}, "head": B_(1, [2.2, 1.38, 1.06, 1, 1.10], fly=0), **{"arm" + n: B_(2) for n in "lr"}, **{"wh" + n: B_(3) for n in "lr"}, "orb": B_(4, [0, 0, 0, 1, 1.35])}
-    m = born(C.dragon, name="mob_g_dragon", scale=[.66, .78, .90, 1.02, 1.16], wrap=wrap, move={"s5": "hub", "s4": "hub"}, hubs=[("hub", "root", (0, .5, 0))])
+    m = born(C.dragon, name="mob_g_dragon", one=True, scale=[.66, .78, .90, 1.02, 1.16], wrap=wrap, move={"s5": "hub", "s4": "hub"}, hubs=[("hub", "root", (0, .5, 0))])
     P, T, U, nb, ti = m.path; NR = len(P); at = lambda q: int(round(q * (NR - 1))); jt = lambda i: at(np.clip((i if i >= ti else i + 1) / nb, 0, 1))
     for j, (q, h, k) in enumerate(((.30, 1.75, 1), (.44, 2.05, 6), (.60, 2.15, 3), (.74, 1.85, 0))):                                            # 5단계: 등에 꽂은 큰 세로 간판
         i = at(q); b = f"s{min(nb - 1, int(q * nb))}"; d = nrm(U[i] - T[i] * .34); w = m.part(f"big{j}", b, P[i] + U[i] * .25, 5, still=True); sign_blade(m, P[i] + U[i] * .28, d, T[i] + d * .34, h, .50, k, w, th=.075, rows=6, start=j); [m.spike(P[i] + U[i] * .32 + T[i] * v, d + T[i] * v, .62, .10, w) for v in (.34, -.34)]
     hd = m.at("head"); w = m.part("diadem", "head", hd + A(0, .34, -.10), 5)                                                                       # 뿔 사이 간판 관
     for i, (x, h) in enumerate(((0, 1.05), (.24, .78), (-.24, .78), (.46, .52), (-.46, .52))): sign_blade(m, hd + A(x, .42 - .10 * abs(x), -.16), (x * .9, 1, -.30), (1, -x * .9, 0), h, .26, i, w, th=.05, rows=4, start=i % 3)
+    m.core("head", hd + A(0, .75, -.05), .17, [(0, 0, 0)] * 4 + [(0, .30, .30)], .60)
     act = m.acts; SB = [f"s{i}" for i in range(nb)]
 
     # 변신 = 둘러싼 고리: 감았던 몸을 풀어 넓은 원으로 두르고, 머리만 가운데 뒤에서 솟아 내려다본다. 구슬은 원 한가운데에 놓인다

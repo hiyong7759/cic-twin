@@ -11,7 +11,7 @@ const t1 = V(), t2 = V(), t3 = V(), q1 = new THREE.Quaternion(), m1 = M4(), m2 =
 /** 불꽃 조각 모음. 화면에 하나만 만들어 모두가 함께 쓴다(그리는 횟수 1) */
 export function sparks(scene, max = 220) {
   const g = new THREE.ConeGeometry(0.035, 0.34, 3).rotateX(Math.PI / 2), mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), max);
-  mesh.frustumCulled = false; mesh.count = 0; scene.add(mesh); const P = [], c = new THREE.Color(), s = V();
+  mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.count = 0; scene.add(mesh); const P = [], c = new THREE.Color(), s = V();
   return {
     mesh,
     /** at 에서 n 개를 튀긴다. dir = 주로 튀는 쪽(없으면 사방) */
@@ -48,6 +48,7 @@ export function wounder(root, { grow, holo, fx }) {
   const line = units.filter((u) => S[u.name]).map((u) => ({ u, k: rnd() - G[u.name].b * 0.12 + (S[u.name].low < 0.25 ? 2 : 0) })).sort((a, b) => a.k - b.k).map((x) => x.u);      // 늦게 붙은 것부터. 땅을 딛고 선 받침은 맨 나중(먼저 빠지면 몸이 떠 보인다)
   const mats = [], uHurt = { value: 0 }; root.traverse((o) => { if (o.isMesh && !mats.includes(o.material)) mats.push(o.material); }); for (const m of mats) scar(m, uHurt);
   const lamp = mats.filter((m) => m.name === 'sign' || m.name === 'hot').map((m) => [m, m.emissiveIntensity]);
+  const dim = () => holo?.uniforms.uDim.value ?? 1, lit = () => holo?.uniforms.uFlash.value > 0;
   let hurt = 0, off = [], time = 0, home = null; const lean = V(), leanTo = V(), center = V();
   const list = () => { const now = line.filter((u) => G[u.name].b <= grow.level + 0.01); return now.slice(0, Math.ceil(now.length * (now.length > 12 ? 0.55 : 0.7))); };
 
@@ -63,13 +64,13 @@ export function wounder(root, { grow, holo, fx }) {
     set(k, dir) { k = clamp(k); if (k < hurt) return me.heal(k); hurt = k; uHurt.value = k; const L = list(), n = Math.floor(clamp((k - 0.06) / 0.86) * L.length + 1e-6); let have = me.lost; for (const u of L) { if (have >= n) break; if (off.some((o) => o.u === u)) continue; drop(u, dir); have++; } return me; },
     /** 떨어진 것이 날아와 다시 붙는다(변신·다시 시작). 0초면 바로 */
     heal(k = 0, sec = 0) { hurt = k; uHurt.value = k; leanTo.set(0, 0, 0); if (!sec) { for (const o of off) put(o); off = []; lean.set(0, 0, 0); top.rotation.set(0, 0, 0); } else for (const o of off) if (o.back < 0) { o.back = 0; o.sec = sec; } return me; },
-    /** 프레임마다. 동작(mixer)과 grow.tick 을 다 부른 다음에 */
-    tick(dt) {
+    /** 프레임마다. 동작(mixer)과 grow.tick 을 다 부른 다음에. floor = 부품이 떨어질 바닥 높이(몸이 튕겨 날아가는 동안에는 따로 준다) */
+    tick(dt, floor = root.position.y) {
       time += dt; const stand = grow.formed && grow.shifts > 1 ? 0 : 1, n = Math.max(1, leanTo.length()), big = 0.13 * hurt * stand;       // 부품이 빠진 쪽으로 기운다. 공장·심이 된 보스는 기울지 않는다
       lean.lerp(t1.copy(leanTo).multiplyScalar(big / n), Math.min(1, dt * 5)); const tw = hurt > 0.6 ? 0.012 * Math.sin(time * 31) * (Math.sin(time * 2.3) > 0.5 ? 1 : 0) : 0; top.rotation.set(lean.z + tw, 0, -lean.x + tw);
-      const on = hurt < 0.15 ? 1 : Math.sin(time * 23) * Math.sin(time * 7.7 + 1) > 0.75 - hurt * 0.9 ? 1 - 0.8 * Math.min(1, hurt * 1.4) : 1 - 0.35 * hurt; for (const [m, e] of lamp) m.emissiveIntensity = e * on;                      // 간판 불이 깜빡이며 어두워진다
+      const on = hurt < 0.15 ? 1 : Math.sin(time * 23) * Math.sin(time * 7.7 + 1) > 0.75 - hurt * 0.9 ? 1 - 0.8 * Math.min(1, hurt * 1.4) : 1 - 0.35 * hurt; if (!lit()) for (const [m, e] of lamp) m.emissiveIntensity = e * on * dim();                      // 간판 불이 깜빡이며 어두워진다
       for (let i = off.length - 1; i >= 0; i--) {
-        const o = off[i], fl = root.position.y; o.t += dt;
+        const o = off[i], fl = floor; o.t += dt;
         if (o.back >= 0) { o.back += dt / o.sec; const k = clamp(o.back), e = k * k * (3 - 2 * k); if (k >= 1) { put(o); off.splice(i, 1); continue; } place(o); o.u.position.lerp(o.pos, e); o.u.quaternion.slerp(o.quat, e); o.u.scale.lerp(o.scale, e); continue; }
         if (o.down < 1.2) {
           o.v.y -= 15 * dt; o.c.addScaledVector(o.v, dt); const w = o.w.length(); if (w > 1e-3) o.q.premultiply(q1.setFromAxisAngle(t1.copy(o.w).divideScalar(w), w * dt));

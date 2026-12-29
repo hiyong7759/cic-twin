@@ -9,7 +9,7 @@ import { dressFolk } from './folk.js';
 
 const ENV = 0.4;
 async function unzip(buf) { const a = new Uint8Array(buf, 0, 2); return a[0] === 31 && a[1] === 139 ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : buf; }   // 서버가 이미 풀어 보냈으면 그대로
-async function take(url, onProgress) {
+export async function take(url, onProgress) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); if (!onProgress || !r.body) return unzip(await r.arrayBuffer());
   const all = +r.headers.get('content-length') || 0, rd = r.body.getReader(), out = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; out.push(value); n += value.length; onProgress(url, n, all); } return unzip(await new Blob(out).arrayBuffer());
 }

@@ -592,6 +592,7 @@ export function standUp(s, ctx, x, y) {
   s.fired = {};
 }
 const mobTrait = (s, key) => s.run.trait || pick(D.TRAITS, rng(s.seed, 'mob', s.run.rift, ...key, 'trait'));   // 야생 오류는 섞임
+export const twiceBoss = (run) => run.type === D.RIFT_TYPES.공장.name;   // 두 번 변신하는 보스 = 공장(기계 구역)의 과열 용광로(CBT-05)
 function startBoss(s, ctx) {                 // 보스: 패턴 cbt.boss_patterns 개(CBT-05)
   const C = ctx.C, run = s.run;
   run.phase = 'boss'; run.atBoss = true; run.bossT = s.t;
@@ -601,7 +602,7 @@ function startBoss(s, ctx) {                 // 보스: 패턴 cbt.boss_patterns
   for (let i = 0; i < nPat; i++) pats.push(pool.splice(Math.floor(rng(s.seed, 'mob', run.rift, 'pat', i) * pool.length), 1)[0]);
   const extra = pool.length ? pool[Math.floor(rng(s.seed, 'mob', run.rift, 'pat2') * pool.length)] : null;   // 2단계에 더하는 패턴
   const m = makeMob(s, ctx, '보스', run.tier, mobTrait(s, ['b']), ...planRift(ctx, run.x, run.y).boss, { boss: true, attr: run.attr });
-  m.mode = 'chase'; m.pats = pats; m.extra = extra; m.phase = 1; m.pcd = {}; m.busy = 0;
+  m.mode = 'chase'; m.pats = pats; m.extra = extra; m.phase = 1; m.pcd = {}; m.busy = 0; m.twice = twiceBoss(run);
   pats.forEach((p, i) => (m.pcd[p] = sec(ctx, 1.5 + i)));          // 첫 패턴은 바로 쏟아지지 않게 어긋나게(초 단위 계수가 아님: 순서만 엇갈림)
   s.cb.mobs.push(m);
   note(s, 'boss', { pats });
@@ -943,9 +944,14 @@ function mobTick(s, ctx, m) {
 function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   const C = ctx.C, R = s.runner, P = ctx.patterns;
   if (m.phase === 1 && m.hp <= m.max * C['cbt.boss_phase_at']) {     // 2단계: 패턴 하나를 더한다(CBT-05)
-    m.phase = 2; if (m.extra) { m.pats.push(m.extra); m.pcd[m.extra] = sec(ctx, C['cbt.telegraph_s']); }
+    m.phase = 2; if (m.twice) { m.pats = m.pats.filter((p) => p !== '돌진'); if (m.extra === '돌진') m.extra = null; if (!m.pats.length && !m.extra) m.extra = '장판'; }   // 러너를 가둔 공장: 제자리에 서서 싸운다
+    if (m.extra) { m.pats.push(m.extra); m.pcd[m.extra] = sec(ctx, C['cbt.telegraph_s']); }
     note(s, 'phase2', { pat: m.extra });
   }
+  if (m.twice && m.phase === 2 && m.hp <= m.max * C['cbt.boss_last_at']) {   // 두 번째 변신: 공장을 통째로 빨아들여 작고 빠른 놈이 된다. 이제 들이받는다
+    m.phase = 3; if (!m.pats.includes('돌진')) m.pats.push('돌진'); m.pcd['돌진'] = sec(ctx, C['cbt.telegraph_s']); note(s, 'phase3', {});
+  }
+  if (m.phase === 3) spd *= C['cbt.elite_rage'];
   if (m.mode === 'dash') {
     const step = C['cbt.dash_speed'] * ctx.dt;
     const bx = m.x, by = m.y; moveBody(s, ctx, m, m.dx * step, m.dy * step, m.r); m.timer -= step;
@@ -957,7 +963,7 @@ function bossTick(s, ctx, m, d, ux, uy, spd, hidden) {
   for (const p of m.pats) if (m.pcd[p] > 0) m.pcd[p]--;
   const ready = m.pats.find((p) => m.pcd[p] <= 0);
   if (ready && !hidden) { startPattern(s, ctx, m, ready, ux, uy); m.pcd[ready] = sec(ctx, P[ready]['간격 초']); return; }
-  if (d > m.range + m.r) { const v = toRunner(s, ctx, m); moveBody(s, ctx, m, v[0] * spd, v[1] * spd, m.r); }
+  if (d > m.range + m.r) { if (m.twice && m.phase === 2) return; const v = toRunner(s, ctx, m); moveBody(s, ctx, m, v[0] * spd, v[1] * spd, m.r); }
   else if (m.cd <= 0) { m.cd = m.cdMax; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
 }
 // 큰 공격은 바닥에 범위를 cbt.telegraph_s 먼저 보인다(CBT-05)
