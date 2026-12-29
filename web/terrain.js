@@ -13,14 +13,27 @@ export const STRIDE = [1, 2, 2, 4];
 /** 거칠기가 다른 이웃 사이의 틈을 가리는 가장자리 치마 깊이(m) */
 const SKIRT = 6;
 
-/** 지형·수면·공사 필지 그룹을 장면에 올리고, 조각 하나분의 지형·수면·필지를 만드는 함수들을 돌려준다 */
-export function createTerrain({ scene, renderer, index, Y }) {
+/** 지형·수면·공사 필지 그룹을 장면에 올리고, 조각 하나분의 지형·수면·필지를 만드는 함수들을 돌려준다.
+ *  keepImage: 참이면 바닥 그림을 버리지 않고 들고 있는다 — 지도의 도로판(roadsheet.js)이 그 그림을 다시 읽어 도로 폭을 잰다. /sim 은 도로판이 없어 버린다 */
+export function createTerrain({ scene, renderer, index, Y, changed, keepImage }) {
   const { width: W, depth: D, nx, ny } = index;
   const terrainGroup = new THREE.Group();
   scene.add(terrainGroup);
   const maxAniso = Math.min(LITE ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   const texLoader = new THREE.TextureLoader();
-  const loadGroundTex = (url) => texLoader.loadAsync(url).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; });
+  // 바닥 그림. 큰 그림(2053²)을 푸는 일이 그리는 순간에 몰리면 화면이 멈칫하므로, 브라우저가 뒤에서 풀게 한 뒤에 넘긴다.
+  // 푼 그림은 한 장에 16MB 라 그래픽 메모리에 올린 뒤 버리고, 받은 파일(blob)만 들고 있다가 그래픽 메모리를 잃으면 그것으로 다시 푼다
+  const drawnTex = new Set(), blank = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }), unpack = (blob) => createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const look = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; };
+  async function loadGroundTex(url) {
+    if (keepImage || typeof createImageBitmap !== "function") return look(await texLoader.loadAsync(url));
+    const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); const blob = await r.blob(); let bmp;
+    try { bmp = await unpack(blob); } catch { return look(await texLoader.loadAsync(url)); }             // 못 푸는 브라우저는 예전 방식으로
+    const t = look(new THREE.Texture(bmp)); t.flipY = false; t.userData.blob = blob; t.needsUpdate = true; drawnTex.add(t);
+    t.onUpdate = () => { if (t.image !== blank) { t.image.close(); t.image = blank; } }; t.addEventListener("dispose", () => { if (!t.userData.again) drawnTex.delete(t); });
+    return t;
+  }
+  renderer.domElement.addEventListener("webglcontextrestored", () => { for (const t of drawnTex) unpack(t.userData.blob).then((bmp) => { if (!drawnTex.has(t)) return bmp.close(); t.userData.again = true; t.dispose(); t.userData.again = false; t.image = bmp; t.needsUpdate = true; changed?.(); }).catch(() => {}); });
   // 조각 한 장의 바닥 재질. 결은 땅 좌표로 정해 이웃 조각과 이어지게 한다(ground.js)
   function groundMaterial(m, tex) {
     const mat = new THREE.MeshLambertMaterial({ map: tex });

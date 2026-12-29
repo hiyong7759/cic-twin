@@ -9,8 +9,10 @@ import { KIND, FLOOR_COL, FRONT_H, DETAIL } from "./building-tex.js";
 import { wallMaterial, roofMaterial, runsOf, addWalls } from "./facade.js";
 import { FXK } from "./fxkinds.js";
 
-/** 건물 레이어 묶음을 만든다. 장면(scene)에 건물 그룹을 올리고, 건물 목록·색칠 도구를 돌려준다 */
-export function createBuildings({ scene, Y }) {
+/** 건물 레이어 묶음을 만든다. 장면(scene)에 건물 그룹을 올리고, 건물 목록·색칠 도구를 돌려준다.
+ *  widen: 건물마다 제 중심 기준으로 옆으로만 늘리는 배율(/sim 게임 필름 SCN-06, 지도 뷰어는 1)
+ *  mats: 벽·지붕 재질을 만드는 함수 묶음. 안 주면 지도의 사진 같은 재질, /sim 은 밝은 미니어처 재질(game/ui/film.js) */
+export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMaterial, roof: () => roofMaterial(), detail: () => roofMaterial(true) } }) {
   const layer = (role) => ({ P: [], N: [], U: [], F: role === "wall" || role === "front" ? [] : null, n: 0, ranges: [], role });
   const push = (L, g, grp) => {
     L.P.push(g.attributes.position.array.subarray(grp.start * 3, (grp.start + grp.count) * 3));
@@ -39,16 +41,29 @@ export function createBuildings({ scene, Y }) {
     L.mesh = m; L.geo = g; m.userData.L = L; m.userData.wall = material.userData.kind;
     return m;
   }
-  const wallMat = Object.fromEntries(Object.keys(KIND).map((k) => [k, wallMaterial(k)]));   // 재질은 모든 조각이 공유
-  const roofMat = roofMaterial(), frontMat = wallMaterial("front"), detailMat = roofMaterial(true);
+  const wallMat = Object.fromEntries(Object.keys(KIND).map((k) => [k, mats.wall(k)]));   // 재질은 모든 조각이 공유
+  const roofMat = mats.roof(), frontMat = mats.wall("front"), detailMat = mats.detail();
 
+  // 옆으로만 늘린 사본(외곽선·난간·옥상 설비 위치를 건물 중심 기준으로)
+  function widened(b) {
+    const [cx, cn] = b.c, f = ([x, n, ...r]) => [cx + (x - cx) * widen, cn + (n - cn) * widen, ...r];
+    return { ...b, polys: b.polys.map((rs) => rs.map((r) => r.map(f))), par: b.par && b.par.map(f), eq: b.eq && b.eq.map(f) };
+  }
   // 조각 하나의 건물을 만들어 bgroup 에 더한다. 반환: { group, idxs(B 번호들), lod(가까울 때만 그리는 메쉬들) }
-  function addBuildings(list) {
+  // 모양 만들기가 무거워(휴대폰에서 조각 하나에 0.1초 안팎) 건물마다 쉬어 갈 수 있게 나눠 두었다. 번호 붙이기·장면에 넣기는 맨 끝에 한 번에 한다 — 도중에 다른 곳이 덜 된 건물을 보지 않게
+  function addBuildings(list) { const it = buildSteps(list); let r; while (!(r = it.next()).done); return r.value; }
+  /** 한 번에 ms 만큼만 만들고 화면에 차례를 넘긴다(놀이 중에 새 동네가 들어올 때, SCN-11). hold 가 참인 동안은 쉰다 */
+  async function addBuildingsSoft(list, hold, ms = 5) {
+    const it = buildSteps(list);
+    for (;;) { while (hold?.()) await new Promise((f) => setTimeout(f, 150)); const t0 = performance.now(); let r; while (!(r = it.next()).done && performance.now() - t0 < ms); if (r.done) return r.value; await new Promise((f) => setTimeout(f, 8)); }
+  }
+  function* buildSteps(list) {
     const wallL = Object.fromEntries(Object.keys(KIND).map((k) => [k, layer("wall")]));
     const roofL = layer("roof"), frontL = layer("front"), detailL = layer("detail");
-    const idxs = [];
-    for (const b of list) {
-      const i = B.length, seq = b.seq;                // seq: 전체 순번 (색 난수 씨앗 — 조각으로 나눠도 색이 같다)
+    const idxs = [], made = [];
+    for (const b0 of list) {
+      const b = widen === 1 ? b0 : widened(b0);
+      const seq = b.seq;                // seq: 전체 순번 (색 난수 씨앗 — 조각으로 나눠도 색이 같다)
       const k = KIND[b.kind] ? b.kind : "house";
       const ground = Y(b.base), bottom = Y(b.low) - 1.5;   // 지붕은 외곽선 안 최고 지반 + 높이, 벽은 최저 지반 아래까지
       const K = KIND[k];
@@ -96,27 +111,29 @@ export function createBuildings({ scene, Y }) {
         push(detailL, ng, { start: 0, count: ng.attributes.position.count }); ng.dispose();
       }
       const r = rand(seq + 1);
-      const parts = [[WL, WL.ranges.push({ i, start: w0, count: WL.n - w0 }) - 1], [roofL, roofL.ranges.push({ i, start: r0, count: roofL.n - r0 }) - 1]];
-      if (hasFront) parts.push([frontL, frontL.ranges.push({ i, start: f0, count: frontL.n - f0 }) - 1]);
-      if (detailL.n > d0) parts.push([detailL, detailL.ranges.push({ i, start: d0, count: detailL.n - d0 }) - 1]);
+      const parts = [[WL, WL.ranges.push({ i: -1, start: w0, count: WL.n - w0 }) - 1], [roofL, roofL.ranges.push({ i: -1, start: r0, count: roofL.n - r0 }) - 1]];
+      if (hasFront) parts.push([frontL, frontL.ranges.push({ i: -1, start: f0, count: frontL.n - f0 }) - 1]);
+      if (detailL.n > d0) parts.push([detailL, detailL.ranges.push({ i: -1, start: d0, count: detailL.n - d0 }) - 1]);
       const entry = { b, kind: k, parts, groups: new Set((b.biz || []).map((z) => z.g)), fxk: new Set([...(b.fx || []).map((z) => z.k), ...(b.rt ? ["rt"] : [])]),
         sg: hasFront ? { runs: sgRuns, ground, split, top: ground + b.h, fh: upH / nF } : null,
         wall: new THREE.Color(K.wall[Math.floor(r * K.wall.length)]).offsetHSL(0, 0, (rand(seq + 7) - 0.5) * 0.08),
         roof: new THREE.Color(K.roof[Math.floor(rand(seq + 3) * K.roof.length)]).offsetHSL(0, 0, (rand(seq + 9) - 0.5) * 0.06) };
-      B.push(entry); idToB.set(b.id, i); idxs.push(i);
+      made.push(entry); yield;
     }
     const group = new THREE.Group(), lod = [];
     for (const [k, L] of Object.entries(wallL)) if (L.n) group.add(buildMesh(L, wallMat[k]));
     if (roofL.n) group.add(buildMesh(roofL, roofMat));
     for (const [L, mat] of [[frontL, frontMat], [detailL, detailMat]]) if (L.n) { const m = buildMesh(L, mat); group.add(m); lod.push(m); }   // 1층 전면·옥상 디테일은 가까운 조각만 그림
+    for (const e of made) { const i = B.push(e) - 1; idToB.set(e.b.id, i); idxs.push(i); for (const [L, k] of e.parts) L.ranges[k].i = i; }
     pickables.push(...group.children);
     bgroup.add(group);
     for (const i of idxs) paintBuilding(i);
     return { group, idxs, lod };
   }
 
-  /** 색칠 방식: 층수 색 보기, 업종 필터, 시설 종류 필터(셋 중 필터가 우선). 바꾼 뒤 repaintAll() */
-  const paint = { colorMode: false, filterGroup: null, filterFx: null };
+  /** 색칠 방식: 층수 색 보기, 업종 필터, 시설 종류 필터(셋 중 필터가 우선). 바꾼 뒤 repaintAll()
+   *  fn: 바깥 색 함수 (o, role) => THREE.Color | null — /sim 이 블록·렌즈 색을 넣는다(SCN-06). null 이면 아래 규칙대로 */
+  const paint = { colorMode: false, filterGroup: null, filterFx: null, fn: null };
   const DIM = new THREE.Color(0xa7adb4);
   function paintBuilding(i) {
     const o = B[i];
@@ -124,14 +141,32 @@ export function createBuildings({ scene, Y }) {
     for (const [L, ri] of o.parts) {
       const r = L.ranges[ri];
       const base = L.role === "roof" ? o.roof : L.role === "front" ? o.wall : L.role === "detail" ? DETAIL : o.wall;
-      const c = paint.filterGroup ? (o.groups.has(paint.filterGroup) ? new THREE.Color(GROUP_COLOR[paint.filterGroup]) : DIM)
+      const c = paint.fn?.(o, L.role) ?? (paint.filterGroup ? (o.groups.has(paint.filterGroup) ? new THREE.Color(GROUP_COLOR[paint.filterGroup]) : DIM)
         : paint.filterFx ? (o.fxk.has(paint.filterFx) ? new THREE.Color(FXK[paint.filterFx][1]) : DIM)
-        : paint.colorMode ? FLOOR_COL(o.b.h) : base;
+        : paint.colorMode ? FLOOR_COL(o.b.h) : base);
       const rgb = [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
       for (let v = r.start; v < r.start + r.count; v++) L.colors.set(rgb, v * 3);
       L.geo.attributes.color.needsUpdate = true;
     }
   }
   const repaintAll = () => B.forEach((o, i) => o && paintBuilding(i));
-  return { B, idToB, pickables, bgroup, addBuildings, paintBuilding, repaintAll, paint };
+  // 건물을 숨긴다 — 그 건물 꼭짓점 높이를 바닥으로 접는다(/sim 철거·철수 SCN-07). 조각이 다시 불려 오면 부르는 쪽이 다시 건다
+  function hideBuilding(i) {
+    const o = B[i];
+    if (!o || o.hidden) return;
+    o.hidden = true;
+    const y0 = Y(o.b.low) - 1.5; o.ys = [];
+    for (const [L, ri] of o.parts) {
+      const r = L.ranges[ri], pos = L.geo.attributes.position;
+      for (let v = r.start; v < r.start + r.count; v++) { o.ys.push(pos.getY(v)); pos.setY(v, y0); }
+      pos.needsUpdate = true;
+    }
+  }
+  /** 숨긴 건물을 다시 세운다(취소된 재개발) */
+  function showBuilding(i) {
+    const o = B[i]; if (!o?.hidden) return; o.hidden = false; let k = 0;
+    for (const [L, ri] of o.parts) { const r = L.ranges[ri], pos = L.geo.attributes.position; for (let v = r.start; v < r.start + r.count; v++) pos.setY(v, o.ys[k++]); pos.needsUpdate = true; }
+    o.ys = null;
+  }
+  return { B, idToB, pickables, bgroup, addBuildings, addBuildingsSoft, paintBuilding, repaintAll, paint, hideBuilding, showBuilding };
 }

@@ -8,7 +8,8 @@
     "qa": "./scripts/qa/run_all.sh",
     "package": "$(test -x .venv/bin/python && echo .venv/bin/python || echo python3) -W ignore scripts/package_web.py",
     "dev:worker": "npm run package && wrangler dev --ip 127.0.0.1",
-    "deploy": "npm run package -- --url ${SITE_URL:-} && wrangler deploy"
+    "deploy": "npm run package -- --url ${SITE_URL:-} && wrangler deploy",
+    "test:game": "node --test \"tests/game/*.test.mjs\""
   },
   "author": "",
   "license": "ISC",

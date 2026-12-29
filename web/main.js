@@ -66,7 +66,7 @@ const { width: W, depth: D, nx, ny, minH } = index;
 const Y = (h) => h - minH;
 
 // ---------- 장면 재료: 바닥·수면·공사 필지 → 하늘 → 원경 → 건물 → 나무 → 조각 관리 ----------
-const terrain = createTerrain({ scene, renderer, index, Y });
+const terrain = createTerrain({ scene, renderer, index, Y, keepImage: true });
 const { terrainGroup, waterGroup, waterNormal } = terrain;
 const sky = createSky({ renderer, scene, sun, hemi, ctx, label: $("sunT") });
 const { skyDome, sunOff } = sky;
