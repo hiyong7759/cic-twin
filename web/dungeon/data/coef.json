@@ -96,7 +96,7 @@
  "fld.boxes": 3.0,
  "fld.drop_ring": 3.2,
  "fld.find_m": 40.0,
- "fld.npc_r": 3.0,
+ "fld.npc_r": 8.0,
  "fld.npc_ring": 8.0,
  "fld.pick_r": 3.5,
  "fld.road_gap": 60.0,
