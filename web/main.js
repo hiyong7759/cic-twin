@@ -214,7 +214,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   cars?.update(dt, camera.position); people?.update(dt, camera.position);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
   forest.update(camera.position); tiles.frame();
-  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); keepAboveGround(); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
+  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
 
   // 그림자: 카메라 주시점 중심, 보는 거리에 맞춰 범위 조절 (가까이 볼수록 선명·저렴)
   const aim = controls.target, ext = Math.min(1900, Math.max(220, camera.position.distanceTo(aim) * 1.1));
@@ -225,6 +225,7 @@ renderer.setAnimationLoop(() => {
     sun.shadow.normalBias = Math.max(0.15, ext / 1900 * 1.5);
   }
   perf(dt); fx?.update(dt); weather.update(dt);
+  if (!tickT) keepAboveGround();   // 위 0.2초마다 도는 줄이 막 돈 장면에서만(그때 tickT 가 0)
   waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
   skyDome.position.copy(camera.position);
   controls.update(); renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
