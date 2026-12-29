@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NEON-V 러너·적·동네 사람</title>
-<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 검은 옷의 러너, 어두운 붉은 각진 조각으로 된 적 여섯(네온 글자 떼, 연등, 폭주차, 연꽃, 거인, 용), 한 마리가 다섯 단계로 계속 자라고 체력이 절반이면 변신하는 적 열두 계통, 주황 빛의 동네 사람 아홉을 돌려 보고 동작을 바꿔 본다. 색으로 내 편과 적을 가르는 피아식별 확인용. 어두운 네온 사이버펑크 무대, three.js.">
+<meta name="claude:search" content="던전 게임 캐릭터 3D 미리 보기. 검은 옷의 러너, 어두운 붉은 각진 조각으로 된 적 여섯(네온 글자 떼, 연등, 폭주차, 연꽃, 거인, 용), 한 마리가 다섯 단계로 계속 자라고 체력이 절반이면 변신하는 적 열두 계통과 공장 보스, 주황 빛의 동네 사람 아홉을 돌려 보고 동작을 바꿔 본다. 색으로 내 편과 적을 가르는 피아식별 확인용. 어두운 네온 사이버펑크 무대, three.js.">
 <style>
 /* 배치: 화면 가득 3D 무대 + 아래 얇은 조작 띠. 색은 index.html 과 같다 */
 :root { --bg: #07041a; --panel: rgba(14, 8, 38, .82); --line: #3a2a7a; --fg: #e6e4ff; --dim: #a19bd0; --mag: #ff2bd6; --cya: #19f0ff; color-scheme: dark; }
@@ -46,6 +46,7 @@ const CAST = [
   ["mob_g_arrow", "화살표 떼", "자라는 적", "길을 가리키던 꺾쇠 하나. 제가 가리키는 쪽으로 달려들며 거대한 화살표가 된다.", 1, 1.8],
   ["mob_g_box", "간판 상자 탑", "자라는 적", "떨어진 간판 상자 하나가 아무 상자나 위아래로 쌓아 모난 탑이 된다. 느리고 단단하다.", 3, 5.9],
   ["mob_g_wheel", "네온 고리 바퀴", "자라는 적", "깨진 고리 하나가 저 혼자 구른다. 고리를 겹쳐 두르다 간판을 매단 큰 바퀴가 된다.", 1, 5.4],
+  ["mob_g_furnace", "과열 용광로", "보스 · 공장", "꺼지지 않는 용광로가 굴뚝과 프레스를 붙이며 자란다. 프레스 넷을 한꺼번에 내리찍는다. 변신하면 굴뚝이 사방으로 누워 돌며 쏜다.", 1, 10.5],
   ["mob_g_glyph", "글자 병풍", "자라는 적", "획 하나가 짝을 만나 글자가 되고, 글자판을 옆으로 이어 붙여 접었다 펴는 병풍이 된다. 변신하면 바람개비.", 1, 2.3],
   ["mob_g_chain", "등 사슬", "자라는 적", "줄 끊긴 등 하나가 다른 등을 제 꼬리에 꿰며 길어진다. 변신하면 등을 휘돌리는 도리깨.", 1, 3.0],
   ["mob_g_rush", "광고 열차", "자라는 적", "껍데기만 남은 차체가 간판 짐칸을 끌며 긴 열차가 된다. 변신하면 잔상이 갈라져 나란히 달린다.", 1, 2.6],
@@ -69,7 +70,7 @@ const CAST = [
   ["npc_raon", "거리 악사 라온", "동네 사람 · 새 얼굴", "떠다니는 의자에 앉아 네온 줄 악기를 탄다. 등 뒤의 나팔 두 개에서 소리가 난다.", 4, 1.55],
 ];
 const TINT = [["분홍", 0xff2bd6, 0x19f0ff], ["하늘", 0x19d8ff, 0xff4be0], ["보라", 0x9a5bff, 0x19f0ff], ["주황", 0xff7a3a, 0x19f0ff], ["초록", 0x5dff6a, 0x19f0ff], ["은빛", 0xa9b8e8, 0x19f0ff]];
-const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0, mob_g_letter: 1, mob_g_lantern: 1, mob_g_lotus: 1, mob_g_arrow: 1, mob_g_box: 1, mob_g_wheel: 1, mob_g_glyph: 1, mob_g_chain: 1, mob_g_rush: 1, mob_g_pond: 1, mob_g_giant: 1, mob_g_dragon: 1 };
+const DEF = { mob_glyph: 1, mob_lantern: 0, mob_rush: 1, mob_lotus: 0, mob_giant: 0, mob_dragon: 0, mob_g_letter: 1, mob_g_lantern: 1, mob_g_lotus: 1, mob_g_arrow: 1, mob_g_box: 1, mob_g_wheel: 1, mob_g_glyph: 1, mob_g_chain: 1, mob_g_rush: 1, mob_g_pond: 1, mob_g_giant: 1, mob_g_dragon: 1, mob_g_furnace: 1 };
 // 러너는 재생기가 동작을 잇는다: 걸음(가만히·걷기·달리기)을 고른 채 한 번 하는 동작을 누르면 그 위에 겹친다
 const ME = [["Idle", "가만히", "idle"], ["Walking", "걷기", "walk"], ["Running", "달리기", "run"], ["Punch", "쏘기", "shot"], ["Wave", "파동", "wave"], ["Trap", "잔상", "trap"], ["Guard", "반격막", "guard"], ["Sweep", "휩쓸기", "sweep"], ["Roll", "구르기", "roll"], ["Hurt", "맞음", "hurt"], ["Drink", "물약", "drink"], ["Death", "쓰러짐", "down"]];
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
@@ -141,8 +142,8 @@ function grown(dt) {                                                     // 한 
   for (const o of growing()) if (o.now === "Shift" && (o.end -= dt * o.mx.timeScale) <= .02) { play("Idle"); break; }
   for (const o of growing()) { o.grow.tick(dt); o.mx.timeScale = o.grow.pace(); }
 }
-btn("#who", "모두", () => show(null), ""); if (Object.keys(all).some(isGrow)) for (const [k, t] of [["turn2", "변신 — 처음 여섯"], ["grow2", "성장 — 처음 여섯"], ["turn", "변신 — 새 여섯"], ["grow", "성장 — 새 여섯"]]) btn("#who", t, () => show(k), k); for (const c of CAST) if (all[c[0]]) btn("#who", c[1], () => show(c[0]), c[0]);
-show(all[Q.get("who")] || isTogether(Q.get("who")) ? Q.get("who") : Q.get("who") === "all" || !Object.keys(all).some(isGrow) ? null : "turn2");
+btn("#who", "모두", () => show(null), ""); if (Object.keys(all).some(isGrow)) for (const [k, t] of [["mob_g_furnace", "보스 — 과열 용광로"], ["turn2", "변신 — 처음 여섯"], ["grow2", "성장 — 처음 여섯"], ["turn", "변신 — 새 여섯"], ["grow", "성장 — 새 여섯"]]) btn("#who", t, () => show(k), k); for (const c of CAST) if (all[c[0]] && c[0] !== "mob_g_furnace") btn("#who", c[1], () => show(c[0]), c[0]);
+show(all[Q.get("who")] || isTogether(Q.get("who")) ? Q.get("who") : Q.get("who") === "all" || !Object.keys(all).some(isGrow) ? null : "mob_g_furnace");
 const step = (dt) => { holoTime.value += dt; grown(dt); for (const o of Object.values(all)) if (o.root.visible) o.mx.update(dt); };
 // 확인용: 정해진 순간을 찍는다
 window.__cast = { THREE, S, L, cam, ctl, group, holoize, all, show, play, look, part, stage, turn, bare() { document.querySelectorAll(".bar").forEach((e) => (e.style.display = "none")); size(); }, shot(t) { window.__hold = true; step(t); comp.render(); }, size };
