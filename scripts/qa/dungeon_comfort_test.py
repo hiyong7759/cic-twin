@@ -38,6 +38,11 @@ with sync_playwright() as p:
         return False
     def frames(): js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))")
     def key(k): page.keyboard.press(k); frames()
+    def resize_to(to):   # 화면 크기를 바꾸고, 게임이 새 크기로 배치를 마칠 때까지 기다린다. 느린 컴퓨터에서는 0.4초 뒤에도 옛 배치라, 잘리지 않는 화면을 잘렸다고 쟀다(2026-12-29 재현: 바꾼 직후 -31, 배치 뒤 +46)
+        if to == page.viewport_size: return
+        js("window.__sized = false; addEventListener('resize', () => { window.__sized = true; }, { once: true })"); page.set_viewport_size(to); until("window.__sized"); frames()
+    def game_wait(sec):   # 게임 속 시간이 sec 초 흐를 때까지. 게임은 한 장에 0.1초까지만 나아가므로, 느린 곳에서 실제 초로 기다리면 카메라가 아직 옮겨 가는 중이다(dungeon_view_test.py 의 run 과 같다)
+        page.evaluate("s => new Promise(r => { let t = 0, q = performance.now(); const f = () => { const n = performance.now(); t += Math.min(0.1, (n - q) / 1000); q = n; t < s ? requestAnimationFrame(f) : r(); }; requestAnimationFrame(f); })", sec)
     until("document.querySelector('#menu .mrow')"); shade = lambda: js("getComputedStyle(document.querySelector('#shades i')).backgroundColor")
     dim = shade(); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowRight"); check("처음 켜면 「처음 맞추기」가 뜨고 밝기 무늬가 바로 달라짐", js("document.querySelector('#menu h2').textContent") == "처음 맞추기" and shade() != dim, (dim, shade()))
     if os.environ.get("SHOT15"): time.sleep(1); page.screenshot(path=os.environ["SHOT15"])
@@ -247,7 +252,7 @@ with sync_playwright() as p:
     key("h"); js("document.querySelector('#panelL').scrollTop = 400"); key("c"); check("다른 창을 열면 맨 위부터 보임", js("document.querySelector('#panelL').scrollTop") == 0); key("Escape")
 
     # ── 큰 화면에서 함께 커지고 누르는 자리도 맞는지 ──
-    page.set_viewport_size({"width": 2560, "height": 1440}); frames(); frames(); ui = js(f"{V}.ui"); orb = js("document.querySelector('#lifeOrb').getBoundingClientRect().width / innerHeight")
+    resize_to({"width": 2560, "height": 1440}); frames(); frames(); ui = js(f"{V}.ui"); orb = js("document.querySelector('#lifeOrb').getBoundingClientRect().width / innerHeight")
     check("큰 화면에서 구슬·지도가 저절로 커짐", 1.3 < ui <= 2 and 0.13 < orb < 0.18, (ui, orb))
     js(DROP.replace("[[0, 0.6], [1, 0.9], [2, 1.2], [0, 0.3]]", "[[2, 2.5]]")); frames(); q = js(f"(() => {{ const r = {V}.labelRects.find(r => r.id === 'h0'), u = {V}.ui; return [(r.x0 + r.x1) / 2 * u, (r.t0 + r.t1) / 2 * u, r.x1 * u]; }})()"); page.mouse.move(q[0], q[1]); frames(); time.sleep(0.3)
     near = js("(() => { const e = document.querySelector('#tip'), r = e.getBoundingClientRect(); return [e.hidden, r.left, r.right, r.top, r.bottom]; })()"); check("커진 이름표를 가리키면 바로 옆에 설명이 뜸", not near[0] and abs(near[1] - q[2]) < 60 and near[3] >= 0 and near[4] <= 1440, (q, near))
@@ -258,7 +263,7 @@ with sync_playwright() as p:
     drag = js("(() => { const e = [...document.body.children].filter(e => e.style.pointerEvents === 'none' && e.style.position === 'fixed' && e.classList.contains('item')).pop(); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
     page.mouse.move(*box); page.mouse.up(); check("끄는 물건이 마우스를 따라옴", bool(drag) and drag[0] <= box[0] - 90 <= drag[2] and drag[1] <= box[1] + 60 <= drag[3], (box, drag))
     fit = js("(() => { const p = document.querySelector('#panelR').getBoundingClientRect(), o = document.querySelector('#manaNum').getBoundingClientRect(); return [p.bottom, o.top]; })()"); check("커져도 창이 구슬을 덮지 않음", fit[0] <= fit[1] + 2, fit)
-    key("i"); page.set_viewport_size({"width": 1440, "height": 810}); frames(); frames(); check("작아지면 원래 크기로 돌아옴", js(f"{V}.ui") == 1)
+    key("i"); resize_to({"width": 1440, "height": 810}); frames(); frames(); check("작아지면 원래 크기로 돌아옴", js(f"{V}.ui") == 1)
 
     # ── 사진 찍기·장 수 제한 ──
     key("p"); hid = js("[getComputedStyle(document.querySelector('#hud')).visibility, getComputedStyle(document.querySelector('#over')).visibility]")
@@ -273,18 +278,18 @@ with sync_playwright() as p:
     tab("화면"); js(f"({ROW % '1초에 그리는 장 수'}).querySelectorAll('button')[1].click()"); leave()
 
     # ── 낮은 화면에서 글자를 가장 크게 ──
-    page.set_viewport_size({"width": 1024, "height": 600}); tab("표시"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 130; q.dispatchEvent(new Event('input')); }})()"); leave(); key("g"); frames()
+    resize_to({"width": 1024, "height": 600}); tab("표시"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 130; q.dispatchEvent(new Event('input')); }})()"); leave(); key("g"); frames()
     box = js("(() => { const c = document.querySelector('#center'), r = c.getBoundingClientRect(); return [c.scrollHeight - c.clientHeight, r.top, r.bottom]; })()"); check("낮은 화면에 큰 글자여도 상자가 한 화면에 다 들어옴", box[0] <= 2 and box[1] >= 0 and box[2] <= 600 and box[2] - box[1] > 300, box); key("Escape")
-    tab("표시"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); page.set_viewport_size({"width": 1440, "height": 810}); frames()
+    tab("표시"); js(f"(() => {{ const q = ({ROW % '글자 크기'}).querySelector('input'); q.value = 100; q.dispatchEvent(new Event('input')); }})()"); leave(); resize_to({"width": 1440, "height": 810}); frames()
 
     # ── 카드 상자: 큰 글자에서 넘치지도, 필요보다 작아지지도 않게 ──
-    page.set_viewport_size({"width": 1280, "height": 720}); js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 130); o.setOpt('ui', 150); o.setOpt('caps', true); })()"); frames()
+    resize_to({"width": 1280, "height": 720}); js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 130); o.setOpt('ui', 150); o.setOpt('caps', true); })()"); frames()
     js("(() => { window.__caps = []; new MutationObserver(() => { const e = document.querySelector('#caps'); if (e.textContent) window.__caps.push([e.textContent, e.querySelector('b').style.transform]); }).observe(document.querySelector('#caps'), { childList: true, subtree: true }); })()")
     js("window.__dungeon.act({ t: 'quick', tier: 1 })"); n = 0
     while js("document.querySelector('#center').dataset.kind") != "grow" and n < 240: js("window.__dungeon.state.mode === 'rift' && window.__dungeon.patch(s => { s.runner.hp = 1e4; return s; })"); page.wait_for_timeout(500); n += 1
     page.wait_for_timeout(1500); cb = js("(() => { const R = [...document.querySelectorAll('#center .fam, #center h2, #center p')].map(e => e.getBoundingClientRect()); return [Math.min(...R.map(r => r.top)), Math.max(...R.map(r => r.bottom)), innerHeight]; })()")
     check("큰 글자에서 카드가 화면 안에 다 들어오고 화면을 넉넉히 씀", cb[0] >= 0 and cb[1] <= cb[2] and cb[1] - cb[0] > cb[2] * 0.75, cb)
-    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 100); o.setOpt('ui', 0); o.setOpt('caps', false); })()"); page.set_viewport_size({"width": 1440, "height": 810}); key("1"); cs = js("window.__caps"); check("소리 자막: 무리가 들어오면 글과 방향이 뜸", any("몹 무리가 들어오는 소리" in c[0] and "rotate" in c[1] for c in cs), cs[:3])
+    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('text', 100); o.setOpt('ui', 0); o.setOpt('caps', false); })()"); resize_to({"width": 1440, "height": 810}); key("1"); cs = js("window.__caps"); check("소리 자막: 무리가 들어오면 글과 방향이 뜸", any("몹 무리가 들어오는 소리" in c[0] and "rotate" in c[1] for c in cs), cs[:3])
     page.wait_for_timeout(800); js("window.__dungeon.act({ t: 'leave' })"); frames()
 
     # ── 이번 판 요약 ──
@@ -322,7 +327,7 @@ with sync_playwright() as p:
     js("window.__dungeon.patch(st => { st.credit = 4321; st.bests = { 2: 77 }; return st; })")
     key("Escape"); js(PICK % "기록"); frames(); check("기록에 등급별 최고가 보임", "2등급77마리" in js("document.querySelector('.records').textContent"), js("document.querySelector('.records').textContent"))
     if os.environ.get("SHOT7"): page.screenshot(path=os.environ["SHOT7"])
-    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "새로 시작"); until("document.querySelector('.fam')"); fst = js("[...document.querySelectorAll('.fam')].map(e => e.textContent)"); vs = page.viewport_size; page.set_viewport_size({"width": 1366, "height": 640}); time.sleep(0.4); cut = js("(() => { const c = document.querySelector('#center'), r = [...c.children].map(e => e.getBoundingClientRect()); return [Math.min(...r.map(q => q.top)), innerHeight - Math.max(...r.map(q => q.bottom))]; })()"); check("낮은 화면에서도 시작 화면이 잘리지 않음", min(cut) >= 0, cut); page.set_viewport_size(vs); time.sleep(0.3)
+    key("Escape"); js(PICK % "첫 화면으로"); until(TITLE); js(PICK % "새로 시작"); until("document.querySelector('.fam')"); fst = js("[...document.querySelectorAll('.fam')].map(e => e.textContent)"); vs = page.viewport_size; resize_to({"width": 1366, "height": 640}); time.sleep(0.4); cut = js("(() => { const c = document.querySelector('#center'), r = [...c.children].map(e => e.getBoundingClientRect()); return [Math.min(...r.map(q => q.top)), innerHeight - Math.max(...r.map(q => q.bottom))]; })()"); check("낮은 화면에서도 시작 화면이 잘리지 않음", min(cut) >= 0, cut); resize_to(vs); time.sleep(0.3)
     page.keyboard.press("3"); until("window.__dungeon.state?.mode === 'field'"); until("!!window.__dungeon.view.keep?.[1]", 10); time.sleep(0.8)
     dg = js("(() => { const v = window.__dungeon.view, q = v.keep?.[1]; if (!q) return null; const u = v.ui, y = (q[1] + q[3]) / 2 / u, x = q[0] / u; return [v.dodge(x, y - 10, y + 10, 100) - x, v.dodge(x + 300, y - 10, y + 10, 100) - x - 300, v.dodge(x - 200, y - 10, y + 10, 100) - x + 200]; })()"); check("이름표가 목표 글을 비켜 서고, 멀리 옮겨야 하면 그대로 둠", dg is not None and dg[0] == -58 and dg[1] == 0 and dg[2] == 0, dg)
     check("시작 팔에 바뀌는 값이 보이고 숫자 키로 고름", f"재사용 시간 −{js("Math.round((1 - window.__dungeon.ctx.C['ger.family_mod']['날']['재사용']) * 100)")}%" in fst[0] and f"사거리 +{js("Math.round((window.__dungeon.ctx.C['ger.family_mod']['사출']['사거리'] - 1) * 100)")}%" in fst[2] and js("window.__dungeon.state.gear.arm.family") == "사출", fst)
@@ -601,13 +606,13 @@ with sync_playwright() as p:
     check("새 문을 세우는 계산이 화면을 멈추지 않음", door[0] < 400 and door[1] > 50 and door[2], door)
     # 안쪽으로 모으기: 옆으로 긴 화면에서 끝까지 모아도 표시끼리, 큰 지도와 작은 지도가 겹치지 않는다. 좁은 창에서는 그대로다
     box = "(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.right]; })"; js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('edge', 100); })()"); near = js(box + "('#lifeOrb')")[0]
-    page.set_viewport_size({"width": 2560, "height": 1080}); frames(); o1, o2, mm = js(box + "('#lifeOrb')"), js(box + "('#manaOrb')"), js(box + "('.mapbox')"); js("window.__dungeon.view.bigMap = true"); frames(); mb = js("(() => { const b = window.__dungeon.view.mapBox, u = window.__dungeon.view.ui; return b && [b.ox * u, (b.ox + b.W) * u]; })()"); js("window.__dungeon.view.bigMap = false")
-    dk = js("[document.querySelector('.dock.left').getBoundingClientRect().right, document.querySelector('.menus').getBoundingClientRect().left]"); page.set_viewport_size({"width": 1240, "height": 700}); frames(); far = js(box + "('#lifeOrb')")[0]
-    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('edge', 0); })()"); page.set_viewport_size({"width": 1440, "height": 810}); frames(); check("표시를 안쪽으로 끝까지 모아도 겹치지 않고, 좁은 창에서는 그대로", o1[0] > 300 and abs(o1[0] - (2560 - o2[1])) < 3 and bool(mb) and mm[0] >= mb[1] and dk[0] < dk[1] and far < 20, [near, o1, o2, mm, mb, dk, far])
+    resize_to({"width": 2560, "height": 1080}); frames(); o1, o2, mm = js(box + "('#lifeOrb')"), js(box + "('#manaOrb')"), js(box + "('.mapbox')"); js("window.__dungeon.view.bigMap = true"); frames(); mb = js("(() => { const b = window.__dungeon.view.mapBox, u = window.__dungeon.view.ui; return b && [b.ox * u, (b.ox + b.W) * u]; })()"); js("window.__dungeon.view.bigMap = false")
+    dk = js("[document.querySelector('.dock.left').getBoundingClientRect().right, document.querySelector('.menus').getBoundingClientRect().left]"); resize_to({"width": 1240, "height": 700}); frames(); far = js(box + "('#lifeOrb')")[0]
+    js("(async () => { const o = await import('/dungeon/options.js'); o.setOpt('edge', 0); })()"); resize_to({"width": 1440, "height": 810}); frames(); check("표시를 안쪽으로 끝까지 모아도 겹치지 않고, 좁은 창에서는 그대로", o1[0] > 300 and abs(o1[0] - (2560 - o2[1])) < 3 and bool(mb) and mm[0] >= mb[1] and dk[0] < dk[1] and far < 20, [near, o1, o2, mm, mb, dk, far])
     # 폭주 방의 벽·구석에 서도 방이 화면을 채우고(그쪽 벽이 화면 끝 가까이), 러너는 구슬·스킬 칸에 가리지 않는다
     js("window.__dungeon.act({t:'quick',tier:1})"); until("window.__dungeon.state.run?.phase === 'fight'", 8); edge = []
     for x, y in ((18.5, 2), (-18.5, -12), (18.5, -12), (0, 12.5)):
-        for _ in range(3): js(f"window.__dungeon.patch(s => {{ s.runner.x = {x}; s.runner.y = {y}; s.runner.hp = 110; return s; }})"); page.wait_for_timeout(500)
+        for _ in range(3): js(f"window.__dungeon.patch(s => {{ s.runner.x = {x}; s.runner.y = {y}; s.runner.hp = 110; return s; }})"); game_wait(0.5)
         edge.append(js("(() => { const D = window.__dungeon, r = D.state.runner, p = D.view.toScreen(r.x, r.y, 0.2), wall = D.view.toScreen(Math.sign(r.x) * 20, r.y, 0)[0], hid = ['#lifeOrb', '#manaOrb', '.dock.left', '.dock.right', '.mapring'].some(q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && p[0] + 16 > b.left && p[0] - 16 < b.right && p[1] > b.top && p[1] - 60 < b.bottom; }); return [hid, r.x > 9 ? (innerWidth - wall) / innerWidth : r.x < -9 ? wall / innerWidth : 0]; })()"))
     # 기둥 바로 뒤에 선 몹의 윗몸이 기둥에 가리지 않는다(카메라에서 몹까지 곧은 줄에 방의 물건이 없다)
     hid = js("(() => { const D = window.__dungeon, v = D.view, R = D.state.runner; let n = 0, seen = 0; for (const [x, y] of [[-10, -6], [10, -6], [-10, 6], [10, 6]]) { const p = v.cam.position.clone().set(x, 1.1, -(y + 1.6)), d = p.clone().sub(v.cam.position), far = d.length(); v.ray.set(v.cam.position, d.normalize()); const h = v.ray.intersectObject(v.rushRoom.G, true).filter(q => q.object.visible && q.distance < far - 0.2); n++; if (!h.length) seen++; } return [n, seen]; })()")

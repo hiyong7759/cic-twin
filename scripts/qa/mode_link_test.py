@@ -30,6 +30,7 @@ with sync_playwright() as p:
     pg.click("#ctlBtn"); pg.click("#toNeon"); pg.wait_for_url("**/dungeon/"); pg.wait_for_function(GAME)
     pg.get_by_role("button", name="이어하기").click(); pg.wait_for_function("!!window.__dungeon.state")
     check("돌아오면 하던 판이 이어진다", pg.evaluate("window.__dungeon.state?.deaths === 3"))
+    pg.close()   # 앞의 게임 창을 닫는다. 열어 두면 뒤에서 도시를 계속 그려, 느린 컴퓨터에서는 휴대폰 화면이 제시간에 뜨지 못한다(2026-12-29, GitHub 자동 검사에서 30초·120초를 넘김)
     # 휴대폰으로 열면 게임을 받기 전에 PC 게임이라고 알린다(DGE-12). 화면이 좁아도 글과 단추가 잘리지 않아야 한다
     for w, h in ((390, 844), (320, 568), (844, 390)):
         c = b.new_context(viewport={"width": w, "height": h}, screen={"width": w, "height": h}, is_mobile=True, has_touch=True); ph = c.new_page(); got = []
