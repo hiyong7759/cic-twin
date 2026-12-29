@@ -2,7 +2,7 @@
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
   coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
-  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · tablet = 태블릿·작은 모니터에서 단추 겹침 · spot = 지을 자리와 추천 · rough = 끊김·그래픽 초기화 같은 궂은 상황
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · tablet = 태블릿·작은 모니터에서 단추 겹침 · spot = 지을 자리와 추천 · deal = 유치 계약 만료·돌발 뒤 쓰임 바꾸기·재정비(휴대폰) · rough = 끊김·그래픽 초기화 같은 궂은 상황
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
 import json, math, os, subprocess, sys, time
@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"], ["spot"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"], ["spot", "deal"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -252,6 +252,24 @@ def late2(p):
     js(pg, ".cand.open"); pg.wait_for_timeout(300); p0 = pg.inner_text(".pbar b"); c0 = pg.inner_text('[data-k="taxcost"]'); js(pg, '[data-win] [data-y="0"]'); pg.wait_for_timeout(150); p1 = pg.inner_text(".pbar b")
     need(int(p1[:-1]) <= int(p0[:-1]), f"REC-03 감면을 줄이면 성사 가능성이 내려간다 {p0}→{p1}"); pg.screenshot(path=f"{OUT}/15_nego.png"); c1 = pg.inner_text('[data-k="taxcost"]'); need("−" in c0 and "−" not in c1, f"REC-04 감면으로 나가는 돈은 고른 햇수대로 {c0} → {c1}")
     js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(300); need(any(c["st"] == "talk" for c in S(pg, "state.recruits")), "REC-02 제안하면 다음 달에 답이 온다"); b.close()
+
+def deal(p):                          # 몇십 달 뒤에나 나오는 창 셋: 계약 만료 · 쓰임 바꾸기 · 재정비
+    PH = dict(has_touch=True, is_mobile=True); print("REC-06 계약 만료"); b, pg = resume(p, "contract_due", 390, 780, **PH); js(pg, '[data-k="adv"]')
+    due = "[...document.querySelectorAll('[data-win] .ribbon')].some((e) => e.textContent.includes('계약 만료'))"
+    for _ in range(60):
+        if pg.evaluate(due): break
+        pg.evaluate("(document.querySelector('.pbskip') || document.querySelector('[data-win] [data-k=ok], [data-win] [data-c=C], [data-win] [data-k=no]'))?.click()"); pg.wait_for_timeout(400)
+    need(pg.evaluate(due), "REC-06 계약이 끝나는 달에 연장할지 묻는다"); k = pg.evaluate("__sim.state.contracts.find((x) => x.st === 'due').id"); pg.screenshot(path=f"{OUT}/26_renew.png")
+    ps = []
+    for y in range(1, 6): js(pg, f'[data-win] [data-y="{y}"]'); ps.append(int(pg.inner_text("[data-win] .pbar b")[:-1]))
+    need(ps == sorted(ps) and ps[0] < ps[-1], f"REC-06 오래 지원할수록 이을 가능성이 오른다 {ps}"); js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_timeout(500)
+    c = pg.evaluate("(id) => { const s = __sim.state, k = s.contracts.find((x) => x.id === id); return [k.st, k.until - s.month, k.renewals]; }", k); need(c[2] == 1 and (c[0] == "over" or c[:2] == ["live", 60]), f"REC-06 답한 대로 다섯 해 잇거나 끝난다 {c}"); b.close()
+    print("EVT-07 쓰임 바꾸기 · PLN-07 재정비"); b, pg = resume(p, "shock_leave", 390, 780, **PH)
+    if S(pg, "state.pinball"): pinball(pg)
+    js(pg, '[data-k="adv"]'); pg.wait_for_selector(".choices", timeout=30000); js(pg, '.choices [data-c="B"]'); pg.wait_for_timeout(500); pg.screenshot(path=f"{OUT}/27_convert.png")
+    cut = pg.evaluate("[...document.querySelectorAll('.secpick button')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4)); }).map((e) => e.textContent)"); need(not cut, f"EVT-07 바꿀 부문이 다 보인다(휴대폰) {cut}")
+    js(pg, ".secpick [data-s]"); pg.wait_for_timeout(400); need(S(pg, "state.events.pendingShock") is None, "EVT-07 부문을 고르면 대응이 끝난다"); js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_selector(".plan input[type=range]"); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_timeout(500)
+    need(not vis(pg, "[data-win]") and S(pg, "state.phase") == "run", "PLN-07 돌발 뒤 계획을 고치고 판으로 돌아온다"); b.close()
 
 def renewed(p):
     print("RUN-10 연임"); b, pg = resume(p, "free_last"); d0 = pg.inner_text(".res.date"); FWD = """() => { const v = (e) => e.getBoundingClientRect().width > 1 && !e.disabled, q = (s) => [...document.querySelectorAll(s)].filter(v).at(-1);
