@@ -58,7 +58,7 @@ body.fold .panel { display: none !important; }
 </div>
 
 <div class="bar bottom">
-  <button id="bPanel" aria-pressed="false">조작판</button><span id="fps" aria-live="off"></span>
+  <button id="bPanel" aria-pressed="false">조작판</button><span id="fps" aria-live="off"></span> <button id="bMeas">속도 재기</button>
   <div class="panel" id="cityUI">
     <div class="grp" id="gCity"><span class="lab">도시</span>
       <button data-city="" aria-pressed="true">새로 지은 도시</button>
@@ -123,11 +123,13 @@ import { RunnerAnim } from "../../../web/dungeon/runner_anim.js";      // 게임
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { loadLook, patchLook, lampCones, WetMirror, GradeShader, nightEnv, THEMES, CityProps, AutoRes, splitStatic, depthFirst, nearFirst, loadRooms, loadWalls, envFit, slim } from "./city_look.js";
 import { castStage } from "./cast_colors.js";
+import { begin, measure } from "./measure.js";
 
 const $ = (s) => document.querySelector(s);
 let ready = false;
-// 도시 세 벌: 기본(4차) · #neon(네온시티 색, neon/ 폴더) · #real(실제 건물 자리, real/ 폴더). 메모리에 하나만 두려고 바꿀 때 다시 연다
-const CITY = { "#neon": "neon", "#real": "real" }[location.hash] || "", BASE = CITY ? CITY + "/" : "";
+const measOpt = { get renderer() { return renderer; }, setView: (v) => { setMode("city"); setView(v); }, wet: () => wetOn };
+// 도시 세 벌: 기본(4차) · #neon(네온시티 색, neon/ 폴더. #phone 은 같은 도시를 열고 속도를 저절로 잰다) · #real(실제 건물 자리, real/ 폴더). 메모리에 하나만 두려고 바꿀 때 다시 연다
+const CITY = { "#neon": "neon", "#phone": "neon", "#real": "real" }[location.hash] || "", BASE = CITY ? CITY + "/" : "";
 document.querySelectorAll("[data-city]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.city === CITY); b.addEventListener("click", () => { if (b.dataset.city !== CITY) { location.hash = b.dataset.city || "new"; location.reload(); } }); });
 const canvas = $("#view"), msg = $("#msg");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: "high-performance" });      // 화면에는 다 그린 그림 한 장만 붙인다. 가장자리 다듬기와 깊이는 합치기 전 그림(composer)에서 한다
@@ -303,7 +305,7 @@ try {
   if (slim(gc.scene, renderer, look)) canvas.addEventListener("webglcontextrestored", () => location.reload());      // 사본을 비웠으니 그래픽 장치가 끊겼다 이어지면 다시 연다
   setView("walk");
   await warm(cityScene, camCity); ready = true;
-  msg.hidden = true; loadRunners().catch((e) => { runnerFail = true; msg.textContent = "러너를 불러오지 못했습니다"; console.error(e); });      // 도시부터 보여 주고 러너는 뒤에서 읽는다
+  msg.hidden = true; loadRunners().catch((e) => { runnerFail = true; msg.textContent = "러너를 불러오지 못했습니다"; console.error(e); }).then(() => begin(measOpt));      // 도시부터 보여 주고 러너는 뒤에서 읽는다
 } catch (e) {
   msg.textContent = "불러오지 못했습니다: " + (e && e.message || e);
   console.error(e);
@@ -417,6 +419,7 @@ function setMode(m) {
 let bBloomOn = true;
 const fold = (v) => { document.body.classList.toggle("fold", v); $("#bPanel").setAttribute("aria-pressed", !v); };
 $("#bPanel").onclick = () => fold(!document.body.classList.contains("fold")); fold(PHONE);      // 휴대폰에서는 조작판이 화면 절반을 가려 접은 채 시작한다
+$("#bMeas").onclick = () => measure(measOpt);
 $("#tabCity").onclick = () => { setMode("city"); msg.hidden = true; }; $("#tabRunner").onclick = () => { setMode("runner"); if (!runner) { if (!runnerFail) msg.textContent = "러너 불러오는 중…"; msg.hidden = false; } };
 document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.cam)));
 document.querySelectorAll("[data-anim]").forEach((b) => b.addEventListener("click", () => play(b.dataset.anim)));
