@@ -26,6 +26,7 @@ import { createBuildings } from "./building-mesh.js";
 import { createTiles } from "./tiles.js";
 import { createInfoPanel } from "./infopanel.js";
 import { createSearch } from "./search.js";
+import { createBoard } from "./board.js";
 import { createFilters } from "./filters.js";
 import { createExport } from "./export-glb.js";
 import { createPins } from "./pins.js";
@@ -160,6 +161,9 @@ controls.target.set(0, 20, 0);
 camera.position.set(-900, 1100, 1700);
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.maxDistance = 6500;
+// 옮기기(두 손가락·오른쪽 끌기)는 땅과 나란히만 — 화면 위아래로 끌면 주시점이 하늘·땅속으로 가서 아래에서 올려다보는 쓸모없는 화면이 됐다
+// (사용자 2026-12-10 "위아래 축이 벗어나면 아래서 위로보이는 뷰가 생기는데 … 막을방법이 있으면 좋겠는데")
+controls.screenSpacePanning = false;
 controls.update();
 // 모바일에서 아래 시트(정보창)가 열려 있으면 화면 중심을 시트 높이의 절반만큼 위로 이동
 function updateViewOffset() {
@@ -224,6 +228,7 @@ const info = createInfoPanel(ctx);
 Object.assign(ctx, { info, select: info.select });
 const nav = createSearch(ctx);
 Object.assign(ctx, { goToBuilding: nav.goToBuilding, pick: nav.pick });
+ctx.board = createBoard(ctx);                                   // 동네 소식(검색 아래, 사용자 2026-12-10 "좋아 구현하자")
 ctx.catRow = createFilters(ctx).catRow;
 createExport(ctx);
 const pins = await createPins(ctx);
@@ -254,11 +259,21 @@ renderer.setAnimationLoop(() => {
   }
   perf(dt); fx?.update(dt); sky.tick(dt); renderer.info.reset(); weather.update(dt);
   waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
+  if (!tickT) keepAboveGround();   // 위 0.2초마다 도는 줄이 막 돈 장면에서만(그때 tickT 가 0)
   skyDome.position.copy(camera.position);
   controls.update(); if (post) post.render(scene, camera, U.uNight.value); else renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
 });
 
 const groundRay = new THREE.Raycaster();
+/** 주시점이 땅속(언덕 밑)이나 너무 높이 가지 않게, 카메라가 땅 밑으로 들어가지 않게 맞춘다(0.2초마다). 주시점을 옮길 땐 카메라도 같이 옮겨 보는 각도는 그대로.
+ *  위 400m: 가장 높은 건물(약 150m)을 위에서 볼 여유 — 근거 없음, 보고 정함. 카메라 땅 위 12m: 나무·전봇대 높이 정도 — 근거 없음 */
+function keepAboveGround() {
+  const t = controls.target, gy = groundAt(t.x, t.z);
+  const d = t.y < gy ? gy - t.y : t.y > gy + 400 ? gy + 400 - t.y : 0;
+  if (d) { t.y += d; camera.position.y += d; }
+  const cy = groundAt(camera.position.x, camera.position.z) + 12;
+  if (camera.position.y < cy) camera.position.y = cy;
+}
 const groundAt = (x, z) => { groundRay.set(new THREE.Vector3(x, 5000, z), new THREE.Vector3(0, -1, 0)); return groundRay.intersectObject(terrainGroup, true)[0]?.point.y ?? 0; };
 fx?.place();
 window.__v = { roadSheet, signs, fx, camera, controls, select: info.select, B, cars, people, groundAt, guide, forest, renderer, tiles, idle: tiles.idle,
