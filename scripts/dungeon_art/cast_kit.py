@@ -108,7 +108,7 @@ def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settl
 
     raw = []
     for k in range(N + (0 if cyc else 1)):
-        d, amp = goal(k * H); R = np.zeros((B, 3)); M = np.zeros((B, 3)); Z = np.ones(B)
+        d, amp = goal(k * H); R = np.zeros((B, 3)); M = np.zeros((B, 3)); Z = np.ones((B, 3))
         for i, b in enumerate(m.bn):
             v = d.get(b)
             if not v: continue
@@ -123,24 +123,24 @@ def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settl
     def at(k): return raw[k % N if cyc else min(k, N)]
     f0 = np.array([next((h for p, h in soft.items() if b.startswith(p)), hz) for b in m.bn]); f0[0] = max(9.0, hz * 2); w = 2 * math.pi * f0; ze = np.full(B, z); ze[0] = .8; lead = 2 * ze / w; spin = np.array([b in wrap for b in m.bn]); L = np.round(lead / H).astype(int)
     kid = [next((j for j, p in enumerate(m.par) if p == i), None) for i in range(B)]; tip = np.array([nrm(m.bp[kid[i]] - m.bp[i]) if kid[i] is not None and np.linalg.norm(m.bp[kid[i]] - m.bp[i]) > 1e-6 else (nrm(m.bp[i] - m.bp[m.par[i]]) if m.par[i] >= 0 and np.linalg.norm(m.bp[i] - m.bp[m.par[i]]) > 1e-6 else A(0, 0, 0)) for i in range(B)])
-    par = np.array([over(m, i) for i in range(B)]); still = np.array([b.startswith("G_") for b in m.bn]); x, mv, sc = (v.copy() for v in at(0)); vx, vm, vs = np.zeros((B, 3)), np.zeros((B, 3)), np.zeros(B); ax = np.zeros((B, 3)); T, K = [], []; step = 8; runs = 3 if cyc else 1; I = np.arange(B)
+    par = np.array([over(m, i) for i in range(B)]); still = np.array([b.startswith("G_") for b in m.bn]); x, mv, sc = (v.copy() for v in at(0)); vx, vm, vs = np.zeros((B, 3)), np.zeros((B, 3)), np.zeros((B, 3)); ax = np.zeros((B, 3)); T, K = [], []; step = 8; runs = 3 if cyc else 1; I = np.arange(B)
     for k in range(N * runs + 1):
         keep = k >= N * (runs - 1)
         if keep and (k - N * (runs - 1)) % step == 0 or k == N * runs:
             kk = k - N * (runs - 1); fr = {}
             for i, b in enumerate(m.bn):
-                a = float(np.linalg.norm(x[i])); fr[b] = dict(r=[(tuple(x[i] / a) if a > 1e-9 else "x", a)], m=tuple(mv[i]), s=float(sc[i]))
+                a = float(np.linalg.norm(x[i])); fr[b] = dict(r=[(tuple(x[i] / a) if a > 1e-9 else "x", a)], m=tuple(mv[i]), s=sc[i].copy())
                 if spin[i]:                                             # 도는 고리는 스프링 없이 고르게 돈다
                     u = kk * H / sec if cyc else min(1.0, kk * H / sec); c = math.floor(u + 1e-9) if cyc else 0; a = float(np.linalg.norm(wrap[b])); q = qlist(([(tuple(wrap[b] / a), a * c)] if a > 1e-3 else []) + list(fn(max(0.0, u - c)).get(b, {}).get("r", []))); n = float(np.linalg.norm(q[:3])); fr[b]["r"] = [(tuple(q[:3] / n) if n > 1e-9 else "x", 2 * math.atan2(n, float(q[3])))]
             T.append(kk * H); K.append(fr)
         G = [at(k + l) for l in sorted(set(L))]; ix = {l: n for n, l in enumerate(sorted(set(L)))}; gr = np.array([G[ix[l]][0][i] for i, l in enumerate(L)]); gm = np.array([G[ix[l]][1][i] for i, l in enumerate(L)]); gs = np.array([G[ix[l]][2][i] for i, l in enumerate(L)])
         W = w[:, None]; Z_ = ze[:, None]; am = W * W * (gm - mv) - 2 * Z_ * W * vm; pull = np.zeros((B, 3)); q = par >= 0; pull[q] = -sway * ax[par[q]]; pull[1:] -= sway * np.cross(tip[1:], am[0]) * .6; pull[still] = 0      # 몸이 갑자기 움직이면 끝은 뒤에 남으려 한다
-        ax = np.clip(W * W * (gr - x) - 2 * Z_ * W * vx + np.clip(pull, -120, 120), -4000, 4000); vx += ax * H; x = x + vx * H; vm += am * H; mv = mv + vm * H; vs += (w * w * (gs - sc) - 2 * ze * w * vs) * H; sc = sc + vs * H
+        ax = np.clip(W * W * (gr - x) - 2 * Z_ * W * vx + np.clip(pull, -120, 120), -4000, 4000); vx += ax * H; x = x + vx * H; vm += am * H; mv = mv + vm * H; vs += (W * W * (gs - sc) - 2 * Z_ * W * vs) * H; sc = sc + vs * H
     if cyc: K[-1] = {b: {**K[0][b], "r": K[-1][b]["r"] if b in wrap else K[0][b]["r"]} for b in K[0]}
     for b in m.bn:                                                      # 한 번도 안 움직인 값은 뺀다(파일 크기)
         if all(abs(k[b]["r"][0][1]) < 1e-4 for k in K): [k[b].pop("r") for k in K]
         if all(max(map(abs, k[b]["m"])) < 1e-5 for k in K): [k[b].pop("m") for k in K]
-        if all(abs(k[b]["s"] - 1) < 1e-4 for k in K): [k[b].pop("s") for k in K]
+        if all(np.abs(k[b]["s"] - 1).max() < 1e-4 for k in K): [k[b].pop("s") for k in K]
     return np.array(T), K
 
 
