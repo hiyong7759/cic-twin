@@ -88,7 +88,7 @@ def rvec(q): q = q if q[3] >= 0 else -q; s = float(np.linalg.norm(q[:3])); retur
 def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settle=.45):
     """정해 준 자세를 목표로만 삼고, 조각마다 스프링으로 따라가게 한다 → 늦게 따라오고, 지나쳤다 돌아오고, 몸이 움직이면 끝이 끌린다.
     스프링 때문에 늦는 만큼(2z/w) 목표를 앞당겨 읽어 때리는 순간은 어긋나지 않는다. (시각, 프레임마다 fn 과 같은 모양) 을 돌려준다"""
-    cyc = LOOPS.get(name, 0); dur = sec * (cyc or 1) + (settle if name.startswith("Death") else 0); H = 1 / 240; B = len(m.bn); N = round(dur / H); wrap = {}; seed = sum(map(ord, m.name + name)); rnd = np.random.default_rng(seed).uniform(0, 2 * math.pi, (3, 3))
+    turned = name.endswith("B"); base = name[:-1] if turned else name; cyc = LOOPS.get(base, 0); dur = sec * (cyc or 1) + (settle if name.startswith("Death") or name == "Shift" else 0); H = 1 / 240; B = len(m.bn); N = round(dur / H); wrap = {}; seed = sum(map(ord, m.name + name)); rnd = np.random.default_rng(seed).uniform(0, 2 * math.pi, (3, 3))
     if cyc:
         a, b = fn(0), fn(1)                                             # 한 바퀴에 끝까지 돌아오지 않는 뼈(빙글 도는 고리)는 돈 만큼 쌓아 간다
         for k in b:
@@ -102,7 +102,7 @@ def simulate(m, name, sec, fn, hz=4.0, z=.5, soft={}, sway=.35, drift=.05, settl
                 if sum(abs(x[1]) for x in v.get("r", [])) > 1.9 * math.pi: wrap[k] = np.zeros(3)      # 한 바퀴 가까이 도는 뼈
 
     def goal(tm):                                                       # 목표: 회전 벡터·이동·크기
-        if cyc: u = tm / sec; f = u - math.floor(u); f = f + (.38 if name != "Idle" else .15) * math.sin(2 * math.pi * f) / (2 * math.pi); amp = 1 + .22 * math.sin(2 * math.pi * u / cyc + seed)      # 빠르게 치고 천천히 되돌린다
+        if cyc: u = tm / sec; f = u - math.floor(u); f = f + (.38 if base != "Idle" else .15) * math.sin(2 * math.pi * f) / (2 * math.pi); amp = 1 if turned else 1 + .22 * math.sin(2 * math.pi * u / cyc + seed)      # 변신한 자세(B)는 크기를 흔들면 조각 자리가 어긋나므로 그대로. 빠르게 치고 천천히 되돌린다
         else: f, amp = min(1.0, max(0.0, tm / sec)), 1
         return fn(f), amp
 

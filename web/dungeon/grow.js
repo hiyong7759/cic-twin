@@ -3,7 +3,8 @@
 //   (사용자 2026-12-29 「하나가 계속 성장하는 형태로 만들어」).
 // 방식: 모델 하나에 다 자란 모습까지 들어 있고, 조각마다 크기·자리만 맡는 뼈(G_…)가 따로 있다. 동작은 이 뼈를 건드리지 않아 자라는 중에도 걷고 때린다.
 //   아직 안 붙은 조각은 그리지 않는다 → 어린 적은 어린 적만큼만 무겁다.
-// 바뀌는 정보: 자란 정도(1 = 갓 떨어진 조각 ~ 5 = 다 자람. 사이 값도 된다. 5 를 넘기면 모습은 그대로, 몸집만 더 커진다)
+// 변신: 성장과 따로다. 크기는 그대로 두고 제 조각을 다시 짜 맞춰 다른 모양·다른 싸움법이 된다(사용자 2026-12-29 「체력이 절반일 때」). 언제 부를지는 게임이 정한다.
+// 바뀌는 정보: 변신했나(formed) · 자란 정도(1 = 갓 떨어진 조각 ~ 5 = 다 자람. 사이 값도 된다. 5 를 넘기면 모습은 그대로, 몸집만 더 커진다)
 import * as THREE from 'three';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
@@ -21,17 +22,24 @@ export function grower(root) {
     const { index, cut } = order(o, birth, N), g = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
     g.setIndex(index); g.boundingSphere = o.geometry.boundingSphere; g.boundingBox = o.geometry.boundingBox; o.geometry = g; views.push([g, cut]);
   }
-  let now = 0, goal = 1, from = 1, sec = 0, left = 0;
+  let formed = false, now = 0, goal = 1, from = 1, sec = 0, left = 0;
   const read = (list, g) => { const x = clamp(g, 1, N) - 1, i = Math.min(N - 2, Math.floor(x)); return mix(list[i], list[i + 1], x - i); };
   const me = {
     max: N, name: T.name,
     get level() { return now; },
-    height: (g = now) => read(T.size, g) * Math.max(1, 1 + (g - N) * 0.18),
-    radius: (g = now) => read(T.wide, g) * Math.max(1, 1 + (g - N) * 0.18),
+    height: (g = now) => read(formed ? T.sizeB : T.size, formed ? Math.max(T.form, g) : g) * Math.max(1, 1 + (g - N) * 0.18),
+    radius: (g = now) => read(formed ? T.wideB : T.wide, formed ? Math.max(T.form, g) : g) * Math.max(1, 1 + (g - N) * 0.18),
     /** 동작 빠르기: 어릴 때는 잽싸고 클수록 묵직하다. mixer.timeScale 에 넣는다 */
     pace: (g = now) => mix(1.2, 0.72, clamp((g - 1) / (N - 1))),
     /** 지금 단계에 맞는 동작 이름. 쓰러짐만 단계마다 따로 있다(낮게 뜬 어린 적이 땅속으로 꺼지지 않게) */
-    anim: (name) => (name === 'Death' && now < N - 0.5 ? 'Death' + Math.max(1, Math.round(now)) : name),
+    anim(name) { if (name === 'Shift') return name; const end = formed ? 'B' : ''; return (name === 'Death' && now < N - 0.5 ? 'Death' + Math.max(formed ? T.form : 1, Math.round(now)) : name) + end; },
+    /** 변신할 수 있나(변신 모습이 있는 계통이고 충분히 자랐을 때) */
+    get canShift() { return !!T.form && now >= T.form - 0.01 && !formed; },
+    get formed() { return formed; },
+    /** 몇 단계부터 변신하나. 변신 모습이 없으면 0 */
+    shiftAt: T.form || 0,
+    /** 변신한다. 부른 뒤 anim('Shift') 를 한 번 틀고, 끝나면 하던 동작을 anim(…) 으로 이어 간다. false 를 주면 처음 모양(판을 다시 시작할 때) */
+    shift(on = true) { if (on && !me.canShift) return false; formed = on; return true; },
     set(g) {
       g = Math.max(1, g); if (g === now) return me; now = goal = g; const x = Math.min(g, N) - 1, i = Math.min(N - 2, Math.floor(x)), f = x - i;
       top.scale.setScalar(mix(T.scale[i], T.scale[i + 1], ease(f)) * Math.max(1, 1 + (g - N) * 0.18));

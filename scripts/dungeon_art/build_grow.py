@@ -7,6 +7,8 @@
     글자 = 위로 벌어지는 회오리 · 연등 = 아래로 퍼지는 등 무리 · 연꽃 = 줄기 위의 꽃 · 화살 = 앞으로 뻗은 화살표 · 상자 = 모난 탑 · 고리 = 둥근 바퀴
     실제 동물·사람을 닮게 하지 않는다(CBT-02): 눈·입·머리·다리가 없다. 노랑은 위험 예고에만 쓰므로 넣지 않는다.
 방식: 다 자란 모습을 한 모델로 만들고, 조각마다 '몇 단계에 붙는지'를 적는다. 조각은 뼈 둘을 갖는다 — G_이름(크기·자리만, 자랄 때 움직임)과 이름(동작).
+    변신: 3단계부터 체력이 절반이 되면 크기는 그대로 두고 제 조각을 다시 짜 맞춰 다른 모양이 된다(사용자 2026-12-29 "싸움 중에 바뀌는 거는 조금 다른 형태로 그 변환", 때는 "체력이 절반일 때").
+      성장은 등급이 정하고, 변신은 싸움 중에만 일어난다. 동작 Shift 로 바뀌고, 그 뒤 동작은 이름 끝에 B 가 붙은 것을 쓴다.
     자라게 하는 쪽은 web/dungeon/grow.js. 동작 이름은 다른 적과 같은 여섯(Idle Walking Running Punch Jump Death).
 
 사용: .venv/bin/python scripts/dungeon_art/build_grow.py [이름 …]
@@ -47,7 +49,17 @@ def rest(m, k):
     return R
 
 
-def finish(m):
+def turned(m, k, pose, P, W):
+    """k 단계에서 자세 pose 를 취했을 때 점들의 자리"""
+    G = []
+    for i, n in enumerate(m.bn):
+        p = m.par[i]; g = m.seed.g.get(n); d = pose.get(n, {}); x = m.bp[i] - (m.bp[p] if p >= 0 else 0) + (A(*g["p"][k]) if g else 0) + A(*d.get("m", (0, 0, 0))); sc = A(*np.broadcast_to(g["s"][k], 3)) if g else A(1, 1, 1); L = np.eye(4); L[:3, :3] = np.stack([rot(e, "x", 0) for e in np.eye(3)], 1)
+        for ax, an in d.get("r", []): L[:3, :3] = np.stack([rot(v, ax, an) for v in L[:3, :3].T], 1)
+        L[:3, :3] = L[:3, :3] * (sc * d.get("s", 1)); L[:3, 3] = x; G.append(G[p] @ L if p >= 0 else L)
+    return np.einsum("nb,bij,nj->ni", W, np.stack([g[:3, :3] for g in G]), P) - np.einsum("nb,bi->ni", W, np.stack([g[:3, :3] @ m.bp[i] - g[:3, 3] for i, g in enumerate(G)]))
+
+
+def finish(m, form=None):
     """단계마다 실제 키·반지름을 재서 모델에 적고 저장한다"""
     up = [1] * len(m.bn)
     for i, n in enumerate(m.bn): up[i] = max(up[m.par[i]] if m.par[i] >= 0 else 1, m.seed.g[n]["b"] if n in m.seed.g else 1)
@@ -56,7 +68,12 @@ def finish(m):
         R = rest(m, k); S = np.array([r[0] for r in R]); T = np.array([r[1] for r in R]); q = born <= k + 1; w = W[q] / W[q].sum(1, keepdims=True)
         V = (np.einsum("nb,bi->ni", w, T - S * m.bp) + np.einsum("nb,bi->ni", w, S) * P[q]) * m.seed.scale[k]; size.append(round(float(V[:, 1].max()), 2)); wide.append(round(float(np.abs(V[:, [0, 2]]).max()), 2))
         print(f"   {k + 1}단계 키 {size[-1]:.2f} 바닥 {V[:, 1].min():+.2f} 폭 {np.ptp(V[:, 0]):.2f} 길이 {np.ptp(V[:, 2]):.2f}")
-    m.growth = dict(name=m.name, size=size, wide=wide, scale=m.seed.scale, bones=m.seed.g); m.save(os.path.join(OUT, m.name + ".glb"))
+    extra = {}
+    if form:                                                             # 변신한 모습의 키·폭(체력 막대·맞는 크기)
+        B = [[0, 0]] * 2
+        for k in range(2, N): q = born <= k + 1; V = turned(m, k, form, P[q], W[q] / W[q].sum(1, keepdims=True)) * m.seed.scale[k]; B.append([round(float(V[:, 1].max()), 2), round(float(np.abs(V[:, [0, 2]]).max()), 2)]); print(f"   변신 {k + 1}단계 키 {B[-1][0]:.2f} 바닥 {V[:, 1].min():+.2f} 폭 {np.ptp(V[:, 0]):.2f} 길이 {np.ptp(V[:, 2]):.2f}")
+        extra = dict(form=3, sizeB=[b[0] for b in B], wideB=[b[1] for b in B])
+    m.growth = dict(**extra, name=m.name, size=size, wide=wide, scale=m.seed.scale, bones=m.seed.g); m.save(os.path.join(OUT, m.name + ".glb"))
 
 
 # ═════════ 여섯이 함께 쓰는 것 ═════════
@@ -84,20 +101,24 @@ def shards(m, w, c, n, r0, L, wd, up=(-.4, .6), arc=(0, 1), y=0.0, lean=0.0):
     for i in range(n): a = TAU * (arc[0] + (arc[1] - arc[0]) * (i + m.rng.uniform(.2, .8)) / n); e = m.rng.uniform(*up); d = A(sin(a) * cos(e) + cos(a) * lean, sin(e), cos(a) * cos(e) - sin(a) * lean); m.spike(A(*c) + d * r0 + A(0, y, 0), d, L * m.rng.uniform(.7, 1.2), wd * m.rng.uniform(.8, 1.2), w)
 
 
-def six(m, fn, cyc=(2.6, 1.1, .65), hit=(.75, .6, 1.2)):
-    """동작 여섯. fn(동작, t) 가 자세를 준다"""
+def six(m, fn, cyc=(2.6, 1.1, .65), hit=(.75, .6, 1.2), alt=None, cycB=None):
+    """동작 여섯. fn(동작, t) 가 자세를 준다. alt(동작, t) = 변신한 뒤의 자세("Shift" 는 바뀌는 과정)"""
     for n, s in zip(("Idle", "Walking", "Running"), cyc): m.anim(n, s, lambda t, n=n: fn(n, t))
     for n, s in zip(("Jump", "Punch", "Death"), hit): m.anim(n, s, lambda t, n=n: fn(n, t))
     high = [[t[1] for _, t in rest(m, k)] for k in range(N)]; mid = m.bn.index("mid" if "mid" in m.bn else "bloom")
     for k in range(N - 1):                                              # 어린 적은 떠 있는 높이가 낮다 → 그만큼만 내려앉게 단계마다 쓰러짐을 따로 둔다(Death1~4, 다 자라면 Death)
         low = {b: min(1.0, max(0.0, high[k][mid if i == 0 else i] / max(.01, high[-1][mid if i == 0 else i]))) for i, b in enumerate(m.bn)}
-        def small(t, low=low):
+        def small(t, low=low, fn=fn):
             d = fn("Death", t)
             for b, v in d.items():
                 if "m" in v and v["m"][1] < 0: v["m"] = (v["m"][0], v["m"][1] * low[b], v["m"][2])
             return d
         m.anim(f"Death{k + 1}", hit[2], small)
-    finish(m)
+        if alt and k >= 2: m.anim(f"Death{k + 1}B", hit[2], lambda t, small=small: small(t, fn=alt))
+    if alt:
+        m.anim("Shift", 1.3, lambda t: alt("Shift", t))
+        for n, s in zip(("Idle", "Walking", "Running", "Jump", "Punch", "Death"), (*(cycB or cyc), *hit)): m.anim(n + "B", s, lambda t, n=n: alt(n, t))
+    finish(m, alt("Idle", 0) if alt else None)
 
 
 wv = lambda t, k=0.0, f=1: sin(TAU * (f * t - k))
@@ -114,7 +135,9 @@ def g_letter():
     # 고리는 심(mid)이 아니라 몸(root)에 매여 심이 커져도 겹치지 않는다
     for n, b, dy, R, cnt, h, k in TI:
         q.part("o" + n, "root", (0, y + dy, 0), b, None, up, fly=.0)
-        for i in range(cnt): a = TAU * (i + .13 * k) / cnt; q.part(f"{n}{i}", "o" + n, (R * sin(a), y + dy, R * cos(a)), b, still=k > 1)
+        for i in range(cnt): a = TAU * (i + .13 * k) / cnt; q.part(f"{n}{i}", "o" + n, (R * sin(a), y + dy, R * cos(a)), b)
+    TP = {"b": (3, .82, .95, .19, .42), "e": (4, 1.62, 1.25, .25, .72), "f": (5, 2.45, 1.70, .34, .98)}                       # 가운데 솟은 결정(붙는 단계, 높이, 길이, 굵기, 변신하면 앞으로 나가는 거리) → 변신하면 창끝
+    for n, (b, dy, *_) in TP.items(): q.part("p" + n, "o" + n, (0, y + dy, 0), b)
     q.part("tail", "mid", (0, y - .55, 0), 3)
     m = q.model(hz=4.2, soft={"tail": 2.4, "a": 3.2, "b": 3.0}, sway=.45)
     heart(m, "mid", (0, y, .02), .15); letter(m, "mid", (0, y, -.16), 1.15, (1, 0, 0), 0, thick=1.15); shards(m, "mid", (0, y, -.10), 7, .26, .26, .055)
@@ -122,11 +145,14 @@ def g_letter():
     for n, b, dy, R, cnt, h, k in TI:
         o = "o" + n; Y = y + dy; m.ring((0, Y - h * .5, 0), R * .93, .014 + .003 * k, o, "hot" if k % 2 else "tube", N=44, n=5, arc=(.04, .70), grad=.6); m.ring((0, Y - h * .5 - .05, 0), R * .96, .008, o, N=40, n=4, arc=(.16, .97), grad=1)
         for i in range(cnt):
-            a = TAU * (i + .13 * k) / cnt; d = A(sin(a), 0, cos(a)); s = A(cos(a), 0, -sin(a)); w = ("G_" if k > 1 else "") + f"{n}{i}"; p = d * R + A(0, Y, 0); lean = .10 + .10 * k
+            a = TAU * (i + .13 * k) / cnt; d = A(sin(a), 0, cos(a)); s = A(cos(a), 0, -sin(a)); w = f"{n}{i}"; p = d * R + A(0, Y, 0); lean = .10 + .10 * k
             if k < 3: letter(m, w, p, h, s, i + k * 2 + 1, nrm(A(0, 1, 0) + d * lean), 1.1)
             else: sign_blade(m, p - A(0, h * .5, 0), A(0, 1, 0) + d * lean + s * .18, s - d * .15, h * (1.0 if i % 2 else 1.28), h * .40, i % 8, w, th=.06, rows=3, start=i % 4); m.tube([p + d * .06 - A(0, h * .55, 0), d * R * .93 + A(0, Y - h * .5, 0) - s * .25], .012, w, "toon", N=5, col="steel")
         for i in range(cnt + 2): a = TAU * (i + .55) / (cnt + 2); d = A(sin(a), 0, cos(a)); s = A(cos(a), .22, -sin(a)); m.spike(d * R * m.rng.uniform(.82, 1.05) + A(0, Y + m.rng.uniform(-.3, .25) * h, 0), s, h * .55, .045 + .012 * k, o)      # 도는 쪽으로 흐르는 조각
     cable(m, [(0, y - .55, -.1), (.12, y - .85, -.2), (-.05, y - 1.15, -.1), (.14, y - 1.42, -.25)], "tail", .018); cable(m, [(.05, y - .5, 0), (-.16, y - .8, .1), (-.04, y - 1.05, .2)], "tail", .014)
+    for n, (_, dy, L, wd, _) in TP.items():
+        o = A(0, y + dy, 0); m.spike(o - A(0, L * .30, 0), (0, 1, 0), L, wd, "p" + n); m.spike(o - A(0, L * .22, 0), (0, -1, 0), L * .34, wd * .8, "p" + n)
+        for i in range(3): a = TAU * i / 3; m.spike(o + A(sin(a), -.9, cos(a)) * wd * .8, (sin(a) * .22, 1, cos(a) * .22), L * .52, wd * .5, "p" + n)
     dirs = {"oa": 1, "ob": -1, "od": 1, "oe": 1, "of": -1}; tl = {"of": .10, "oe": .06, "ob": .05}
 
     def fn(n, t):
@@ -137,7 +163,28 @@ def g_letter():
         if n == "Jump": k = ss(t * 1.5); return {**{b: dict(r=[("y", -g * 1.1 * k)], s=1 - .24 * k, m=(0, 0, 0)) for b, g in dirs.items()}, "mid": dict(s=1 + .25 * k, r=[("z", .10 * k * sin(26 * pi * t))]), "root": dict(m=(0, .10 * k, -.12 * k))}                       # 바짝 조이며 부르르 떤다
         if n == "Punch": a, d = aim(t); return {**{b: dict(r=[("y", -g * 1.1 * a + g * 1.5 * d)], s=1 - .24 * a + .30 * d) for b, g in dirs.items()}, "mid": dict(s=1 + .25 * a - .1 * d), "root": dict(r=[("x", .30 * d)], m=(0, .10 * a, -.12 * a + .45 * d))}       # 풀리며 확 퍼진다
         k = ss(t); return {**{b: dict(r=[("z", (.35, -.28, .2, -.22, .26)[i] * k), ("y", g * .9 * k)], m=(0, -(.9, 1.5, .4, 2.0, 2.4)[i] * .62 * bounce(min(1, t * (1.05 + .04 * i)), .6, .05), 0), s=1 + .10 * k) for i, (b, g) in enumerate(dirs.items())}, "mid": dict(r=[("x", -.5 * k), ("z", .3 * k)], m=(0, -.25 * bounce(t), 0)), "tail": dict(r=[("x", .9 * k)])}
-    six(m, fn, (3.4, 1.5, .85))
+    # 변신 = 긴 창: 층마다 앞으로 눕혀 좁히고, 글자를 안으로 오므려 한 줄로 꿴다. 늦게 붙은 층일수록 앞날이 된다
+    # 층마다 (앞뒤 자리, 굵기, 오므림, 글자끼리 앞뒤로 어긋남). 붙은 층까지만으로도 끝이 뾰족해야 해서(3단계 b, 4단계 e, 5단계 f) 바깥 셋은 모두 끝이 모인다
+    LN = {"od": (-1.75, .20, .10, .50), "oa": (-.95, .26, .10, .62), "ob": (1.30, .13, .38, .62), "oe": (2.45, .17, .52, .95), "of": (3.95, .15, .60, 1.15)}; RR = {"o" + t[0]: t[3] for t in TI}; DY = {"o" + t[0]: t[2] for t in TI}
+
+    def spear(k=lambda b: 1.0, spin=0.0, tight=0.0, far=0.0):
+        d = {"mid": dict(r=[("x", -.5 * pi * k("mid"))]), "tail": dict(r=[("x", .92 * pi * k("tail"))])}              # 심은 위를 본다(게임은 위에서 내려다본다), 꼬리 줄은 뒤로
+        for b, (z, w, _, _) in LN.items(): u = k(b); d[b] = dict(r=[("y", dirs[b] * spin), ("x", .5 * pi * u)], m=(0, -DY[b] * u, (z + far * (z > 0) * (1 + .35 * z)) * u), s=(1 - u) + u * w / RR[b])
+        for n, b, dy, R, cnt, h, kk in TI:
+            z, w, lean, gap = LN["o" + n]; u = k("o" + n); sc = d["o" + n]["s"]
+            for i in range(cnt): a = TAU * (i + .13 * kk) / cnt; back = (i % 2) if cnt > 3 else i - 1; d[f"{n}{i}"] = dict(r=[((cos(a), 0, -sin(a)), -(lean * (1 - .12 * (cnt > 3) * back) + tight) * u)], s=1 / sc, m=(sin(a) * .13 * back * (cnt > 3) * u / sc, -gap * back * u / sc, cos(a) * .13 * back * (cnt > 3) * u / sc))
+        for n, (*_, go) in TP.items(): u = k("o" + n); d["p" + n] = dict(m=(0, (go + .3 * far) * u / d["o" + n]["s"], 0), s=1 / d["o" + n]["s"])
+        return d
+
+    def alt(n, t):
+        if n == "Shift": late = {"mid": 0, "tail": .1, "oa": .05, "ob": .12, "od": .18, "oe": .24, "of": .32}; return mix(spear(lambda b: ss((t - late[b]) / .52), TAU * ss(t)), {"mid": dict(s=1 + .5 * sin(pi * t)), "root": dict(m=(0, .30 * sin(pi * t), -.35 * sin(pi * t)))})      # 층이 차례로 눕고 돌면서 한 줄로 꿰인다
+        if n == "Idle": return mix(spear(spin=TAU * t), {"root": dict(m=(0, .05 * wv(t), .06 * wv(t, .2)), r=[("y", .05 * wv(t, .1))])})
+        if n == "Walking": return mix(spear(spin=TAU * t), {"root": dict(r=[("z", .06 * wv(t)), ("y", .05 * wv(t, .2))], m=(0, .05 * wv(t), 0))})
+        if n == "Running": return mix(spear(spin=TAU * t, tight=.06, far=.06), {"root": dict(r=[("z", .05 * wv(t))])})
+        if n == "Jump": k = ss(t * 1.4); return mix(spear(spin=1.6 * k, tight=-.22 * k, far=-.16 * k), {"mid": dict(s=1 + .3 * k), "root": dict(m=(.01 * k * sin(26 * pi * t), .06 * k, -.75 * k), r=[("x", -.05 * k)])})         # 뒤로 당기며 날을 벌린다
+        if n == "Punch": a, d = aim(t); return mix(spear(spin=1.6 * a + 2.6 * ss(t * 2), tight=-.22 * a + .02 * d, far=-.16 * a + .24 * d), {"mid": dict(s=1 + .3 * a), "root": dict(m=(0, .06 * a, -.75 * a + 1.5 * d), r=[("x", -.05 * a + .04 * d)])})      # 길게 뻗어 찌른다
+        k = ss(t); return mix(spear(spin=.8 * k, tight=-.55 * k), {b: dict(m=(g * .10 * k, 0, 0), r=[("y", .12 * g * k)]) for b, g in dirs.items()}, {"mid": dict(s=1 - .3 * k), "root": dict(m=(0, -1.30 * bounce(t, .5, .06), .2 * k), r=[("x", .06 * k), ("z", .25 * k)])})
+    six(m, fn, (3.4, 1.5, .85), alt=alt, cycB=(2.4, 1.2, .7))
 
 
 # ═════════ 2. 연등 — 등 무리 ═════════
@@ -330,7 +377,24 @@ def g_box():
         if n == "Jump": k = ss(t * 1.4); return mix({b: dict(m=(.008 * k * sin(24 * pi * t + HT[b]), .11 * HT[b] * k, 0), r=[("y", (-1) ** HT[b] * .22 * k)]) for b in ST}, {b: dict(m=(G[b] * .35 * k, .55 * k, -.10 * k), r=[("z", G[b] * .35 * k), ("x", -.3 * k)]) for b in SD})                                       # 쌓인 상자가 벌어지고 옆 상자를 치켜든다
         if n == "Punch": a, d = aim(t); return mix({b: dict(m=(0, .11 * HT[b] * a - .02 * HT[b] * d, .06 * HT[b] * d), r=[("y", (-1) ** HT[b] * .22 * a), ("x", .035 * HT[b] * d)]) for b in ST}, {b: dict(m=(G[b] * (.35 * a - .35 * d), .55 * a - .55 * d, -.10 * a + .85 * d), r=[("z", G[b] * .35 * a), ("x", -.3 * a + .9 * d)]) for b in SD})
         k = ss(t); H = dict(b4=0, b2=.25, mid=.55, b1=.95, b3=1.25, b5=1.6, top=2.0); return mix({b: dict(m=((-1) ** HT[b] * .20 * HT[b] * .5 * k, -H[b] * bounce(min(1, t * 1.1), .5 + .03 * HT[b], .05), .10 * HT[b] * .5 * k), r=[("z", (-1) ** HT[b] * .10 * HT[b] * .7 * k), ("y", .14 * HT[b] * k)]) for b in ST}, {b: dict(m=(G[b] * .3 * k, -(.6 if b[0] == "s" else 1.1) * bounce(t, .5, .05), 0), r=[("z", G[b] * -.45 * k)]) for b in SD})
-    six(m, fn, (3.4, 1.2, .75), (.95, .75, 1.3))
+    # 변신 = 벽: 심 상자를 문처럼 가운데 두고 나머지가 양옆에 내려선다. 4·5단계에 붙은 상자는 그 아래와 바깥을 받친다(단계마다 떠 있는 높이가 달라서)
+    REST = {**{b[0]: b[2] for b in BX}, **{"s" + b[0]: b[2] for b in SL}, **{"t" + b[0]: b[2] for b in SH}, "top": (.1, 2.38, 0), "mid": (0, 0, 0)}
+    WALL = dict(mid=(0, -.02, .06), b2=(0, -.88, .02), sl=(.80, -.36, .04), b1=(1.44, -.98, .02), sr=(-.80, -.24, .04), b3=(-1.36, -1.08, .02), b4=(0, -1.62, 0), tl=(1.26, -1.74, .02), tr=(-1.24, -1.76, .02), sL=(2.16, -.38, -.04), sR=(-2.06, -.22, -.04), b5=(3.02, -1.78, 0), top=(-2.88, -2.02, 0))
+    LATE = dict(mid=0, top=0, b5=.05, tl=.10, tr=.13, b3=.12, b1=.17, sL=.22, sR=.25, sl=.27, sr=.30, b2=.33, b4=.35); WX = sorted(WALL, key=lambda b: WALL[b][0]); PH = {b: abs(WALL[b][0]) / 3.2 for b in WALL}
+
+    def wall(k=lambda b: 1.0, gap=0.0, hop=0.0):
+        d = {}
+        for b, w in WALL.items(): u = k(b); q = A(*w) - A(*REST[b]); d[b] = dict(m=tuple(q * u + A(w[0] * gap, hop * sin(pi * u) * (.5 + .12 * abs(q[1])), hop * .9 * sin(pi * u) * (1 if w[0] > 0 else -.6))), r=[("y", (.5 if w[0] > 0 else -.5) * sin(pi * u) * (hop > 0)), ("z", 0.0)])
+        return d
+
+    def alt(n, t):
+        if n == "Shift": return mix(wall(lambda b: ss((t - LATE[b]) / .55), hop=1.0), {"mid": dict(s=1 + .12 * sin(pi * t))})                                       # 위에서부터 차례로 뛰어내려 옆에 선다
+        if n == "Idle": return mix(wall(), {b: dict(m=(0, .025 * wv(t, .5 * PH[b]), 0), r=[("y", .03 * wv(t, .4 * PH[b]))]) for b in WALL})
+        if n in ("Walking", "Running"): h = .12 if n == "Walking" else .20; return mix(wall(), {b: dict(m=(0, h * abs(sin(pi * (t - .22 * PH[b]))) ** 1.5, .10 * wv(t, .22 * PH[b])), r=[("x", (.04 if n == "Walking" else .10))]) for b in WALL})       # 가운데부터 물결치듯 들썩이며 밀고 온다
+        if n == "Jump": k = ss(t * 1.4); return mix(wall(gap=.10 * k), {b: dict(m=(.008 * k * sin(24 * pi * t + 5 * PH[b]), (.10 + .22 * PH[b]) * k, -.45 * k), r=[("x", -.16 * k)]) for b in WALL})                             # 몸을 젖혀 틈을 벌리고
+        if n == "Punch": a, d = aim(t); return mix(wall(gap=.10 * a - .03 * d), {b: dict(m=(0, (.10 + .22 * PH[b]) * a, -.45 * a + (1.25 - .25 * PH[b]) * d), r=[("x", -.16 * a + .20 * d)]) for b in WALL})                     # 통째로 밀어붙인다
+        k = ss(t); return mix(wall(gap=.14 * k), {b: dict(m=(0, -.10 * bounce(min(1, t * (1.1 - .1 * PH[b]))) * (b not in ("b4", "tl", "tr", "b5", "top")), (.45 if i % 2 else -.30) * k), r=[("y", (-1) ** i * (.35 + .25 * PH[b]) * k), ("z", (-1) ** i * .10 * k), ("x", .10 * k)]) for i, b in enumerate(WX)}, {"mid": dict(s=1 - .08 * k)})
+    six(m, fn, (3.4, 1.2, .75), (.95, .75, 1.3), alt=alt, cycB=(3.0, 1.1, .7))
 
 
 # ═════════ 6. 고리 — 굴러오는 바퀴 ═════════
