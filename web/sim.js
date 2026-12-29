@@ -240,6 +240,13 @@ function screenOf(x, n, up = 0) {
   if (v3.z > 1) return null;
   return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight];
 }
+/** 화면 가장자리 표시가 가리킬 쪽 — 보는 곳 뒤에 있는 땅은 화면 자리가 없어 표시가 통째로 사라진다(SCN-13). 그때는 그 땅이 있는 쪽으로 화면 밖 먼 점을 준다 */
+function aimOf(x, n, up = 0) {
+  const p = screenOf(x, n, up); if (p) return p;
+  v3.set(x, Y(heightAt(x, n)) + up, -n).applyMatrix4(camera.matrixWorldInverse);
+  const k = 1e5 / (Math.hypot(v3.x, v3.y) || 1);                          // 어느 화면보다도 먼 점이면 된다
+  return [innerWidth / 2 + v3.x * k, innerHeight / 2 - v3.y * k];
+}
 let flyN = 0;
 function flyTo(x, n, dist = 1600, ms = 700) {
   if (![x, n, dist].every(Number.isFinite)) return;                       // 좌표가 깨지면 카메라가 사라져 지도가 통째로 빈다
@@ -336,5 +343,5 @@ renderer.setAnimationLoop((t) => {
 
 initCredits(); bright();
 $("boot").remove(); opened = true; rises = calm.matches ? null : [];
-const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, gpuName, blockAt, groundAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
+const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, gpuName, blockAt, groundAt, screenOf, aimOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);

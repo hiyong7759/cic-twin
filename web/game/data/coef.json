@@ -1890,7 +1890,7 @@
    "why": "modules/run.md · 축소판 실패: 연속 달 수(FAL-06). 정수"
   },
   "goal.t1.goldScore": {
-   "value": 11000,
+   "value": 12000,
    "lever": true,
    "min": 0,
    "max": 1000000000,
@@ -1932,7 +1932,7 @@
    "why": "modules/run.md · t3 🥈 집적 선언 수. 정수"
   },
   "goal.t3.goldScore": {
-   "value": 54000,
+   "value": 58000,
    "lever": true,
    "min": 0,
    "max": 1000000000,
@@ -2291,10 +2291,10 @@
   },
   "grades": {
    "value": {
-    "SA": 2000000,
-    "A": 1600000,
-    "B": 930000,
-    "C": 460000,
+    "SA": 1800000,
+    "A": 1400000,
+    "B": 970000,
+    "C": 570000,
     "D": 0
    },
    "lever": true,
