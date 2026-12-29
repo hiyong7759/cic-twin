@@ -79,6 +79,11 @@ function gateAfter(state, coef, gain) {
   return { sector: g.sector, from: g.fill, to: g.fill + (gain[g.sector] ?? 0), need: g.need };
 }
 
+/** 이 카드를 지금 한 번 쓰는 값(DCK-04). 손에 든 카드에 적는 값과 값 카드·확정이 같은 식을 쓴다 — 카드에는 127, 놓으면 190 이면 카드에 적힌 값을 믿을 수 없다. 자리마다 다른 진입도로만 빠진다 */
+export function unitCost(state, ctx, card, { count = 1, form = card.forms?.[0].id } = {}) {
+  const coef = ctx.coef, w = evalW(card), main = Object.keys(w).length ? mainSector({ w }) : null;
+  return card.cost * (main ? planMult(state, coef, w) : 1) * repeatMult(state, coef, card.id, count) * coef.get("cost.lvCost")[builtOf(state, card.id).lv - 1] * (main ? coef.get(`cost.cardMult.${main}`) : 1) * newsMult(state, card) * envCost(state, ctx, card, form);
+}
 const reasons = (r) => ({ ok: false, reasons: r });
 
 // 공통 검사(PRJ-06): 판 진행 중 · 덱에 있는 카드 · 확정 가능(FIN-04) · 심의 중이면 착공 불가(PLN-07)
@@ -124,9 +129,8 @@ function evalBuild(state, ctx, a) {
   }
   if (out.reasons.length) return out;
   const lv = builtOf(state, card.id).lv;
-  const main = mainSector(card);
   const road = !parcel.road && card.site !== "water";        // 물가 정비는 드나들 길을 따로 내지 않는다
-  const costBase = card.cost * planMult(state, coef, card.w) * repeatMult(state, coef, card.id, count) * coef.get("cost.lvCost")[lv - 1] * coef.get(`cost.cardMult.${main}`) * newsMult(state, card) * envCost(state, ctx, card, a.form);
+  const costBase = unitCost(state, ctx, card, { count, form: a.form });
   const total = costBase + (road ? coef.get("cost.road").cost : 0);
   const months = clampN(Math.round(card.months * planMult(state, coef, card.w) * coef.get("cost.monthsMult")) + (road ? coef.get("cost.road").months : 0), 1, coef.get("cost.maxMonths"));
   const sc = cardScore(state, ctx, card, lv, count, a.blockId);
@@ -306,9 +310,7 @@ function evalPolicy(state, ctx, a) {
   if (card.kind !== "policy") out.reasons.push("제도 카드가 아니다");
   if (state.policies[card.id]) out.reasons.push("이미 시행 중이다");
   if (out.reasons.length) return out;
-  const w = evalW(card);
-  const main = Object.keys(w)[0];
-  const cost = card.cost * (Object.keys(w).length ? planMult(state, coef, w) : 1) * repeatMult(state, coef, card.id, 1) * (main ? coef.get(`cost.cardMult.${main}`) : 1) * newsMult(state, card) * modsOf(state, coef).cost;
+  const cost = unitCost(state, ctx, card);
   Object.assign(out, { cost, months: 0, count: 1, monthly: cost * coef.get("policy.monthlyRate"), effect: card.effect, score: 0, fillDelta: {}, jobs: 0, oversupply: {}, mainGate: null });
   return finish(state, ctx, out, cost, true);
 }
@@ -324,9 +326,7 @@ function evalEvent(state, ctx, a) {
   const scale = a.scale ?? 0;
   if (!Number.isInteger(scale) || scale < 0 || scale >= sc.length) out.reasons.push("규모는 소·중·대");
   if (out.reasons.length) return out;
-  const w = card.w;
-  const main = mainSector(card);
-  const cost = card.cost * planMult(state, coef, w) * repeatMult(state, coef, card.id, 1) * coef.get(`cost.cardMult.${main}`) * newsMult(state, card) * envCost(state, ctx, card) * sc[scale];
+  const cost = unitCost(state, ctx, card) * sc[scale];
   const score = card.cost * coef.get("score.tierRatio").S * sc[scale];
   Object.assign(out, { cost, months: 0, count: 1, score, scale, fillDelta: {}, jobs: 0, oversupply: {}, mainGate: null });
   return finish(state, ctx, out, cost, true);
@@ -465,6 +465,7 @@ function apply(state, ctx, a, p) {
     const card = ctx.cardMap.get(a.cardId);
     state.cash -= p.cost;
     state.year.completedScore += p.score;
+    if (state.events.mods.offer && mainSector(card) === state.events.mods.offer.sector) state.events.mods.offerUsed = true; // 업체 제안은 「한 건」 — 행사로 써도 쓴 것이다(EVT-04)
     state.pledge.push({ seg: state.planHistory.length - 1, c: card.cost * coef.get("event.scale")[p.scale], w: card.w });
     return { id: null };
   }

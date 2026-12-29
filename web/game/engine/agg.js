@@ -43,6 +43,9 @@ export function clusters(state, ctx) {
   return out;
 }
 
+// 동수 말고 더 채워야 하는 것(AGG-03 녹지: 충족률). 없으면 null. 화면이 「다 모았는데 왜 안 터지나」를 말해 주는 자료
+export const aggFill = (state, coef, tag) => (tag === "green" ? { now: state.sector.green.fill, need: coef.get("agg.greenFill") } : null);
+
 // 한 달 순서 9
 export function aggStep(state, ctx, stops) {
   if (!state.features.agg) return;
@@ -51,7 +54,7 @@ export function aggStep(state, ctx, stops) {
   for (const t of TAGS) {
     if (state.aggs[t] || !cl[t] || cl[t].size < aggNeed(state, coef, t)) continue;
     if (t !== "food" && !state.sectorsOn.includes(t)) continue;
-    if (t === "green" && state.sector.green.fill < coef.get("agg.greenFill")) continue;
+    const f = aggFill(state, coef, t); if (f && f.now < f.need) continue;
     state.aggs[t] = { month: state.month, size: cl[t].size, blocks: cl[t].blocks };
     state.cash += coef.get("agg.cash");
     state.year.aggDeclared = true;

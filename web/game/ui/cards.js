@@ -1,13 +1,13 @@
 // 카드 한 장 — 덱·손패·보상·도감이 같은 카드를 쓴다. 그림은 지도에 서는 모형과 같다(SCN-12).
-// 규칙: SCN-03(손패) · SCN-10(덱 빌딩) · DCK-04(카드에 적는 비용 = 기준값 × 계획 배율) · RUN-16(처음 보는 카드만 반짝인다).
+// 규칙: SCN-03(손패) · SCN-10(덱 빌딩) · DCK-04(카드에 적는 비용 = 지금 드는 값) · RUN-16(처음 보는 카드만 반짝인다).
 import { art } from "./models.js";
 import { h, ic, fmt, SEC, COL, TIER, KIND, mainOf } from "./base.js";
 import { E } from "../index.js";
 
 const inner = (k) => ic(k).replace(/<\/?svg[^>]*>/g, "");
 export const cardArt = (card) => { const s = mainOf(card); return art(card.id, COL[s], inner(s === "common" ? "scroll" : s)); };
-/** 카드에 적는 비용. 단지는 블록 넓이, 유치는 협상으로 정해져 물음표다 */
-export const shownCost = (card, st, coef) => (card.cost == null ? null : st?.plan && card.w && Object.keys(card.w).length ? card.cost * E.planMult(st, coef, card.w) : card.cost);
+/** 카드에 적는 비용 = 지금 한 번 쓰면 드는 값. 값 카드·확정과 같은 식이라(DCK-04) 놓아도 달라지지 않는다(길 없는 땅의 진입도로만 더 든다). 단지는 블록 넓이, 유치는 협상으로 정해져 물음표다 */
+export const shownCost = (card, st) => (card.cost == null ? null : st?.plan ? E.unitCost(st, E.ctxOf(st), card) : card.cost);
 /** 카드에 적는 기간 = 실제로 걸리는 달(진입도로·철거는 자리마다 달라 빼고) */
 export const shownMonths = (card, st, coef) => (!card.months ? 0 : Math.max(1, Math.round(card.months * coef.get("cost.monthsMult") * (st?.plan && card.kind === "build" ? E.planMult(st, coef, card.w) : 1))));
 export const cardName = (card, lv = 1) => card.lv?.[lv - 1] ?? card.name;
@@ -17,12 +17,12 @@ export const builtName = (card, lv = 1) => (card.built ? card.built + (lv > 1 ? 
 const clsOf = (card, { cls = "", fresh = false, poor = false }) => `card r-${card.rarity} k-${card.kind} ${cls} ${fresh ? "fresh" : ""} ${poor ? "poor" : ""}`;
 /** 손패의 카드를 고쳐 쓴다: 값·단계가 그대로면 모양(집음·모자람·빛남)만 바꾼다. 새로 만들면 느리고(스무 장), 떠오르는 움직임도 처음으로 돌아간다 */
 export function reuseCard(old, card, o) {
-  const key = [o.st?.built?.[card.id]?.lv ?? 1, shownCost(card, o.st, o.coef), shownMonths(card, o.st, o.coef)].join(), e = old?.dataset.key === key ? old : cardEl(card, o), c = clsOf(card, o);
+  const key = [o.st?.built?.[card.id]?.lv ?? 1, shownCost(card, o.st), shownMonths(card, o.st, o.coef)].join(), e = old?.dataset.key === key ? old : cardEl(card, o), c = clsOf(card, o);
   if (old && old !== e) old.replaceWith(e);
   if (e.className !== c) e.className = c; e.dataset.key = key; return e;
 }
 export function cardEl(card, { cls = "", st = null, coef, fresh = false, poor = false } = {}) {
-  const s = mainOf(card), lv = st?.built?.[card.id]?.lv ?? 1, cost = shownCost(card, st, coef);
+  const s = mainOf(card), lv = st?.built?.[card.id]?.lv ?? 1, cost = shownCost(card, st);
   return h(`<div class="${clsOf(card, { cls, fresh, poor })}" data-id="${card.id}" style="--c:${COL[s]}">
     <span class="cost">${ic("coin")}<b class="num">${cost == null ? "?" : fmt(cost)}</b></span>${lv > 1 ? `<span class="lvt">Lv${lv}</span>` : ""}
     <div class="art">${cardArt(card)}</div><div class="nm">${cardName(card, lv)}</div>

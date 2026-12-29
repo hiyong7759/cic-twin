@@ -12,6 +12,12 @@ export const START = { y: 2031, m: 3 }; // 부임 연월(시안 「부임 · 203
 export const fmt = (n) => Math.round(n).toLocaleString("ko-KR");
 export const sgn = (n) => (Math.round(n) > 0 ? "+" : Math.round(n) < 0 ? "−" : "±") + fmt(Math.abs(n));
 export const pct = (v) => Math.round(v * 100) + "%";
+/** 충족률은 내려 적는다: 69.6% 를 70% 로 적으면 하한선을 넘긴 것처럼, 84.7% 를 85% 로 적으면 목표를 채운 것처럼 보인다. 충족률을 적는 곳은 모두 이것을 쓴다 */
+export const fill = (v) => Math.floor(v * 100 + 1e-6) + "%";
+/** 올해 배수. 단추와 창이 같은 자릿수로(×2.25 가 한쪽에서 ×2.3 이 되지 않게) */
+export const times = (v) => "×" + (v % 1 ? v.toFixed(2).replace(/(\.\d)0$/, "$1") : v.toFixed(1));
+/** 그 부문 카드인가 — 거르기·덱 셈·손패·빛나는 카드가 같은 기준을 쓴다(제도는 효과 부문으로) */
+export const inSec = (card, s) => (card.w?.[s] ?? 0) > 0 || !!card.effect?.sectors?.includes(s) || card.effect?.sector === s;
 export const big = (n) => (Math.abs(n) >= 1e8 ? (n / 1e8).toFixed(1) + "억" : Math.abs(n) >= 1e5 ? fmt(n / 1e4) + "만" : fmt(n));
 export const ym = (month) => { const t = START.m - 1 + month; return `${START.y + Math.floor(t / 12)}년 ${(t % 12) + 1}월`; };
 // 판의 지금 연월. 연임하면 앞 임기가 지난 만큼 이어진다(RUN-10) — 2031년으로 되돌아가면 이어서 하는 느낌이 없다
@@ -77,8 +83,8 @@ export const mainOf = (card) => Object.entries(card.w ?? {}).sort((a, b) => b[1]
 const MEDAL = { bronze: ["#e9a46a", "#b8703a"], silver: ["#dfe6f2", "#9aa7be"], gold: ["#ffd95a", "#e29a00"] };
 /** 메달 그림(🥉🥈🥇 대신 한 벌로) */
 export const medal = (k, on = true) => { const [a, b] = on ? MEDAL[k] : ["#e7ebf4", "#c6cddd"]; return `<svg class="medal ${on ? "on" : ""}" data-m="${k}" viewBox="0 0 40 48"><path d="M10 0h8l4 16-8 4z" fill="${on ? "#ef5a6f" : "#d5dbe8"}"/><path d="M30 0h-8l-4 16 8 4z" fill="${on ? "#3d8bfd" : "#e0e5ef"}"/><circle cx="20" cy="31" r="15" fill="${b}"/><circle cx="20" cy="30" r="13" fill="${a}"/><path d="m20 21 2.800 5.800 6.200.8-4.500 4.300 1.100 6.200-5.600-3-5.600 3 1.100-6.200-4.500-4.300 6.200-.8z" fill="${b}"/></svg>`; };
-/** 동그란 게이지: v 0~1.5, 하한선 눈금 */
-export function ring(v, color, { size = 48, max = 1.5, mark = 0.75, w = 5 } = {}) {
+/** 동그란 게이지: v 0~1.5. mark = 하한선 눈금 자리(값은 부르는 쪽이 계수에서 읽어 준다) */
+export function ring(v, color, { size = 48, max = 1.5, mark = 0, w = 5 } = {}) {
   const r = (size - w) / 2, C = 2 * Math.PI * r, t = Math.max(0, Math.min(1, v / max)), a = (mark / max) * 2 * Math.PI - Math.PI / 2;
   return `<svg class="ring" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#e4e9f5" stroke-width="${w}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C * t} ${C}" transform="rotate(-90 ${size / 2} ${size / 2})"/>${mark ? `<circle cx="${size / 2 + r * Math.cos(a)}" cy="${size / 2 + r * Math.sin(a)}" r="2.200" fill="#2b2d42"/>` : ""}</svg>`;
 }
@@ -90,4 +96,6 @@ export function spark(list, color, w = 90, ht = 26) {
 }
 // 받침에 맞는 토씨
 const has = (w) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && (c - 0xac00) % 28 > 0; };
+/** 으로/로 — ㄹ 받침은 「로」 */
+export const ro = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00, k = c >= 0 && c < 11172 ? c % 28 : 0; return w + (k && k !== 8 ? "으로" : "로"); };
 export const iga = (w) => w + (has(w) ? "이" : "가"), eul = (w) => w + (has(w) ? "을" : "를");
