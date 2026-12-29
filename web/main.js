@@ -225,8 +225,8 @@ renderer.setAnimationLoop(() => {
     sun.shadow.normalBias = Math.max(0.15, ext / 1900 * 1.5);
   }
   perf(dt); fx?.update(dt); weather.update(dt);
-  if (!tickT) keepAboveGround();   // 위 0.2초마다 도는 줄이 막 돈 장면에서만(그때 tickT 가 0)
   waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
+  if (!tickT) keepAboveGround();   // 위 0.2초마다 도는 줄이 막 돈 장면에서만(그때 tickT 가 0)
   skyDome.position.copy(camera.position);
   controls.update(); renderer.render(scene, camera); pins.updateLabels(); pins.updatePins();
 });
