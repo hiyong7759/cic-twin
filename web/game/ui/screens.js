@@ -1,7 +1,7 @@
 // 판 밖의 화면 — 첫 화면 · 과제 사다리 · 부임 · 계획 · 덱 · 연말/최종 결산 · 도감 · 설정. 판 안(한 달)은 app.js.
 // 규칙: SCN-02(시작 순서) · SCN-08(결산) · SCN-10(덱 빌딩) · SCN-13(잠긴 칸은 실루엣) · RUN-15(사다리) · RUN-16(도감) · EVT-03(여건) · PLN-02~05 · SCR-08·09.
-import { h, ic, fmt, sgn, ym, ymOf, calm, medal, secIc, SEC, COL, ORDER, MULT_NAME, MULT_ICON, KIND, mainOf } from "./base.js";
-import { cardEl, cardArt, cardName, cardDesc, shownMonths, suggestDeck } from "./cards.js";
+import { h, ic, fmt, sgn, pct, inSec, ym, ymOf, calm, medal, secIc, SEC, COL, ORDER, MULT_NAME, MULT_ICON, KIND, mainOf } from "./base.js";
+import { cardEl, cardArt, cardName, cardDesc, shownCost, shownMonths, suggestDeck } from "./cards.js";
 import { art } from "./models.js";
 import { E, LADDER, rungOpen } from "../index.js";
 
@@ -36,11 +36,11 @@ export function condTiles(c) {
     <div class="tile"><h5>외부 ${wind(w.outside)}</h5><p class="w${w.outside}"><b>${OUT[c.outside] ?? OUT.none}</b><small>${OUTFX[c.outside] ?? ""}</small></p><div class="hard" title="난이도">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= w.hard ? "on" : ""}"></i>`).join("")}</div></div></div>`;
 }
 
-export function createScreens({ data, fx, audio, map, getProfile }) {
+export function createScreens({ data, fx, audio, map, toast, getProfile }) {
   const coef = data.coef, num = (v) => E.taskNum(coef, v), taskOf = (id) => data.tasks.find((t) => t.id === id);
   const click = (el, k, fn) => { const b = el.querySelector(`[data-k="${k}"]`); if (b) b.onclick = (e) => { audio.start(); audio.play("click"); fn(e); }; return b; };
   /** 목표 한 줄 */
-  const goalText = (g) => ({ fill: () => `${SEC[g.s]} 충족률 ${Math.round(num(g.v) * 100)}%`, pop: () => `인구 +${+((num(g.v) - 1) * 100).toFixed(1)}%`, all: () => `모든 부문 ${Math.round(num(g.v) * 100)}%`, agg: () => `집적 ${num(g.v)}개`, score: () => `점수 ${fmt(num(g.v))}`, grade: () => `등급 ${g.v} 이상`, declared: () => "주력산업 선포", noStall: () => "공사 중단 없음" }[g.t]?.() ?? g.t);
+  const goalText = (g) => ({ fill: () => `${SEC[g.s]} 충족률 ${Math.round(num(g.v) * 100)}%`, pop: () => `인구 +${fmt(Math.ceil(data.start.pop0.night * (num(g.v) - 1)))}`, all: () => `모든 부문 ${Math.round(num(g.v) * 100)}%`, agg: () => `집적 ${num(g.v)}개`, score: () => `점수 ${fmt(num(g.v))}`, grade: () => `등급 ${g.v} 이상`, declared: () => "주력산업 선포", noStall: () => "공사 중단 없음" }[g.t]?.() ?? g.t);
   const goalIcon = (g) => (g.s ? ic(g.s) : ic({ pop: "people", all: "scale", agg: "magnet", score: "star", grade: "star" }[g.t] ?? "check"));
 
   // ---------- 첫 화면 ----------
@@ -65,7 +65,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
         const t = taskOf(id), on = rungOpen(p, id), m = p.ladder[id], rank = { bronze: 1, silver: 2, gold: 3 }[m] ?? 0;
         return `${i ? `<i class="path ${on ? "on" : ""}"></i>` : ""}<button class="rung ${on ? "" : "locked"} ${id === now ? "now" : ""}" data-t="${id}" ${on ? "" : "disabled"} aria-label="${on ? t.title : "잠긴 과제"}"><div class="rart">${RUNG[id].map((x) => art(x)).join("")}</div>
           ${on ? `<b>${t.title}</b><small>${t.sub}</small><div class="rsec">${t.sectorsOn.map((s) => `<i style="color:${COL[s]}">${ic(s)}</i>`).join("")}</div><div class="rfoot"><span>${ic("time")}${t.length}개월</span>${t.goals.bronze.length ? `<span class="rm">${["bronze", "silver", "gold"].map((k, j) => medal(k, j < rank)).join("")}</span>` : ""}</div>${p.best[id] ? `<div class="best num">${ic("star")}${fmt(p.best[id])}</div>` : ""}` : `<div class="lk">${ic("lock")}</div>`}</button>`; }).join("")}</div>`,
-      foot: `<button class="gbtn white" data-k="back">뒤로</button>${rungOpen(p, "std") ? "" : `<button class="link" data-k="skip">과제 모두 열기</button>`}` });
+      foot: `<button class="gbtn white" data-k="back">뒤로</button>${rungOpen(p, "std") ? "" : `<button class="link" data-k="skip">정규 과제까지 열기</button>`}` });
     el.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { audio.play("click"); onPick(b.dataset.t); }));
     el.querySelector(".rung.now")?.scrollIntoView({ inline: "center", block: "nearest" });
     click(el, "back", onBack); click(el, "skip", onSkip);
@@ -125,15 +125,15 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
         <div class="collection" data-k="coll"></div><div class="dstat" data-k="stat"></div>`,
       foot: `<button class="gbtn white" data-k="auto">${ic("bulb")}추천 덱</button><button class="gbtn white" data-k="none">비우기</button><span class="grow"></span><b class="cnt num" data-k="cnt"></b><button class="gbtn" data-k="go">덱 확정</button>` });
     const stat = () => {
-      const D = [...pick].map((id) => data.cardMap.get(id)), n = (s) => D.filter((c) => (c.w[s] ?? 0) > 0 || c.effect?.sectors?.includes(s)).length;
-      const mo = D.filter((c) => c.months), cs = D.filter((c) => c.cost), avg = (l, f) => (l.length ? l.reduce((a, c) => a + f(c), 0) / l.length : 0), none = st.sectorsOn.filter((s) => !D.some((c) => (c.w[s] ?? 0) > 0));
-      el.querySelector('[data-k="stat"]').innerHTML = `<div class="dbars">${st.sectorsOn.map((s) => `<span title="${SEC[s]}" style="--c:${COL[s]}"><u style="height:${Math.min(100, n(s) * 16)}%"></u><i>${ic(s)}</i></span>`).join("")}</div><div class="dsum"><span>${ic("time")}평균 ${avg(mo, (c) => shownMonths(c, st, coef)).toFixed(1)}개월</span><span>${ic("coin")}평균 ${fmt(avg(cs, (c) => c.cost))}</span>${none.length && pick.size ? `<span class="bad">${ic("warn")}${none.map((s) => SEC[s]).join("·")} 건물이 없음</span>` : ""}</div>`;
+      const D = [...pick].map((id) => data.cardMap.get(id)), n = (s) => D.filter((c) => inSec(c, s)).length;
+      const mo = D.filter((c) => c.months), cs = D.filter((c) => c.cost), avg = (l, f) => (l.length ? l.reduce((a, c) => a + f(c), 0) / l.length : 0), none = st.sectorsOn.filter((s) => !D.some((c) => ["build", "landmark", "recruit"].includes(c.kind) && c.w[s] > 0)); // 행사·제도는 건물이 아니다
+      el.querySelector('[data-k="stat"]').innerHTML = `<div class="dbars">${st.sectorsOn.map((s) => `<span title="${SEC[s]}" style="--c:${COL[s]}"><u style="height:${Math.min(100, n(s) * 16)}%"></u><i>${ic(s)}</i></span>`).join("")}</div><div class="dsum"><span>${ic("time")}평균 ${avg(mo, (c) => shownMonths(c, st, coef)).toFixed(1)}개월</span><span>${ic("coin")}평균 ${fmt(avg(cs, (c) => shownCost(c, st)))}</span>${none.length && pick.size ? `<span class="bad">${ic("warn")}${none.map((s) => SEC[s]).join("·")} 건물이 없음</span>` : ""}</div>`;
       el.querySelector('[data-k="cnt"]').textContent = `${pick.size}/20`; el.querySelector('[data-k="go"]').disabled = pick.size !== 20;
     };
     const draw = () => {
       const coll = el.querySelector('[data-k="coll"]'); coll.innerHTML = "";
-      const ok = (c) => (!sec || (c.w[sec] ?? 0) > 0 || c.effect?.sectors?.includes(sec) || c.effect?.sector === sec) && (!kind || c.kind === kind) && (!mine || pick.has(c.id));
-      for (const c of usable.filter(ok)) { const e = cardEl(c, { cls: pick.has(c.id) ? "in" : "", st, coef }); e.title = cardDesc(c); e.onclick = () => { if (pick.has(c.id)) pick.delete(c.id); else if (pick.size < 20) pick.add(c.id); else return audio.play("undo"); audio.play("pick"); e.classList.toggle("in", pick.has(c.id)); stat(); }; coll.append(e); }
+      const ok = (c) => (!sec || inSec(c, sec)) && (!kind || c.kind === kind) && (!mine || pick.has(c.id));
+      for (const c of usable.filter(ok)) { const e = cardEl(c, { cls: pick.has(c.id) ? "in" : "", st, coef }); e.title = cardDesc(c); e.onclick = () => { if (pick.has(c.id)) pick.delete(c.id); else if (pick.size < 20) pick.add(c.id); else { audio.play("undo"); return toast("스무 장이 다 찼다", "card"); } audio.play("pick"); e.classList.toggle("in", pick.has(c.id)); stat(); }; coll.append(e); }
       if (!mine) for (const c of locked.filter(ok)) coll.append(h(`<div class="card lockcard"><div class="art">${cardArt(c)}</div><div class="lk">${ic("lock")}</div></div>`));
       el.querySelectorAll(".filters button").forEach((b) => b.classList.toggle("on", b.dataset.s ? b.dataset.s === sec : b.dataset.q ? b.dataset.q === kind : b.dataset.m ? mine : !sec && !kind && !mine));
       stat();
@@ -169,14 +169,16 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
     const pc = pacer(el); await light(el.querySelector(".mults"), all, pc.hold); await fx.countUp(sc, 0, ys.score, 900, fmt, () => audio.play("tick"), pc.fast); await pc.live(); sc.classList.add("pop"); audio.play("coin"); fx.coins(innerWidth / 2, innerHeight * 0.4, 50);
     el.querySelectorAll('[data-k="rw"],[data-k="go"],[data-k="replan"]').forEach((e) => e.classList.remove("hidden"));
     const U = el.querySelector('[data-k="ups"]');
-    if (U) for (const id of st.deck) { const c = data.cardMap.get(id); if ((st.built[id]?.lv ?? 1) >= max || c.kind === "policy" || c.kind === "event") continue; const e = cardEl(c, { st, coef, cls: "mini-card" }); e.onclick = () => { if (ups.has(id)) ups.delete(id); else if (ups.size < rw.upgrades) ups.add(id); else return; audio.play("pick"); e.classList.toggle("in", ups.has(id)); el.querySelector('[data-k="un"]').textContent = `${ups.size}/${rw.upgrades}`; }; U.append(e); }
+    if (U) for (const id of st.deck) { const c = data.cardMap.get(id); if ((st.built[id]?.lv ?? 1) >= max || c.kind === "policy" || c.kind === "event") continue; const e = cardEl(c, { st, coef, cls: "mini-card" }); e.onclick = () => { if (ups.has(id)) ups.delete(id); else if (ups.size < rw.upgrades) ups.add(id); else { audio.play("undo"); return toast(`${rw.upgrades}장까지 올릴 수 있다`, "up"); } audio.play("pick"); e.classList.toggle("in", ups.has(id)); el.querySelector('[data-k="un"]').textContent = `${ups.size}/${rw.upgrades}`; }; U.append(e); }
     const O = el.querySelector('[data-k="offer"]'), R = el.querySelector('[data-k="rep"]');
     if (O) for (const id of rw.newCardOffer) { const c = data.cardMap.get(id), e = cardEl(c, { st, coef }); e.title = cardDesc(c); e.onclick = () => { newCard = newCard === id ? null : id; replace = null; audio.play("pick"); [...O.children].forEach((x) => x.classList.toggle("in", x.dataset.id === newCard)); R.classList.toggle("hidden", !newCard); R.innerHTML = ""; if (newCard) { R.append(h(`<p>바꿀 카드</p>`)); for (const d of st.deck) { const y = cardEl(data.cardMap.get(d), { st, coef, cls: "mini-card" }); y.onclick = () => { replace = d; audio.play("pick"); R.querySelectorAll(".card").forEach((x) => x.classList.toggle("out", x.dataset.id === d)); }; R.append(y); } } }; O.append(e); }
     click(el, "replan", () => {
       const ctx = E.ctxOf(st), fee = E.evalReplan(st, ctx, st.plan), after = { ...st, cash: st.cash + rw.cash };
-      const w = plan({ st, start: replan ?? st.plan, clear: false, ribbon: `${ic("map")} 재정비<small>수수료 ${fmt(fee.cost)} · 심의 ${fee.months}개월 동안 착공 못 함</small>`, foot: "이 계획으로", onBack: () => { replan = null; w.remove(); }, onGo: (P) => { const r = E.evalReplan(after, ctx, P); if (!r.ok) return; replan = P; w.remove(); el.querySelector('[data-k="replan"]').classList.add("green"); } });
+      const w = plan({ st, start: replan ?? st.plan, clear: false, ribbon: `${ic("map")} 재정비<small>수수료 ${fmt(fee.cost)} · 심의 ${fee.months}개월 동안 착공 못 함</small>`, foot: "이 계획으로", onBack: () => { replan = null; el.querySelector('[data-k="replan"]').classList.remove("green"); w.remove(); }, onGo: (P) => { const r = E.evalReplan(after, ctx, P); if (!r.ok) { audio.play("undo"); return toast(r.reasons.join(" · "), "warn"); } replan = P; w.remove(); el.querySelector('[data-k="replan"]').classList.add("green"); } });
     });
-    click(el, "go", () => onNext({ upgrade: [...ups], newCard: newCard && replace ? { id: newCard, replace } : null, ...(replan ? { replan } : {}) }));
+    click(el, "go", () => {
+      if (newCard && !replace) { R.scrollIntoView({ block: "center" }); return toast("새 카드와 바꿀 카드를 고른다", "gift"); } // 고른 새 카드가 말없이 사라지지 않게
+      onNext({ upgrade: [...ups], newCard: newCard && replace ? { id: newCard, replace } : null, ...(replan ? { replan } : {}) }); });
   }
 
   // 맨 아래까지 부드럽게. 브라우저의 부드러운 스크롤은 기계가 바쁘면 도중에 멈출 때가 있어, 장마다 남은 거리를 다시 재며 끝까지 간다. 손을 대면 그만둔다
@@ -189,12 +191,12 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
 
   // ---------- 최종 결산(SCR-09) ----------
   async function end({ st, seed, rec, onRetry, onNew, onHome, onRenew, onNext }) {
-    const e = st.ended, full = st.length >= 48, t = taskOf(st.taskId), G = t.goals, won = !!rec.medal || (st.mode === "free" && e.reason === "term");
+    const e = st.ended, line = e.line.replace(/\b[a-z]+(?= 충족률)/, (s) => SEC[s] ?? s), full = st.length >= 48, t = taskOf(st.taskId), G = t.goals, won = !!rec.medal || (st.mode === "free" && e.reason === "term");
     const why = { crisis: "재정위기", extinct: "소멸위험", fgrade: "F등급", taskFail: "목표 미달" }[e.reason];
     const el = win({ ribbon: `${ic("scroll")} ${why ?? "임기 종료"}<small class="num">${st.term > 1 ? `${st.term}임기 · ` : ""}${st.month}/${st.length}개월 · 판 #${seed}</small>`, color: won ? "rb-purple" : "rb-red", width: 640, cls: "endwin",
       body: `<div class="years">${st.yearScores.map((y) => `<div><small>${y.n}년차</small><b class="num">${fmt(y.score)}</b></div>`).join("")}</div><div class="mults wrap"></div><div class="bigscore num" data-k="score">0</div>${rec.isBest && rec.prev !== undefined ? `<div class="newbest hidden">${ic("crown")}최고 기록</div>` : ""}
         ${G.bronze.length || full ? `<div class="medals">${G.bronze.length ? ["bronze", "silver", "gold"].map((k) => `<div>${medal(k, false)}<span>${G[k].map(goalText).join(" · ")}</span></div>`).join("") : ""}${full ? `<b class="stamp wait g${e.grade}">${e.grade ?? "—"}</b>` : ""}</div>` : ""}
-        <div class="endline">${full ? e.line : why && e.reason !== "taskFail" ? e.line.split(" · ").slice(0, -1).join(" · ") : ""}</div><div class="unlocks" data-k="ul"></div>`,
+        <div class="endline">${full ? line : why && e.reason !== "taskFail" ? line.split(" · ").slice(0, -1).join(" · ") : ""}</div><div class="unlocks" data-k="ul"></div>`,
       foot: `<button class="gbtn white" data-k="home">${ic("housing")}</button><button class="gbtn white" data-k="retry">같은 판 다시</button><span class="grow"></span><button class="gbtn white" data-k="new">새 판</button>${st.mode === "free" && e.reason === "term" ? `<button class="gbtn" data-k="renew">연임${ic("play")}</button>` : rec.opened || (rec.medal && onNext) ? `<button class="gbtn" data-k="next">다음 과제${ic("play")}</button>` : ""}` });
     const { hold, fast, live } = pacer(el); for (const [k, f] of [["home", onHome], ["retry", onRetry], ["new", onNew], ["renew", onRenew], ["next", onNext]]) click(el, k, () => { fx.clear(); f(); });
     await light(el.querySelector(".mults"), Object.entries(e.termMults), hold); const sc = el.querySelector('[data-k="score"]');
@@ -213,9 +215,9 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
   // ---------- 도감(RUN-16) ----------
   const OTHER = [["mini:pinball", "핀볼", "ball"], ["mini:dice", "주사위", "dice"], ["mini:puzzle", "퍼즐", "puzzle"], ["ev:notice", "국비 공고", "horn"], ["ev:offer", "업체 제안", "hand"], ["ev:leave", "기업 철수", "crash"], ["ev:fundCut", "국비 삭감", "coin"], ["ev:rival", "인근 시 경쟁", "warn"], ["fn:lens", "렌즈", "people"], ["fn:borrow", "차입", "coin"], ["fn:agg", "집적", "magnet"], ["fn:recruit", "유치 협상", "hand"], ["fn:main", "주력산업", "crown"], ["fn:replan", "재정비", "map"]];
   function codex({ onBack }) {
-    const p = getProfile(), had = new Set(p.codex), step = coef.get("unlock.codexStep"), un = new Set([...coef.get("unlock.start"), ...p.unlocked]), n = p.codex.length;
-    const el = win({ ribbon: `${ic("book")} 도감<small class="num">${n}/${data.cards.length + OTHER.length}</small>`, color: "rb-purple", width: 1000, cls: "deckwin",
-      body: `<div class="cxbar"><span>${ic("gift")}다음 카드까지 <b class="num">${step - (n % step)}</b></span><div class="bar"><u style="width:${((n % step) / step) * 100}%"></u></div></div><div class="collection" data-k="coll"></div><div class="cxother">${OTHER.map(([k, t, i]) => `<span class="${had.has(k) ? "on" : ""}">${ic(had.has(k) ? i : "lock")}${had.has(k) ? t : "?"}</span>`).join("")}</div>
+    const p = getProfile(), had = new Set(p.codex), step = coef.get("unlock.codexStep"), un = new Set([...coef.get("unlock.start"), ...p.unlocked]), n = p.codex.length, left = data.cards.some((c) => c.rarity === "rare" && !un.has(c.id)), all = new Set([...data.cards.map((c) => "card:" + c.id), ...OTHER.map((o) => o[0])]);
+    const el = win({ ribbon: `${ic("book")} 도감<small class="num">${p.codex.filter((k) => all.has(k)).length}/${all.size}</small>`, color: "rb-purple", width: 1000, cls: "deckwin",
+      body: `<div class="cxbar">${left ? `<span>${ic("gift")}다음 카드까지 <b class="num">${step - (n % step)}</b></span><div class="bar"><u style="width:${((n % step) / step) * 100}%"></u></div>` : `<span>${ic("gift")}도감으로 열 카드는 다 열었다</span>`}</div><div class="collection" data-k="coll"></div><div class="cxother">${OTHER.map(([k, t, i]) => `<span class="${had.has(k) ? "on" : ""}">${ic(had.has(k) ? i : "lock")}${had.has(k) ? t : "?"}</span>`).join("")}</div>
         ${p.records.length ? `<h5>${ic("time")}기록</h5><div class="recs">${p.records.slice(-8).reverse().map((r) => `<div><small class="num">${r.date} · #${r.seed}</small><b>${taskOf(r.taskId)?.title ?? ""}</b><span class="num">${fmt(r.score)}</span></div>`).join("")}</div>` : ""}`,
       foot: `<span class="grow"></span><button class="gbtn" data-k="back">닫기</button>` });
     const coll = el.querySelector('[data-k="coll"]');
@@ -246,7 +248,7 @@ export function createScreens({ data, fx, audio, map, getProfile }) {
   }
   // ---------- 하는 법 ----------
   function help({ features = {}, onBack }) {
-    const T = [["scale", "충족률", "그 부문이 필요한 만큼 있나. 75% 아래면 불만이 쌓이고, 100%를 넘으면 남아돈다."], ["star", "점수", "완공하면 받는다. 모자란 부문일수록, 자리가 좋을수록 크다."], ["map", "땅의 색", "초록은 점수를 더 받고 빨강은 덜 받는다. 둘레에 무엇이 있느냐로 정해진다."], ["coin", "예산선", "쓸 수 있는 돈에서 이번 계획이 차지하는 몫. 넘으면 확정할 수 없다."],
+    const T = [["scale", "충족률", `그 부문이 필요한 만큼 있나. ${pct(coef.get("judge.floor"))} 아래면 모자란 부문이다. 모자랄수록 그 부문 점수가 크고, ${pct(coef.get("fill.bands")[3])}를 넘으면 줄어든다.`], ["star", "점수", "완공하면 받는다. 모자란 부문일수록, 자리가 좋을수록 크다."], ["map", "땅의 색", "초록은 점수를 더 받고 빨강은 덜 받는다. 둘레에 무엇이 있느냐로 정해진다."], ["coin", "예산선", "쓸 수 있는 돈에서 이번 계획이 차지하는 몫. 넘으면 확정할 수 없다."],
       ...(features.agg ? [["magnet", "집적", "같은 부문을 이웃한 땅에 모으면 선언되고 보상을 받는다."]] : []), ...(features.recruit ? [["hand", "유치", "기업과 협상한다. 감면을 많이 줄수록 잘 오지만 해마다 돈이 나간다."]] : []), ["ball", "핀볼", "결산 때 지은 건물이 핀이 된다. 건물이 많을수록 점수가 커진다."]];
     const el = win({ ribbon: `${ic("bulb")} 하는 법`, color: "rb-blue", width: 600, clear: false, cls: "helpwin", body: `${HOW}<div class="gloss">${T.map(([i, t, d]) => `<div><i>${ic(i)}</i><span><b>${t}</b><small>${d}</small></span></div>`).join("")}</div>`, foot: `<span class="grow"></span><button class="gbtn" data-k="back">닫기</button>` });
     click(el, "back", () => { el.remove(); onBack?.(); });

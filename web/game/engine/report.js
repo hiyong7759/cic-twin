@@ -6,7 +6,7 @@ import { available, reserved, monthlyIncome, monthlyUpkeep, monthlyInterest, deb
 import { occRatio } from "./pop.js";
 import { yearMults, yearChecks, termMults, yearBase } from "./settle.js";
 import { pledgeRate } from "./judge.js";
-import { clusters, aggNeed } from "./agg.js";
+import { clusters, aggNeed, aggFill } from "./agg.js";
 import { mainGate } from "./main.js";
 import { modsOf, onOrder } from "./mods.js";
 
@@ -24,7 +24,7 @@ export function report(state) {
   const income = monthlyIncome(state, coef), upkeep = monthlyUpkeep(state, coef), interest = monthlyInterest(state, coef);
   const money = { cash: state.cash, income, upkeep, interest, spend, ordinary: income - upkeep - interest, net: income - upkeep - interest - spend, reserved: reserved(state, coef), available: available(state, coef), debt: state.debt, debtRatio: debtRatio(state, coef) };
   const cl = state.features.agg ? clusters(state, ctx) : {};
-  const agg = Object.entries(cl).filter(([t]) => t === "food" || state.sectorsOn.includes(t)).map(([t, c]) => ({ tag: t, size: c.size, need: aggNeed(state, coef, t), done: !!state.aggs[t], blocks: c.blocks }));
+  const agg = Object.entries(cl).filter(([t]) => t === "food" || state.sectorsOn.includes(t)).map(([t, c]) => ({ tag: t, size: c.size, need: aggNeed(state, coef, t), fill: aggFill(state, coef, t), done: !!state.aggs[t], blocks: c.blocks }));
   const main = state.features.main ? { ...mainGate(state, coef), hold: state.main.hold, declared: state.main.declared } : null;
   const year = yearMults(state, coef), term = termMults(state, coef);
   const w = coef.get("score.yearWeight")[state.year.n - 1];

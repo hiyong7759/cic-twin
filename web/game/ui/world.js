@@ -62,7 +62,7 @@ const Y1 = "#ffc21f", Y2 = "#e39a00";
 const MAST = [{ t: "box", x: 0, z: 0, y: 0, w: 0.09, d: 0.09, h: 1, c: Y1 }];
 const JIB = [{ t: "box", x: 0.42, z: 0, y: 0, w: 1.5, d: 0.07, h: 0.07, c: Y1 }, { t: "box", x: -0.32, z: 0, y: -0.12, w: 0.2, d: 0.16, h: 0.16, c: "#5b6478" }, { t: "box", x: 0, z: 0, y: 0.05, w: 0.14, d: 0.14, h: 0.2, c: Y2 }, { t: "box", x: 0.95, z: 0, y: -0.5, w: 0.02, d: 0.02, h: 0.5, c: "#5b6478" }, { t: "box", x: 0.95, z: 0, y: -0.62, w: 0.16, d: 0.16, h: 0.12, c: "#ff6b6b" }];
 
-export function createWorld(map, data, { fx, onChance, onTag }) {
+export function createWorld(map, data, { fx, onChance, onTag, onMark }) {
   const { THREE } = map, blocks = data.blocks, C = (x) => new THREE.Color(x);
   const parcelMap = new Map(), blockMap = new Map(blocks.map((b) => [b.id, b])), exist = new Map();
   for (const b of blocks) { for (const p of b.parcels) parcelMap.set(p.id, p); for (const e of b.existing) exist.set(e.bid, { ...e, blockId: b.id }); }
@@ -220,6 +220,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   const rgb = (x) => { const c = C(x); return [c.r, c.g, c.b]; };
   const HEAT = (m) => (m > 1.25 ? "#19c37d" : m > 1.02 ? "#8fdc3f" : m < 0.98 ? "#ff6b6b" : "#ffffff");
   function paint({ state, heat = null, sel = null, zones = null, hint = null }) {
+    layer.classList.toggle("picking", !!heat);                               // 놓을 땅을 고르는 동안 표시가 땅을 가로막지 않게
     const works = new Set((state?.projects ?? []).filter((p) => !p.done && p.blockId).map((p) => p.blockId));
     map.paintBlocks((b) => {
       if (sel === b.id) return [...rgb("#ffffff"), 0.35, ...rgb("#ff7a1a"), 1];
@@ -237,11 +238,21 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   let marks = [], tags = [];
   const mark = (list, html, x, n, up, cls = "", on = null) => { const el = h(`<div class="mk ${cls}">${html}</div>`); if (on) { el.classList.add("tap"); el.onclick = (e) => { e.stopPropagation(); on(); }; } layer.append(el); list.push({ el, x, n, up }); return el; };
   const clear = (list) => { map.touch(); for (const m of list) m.el.remove(); list.length = 0; };
+  /** 건물 하나의 꼭대기 자리: 내 건물은 세운 자리, 기존 건물은 지도에 선 그 건물. 아직 안 불러온 조각이면 블록 한가운데 */
+  function topOf(state, { kind, bid }) {
+    if (kind === "mine") { const b = state.buildings[bid]; if (!b) return null; const s = place(b), o = drawn.get(bid); return { x: s.cx, n: s.cn, up: (o?.top ?? 12) + 4, blockId: b.blockId }; }
+    const e = exist.get(bid), o = map.bld.B[map.bld.idToB.get(bid)]?.b; if (!e) return null; const c = o?.c ?? blockMap.get(e.blockId).centroid; return { x: c[0], n: c[1], up: (o?.h ?? 26) + 4, blockId: e.blockId };
+  }
   function buildMarks(state, { fresh = () => false } = {}) {
     clear(marks); if (!state) return;
-    for (const { p, s, top } of sites) mark(marks, `<span class="wk ${p.stall ? "stall" : ""}" style="--p:${Math.round((p.elapsed / p.months) * 100)}%">${ic(p.stall ? "warn" : "build")}<b class="num">${p.months - p.elapsed}</b></span>`, s.cx, s.cn, top + 4);
-    for (const b of Object.values(state.buildings)) if (b.vacant) { const s = place(b); mark(marks, ic("crash"), s.cx, s.cn, 30, "warn"); }
-    for (const id of vacant) { const e = exist.get(id), b = e && blockMap.get(e.blockId); if (b) mark(marks, ic("crash"), b.centroid[0], b.centroid[1], 30, "warn"); }
+    const work = (p, icon, x, n, up, blockId) => mark(marks, `<span class="wk ${p.stall ? "stall" : ""}" style="--p:${Math.round((p.elapsed / p.months) * 100)}%">${ic(p.stall ? "warn" : icon)}<b class="num">${p.months - p.elapsed}</b></span>`, x, n, up, "info", () => onMark?.(blockId));
+    const warn = (icon, x, n, up, blockId) => mark(marks, ic(icon), x, n, up, "warn info", () => onMark?.(blockId));
+    // 철거도 공사처럼 남은 달을 보인다(SCN-07). 빈 건물이면 이 표시가 빈 건물 표시를 대신한다 — 한 건물에 표시 둘을 겹치지 않게
+    const down = new Set(); for (const p of state.projects) if (p.kind === "demolish" && !p.done && !p.cancelled) { const t = topOf(state, p.target); if (!t) continue; down.add(p.target.bid); work(p, "crash", t.x, t.n, t.up, t.blockId); }
+    for (const { p, s, top } of sites) work(p, "build", s.cx, s.cn, top + 4, p.blockId);
+    for (const [bid, b] of Object.entries(state.buildings)) if (b.vacant && !down.has(bid)) { const t = topOf(state, { kind: "mine", bid }); warn("crash", t.x, t.n, t.up, t.blockId); }
+    for (const bid of vacant) { const t = !down.has(bid) && topOf(state, { kind: "existing", bid }); if (t) warn("crash", t.x, t.n, t.up, t.blockId); }
+    for (const a of state.abandoned) { const s = place(a); warn("warn", s.cx, s.cn, 10, a.blockId); }   // 해지된 공사장(FIN-06): 자리를 못 쓰고 달마다 감점되는데 안 보이면 까닭을 알 수 없다
     for (const c of state.chances ?? []) { const b = blockMap.get(c.blockId); mark(marks, `<span class="chance ${c.kind} ${fresh("mini:" + c.kind) ? "fresh" : ""}" title="${c.kind === "dice" ? "주사위" : "퍼즐"}">${ic(c.kind)}</span>`, b.centroid[0], b.centroid[1], 60, "", () => onChance(c)); }
   }
   /** 카드를 집었을 때 좋은 자리 몇 곳의 입지 배율 */
@@ -277,6 +288,6 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
     return b.parcels.filter((p) => room(p) > 0 && E.parcelState(st, ctx, p.id) === "empty").sort((x, y) => (room(y) >= want) - (room(x) >= want) || y.road - x.road || y.area - x.area);
   }
   map.app.ambient = () => sites.length > 0 && showMarks; // 공사 중인 것이 있으면 크레인이 계속 돈다
-  return { sync, has: (id) => drawn.has(id), showPlan, showGhost, setLens, blockShare, paint, buildMarks, buildTags, clearTags: () => clear(tags), empties, near, place, buildingScreen, blockMap, exist, parcelMap,
+  return { sync, has: (id) => drawn.has(id), showPlan, showGhost, setLens, blockShare, paint, buildMarks, buildTags, clearTags: () => clear(tags), empties, near, topOf, place, buildingScreen, blockMap, exist, parcelMap,
     set marksOn(v) { showMarks = v; map.touch(); }, get sites() { return sites.length; }, get planned() { return planG.children.length; }, get mine() { return drawn.size; }, get marks() { return marks.length; }, get hiddenN() { return hidden.size; }, get ghost() { return ghost?.k ?? null; }, clearAll() { for (const [, o] of drawn) root.remove(o.g); drawn.clear(); grown.clear(); siteG.clear(); sites = []; showPlan([]); showGhost(null); clear(marks); clear(tags); } };
 }

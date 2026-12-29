@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"], ["spot", "deal"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"], ["spot", "deal"], ["match"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -235,6 +235,8 @@ def late1(p):
     ys = S(pg, "state.yearScores.at(-1)"); need(f"{round(ys['score']):,}" == pg.inner_text(".yearwin .bigscore"), "SCR-08 화면의 연점수 = 엔진 연점수")
     need(pg.locator(".yearwin .mbig").count() == len(ys["mults"]) + (ys["weight"] != 1), "SCR-04 연차 배수가 하나씩 켜진다"); need(pg.locator(".yearwin .cond .tile").count() == 2, "EVT-03 내년 여건 예고")
     js(pg, '.yearwin [data-k="ups"] .card'); js(pg, '.yearwin [data-k="replan"]'); pg.wait_for_timeout(300); need(pg.locator('.plan input[type=range]').count() == 9, "PLN-07 재정비 화면"); js(pg, '[data-win]:last-of-type [data-k="back"]')
+    if pg.locator('.yearwin [data-k="offer"] .card').count():
+        js(pg, '.yearwin [data-k="offer"] .card'); js(pg, '.yearwin [data-k="go"]'); pg.wait_for_timeout(400); need(vis(pg, ".yearwin .win") and "바꿀 카드" in pg.inner_text(".toast"), "SCR-08 바꿀 카드를 안 고르면 새 카드가 말없이 사라지지 않고 알려 준다"); js(pg, '.yearwin [data-k="offer"] .card')
     js(pg, '.yearwin [data-k="go"]'); pg.wait_for_selector(".hud"); need(S(pg, "state.phase") == "run" and S(pg, "state.month") == 12, "SCR-08 다음 해로 이어진다"); b.close()
     print("AGG 집적"); b, pg = resume(p, "agg"); js(pg, '[data-m="1"]'); pg.wait_for_selector(".banner", timeout=20000); pg.screenshot(path=f"{OUT}/13_agg.png"); need(True, "AGG-02 집적 선언 연출")
     pg.wait_for_function("document.querySelector('[data-win], .pbwrap') || !document.querySelector('.banner')", timeout=20000); need(len(S(pg, "state.aggs")) > 0, "AGG-01 집적이 상태에 남는다"); b.close()
@@ -270,6 +272,36 @@ def deal(p):                          # 몇십 달 뒤에나 나오는 창 셋: 
     cut = pg.evaluate("[...document.querySelectorAll('.secpick button')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4)); }).map((e) => e.textContent)"); need(not cut, f"EVT-07 바꿀 부문이 다 보인다(휴대폰) {cut}")
     js(pg, ".secpick [data-s]"); pg.wait_for_timeout(400); need(S(pg, "state.events.pendingShock") is None, "EVT-07 부문을 고르면 대응이 끝난다"); js(pg, '[data-win] [data-k="ok"]'); pg.wait_for_selector(".plan input[type=range]"); js(pg, '[data-win] [data-k="go"]'); pg.wait_for_timeout(500)
     need(not vis(pg, "[data-win]") and S(pg, "state.phase") == "run", "PLN-07 돌발 뒤 계획을 고치고 판으로 돌아온다"); b.close()
+
+def match(p):                         # 화면에 적힌 것과 실제가 같은가 — 표시·값·단추(2026-12-29 사용자 "앞뒤가 안 맞는 것들 싹 다 바꿔")
+    print("SCN-07 철거 표시"); b, pg = resume(p, "y1"); pg.wait_for_timeout(600)
+    bid = pg.evaluate("Object.keys(__sim.state.buildings)[0]"); m0 = pg.locator(".mk .wk").count()
+    pg.evaluate("(id) => { const S = __sim, x = S.state.buildings[id]; S.openBlock(x.blockId); }", bid); pg.wait_for_selector(".vp [data-d]"); js(pg, f'.vp [data-d="{bid}"]'); pg.wait_for_timeout(300)
+    need("철거" in pg.inner_text(".slist") and len(pg.inner_text(".slist").strip()) > 3, f"SCN-03 이번 계획에 무엇을 철거하는지 적힌다 「{pg.inner_text('.slist').strip()}」")
+    js(pg, '[data-k="commit"]'); pg.wait_for_timeout(700); d = "__sim.state.projects.find((x) => x.kind === 'demolish')"
+    need(pg.locator(".mk .wk").count() == m0 + 1, "SCN-07 철거하는 건물 위에 남은 달이 뜬다"); left = lambda: pg.evaluate(f"(() => {{ const d = {d}; return d.months - d.elapsed; }})()")
+    need(left() in [int(x) for x in pg.evaluate("[...document.querySelectorAll('.mk .wk b')].map((e) => e.textContent)")], f"SCN-07 그 숫자가 실제 남은 달과 같다({left()})"); pg.screenshot(path=f"{OUT}/28_demolish.png")
+    pg.evaluate("[...document.querySelectorAll('.mk.info')].at(0).click()"); pg.wait_for_timeout(400); need(vis(pg, ".vp") and "개월 남음" in pg.inner_text(".vp"), "SCN-07 표시를 누르면 그 자리의 공사·철거가 얼마나 남았는지 열린다"); js(pg, '.vp [data-k="x"]')
+    print("DCK-04 카드 값"); bad = pg.evaluate("""() => { const S = __sim, st = S.state, E = S.E, ctx = E.ctxOf(st), out = []; let n = 0;
+      for (const e of document.querySelectorAll('.hand .card')) { const c = S.data.cardMap.get(e.dataset.id); if (c.kind !== 'build') continue; const shown = e.querySelector('.cost b').textContent;
+        for (const id of S.placeable(c.id)) { const b = ctx.blockMap.get(id), p = b.parcels.find((q) => q.road && E.parcelState(st, ctx, q.id) === 'empty' && E.roomFor(S.data.coef, q, c) > 0); if (!p) continue;
+          const v = E.preview(st, { type: 'build', cardId: c.id, blockId: id, parcelId: p.id, count: 1, ...(c.forms ? { form: c.forms[0].id } : {}) }); if (v.cost == null || v.entry) continue; n++; if (Math.round(v.cost).toLocaleString('ko-KR') !== shown) out.push([c.name, shown, v.cost]); break; } }
+      return [n, out]; }"""); need(bad[0] > 3 and not bad[1], f"DCK-04 손패에 적힌 값 = 놓았을 때 값({bad[0]}장) {bad[1]}")
+    print("SCN-03 알림"); again = "document.querySelector('.lensb[data-l=\"money\"]').click(), document.querySelector('.lensb[data-l=\"money\"]').click()"
+    pg.evaluate("() => { const e = __sim.state.events, m = __sim.state.month; e.rate = { delta: 0.01, until: m + 2 }; e.fundCut = { until: m + 3 }; e.rival = { sector: 'shop', until: m + 4 }; e.mods.material = 1.1; }"); js(pg, '.morefeed') if vis(pg, ".morefeed") else None; pg.evaluate("() => { " + again + " }"); pg.wait_for_timeout(300)
+    if vis(pg, ".morefeed") and "+" in pg.inner_text(".morefeed"): js(pg, ".morefeed")
+    t = pg.inner_text(".feed"); need("경쟁 중" in t and "국비 삭감" in t and "자재비" in t, "RPT-05 바깥 사정은 끝날 때까지 알림에 남는다")
+    need(pg.evaluate("[...document.querySelectorAll('.bubble.flat')].every((e) => e.tagName === 'DIV') && [...document.querySelectorAll('button.bubble')].every((e) => e.onclick)"), "SCN-03 눌러도 아무 일 없는 알림은 단추로 만들지 않는다")
+    n = pg.locator("button.bubble").count(); dead = []
+    for i in range(n):
+        if i >= pg.locator("button.bubble").count(): break
+        name = pg.locator("button.bubble").nth(i).inner_text(); was = pg.evaluate("[__sim.lens, document.querySelectorAll('.hand .glow').length, document.querySelectorAll('[data-win]').length, !!document.querySelector('.vp:not(.hidden)')].join()"); pg.evaluate("(i) => document.querySelectorAll('button.bubble')[i].click()", i); pg.wait_for_timeout(300)
+        if pg.evaluate("[__sim.lens, document.querySelectorAll('.hand .glow').length, document.querySelectorAll('[data-win]').length, !!document.querySelector('.vp:not(.hidden)')].join()") == was: dead.append(name)
+        if S(pg, "lens"): js(pg, f'.lensb[data-l="{S(pg, "lens")}"]')
+        if vis(pg, "[data-win]"): break
+        pg.wait_for_timeout(100)
+    need(not dead, f"SCN-03 알림 단추를 누르면 무언가 바뀐다({n}개) {dead}")
+    js(pg, ".ymult"); pg.wait_for_selector(".ymwin .win"); need(pg.inner_text(".ymult b") in pg.inner_text(".ymwin .ribbon"), "SCR-07 올해 배수가 단추와 창에서 같은 숫자다"); b.close()
 
 def renewed(p):
     print("RUN-10 연임"); b, pg = resume(p, "free_last"); d0 = pg.inner_text(".res.date"); FWD = """() => { const v = (e) => e.getBoundingClientRect().width > 1 && !e.disabled, q = (s) => [...document.querySelectorAll(s)].filter(v).at(-1);

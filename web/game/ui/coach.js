@@ -1,7 +1,7 @@
 // 도우미 — 처음 하는 사람에게 누를 곳을 하나씩 짚어 주고(따라 하기), 그 뒤로는 「지금 할 일」을 늘 한 줄로 알려 준다.
 // 왜: 카드·지도·확정·진행이 어떻게 이어지는지 화면만 보고는 알 수 없었다(2026-12-23 사용자 "뭔가 플레이어가 뭘 해야 될지 모르겠어. 튜토리얼이라도 조금 만들어주고").
 // 규칙: SCN-12(처음 한 번만 · 언제든 건너뛰기 · 막지 않음) · SCN-14(지금 할 일). 게임 계산은 하지 않는다 — 추천은 엔진의 미리보기·진행을 불러 본 결과다.
-import { h, ic, fmt, pct, SEC, mainOf, iga, eul } from "./base.js";
+import { h, ic, fmt, pct, fill, SEC, mainOf, iga, eul } from "./base.js";
 import { cardName } from "./cards.js";
 import { E } from "../index.js";
 
@@ -80,7 +80,7 @@ export function createCoach(a) {
     let block = null, m0 = a.S().month; const cardId = recommend("housing", 6)?.id ?? a.S().deck[0], cardAt = () => ui.querySelector(`.hand .card[data-id="${cardId}"]`), name = cardName(a.card(cardId));
     const lost = () => (!a.pick() && !stagedN() ? 1 : null);
     const skipped = await run([
-      { title: "안녕하세요, 시장님!", text: () => `1년 동안 <b>주거를 ${pct(E.taskNum(coef, a.goals().bronze[0].v))}</b>까지 채우면 합격이에요. 지금은 ${pct(a.S().sector.housing.fill)}, 집이 모자란 상태예요.`, target: () => Q("res")?.querySelector(".gl"), next: "시작해요" },
+      { title: "안녕하세요, 시장님!", text: () => `1년 동안 <b>주거를 ${pct(E.taskNum(coef, a.goals().bronze[0].v))}</b>까지 채우면 합격이에요. 지금은 ${fill(a.S().sector.housing.fill)}, 집이 모자란 상태예요.`, target: () => Q("res")?.querySelector(".gl"), next: "시작해요" },
       { title: "① 카드 고르기", text: `<b>${name}</b> 카드를 누르세요. 카드 왼쪽 위 숫자가 짓는 비용이에요.`, enter: () => cardAt()?.scrollIntoView({ inline: "center", block: "nearest" }), target: cardAt, until: () => !!a.pick(), pad: 10 },
       { title: "② 땅 고르기", text: `<b>표시된 땅</b>을 누르세요.<br>어두운 땅은 못 지어요. <b class="ok">초록</b>은 점수를 더 받고 <b class="bad">빨강</b>은 덜 받아요.`, enter: () => { block = mark2 = a.bestBlock(); if (block) map.flyTo(...block.centroid, 1250, 600); }, target: () => blockRect(block?.id), round: true, light: true, until: () => vpOpen() && !!a.sel(), back: lost },
       { title: "③ 계획에 넣기", text: "비용과 걸리는 달수, 충족률이 얼마나 오르는지 보고 넣으세요.", enter: () => (mark2 = null), light: true, beside: () => Q("vp"), target: () => Q("vp")?.querySelector('[data-k="add"]'), until: () => stagedN() > 0, back: () => (!vpOpen() ? (a.pick() ? 2 : lost()) : null) },
@@ -154,31 +154,32 @@ export function createCoach(a) {
     if (pick) {
       const nm = cardName(a.card(pick.id));
       if (vpOpen()) { const add = Q("vp").querySelector('[data-k="add"]'); return add && !add.disabled ? { t: `${eul(nm)} ${a.sel() ? "여기에 지을까요?" : "쓸까요?"}`, s: "값을 보고 계획에 넣으세요", b: "넣기", do: () => add.click() } : { t: "지금은 넣을 수 없어요", s: "빨간 글씨가 까닭이에요", b: "취소", do: a.cancel }; }
-      let n = want?.id === pick.id ? want.count : 1, b = a.bestBlock(n); if (!b && n > 1) b = a.bestBlock(n = 1); return b ? { t: `${eul(nm)} 지을 땅을 누르세요`, s: `<i class="h1"></i>점수 더 받음 <i class="h3"></i>덜 받음`, b: "추천 땅", do: () => { map.flyTo(...b.centroid, 1300, 500); a.choose(b, n); } } : { t: "지금 지을 수 있는 땅이 없어요", s: "돈이나 빈 땅이 모자라요", b: "취소", do: a.cancel };
+      let n = want?.id === pick.id ? want.count : 1, b = a.bestBlock(n); if (!b && n > 1) b = a.bestBlock(n = 1); return b ? { t: `${eul(nm)} 지을 땅을 누르세요`, s: `<i class="h1"></i>점수 더 받음 <i class="h3"></i>덜 받음`, b: "추천 땅", do: () => { map.flyTo(...b.centroid, 1300, 500); a.choose(b, n); } } : { t: "지금 지을 수 있는 땅이 없어요", s: a.whyNot() ?? "돈이나 빈 땅이 모자라요", b: "취소", do: a.cancel };
     }
     if (stagedN()) return { t: "확정하면 공사가 시작돼요", s: `계획 ${stagedN()}건 · 더 넣어도 돼요`, b: "확정", do: a.commit };
     if (toldAt !== st.month) { toldAt = st.month; told = new Set(); }
     const list = a.bubbles(), urgent = list.find((x) => x.p === 0 && x.on); if (urgent) return { t: urgent.t, s: urgent.s, b: "하러 가기", do: urgent.on };
-    const danger = list.find((x) => x.p === 1 && x.on && !told.has(x.icon)); if (danger) return { t: danger.t, s: danger.s, b: "보기", do: once(danger.icon, danger.on) };
+    const danger = list.find((x) => x.p === 1 && x.on && !told.has(x.t)); if (danger) return { t: danger.t, s: danger.s, b: "보기", do: once(danger.t, danger.on) };
+    if (st.month < st.reviewUntil) return { t: "재정비 심의 중이에요", s: `${st.reviewUntil - st.month}개월 뒤에 착공할 수 있어요`, b: "한 달 진행", do: () => a.advance(1) }; // 착공이 막힌 동안 짓기를 권하지 않는다(PLN-07)
     const G = a.goals(), f = forecast(), busy = st.projects.some((p) => !p.done && !p.cancelled), left = st.length - st.month;
     const k = ["bronze", "silver", "gold"].find((x) => G[x].length && a.goalView(G[x][0], f)[0] < 1), g = k && G[k][0], M = { bronze: "동메달", silver: "은메달", gold: "금메달" }[k];
     if (!g && G.bronze.length) return { t: "이대로면 메달을 다 따요!", s: `남은 ${left}개월을 넘기면 결산이에요`, b: "진행", do: () => a.advance("event") };
     let tag = null;
-    if (g?.t === "agg") { const R = E.report(st).agg.filter((x) => !x.done).sort((x, y) => y.size / y.need - x.size / x.need)[0]; tag = SEC[R?.tag] ? R.tag : null; if (R && !told.has("agg")) return { t: `${M}: 같은 부문을 이웃한 땅에 모으세요`, s: `가장 가까운 것 ${R.size}/${R.need}`, b: "보기", do: once("agg", () => a.setLens("agg")) }; }
+    if (g?.t === "agg") { const R = E.report(st).agg.filter((x) => !x.done).sort((x, y) => y.size / y.need - x.size / x.need)[0]; tag = SEC[R?.tag] ? R.tag : null; if (R && !told.has("agg")) return { t: `${M}: 같은 부문을 이웃한 땅에 모으세요`, s: R.fill && R.size >= R.need && R.fill.now < R.fill.need ? `${SEC[R.tag]} 충족률 ${fill(R.fill.now)} → ${pct(R.fill.need)}` : `가장 가까운 것 ${R.size}/${R.need}`, b: "보기", do: once("agg", () => a.setLens("agg")) }; }
     if (a.F("main") && !st.main.declared && (!g || g.t === "grade" || g.t === "score")) { const n = toMain(st, f, busy); if (n) return n; }
     const v = g && E.taskNum(coef, g.v), low = [...st.sectorsOn].sort((x, y) => f.sector[x].fill - f.sector[y].fill)[0], s = !g ? low : g.t === "fill" ? g.s : g.t === "pop" ? "housing" : g.t === "agg" ? tag ?? low : g.t === "all" ? low : f.sector[low].fill < coef.get("judge.floor") ? low : null;
-    const r = started(st) < PACE ? recommend(s) : null, why = !g ? `${iga(SEC[s])} 가장 모자라요` : g.t === "agg" ? `${M}까지 ${eul(SEC[s])} 이웃한 땅에 모으세요` : g.t === "fill" || g.t === "all" ? `${M}까지 ${SEC[s]} ${pct(f.sector[s].fill)} → ${pct(v)}` : g.t === "pop" ? `${M}까지 집을 지어 사람을 늘리세요` : s ? `${iga(SEC[s])} 모자라요 · ${pct(f.sector[s].fill)}` : `${M}까지 점수를 더 모으세요`;
+    const r = started(st) < PACE ? recommend(s) : null, why = !g ? `${iga(SEC[s])} 가장 모자라요` : g.t === "agg" ? `${M}까지 ${eul(SEC[s])} 이웃한 땅에 모으세요` : g.t === "fill" || g.t === "all" ? `${M}까지 ${SEC[s]} ${fill(f.sector[s].fill)} → ${pct(v)}` : g.t === "pop" ? `${M}까지 집을 지어 사람을 늘리세요` : s ? `${iga(SEC[s])} 모자라요 · ${fill(f.sector[s].fill)}` : `${M}까지 점수를 더 모으세요`;
     if (r) return { t: why, ...buy(r, `${r.months}개월`) };
-    if (busy) return { ...WAIT, t: r === null && E.available(st, coef) > 300 ? "이번 달은 충분해요. 시간을 보내세요" : WAIT.t, s: why };
+    if (busy) return { ...WAIT, t: started(st) >= PACE ? "이번 달은 충분해요. 시간을 보내세요" : WAIT.t, s: why };
     if (!st.deck.some((id) => { const c = a.card(id); return c.kind === "build" && c.months && c.months * coef.get("cost.monthsMult") <= left; })) return { t: "이제 지어도 임기 안에 안 끝나요", s: "남은 달을 넘기면 결산이에요", b: "진행", do: () => a.advance("event") };
-    return { t: "돈을 모을 때예요", s: `다달이 ${fmt(E.report(st).money.net)} 들어와요`, b: "한 달 진행", do: () => a.advance(1) };
+    const net = E.report(st).money.net; return { t: net > 0 ? "돈을 모을 때예요" : "나가는 돈이 더 많아요", s: net > 0 ? `다달이 ${fmt(net)} 들어와요` : `다달이 ${fmt(-net)} 줄어요`, b: "한 달 진행", do: () => a.advance(1) };
   }
   /** 주력산업(MAI-01)으로 가는 길 — 정규 과제의 점수는 여기서 갈린다. 계획에서 가장 많이 준 부문을 밀되, 나머지가 하한선 아래로 처지면 그것부터 */
   function toMain(st, f, busy) {
     const F = [...st.sectorsOn].sort((x, y) => (st.plan?.[y] ?? 0) - (st.plan?.[x] ?? 0) || f.sector[y].fill - f.sector[x].fill)[0], need = coef.get(`main.fill.${F}`), floor = coef.get("judge.floor"), left = st.length - st.month;
     if (left < coef.get("main.sustain")) return null;                          // 지금부터 채워도 지킬 달이 모자란다
     const low = st.sectorsOn.filter((x) => x !== F && f.sector[x].fill < floor + 0.05).sort((x, y) => f.sector[x].fill - f.sector[y].fill)[0], full = f.sector[F].fill >= need;
-    const goal = `<b>${SEC[F]} 도시</b>가 되면 점수 ×${coef.get(`main.termMult.${F}`)}`, t = low ? `먼저 ${eul(SEC[low])} 채우세요 · ${pct(f.sector[low].fill)}` : full ? `${SEC[F]} 도시가 눈앞이에요` : `${eul(SEC[F])} 크게 키우세요 · ${pct(f.sector[F].fill)} → ${pct(need)}`;
+    const goal = `<b>${SEC[F]} 도시</b>가 되면 점수 ×${coef.get(`main.termMult.${F}`)}`, t = low ? `먼저 ${eul(SEC[low])} 채우세요 · ${fill(f.sector[low].fill)}` : full ? `${SEC[F]} 도시가 눈앞이에요` : `${eul(SEC[F])} 크게 키우세요 · ${fill(f.sector[F].fill)} → ${pct(need)}`;
     if (full && !low) { const R = E.report(st).main, r = started(st) < PACE ? recommend(null) : null, hold = `지킨 달 ${Math.min(R.hold, R.sustain)}/${R.sustain}`; // 지키는 여섯 달 동안 돈을 놀리지 않는다
       if (R.net < 0) return null; return r ? { t: `${t} · ${hold}`, ...buy(r, "점수도 더 모으세요") } : { t, s: `${hold} · ${goal}`, b: "한 달 진행", do: () => a.advance(1) }; }
     const law = !low && st.month >= 2 && !told.has("law") && st.deck.find((id) => { const c = a.card(id); return c.kind === "policy" && !st.policies[id] && c.effect.sectors?.includes(F) && E.preview(st, { type: "policy", cardId: id }).ok; });
