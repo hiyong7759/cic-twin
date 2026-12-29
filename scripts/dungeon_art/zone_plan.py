@@ -10,17 +10,20 @@
 좌표: 구역 중심을 (0,0)으로 한 미터(x 동, y 북).
 """
 import json, math, sys
+import os
 from pathlib import Path
 from shapely.geometry import shape, Polygon, box, MultiPolygon
 from shapely.ops import unary_union
 from shapely import affinity
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(__file__).resolve().parent / "out"; OUT.mkdir(exist_ok=True)
+OUT = Path(os.environ.get("NV_OUT") or Path(__file__).parent / "out")
 
 # 기준점(경위도)과 구역 창. 창 위치는 혁신도시 중심 길 교차부를 눈으로 골랐다(2026-12-13, 지적도 도로 그림 확인).
 LON0, LAT0 = 127.540, 36.910
 CX, CY = 330.0, -90.0      # 기준점에서 구역 중심까지(m, 동·북)
+if os.environ.get("NV_CENTER"):      # 시안용: 다른 곳을 구역으로 (경도,위도)
+    LON0, LAT0 = map(float, os.environ["NV_CENTER"].split(",")); CX = CY = 0.0
 HALF = 400.0               # 구역 한 변의 절반 = 800 m 사각형
 
 kx = 111320 * math.cos(math.radians(LAT0)); ky = 110574
