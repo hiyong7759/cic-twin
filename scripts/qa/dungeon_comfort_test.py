@@ -231,10 +231,12 @@ with sync_playwright() as p:
     seen = js("(() => new Promise(done => { const g = window.__dungeon.view.og, f = g.fillText, L = []; g.fillText = function (t, ...a) { L.push(t); return f.call(this, t, ...a); }; window.__dungeon.view.hoverRift = null; requestAnimationFrame(() => requestAnimationFrame(() => { g.fillText = f; done(L); })); }))()")
     doors = [t for t in seen if "등급 · " in t]; check("큰 지도의 문에 등급과 여유·알맞음·벅참이 보임", any("벅참" in t for t in doors) and any("여유" in t or "알맞음" in t for t in doors) and "지금은 벅찬 문" in seen, doors[:6]); key("Tab"); frames()
 
-    # ── 소식꾼이 길을 찍어 줌 ──
-    js("(async () => { const g = await import('/dungeon/engine/game.js'), n = g.npcSpots(window.__dungeon.ctx).find(q => q.role === '소식'); window.__was = [window.__dungeon.state.runner.x, window.__dungeon.state.runner.y]; window.__dungeon.patch(s => { s.runner.x = n.x; s.runner.y = n.y - 2; return s; }); })()"); frames(); key("f"); frames()
-    say = js("document.querySelector('#center').innerText"); low = js("document.querySelector('#center').getBoundingClientRect().top / innerHeight"); key("Enter"); mk = js("window.__dungeon.view.mark"); door = js("window.__dungeon.state.places.some(p => window.__dungeon.view.mark && Math.hypot((p.x ?? p.door?.[0]) - window.__dungeon.view.mark.x, (p.y ?? p.door?.[1]) - window.__dungeon.view.mark.y) < 3)")
-    check("소식꾼이 방향과 거리를 말하고 그 문까지 길을 찍어 줌", "쪽으로" in say and mk is not None and door and low > 0.4, (say, mk, door, low))
+    # ── 소식꾼이 길을 찍어 줌 (FLD-13) ──
+    TALK = "(() => { const q = (s) => document.querySelector('#talk ' + s), b = q('button'); return [!document.querySelector('#talk').hidden && !q('.say').hidden, q('.say').innerText, !b.hidden, document.querySelectorAll('#talk .dots:not([hidden])').length]; })()"
+    js("(async () => { const g = await import('/dungeon/engine/game.js'), n = g.npcSpots(window.__dungeon.ctx).find(q => q.role === '소식'); window.__was = [window.__dungeon.state.runner.x, window.__dungeon.state.runner.y]; window.__dungeon.patch(s => { s.runner.x = n.x; s.runner.y = n.y - 2; return s; }); })()"); frames(); game_wait(0.4); key("f"); frames(); say = js(TALK)
+    key("f"); frames(); mk = js("window.__dungeon.view.mark"); door = js("window.__dungeon.state.places.some(p => window.__dungeon.view.mark && Math.hypot(p.x - window.__dungeon.view.mark.x, p.y - window.__dungeon.view.mark.y) < 3)")
+    want = js("(async () => { const r = await import('/dungeon/engine/rush.js'), D = window.__dungeon; return D.state.places.some(p => r.fitOf(D.state, D.ctx, p.tier, p) === '알맞음'); })()")
+    check("소식꾼이 알맞은 문의 방향과 거리를 말하고 그 문까지 길을 찍어 줌(없으면 혼잣말만)", say[0] and (("쪽으로" in say[1] and say[2] and mk is not None and door) if want else (not say[2] and mk is None)), (say, mk, door, want))
     js("(() => { window.__dungeon.view.mark = null; localStorage.removeItem('dungeon.mark0'); window.__dungeon.patch(s => { [s.runner.x, s.runner.y] = window.__was; return s; }); })()"); frames()
 
     # ── 목표 고정 ──
@@ -516,17 +518,20 @@ with sync_playwright() as p:
     js("window.__dungeon.view && import('/dungeon/options.js').then(m => m.setOpt('fps', true))"); js("window.__dungeon.patch(s => { s.runner.cds['기본 공격'] = 6; s.jobData = 5; const id = s.equipped.find(Boolean); if (id) s.runner.cds[id] = 60; return s; })"); page.wait_for_timeout(60)
     cd = js("[document.querySelectorAll('#skillBar .cd')[0].textContent, window.__dungeon.state.equipped.some(Boolean) ? document.querySelectorAll('#skillBar .cd')[1 + window.__dungeon.state.equipped.findIndex(Boolean)].textContent : '1', document.querySelector('#buffs').getBoundingClientRect().top - document.querySelector('#fps').getBoundingClientRect().bottom]"); check("기본 공격 칸은 숫자가 깜빡이지 않고, 효과 그림이 장면 수 글자 아래에 놓임", cd[0] == "" and cd[1] != "" and cd[2] >= 0, cd)
     js("import('/dungeon/options.js').then(m => m.setOpt('fps', false))"); js("window.__dungeon.patch(s => { s.jobData = 0; return s; })")
-    # 동네 사람: 앞에 서면 말 거는 키가 보이고, 지금 형편을 말해 주고, 강화할 것이 있으면 바로 고르게 한다
+    # 동네 사람(FLD-13): 할 말이 있을 때만 단추가 붙고, 쉬면 채워지고, 강화할 것이 있으면 바로 고르게 한다
     if js("window.__dungeon.state.mode") != "field": js("window.__dungeon.act({t:'leave'})")
     js("(async () => { const m = await import('/dungeon/engine/game.js'); window.__n = Object.fromEntries(m.npcSpots(window.__dungeon.ctx).map(n => [n.role, n])); })()"); until("!!window.__n")
     keepS = js("(() => { const s = window.__dungeon.state; return JSON.stringify([s.credit, s.materials, s.runner.hp, s.runner.flasks]); })()")
     stand = lambda role, extra: (js("window.__dungeon.patch(s => { const n = window.__n['" + role + "']; s.ground = s.ground.filter(d => (d.where || 'field') !== 'field'); s.runner.x = n.x + 0.9; s.runner.y = n.y + 0.9; " + extra + " return s; })"), page.wait_for_timeout(500))
-    stand("쉼터", "s.runner.hp = 30; s.runner.flasks = [1, 2];"); ask = js("[document.querySelector('#prompt').hidden, document.querySelector('#prompt').textContent]"); key("f"); hurt = js("document.querySelector('#center').innerText"); key("Escape")
-    stand("쉼터", "s.runner.hp = 9999; s.runner.flasks = [9, 9];"); key("f"); whole = js("document.querySelector('#center').innerText"); key("Escape")
-    check("동네 사람 앞에서 말 거는 키가 보이고, 쉼터가 닳은 만큼을 말함", not ask[0] and "말 걸기" in ask[1] and "지금 체력 30" in hurt and "다 차 있네" in whole, [ask, hurt[:120], whole[:120]])
-    stand("공방", "s.credit = 0; s.materials = {};"); key("f"); poor = js("document.querySelector('#center').innerText"); key("Escape")
-    stand("공방", "s.credit = 9999; s.materials = { 바이러스: 999 };"); key("f"); rich = js("document.querySelector('#center').innerText"); key("Enter"); arm = js("[document.querySelector('#panelR').hidden, document.querySelector('#panelR').innerHTML.includes('armed') || !!document.querySelector('.armed')]"); key("Escape"); key("Escape")
-    check("공방이 모자란 것과 강화할 수 있는 것을 말하고 바로 고르게 함", "지금은 모자라" in poor and "지금 강화할 수 있는 것" in rich and "강화할 것 고르기" in rich and arm[0] is False and arm[1], [poor[:160], rich[:160], arm])
+    stand("쉼터", "s.runner.hp = 30; s.runner.flasks = [1, 2];"); game_wait(0.4); key("f"); hurt = js(TALK); key("f"); frames(); hp = js("window.__dungeon.state.runner.hp"); page.wait_for_timeout(300); done = js(TALK)
+    page.mouse.move(5, 400); js("window.__dungeon.patch(s => { s.runner.x += 30; return s; })"); game_wait(2); gone = js(TALK)
+    stand("쉼터", ""); game_wait(0.4); key("f"); whole = js(TALK)
+    check("쉼터지기가 닳았을 때만 쉬기를 권하고, 쉬면 차고, 멀어지면 사라지고, 다 차면 혼잣말만", hurt[0] and "닳았네" in hurt[1] and hurt[2] and hp > 30 and "채웠어" in done[1] and not gone[0] and whole[0] and not whole[2], [hurt, hp, done, gone, whole])
+    stand("공방", "s.credit = 0; s.materials = {};"); game_wait(0.4); key("f"); poor = js(TALK)
+    stand("공방", "s.credit = 9999; s.materials = { 바이러스: 999 };"); game_wait(0.4); key("f"); rich = js(TALK)
+    if not js("!document.querySelector('#panelR').hidden"): key("f"); frames()
+    arm = js("[document.querySelector('#panelR').hidden, document.querySelector('#panelR').innerHTML.includes('armed') || !!document.querySelector('.armed')]"); key("Escape"); key("Escape")
+    check("정비공은 강화할 수 있을 때만 권하고 바로 고르게 함", poor[0] and not poor[2] and (rich[2] or arm[0] is False) and arm[0] is False and arm[1], [poor, rich, arm])
     js("(k => { const [c, m, h, f] = JSON.parse(k); window.__dungeon.patch(s => { s.credit = c; s.materials = m; s.runner.hp = h; s.runner.flasks = f; return s; }); })(" + repr(keepS) + ")"); js("if (!document.querySelector('#panelR').hidden) document.querySelector('#panelR .x')?.click()")
     # 끼우기·강화: 무엇이 얼마나 달라졌는지 말하고 그 부품이 빛나며, 알림이 설명 창에 가리지 않는다
     js("window.__was = JSON.stringify([window.__dungeon.state.gear, window.__dungeon.state.credit, window.__dungeon.state.materials])")

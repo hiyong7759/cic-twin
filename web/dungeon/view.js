@@ -602,16 +602,6 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       g.fillStyle = l.c; g.fillText(l.text, sx, sy - (l.big ? 6 : 5)); g.globalAlpha = 1;
       return true;
     });
-    if (!inRift && this.npcs) for (const n of this.npcs) {   // 동네 사람 이름(머리 위, 장르 관례)
-      if (this.room && Math.hypot(n.x - this.room.x, n.y - this.room.y) > this.room.r) continue;
-      if (len2(n.x - rx, n.y - ry) > 40 * 40) continue;
-      let [sx, sy, ok] = this.at(n.x, n.y, 2.2); if (!ok) continue;
-      g.font = '700 13px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-      const txt = n.name, w = g.measureText(txt).width + 14; sx = this.dodge(sx, sy - 34, sy + 1, w);
-      g.fillStyle = 'rgba(6,3,16,.8)'; g.fillRect(sx - w / 2, sy - 35, w, 36);
-      g.fillStyle = '#ffffff'; g.fillText(txt, sx, sy - 3);
-      g.font = '600 11px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; g.fillStyle = '#ffb066'; g.fillText(n.role, sx, sy - 21);
-    }
     // 불 켜진 문 이름표(등급·나에게 맞는지), 보상 상자 이름표
     const tag = (x, y, h, txt, c) => { const [sx, sy, ok] = this.at(x, y, h); if (!ok) return; g.font = '700 14px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; const w = g.measureText(txt).width + 18; g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(sx - w / 2, sy - 23, w, 23); g.strokeStyle = c; g.lineWidth = 1.5; g.strokeRect(sx - w / 2 + .5, sy - 22.5, w - 1, 22); g.fillStyle = c; g.fillText(txt, sx, sy - 4); };
     { const L = (this.doorTags || []).sort((p, q) => (p.q || 0) - (q.q || 0)).slice(0, this.room ? 2 : 4), x0 = 70, x1 = this.oW - 230, y0 = 90, y1 = this.oH - 170;
@@ -782,7 +772,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     if (o.act) o.act.crossFadeTo(a, 0.15, false);
     o.act = a; o.name = name;
   }
-  // 동네 사람: 시작 자리 둘레(필드에서만). 러너가 말 걸 만큼 다가오면 말하는 몸짓을 한다
+  // 동네 사람: 시작 자리 둘레(필드에서만). 말풍선이 떠 있는 동안(talking) 말하는 몸짓을 하고, 가까이 온 러너를 돌아본다(FLD-13). 4.5 m 는 근거 없음
   drawNpcs(ctx, dt, inRift, rx, ry) {
     if (!this.npcs) this.npcs = npcSpots(ctx).map((n) => {
       const k = NPC_CAST[n.role], o = this.spareNpc?.[k] || this.castObj(k); if (this.spareNpc) delete this.spareNpc[k]; o.root.position.copy(V(n.x, n.y, ctx.city.height(n.x, n.y))); this.mobPlay(o, 'Idle'); o.mixer.update(Math.random() * 2);   // 남쪽(카메라 쪽)을 본다
@@ -790,7 +780,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     });
     for (const n of this.npcs) {
       n.root.visible = !inRift && (!this.room || Math.hypot(n.x - this.room.x, n.y - this.room.y) <= this.room.r); if (!n.root.visible) continue;
-      const near = len2(n.x - rx, n.y - ry) < ctx.C['fld.npc_r'] ** 2 * 2.25; this.mobPlay(n.o, near ? 'Talk' : 'Idle');
+      const says = this.talking === n.id, near = says || len2(n.x - rx, n.y - ry) < 4.5 ** 2; this.mobPlay(n.o, says ? 'Talk' : 'Idle');
       n.root.rotation.y += angDiff(n.root.rotation.y, near ? Math.atan2(rx - n.x, -(ry - n.y)) : 0) * Math.min(1, dt * 5);
       n.mixer.update(dt);
     }
