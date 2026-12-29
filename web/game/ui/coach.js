@@ -121,9 +121,9 @@ export function createCoach(a) {
     for (const id of st.deck) {
       const c = a.card(id); if (c.kind !== "build" || (s && !(c.w[s] > 0))) continue;
       let tries = 0; for (const b of near) {
-        const p = world.empties(st, b, c)[0]; if (!p) continue;
+        if (!world.empties(st, b, c).length) continue;
         for (const count of [1, 2, 3]) {                                             // 작은 집을 한 채씩 수십 번 누르지 않게 여러 동도 견준다
-          const act = { type: "build", cardId: id, blockId: b.id, parcelId: p.id, count, ...(c.forms ? { form: c.forms[0].id } : {}) }, v = E.preview(st, act);
+          const p = world.empties(st, b, c, count)[0], act = { type: "build", cardId: id, blockId: b.id, parcelId: p.id, count, ...(c.forms ? { form: c.forms[0].id } : {}) }, v = E.preview(st, act);
           if (v.ok && v.months <= Math.min(left, maxMonths) && v.cost <= av) { const gain = s ? v.fillDelta?.[s] ?? 0 : (v.score ?? 0) / 1e4, k = gain * (v.cost > av * 0.7 ? 0.5 : 1) * (v.months > left * 0.7 ? 0.3 : 1) * (!s && v.warnings?.some((w) => /^공급과잉/.test(w)) ? 0.35 : 1);  // 돈을 다 쓰거나 임기 끝에 걸리거나, 점수만 보고 넘치게 짓는 카드는 뒤로 — 값 카드에 「공급과잉」이 뜨는 것을 권하면 앞뒤가 안 맞는다 
             if (k > 0) list.push({ id, k, count, cost: v.cost, months: v.months, act }); }
         }

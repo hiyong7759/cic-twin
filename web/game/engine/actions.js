@@ -26,6 +26,9 @@ export function parcelState(state, ctx, pid) {
   return ctx.parcelMap.get(pid).bld.some((b) => !state.removedExisting.includes(b)) ? "existing" : "empty";
 }
 
+/** 이 필지에 그 급 건물이 몇 동 들어가나(PRJ-02). 지도에서 잰 빈자리(pads, BLK-11)가 있으면 그 수, 없는 합성 자료(BLK-09)는 면적으로 */
+export const roomFor = (coef, parcel, tier) => (parcel.pads ? parcel.pads[tier]?.length ?? 0 : Math.floor(parcel.area / coef.get("parcelMin")[tier]));
+
 // DCK-04 배분 배율 = planA − planB × Σ w_s × 배분점_s (기여 비율로 가중, PLN-03)
 export function planMult(state, coef, w) {
   let sum = 0;
@@ -106,7 +109,7 @@ function evalBuild(state, ctx, a) {
   else {
     if (block.kind === "none") out.reasons.push("선택할 수 없는 블록(BLK-02)");
     if (parcelState(state, ctx, a.parcelId) !== "empty") out.reasons.push("비어 있는 필지가 아니다");
-    if (parcel.area < coef.get("parcelMin")[card.tier] * count) out.reasons.push("필지가 좁다");
+    if (roomFor(coef, parcel, card.tier) < count) out.reasons.push("필지가 좁다");
   }
   if (out.reasons.length) return out;
   const lv = builtOf(state, card.id).lv;
@@ -219,7 +222,7 @@ function evalPlace(state, ctx, a) {
   else {
     if (block.kind === "none") out.reasons.push("선택할 수 없는 블록(BLK-02)");
     if (parcelState(state, ctx, a.parcelId) !== "empty") out.reasons.push("비어 있는 필지가 아니다");
-    if (parcel.area < coef.get("parcelMin")[card.tier]) out.reasons.push("필지가 좁다");
+    if (roomFor(coef, parcel, card.tier) < 1) out.reasons.push("필지가 좁다");
   }
   if (out.reasons.length) return out;
   const sp = recruitSpec(coef, card), c2 = { ...card, ...sp }, lv = builtOf(state, card.id).lv;

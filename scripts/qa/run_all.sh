@@ -48,6 +48,7 @@ if on map; then
   node -e "require('gltf-validator').validateBytes(new Uint8Array(require('fs').readFileSync('$OUT/export.glb'))).then(r=>{console.log('glTF 검증 오류', r.issues.numErrors); if (r.issues.numErrors) process.exit(1)})"
 fi
 if on sim; then
+  echo "▶ /sim 지을 자리가 건물·도로·물과 안 겹치는지";   "$PY" scripts/qa/lots_test.py
   echo "▶ /sim 첫 과제 한 판·계획·연말·놀이·휴대폰(토막을 나란히)";   "$PY" scripts/qa/sim_test.py $OUT/sim
   echo "▶ /sim 혼자 끝까지 해 보기";   "$PY" scripts/qa/sim_play.py
 fi

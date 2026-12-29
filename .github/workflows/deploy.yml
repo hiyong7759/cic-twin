@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - name: 게임 블록
-        run: "[ -f web/data/game/blocks.json ] || { pip install -q shapely && python scripts/game/map_blocks.py; }"
+        run: "[ -f web/data/game/blocks.json ] || { pip install -q shapely pillow numpy && python scripts/game/map_blocks.py; }"
       - name: 배포 묶음
         run: python3 scripts/package_web.py --url "${{ vars.SITE_URL }}"
       - name: Cloudflare 배포

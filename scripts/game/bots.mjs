@@ -21,7 +21,7 @@ export function freeParcels(state, data, want, u, key) {
     if (b.kind === "none") continue;
     for (const p of b.parcels) {
       if (state.occ[p.id] || p.bld.some((x) => !state.removedExisting.includes(x))) continue;
-      out.push({ blockId: b.id, parcelId: p.id, area: p.area, road: p.road });
+      out.push({ blockId: b.id, parcelId: p.id, area: p.area, pads: p.pads, road: p.road });
       if (out.length >= want) break;
     }
   }
@@ -49,7 +49,7 @@ export function candidates(state, data, u, key, filter = () => true) {
     if (card.kind !== "build" || !filter(card)) continue;
     let n = 0;
     for (const p of parcels) {
-      if (p.area < data.parcelMin[card.tier]) continue;
+      if (p.pads ? !p.pads[card.tier] : p.area < data.parcelMin[card.tier]) continue;
       const a = { type: "build", cardId: id, blockId: p.blockId, parcelId: p.parcelId };
       const pv = preview(state, a);
       if (pv.ok) out.push({ a, pv, card });
@@ -67,7 +67,7 @@ export function hasMove(state, data, u, key) {
     const card = data.cardMap.get(id);
     if (card.kind !== "build") continue;
     for (const p of parcels) {
-      if (p.area < data.parcelMin[card.tier]) continue;
+      if (p.pads ? !p.pads[card.tier] : p.area < data.parcelMin[card.tier]) continue;
       if (preview(state, { type: "build", cardId: id, blockId: p.blockId, parcelId: p.parcelId }).ok) return true;
     }
   }

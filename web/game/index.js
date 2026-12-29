@@ -49,6 +49,21 @@ export function replay(data, saved) {
   for (const a of saved.actions) step(run, a);
   return run;
 }
+/** 지도의 필지가 새로 나뉘었으면(BLK-11) 지은 것·짓는 것을 가까운 빈자리로 옮겨 앉힌다 — 도로나 건물 위에 서 있던 옛 판도 제자리를 찾게. 자리가 모자라면 동수를 줄인다(값은 그대로) */
+function reseat(s, ctx) {
+  s.occ = {}; const order = new Map();
+  const near = (id) => { if (!order.has(id)) { const c = ctx.blockMap.get(id).centroid; order.set(id, [...ctx.blocks].filter((b) => b.kind !== "none").sort((a, b) => Math.hypot(a.centroid[0] - c[0], a.centroid[1] - c[1]) - Math.hypot(b.centroid[0] - c[0], b.centroid[1] - c[1]))); } return order.get(id); };
+  const seat = (x, ref, st) => {
+    const tier = ctx.cardMap.get(x.cardId).tier;
+    if (tier === "LM") { const ids = ctx.blockMap.get(x.blockId).parcels.map((p) => p.id); x.parcelId = ids[0]; if (x.parcelIds) x.parcelIds = ids; for (const id of ids) s.occ[id] = { st, ref }; return; }
+    for (const min of [x.count ?? 1, 1]) for (const b of near(x.blockId)) for (const p of b.parcels)
+      if (E.parcelState(s, ctx, p.id) === "empty" && E.roomFor(ctx.coef, p, tier) >= min) { x.blockId = b.id; x.parcelId = p.id; s.occ[p.id] = { st, ref }; return; }
+    throw new Error("옮겨 앉힐 자리가 없는 판");
+  };
+  const lm = (x) => (ctx.cardMap.get(x.cardId)?.tier === "LM" ? 0 : 1), live = s.projects.filter((p) => !p.done && p.kind !== "demolish").map((p) => [p, p.id, "building"]);
+  for (const [x, ref, st] of [...Object.entries(s.buildings).map(([id, b]) => [b, id, "site"]), ...live].sort((a, b) => lm(a[0]) - lm(b[0]))) seat(x, ref, st);   // 단지는 블록을 통째로 쓰니 먼저
+  for (const p of s.projects) if (!p.done && p.kind === "demolish") { p.parcelId = p.target.kind === "existing" ? ctx.existMap.get(p.target.bid).parcel : s.buildings[p.target.bid].parcelId; s.occ[p.parcelId] = { st: "demolishing", ref: p.id }; }
+}
 const adopt = (run, old) => ({ ...structuredClone(run.state), ...structuredClone(old), ctx: run.state.ctx });
 /** 이어하기(RUN-12). 규칙·값이 바뀌었으면(고정 자료 번호가 다르면) 저장한 상태를 지금 규칙으로 이어받는다 — 업데이트했다고 하던 판을 잃지 않게.
  *  이어받을 수도 없으면(없어진 카드·블록 등) 오류를 던진다 */
@@ -59,6 +74,7 @@ export function restore(data, saved) {
   const s = adopt(run, saved.state), ctx = E.ctxOf(s);
   const lost = [...(s.deck ?? []), ...Object.values(s.buildings).map((b) => b.cardId), ...s.projects.map((p) => p.cardId)].find((id) => id && !ctx.cardMap.has(id)) ?? Object.values(s.buildings).map((b) => b.blockId).find((id) => id && !ctx.blockMap.has(id));
   if (lost) throw new Error("지금은 없는 카드나 블록이 든 판: " + lost);
+  if (Object.values(s.buildings).concat(s.projects.filter((p) => !p.done)).some((x) => x.parcelId && (!ctx.parcelMap.has(x.parcelId) || (ctx.cardMap.has(x.cardId) && ctx.cardMap.get(x.cardId).tier !== "LM" && E.roomFor(ctx.coef, ctx.parcelMap.get(x.parcelId), ctx.cardMap.get(x.cardId).tier) < 1)))) reseat(s, ctx);
   if (s.phase === "run") { E.report(s); E.advance(s, 1); }                    // 한 달을 돌려 보아 지금 규칙으로 굴러가는지 본다(결과는 버린다)
   run.state = run.base = s; return { run, moved: true };
 }

@@ -5,10 +5,13 @@ import { model, hasModel, mix } from "./models.js";
 import { h, ic, COL, ORDER, mainOf, calm } from "./base.js";
 import { E } from "../index.js";
 
+// 카드 그림의 색은 작은 그림에서 튀라고 진하다. 지도에 세울 때는 둘레의 땅·건물 색(SCN-06 게임 필름)에 맞춰 가라앉힌다 — 바닥판은 땅 색으로, 창은 기존 건물처럼 어둡게
+const LAND = { "#8ed97b": "#b9cf8f", "#66cc77": "#7fb56a", "#3fae58": "#5f9d57" };
+const tone = (c) => LAND[c.toLowerCase()] ?? mix(c, "#f4ebe0", 0.16);
 // ---------- 모형 → 3D 도형(색은 꼭짓점에). 같은 카드의 건물은 도형 하나를 나눠 쓴다 ----------
 function geoOf(THREE, prims, { gray = false, solid = null } = {}) {
   const P = [], N = [], C = [], col = new THREE.Color();
-  const tint = (c) => col.set(solid ?? (gray ? mix(c, "#a4a9b5", 0.82) : c));
+  const tint = (c) => col.set(solid ?? (gray ? mix(c, "#a4a9b5", 0.82) : tone(c)));
   const add = (g, c) => {
     const f = g.index ? g.toNonIndexed() : g, k = tint(c), p = f.attributes.position.array, n = f.attributes.normal.array;
     for (let i = 0; i < p.length; i++) { P.push(p[i]); N.push(n[i]); }
@@ -25,7 +28,7 @@ function geoOf(THREE, prims, { gray = false, solid = null } = {}) {
         for (const [n, len, at, ry] of [[cols, p.w, p.d / 2, 0], [cols, p.w, p.d / 2, Math.PI], [side, p.d, p.w / 2, Math.PI / 2], [side, p.d, p.w / 2, -Math.PI / 2]])
           for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) {
             const q = new THREE.PlaneGeometry((len / n) * 0.6, (p.h / rows) * 0.5);
-            q.translate(-len / 2 + (len * (k + 0.5)) / n, p.y + (p.h * (r + 0.53)) / rows, at + e); q.rotateY(ry); q.translate(p.x, 0, p.z); add(q, p.wc);
+            q.translate(-len / 2 + (len * (k + 0.5)) / n, p.y + (p.h * (r + 0.53)) / rows, at + e); q.rotateY(ry); q.translate(p.x, 0, p.z); add(q, mix(p.wc, "#3f4f74", 0.55));
           }
       }
     } else if (p.t === "gable") {
@@ -42,10 +45,22 @@ function geoOf(THREE, prims, { gray = false, solid = null } = {}) {
   out.computeBoundingBox();
   return out;
 }
+// 카드 모형 하나를 작은 집터에도 큰 단지에도 쓴다. 그대로 늘리면 창·나무·차까지 집채만 해지므로, 큰 자리일수록 창은 촘촘하게·나무와 차는 작게·높이는 낮게 바꿔 옆 건물과 잣대를 맞춘다. 단지 둘레에는 작은 나무를 두른다
+const GRAIN = { S: 1, M: 1.3, L: 2, LM: 3.6 }, TALL = { S: 1, M: 1, L: 0.85, LM: 0.62 }, LEAF = new Set(["#3fae58", "#66cc77"]);
+function fit(prims, tier) {
+  const k = GRAIN[tier] ?? 1, up = TALL[tier] ?? 1; if (k === 1) return prims;
+  const trunks = new Set(prims.filter((p) => LEAF.has(p.c?.toLowerCase()) && p.t !== "box").map((p) => `${p.x}|${p.z}`));
+  const out = prims.map((p) => {
+    if ((p.t !== "box" && trunks.has(`${p.x}|${p.z}`)) || (p.t === "box" && !p.win && Math.max(p.w, p.d) <= 0.4 && p.y >= 0 && p.y + p.h <= 0.25)) return { ...p, y: p.y / k, ...(p.h ? { h: p.h / k } : {}), ...(p.r ? { r: p.r / k } : { w: p.w / k, d: p.d / k }) }; // 나무·차·의자
+    if (p.t === "box" && p.y < 0) return p;                                   // 바닥판
+    return { ...p, y: p.y * up, ...(p.h ? { h: p.h * up } : {}), ...(p.win ? { win: p.win.map((n) => Math.round(n * k * 0.72)) } : {}) };
+  });
+  if (tier === "LM") for (let i = -4; i <= 4; i++) for (const [x, z] of [[i / 4.4, -0.94], [i / 4.4, 0.94], [-0.94, i / 4.4], [0.94, i / 4.4]]) if (Math.abs(i) !== 1) out.push({ t: "cyl", x, z, y: 0, r: 0.012, h: 0.05, c: "#a9744a" }, { t: "ball", x, z, y: 0.085, r: 0.05, c: i % 2 ? "#3fae58" : "#66cc77" });
+  return out;
+}
 const Y1 = "#ffc21f", Y2 = "#e39a00";
 const MAST = [{ t: "box", x: 0, z: 0, y: 0, w: 0.09, d: 0.09, h: 1, c: Y1 }];
 const JIB = [{ t: "box", x: 0.42, z: 0, y: 0, w: 1.5, d: 0.07, h: 0.07, c: Y1 }, { t: "box", x: -0.32, z: 0, y: -0.12, w: 0.2, d: 0.16, h: 0.16, c: "#5b6478" }, { t: "box", x: 0, z: 0, y: 0.05, w: 0.14, d: 0.14, h: 0.2, c: Y2 }, { t: "box", x: 0.95, z: 0, y: -0.5, w: 0.02, d: 0.02, h: 0.5, c: "#5b6478" }, { t: "box", x: 0.95, z: 0, y: -0.62, w: 0.16, d: 0.16, h: 0.12, c: "#ff6b6b" }];
-const MIN_HALF = { S: 19, M: 27, L: 38, LM: 62 }, MAX_HALF = { S: 28, M: 40, L: 60, LM: 120 }; // 모형 반 변(m) — 멀리서도 알아보게 필지보다 조금 크게(화면 상수)
 
 export function createWorld(map, data, { fx, onChance, onTag }) {
   const { THREE } = map, blocks = data.blocks, C = (x) => new THREE.Color(x);
@@ -58,7 +73,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   const geo = (id, gray, lv) => {
     const k = `${id}|${gray ? 1 : 0}|${lv}`;
     if (!cache.has(k)) {
-      const prims = [...model(hasModel(id) ? id : "agency")];
+      const prims = [...fit(model(hasModel(id) ? id : "agency"), data.cardMap.get(id)?.tier)];
       for (let i = 1; i < lv; i++) prims.push({ t: "cyl", x: 0.92 - i * 0.02, z: -0.92 + (i - 1) * 0.35, y: 0, r: 0.025, h: 1.1, c: "#aab6c9" }, { t: "box", x: 0.72, z: -0.92 + (i - 1) * 0.35, y: 0.86, w: 0.36, d: 0.03, h: 0.22, c: "#ffc83d" }); // 단계만큼 금빛 깃발
       cache.set(k, geoOf(THREE, prims, { gray }));
     }
@@ -67,30 +82,31 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   const mastGeo = geoOf(THREE, MAST), jibGeo = geoOf(THREE, JIB);
   const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 1, 2).translate(0, 0.5, 0));
 
-  // ---------- 자리: 필지·블록 → 모형을 앉힐 곳(가운데·방향·크기) ----------
-  const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(a / 2); };
-  function spot(ring, tier) {
-    let bi = 0, bl = -1; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > bl) { bl = l; bi = i; } });
-    const p = ring[bi], q = ring[(bi + 1) % ring.length];
-    let cx = 0, cn = 0, A = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const k = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; A += k; cx += (ring[j][0] + ring[i][0]) * k; cn += (ring[j][1] + ring[i][1]) * k; }
-    if (Math.abs(A) > 1) { cx /= 3 * A; cn /= 3 * A; } else { cx = p[0]; cn = p[1]; }
-    const t = tier ?? "M", half = Math.max(MIN_HALF[t], Math.min(MAX_HALF[t], (Math.sqrt(areaOf(ring)) / 2) * 0.92));
-    const g = [[0, 0], [half, 0], [-half, 0], [0, half], [0, -half]].map(([a, b]) => map.heightAt(cx + a * 0.7, cn + b * 0.7));
-    return { cx, cn, half, rot: Math.atan2(q[1] - p[1], q[0] - p[0]), base: Math.max(...g) };
-  }
+  // ---------- 자리: 지도에서 미리 재 둔 빈자리(BLK-11)에 그 크기로 앉힌다 — 도로·기존 건물 위에 서지 않고, 앞면이 길을 본다 ----------
+  const LM_USE = { mid: 0.78, large: 1, xl: 1 };                            // 단지 규모(PRJ-03)만큼 자리를 쓴다: 한 변 √0.6 ≈ 0.78
+  const seatOf = ([cx, cn, half, rot], k = 1) => {
+    const h2 = half * k; let base = -Infinity;
+    for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) base = Math.max(base, map.heightAt(cx + (a * Math.cos(rot) - b * Math.sin(rot)) * h2, cn + (a * Math.sin(rot) + b * Math.cos(rot)) * h2));
+    return { cx, cn, half: h2, rot, base };
+  };
   const spots = new Map();
-  const place = (x) => { // x = {cardId, blockId, parcelId, parcelIds?}
-    const card = data.cardMap.get(x.cardId), lm = card.tier === "LM", k = `${lm ? x.blockId : x.parcelId}|${card.tier}`;
-    if (!spots.has(k)) spots.set(k, spot(lm ? blockMap.get(x.blockId).poly : parcelMap.get(x.parcelId).poly, card.tier));
+  const place = (x) => { // x = {cardId, blockId, parcelId, count?, scale?} → 첫 자리 + seats(한 동에 자리 하나)
+    const card = data.cardMap.get(x.cardId), lm = card.tier === "LM", n = lm ? 1 : x.count ?? 1, k = `${lm ? x.blockId + "|" + (x.scale ?? "large") : x.parcelId}|${card.tier}|${n}`;
+    if (!spots.has(k)) {
+      const b = blockMap.get(x.blockId), pads = lm ? [b.pad ?? [...b.centroid, 40, 0]] : parcelMap.get(x.parcelId).pads?.[card.tier] ?? [[...b.centroid, 12, 0]];
+      const seats = pads.slice(0, n).map((p) => seatOf(p, lm ? LM_USE[x.scale] ?? 1 : 1)); spots.set(k, { ...seats[0], seats });
+    }
     return { ...spots.get(k), card };
   };
   place.key = (x) => x.parcelId ?? x.blockId;
-  const OFF = { 1: [[0, 0, 1]], 2: [[-0.55, 0, 0.62], [0.6, 0.1, 0.62]], 3: [[-0.55, -0.5, 0.55], [0.58, -0.45, 0.55], [0, 0.6, 0.55]] };
-  function put(s, id, { gray = false, lv = 1, count = 1, material = mat } = {}) {
-    const g = new THREE.Group(), gg = geo(id, gray, lv);
-    for (const [ox, oz, k] of OFF[count] ?? OFF[1]) { const m = new THREE.Mesh(gg, material); m.position.set(ox, 0, oz); m.scale.setScalar(k); m.castShadow = material === mat; m.receiveShadow = true; g.add(m); }
-    g.position.set(s.cx, map.Y(s.base) + 1.2, -s.cn); g.rotation.y = s.rot; g.scale.setScalar(s.half);
-    g.userData.top = gg.boundingBox.max.y * s.half * (count > 1 ? 0.62 : 1);
+  function put(s, id, { gray = false, lv = 1, material = mat } = {}) {
+    const g = new THREE.Group(), gg = geo(id, gray, lv), c = Math.cos(s.rot), n = Math.sin(s.rot);
+    for (const q of s.seats) { // 둘째 동부터는 첫 자리에서 본 자기 자리로
+      const m = new THREE.Mesh(gg, material), dx = q.cx - s.cx, dn = q.cn - s.cn;
+      m.position.set((dx * c + dn * n) / s.half, (q.base - s.base) / s.half, (dx * n - dn * c) / s.half); m.rotation.y = q.rot - s.rot; m.scale.setScalar(q.half / s.half); m.castShadow = material === mat; m.receiveShadow = true; g.add(m);
+    }
+    g.position.set(s.cx, map.Y(s.base) + 0.3, -s.cn); g.rotation.y = s.rot; g.scale.setScalar(s.half);
+    g.userData.top = gg.boundingBox.max.y * s.half;
     return g;
   }
 
@@ -104,7 +120,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   const planMat = ghostMat.clone(); planMat.opacity = 0.62; const planG = new THREE.Group(); map.scene.add(planG); let planN = 0;
   function showPlan(list) {
     if (!list.length && !planG.children.length) return; planG.clear();
-    for (const a of list) if (a.blockId) planG.add(put(place(a), a.cardId, { count: a.count ?? 1, material: planMat }));
+    for (const a of list) if (a.blockId) planG.add(put(place(a), a.cardId, { material: planMat }));
     const g = planG.children.at(-1), add = list.length > planN; planN = list.length; map.touch();
     if (g && add && !calm()) { const y = g.position.y, s = g.scale.x; tween(520, (t) => { const d = Math.max(0, 1 - t * 2.4); g.position.y = y + d * d * s * 4; const b = t < 0.42 ? 1 : bounce((t - 0.42) / 0.58); g.scale.set(s * (2 - b), s * b, s * (2 - b)); }, () => { g.position.y = y; g.scale.setScalar(s); }); }
   }
@@ -115,7 +131,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
       let o = drawn.get(bid);
       if (o && o.vac === !!b.vacant) continue;
       if (o) root.remove(o.g);
-      const s = place(b), g = put(s, b.cardId, { gray: b.vacant, lv: b.lv ?? 1, count: b.count ?? 1 });
+      const s = place(b), g = put(s, b.cardId, { gray: b.vacant, lv: b.lv ?? 1 });
       root.add(g); const fresh = !o; o = { g, vac: !!b.vacant, s, top: g.userData.top }; drawn.set(bid, o);
       if (fresh) { risen.push([bid, { ...s, h: o.top }]); if (anim && !calm()) { const k0 = Math.min(0.9, grown.get(place.key(b)) ?? 0.05); tween(720, (t) => { const e = bounce(t); g.scale.set(s.half * (2 - e), s.half * (k0 + (1 - k0) * Math.min(1, t * 3.5)) * e, s.half * (2 - e)); }, () => g.scale.setScalar(s.half)); } }
     }
@@ -124,25 +140,26 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
     sites = []; const live = new Set();
     for (const p of state.projects) {
       if (p.done || p.cancelled || p.kind === "demolish") continue;
-      const s = place(p), g = put(s, p.cardId, { count: p.count ?? 1 }), k = Math.max(0.06, p.elapsed / p.months), top = g.userData.top;
+      const s = place(p), g = put(s, p.cardId), k = Math.max(0.06, p.elapsed / p.months), top = g.userData.top;
       const id = place.key(p), was = grown.get(id), isNew = was === undefined, k0 = was ?? 0; grown.set(id, k); live.add(id);
       g.scale.y = s.half * k; siteG.add(g); g.userData.site = s;
-      const frame = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: p.stall ? "#ef476f" : "#ffb01f", transparent: true, opacity: 0.9 }));
-      frame.position.copy(g.position); frame.rotation.y = s.rot; frame.scale.set(s.half * 0.96, top, s.half * 0.96); siteG.add(frame);
-      const mast = new THREE.Mesh(mastGeo, mat), jib = new THREE.Mesh(jibGeo, mat), hh = Math.max(top * 1.35, s.half * 1.1);
+      const frames = s.seats.map((q) => { const f = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: p.stall ? "#ef476f" : "#ffb01f", transparent: true, opacity: 0.9 })); f.position.set(q.cx, map.Y(q.base) + 0.3, -q.cn); f.rotation.y = q.rot; f.scale.set(q.half * 0.96, (top * q.half) / s.half, q.half * 0.96); siteG.add(f); return f; });
+      const mast = new THREE.Mesh(mastGeo, mat), jib = new THREE.Mesh(jibGeo, mat), hh = Math.max(top * 1.35, Math.min(s.half, 30) * 1.1), cr = Math.min(s.half, 24);   // 크레인은 단지에서도 크레인만 하게
       const dx = Math.cos(s.rot) * s.half * 0.95, dz = -Math.sin(s.rot) * s.half * 0.95;
-      mast.position.set(g.position.x + dx, g.position.y, g.position.z + dz); mast.scale.set(s.half, hh, s.half);
-      jib.position.set(mast.position.x, g.position.y + hh, mast.position.z); jib.scale.setScalar(s.half); jib.userData.spin = p.stall ? 0 : 1; jib.rotation.y = s.cx;
+      mast.position.set(g.position.x + dx, g.position.y, g.position.z + dz); mast.scale.set(cr, hh, cr);
+      jib.position.set(mast.position.x, g.position.y + hh, mast.position.z); jib.scale.setScalar(cr); jib.userData.spin = p.stall ? 0 : 1; jib.rotation.y = s.cx;
       mast.castShadow = true; siteG.add(mast, jib);
       sites.push({ p, s, top: Math.max(top, hh) });
       if (anim && !calm() && k !== k0) tween(isNew ? 620 : 420, (t) => { // 한 달치가 자라고, 새 현장은 비계가 펴지며 크레인이 내려앉는다
         const e = 1 - Math.pow(1 - t, 3); g.scale.y = s.half * (k0 + (k - k0) * e);
-        if (isNew) { const b = bounce(t), d = (1 - Math.min(1, t * 1.8)) ** 2 * s.half * 5; frame.scale.y = top * Math.max(0.02, Math.min(1, t * 2)) * b; mast.position.y = g.position.y + d; mast.scale.y = hh * b; jib.position.y = g.position.y + hh * b + d; }
+        if (isNew) { const b = bounce(t), d = (1 - Math.min(1, t * 1.8)) ** 2 * s.half * 5; frames.forEach((f, i) => (f.scale.y = ((top * s.seats[i].half) / s.half) * Math.max(0.02, Math.min(1, t * 2)) * b)); mast.position.y = g.position.y + d; mast.scale.y = hh * b; jib.position.y = g.position.y + hh * b + d; }
       });
     }
     for (const id of [...grown.keys()]) if (!live.has(id)) grown.delete(id);
     vacant = new Set(state.vacantExisting ?? []);
-    for (const bid of state.removedExisting) { hidden.add(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.hideBuilding(i); }
+    const gone = new Set(state.removedExisting); for (const p of state.projects) if (p.kind === "landmark" && !p.done && !p.cancelled) for (const e of blockMap.get(p.blockId).existing) gone.add(e.bid); // 재개발은 착공할 때 헌 건물부터 걷는다 — 새 건물 사이로 옛 건물이 삐져나오지 않게
+    for (const bid of [...hidden]) if (!gone.has(bid)) { hidden.delete(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.showBuilding(i); }
+    for (const bid of gone) { hidden.add(bid); const i = map.bld.idToB.get(bid); if (i != null) map.bld.hideBuilding(i); }
     return risen;
   }
   map.app.onTile = (T) => { for (const i of [...T.bg.idxs, ...T.bgL.idxs]) { const o = map.bld.B[i]; if (o && hidden.has(o.b.id)) map.bld.hideBuilding(i); } };
@@ -154,7 +171,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
     map.touch();
     if (ghost) { ghostG.remove(ghost.g); ghost = null; } ghostG.remove(pulse);
     if (!a) return null;
-    const s = place(a), g = put(s, a.cardId, { count: a.count ?? 1, material: ghostMat });
+    const s = place(a), g = put(s, a.cardId, { material: ghostMat });
     ghostG.add(g, pulse); pulse.position.set(g.position.x, g.position.y + 1.5, g.position.z);
     ghost = { g, s, top: g.userData.top, y: g.position.y, k: a };
     return ghost;
@@ -228,7 +245,7 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
     for (const c of state.chances ?? []) { const b = blockMap.get(c.blockId); mark(marks, `<span class="chance ${c.kind} ${fresh("mini:" + c.kind) ? "fresh" : ""}" title="${c.kind === "dice" ? "주사위" : "퍼즐"}">${ic(c.kind)}</span>`, b.centroid[0], b.centroid[1], 60, "", () => onChance(c)); }
   }
   /** 카드를 집었을 때 좋은 자리 몇 곳의 입지 배율 */
-  function buildTags(list) { clear(tags); for (const t of list) { const b = blockMap.get(t.blockId); const m = { cut: false }; mark(tags, t.html + `<i class="toedge">${ic("play")}</i>`, b.centroid[0], b.centroid[1], t.up ?? 24, "tag " + (t.cls ?? ""), () => onTag?.(b, m.cut)); tags.at(-1).edge = t.cls?.includes("top") ? m : null; } }
+  function buildTags(list) { clear(tags); for (const t of list) { const b = blockMap.get(t.blockId); const m = { cut: false }, at = t.at ?? b.centroid; mark(tags, t.html + `<i class="toedge">${ic("play")}</i>`, at[0], at[1], t.up ?? 24, "tag " + (t.cls ?? ""), () => onTag?.(b, m.cut, at)); tags.at(-1).edge = t.cls?.includes("top") ? m : null; } }
   // 추천 땅이 화면 밖이면 표시를 가장자리에 붙이고 그쪽을 가리킨다. 누르면 그리로 간다(SCN-13)
   function toEdge(m, p, [l, t, r, b]) {
     const x = Math.max(l, Math.min(r, p[0])), y = Math.max(t, Math.min(b, p[1])), cut = p[0] < 0 || p[0] > innerWidth || p[1] < t - 40 || p[1] > innerHeight - 40;
@@ -247,15 +264,16 @@ export function createWorld(map, data, { fx, onChance, onTag }) {
   const buildingScreen = (bid) => { const o = drawn.get(bid); return o && map.screenOf(o.s.cx, o.s.cn, o.top + 6); };
 
   // ---------- 놓을 수 있는 자리 ----------
-  function empties(st, b, card) {
+  /** want = 바라는 동수 — 그만큼 들어가는 필지를 앞에 */
+  function empties(st, b, card, want = 1) {
     if (!b || b.kind === "none") return [];
     const ctx = E.ctxOf(st);
     if (card.tier === "LM") { // 단지: 블록 통째로. 재개발만 기존 건물이 있는 블록(PRJ-03)
       const olds = b.existing.some((e) => !st.removedExisting.includes(e.bid));
       return b.kind === "landmark" && !b.parcels.some((p) => st.occ[p.id]) && olds === (card.id === "redevLM") ? [{ id: b.id }] : [];
     }
-    const min = data.coef.get("parcelMin")[card.tier] ?? 0;
-    return b.parcels.filter((p) => p.area >= min && E.parcelState(st, ctx, p.id) === "empty").sort((x, y) => y.road - x.road || y.area - x.area);
+    const room = (p) => E.roomFor(data.coef, p, card.tier);
+    return b.parcels.filter((p) => room(p) > 0 && E.parcelState(st, ctx, p.id) === "empty").sort((x, y) => (room(y) >= want) - (room(x) >= want) || y.road - x.road || y.area - x.area);
   }
   map.app.ambient = () => sites.length > 0 && showMarks; // 공사 중인 것이 있으면 크레인이 계속 돈다
   return { sync, has: (id) => drawn.has(id), showPlan, showGhost, setLens, blockShare, paint, buildMarks, buildTags, clearTags: () => clear(tags), empties, near, place, buildingScreen, blockMap, exist, parcelMap,

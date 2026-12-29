@@ -17,9 +17,9 @@ export function registerCtx({ coef, cards, start, blocks, task }) {
     }
     for (const e of b.existing) existMap.set(e.bid, { ...e, blockId: b.id });
   }
-  // 같은 자료면 같은 번호가 되게 값 전체를 해시한다(블록은 개수·면적 합으로 갈음).
+  // 같은 자료면 같은 번호가 되게 값 전체를 해시한다(블록은 개수·면적·필지·빈자리 수 합으로 갈음).
   const id = stateHash({ coef: Object.fromEntries(Object.entries(coef.entries).map(([k, e]) => [k, e.value])), cards, task, start,
-    blocks: [blocks.length, blocks.reduce((s, b) => s + b.area_ha + b.existing.length, 0)] });
+    blocks: [blocks.length, blocks.reduce((s, b) => s + b.area_ha + b.existing.length + b.parcels.reduce((n, p) => n + 1 + (p.pads?.S?.length ?? 0) + (p.pads?.M?.length ?? 0) + (p.pads?.L?.length ?? 0), 0), 0)] });
   registry.set(id, { id, coef, cards, cardMap, start, blocks, blockMap, parcelMap, existMap, parcelBlock, task });
   return id;
 }

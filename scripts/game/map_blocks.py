@@ -9,6 +9,8 @@ from pathlib import Path
 from shapely.geometry import LineString, Polygon, box, Point
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
+from shapely.affinity import rotate
+from lots import Land
 
 ROOT = Path(__file__).resolve().parents[2]
 TILES = ROOT / "web/data/tiles"
@@ -27,15 +29,18 @@ index = json.loads((TILES / "index.json").read_text())
 W, D = index["width"], index["depth"]
 area = box(-W / 2, -D / 2, W / 2, D / 2)       # 게임 판 = 혁신도시 조각 범위(x, 북쪽 n)
 
-roads, blds = [], []
+roads, lines, foots, footof, water, blds = [], [], [], {}, [], []
 for f in sorted(glob.glob(str(TILES / "t_*.json"))):
     d = json.loads(Path(f).read_text())
     for r in d["roads"]:
         pts = [(p[0], -p[2]) for p in r["p"]]
         if len(pts) >= 2:
             ls = LineString(pts)
-            if ls.intersects(area): roads.append(ls.buffer(WIDTH(r.get("l", 1)) / 2, cap_style="flat"))
+            if ls.intersects(area): roads.append(ls.buffer(WIDTH(r.get("l", 1)) / 2, cap_style="flat")); lines.append((ls, 2 + 3.2 * max(1, r.get("l", 1))))   # 차도만(보도·갓길은 바닥 그림이 안다)
+    for w in d.get("water") or []: water.append(Polygon(w["r"][0]).buffer(0))
     for b in d["buildings"]:
+        g = unary_union([Polygon(q[0]).buffer(0) for q in b["polys"] if len(q[0]) >= 3])   # 조각 경계에 걸친 건물(lk)도 자리는 차지한다
+        if g.intersects(area) and not g.is_empty: footof.setdefault(b["id"], []).append(len(foots) + 1); foots.append(g)
         if b.get("lk"): continue
         x, n = b["c"]
         if area.contains(Point(x, n)): blds.append(b)
@@ -75,10 +80,12 @@ blocks_geo = split_big(merge_small(polys))
 blocks_geo = [g if g.geom_type == "Polygon" else max(g.geoms, key=lambda x: x.area) for g in blocks_geo]
 blocks_geo.sort(key=lambda g: (-round(g.centroid.y / 100), g.centroid.x))   # 북→남, 서→동 차례로 번호
 
+def mid(g):                       # 굽은 블록은 무게중심이 남의 땅에 떨어진다 → 그때는 안쪽 점으로(누르면 그 블록이 골라져야 한다)
+    c = g.centroid if g.contains(g.centroid) else g.representative_point(); return [round(c.x, 1), round(c.y, 1)]
 ring = lambda g: [[round(x, 1), round(y, 1)] for x, y in list(g.exterior.coords)[:-1]]
 tree = STRtree(blocks_geo)
 bpts = [Point(*b["c"]) for b in blds]
-road_edge = road.boundary
+land = Land(TILES, index, foots, lines, water)
 
 year = datetime.date.today().year
 def age_of(b):
@@ -101,30 +108,35 @@ for i, p in enumerate(bpts):
 blocks = []
 for bi, g in enumerate(blocks_geo):
     bid = f"m{bi:04d}"
-    # 필지: 블록을 격자로 자른 조각. 150㎡(S 최소) 미만 조각은 버린다
-    x0, y0, x1, y1 = g.bounds
-    cells = []
-    for gx in range(int(math.floor(x0 / PARCEL_M)), int(math.ceil(x1 / PARCEL_M))):
-        for gy in range(int(math.floor(y0 / PARCEL_M)), int(math.ceil(y1 / PARCEL_M))):
-            c = g.intersection(box(gx * PARCEL_M, gy * PARCEL_M, (gx + 1) * PARCEL_M, (gy + 1) * PARCEL_M))
+    # 필지: 블록을 앞길 방향으로 돌린 격자로 자른 조각. 150㎡(S 최소) 미만 조각은 버린다
+    c0 = g.representative_point(); deg = math.degrees(land.front(c0.x, c0.y)[0]); r = rotate(g, -deg, origin=(0, 0)); x0, y0, x1, y1 = r.bounds
+    nx, ny = max(1, round((x1 - x0) / PARCEL_M)), max(1, round((y1 - y0) / PARCEL_M)); sx, sy = (x1 - x0) / nx, (y1 - y0) / ny; cells = []
+    for gx in range(nx):
+        for gy in range(ny):
+            c = rotate(r.intersection(box(x0 + gx * sx, y0 + gy * sy, x0 + (gx + 1) * sx, y0 + (gy + 1) * sy)), deg, origin=(0, 0))
             for p in getattr(c, "geoms", [c]):
                 if p.geom_type == "Polygon" and p.area >= cv("parcelMin")["S"]: cells.append(p)
-    parcels = [{"id": f"{bid}_{k}", "area": round(p.area), "land": "?", "poly": ring(p),
-                "road": bool(p.buffer(1).intersects(road)), "bld": []} for k, p in enumerate(cells)]
-    existing = []
+    own = {}                                     # 칸 → 그 안에 중심이 있는 기존 건물
     for i in owner.get(bi, []):
-        b = blds[i]
-        pt = bpts[i]
-        k = next((k for k, p in enumerate(cells) if p.buffer(0.5).contains(pt)), None)
-        if k is None: continue
-        parcels[k]["land"] = "대"
-        parcels[k]["bld"].append(b["id"])
-        existing.append({"bid": b["id"], "use": b["kind"], "sector": SECTOR.get(b["kind"], "housing"), "m2": m2_of(b),
-                         "floors": int(b.get("floors") or 1), "age": age_of(b), "parcel": parcels[k]["id"]})
+        k = next((k for k, p in enumerate(cells) if p.buffer(0.5).contains(bpts[i])), None)
+        if k is not None: own.setdefault(k, []).append(i)
+    parcels, existing = [], []
+    def lot(p, area_, pads, bld=()):
+        parcels.append({"id": f"{bid}_{len(parcels)}", "area": round(area_), "land": "대" if bld else "?", "poly": ring(p), "road": bool(p.buffer(6).intersects(road)), "bld": list(bld), "pads": pads})
+        return parcels[-1]["id"]
+    for k, p in enumerate(cells):
+        mine = [blds[i] for i in own.get(k, [])]
+        spare = land.pads(p, "SML"); free = land.free                                    # 지금 비어 있는 곳(BLK-11)
+        if not mine: lot(p, free, spare); continue
+        if spare: lot(p, free, spare)                                                      # 건물 옆 빈 땅은 따로 한 필지
+        gone = [n for b in mine for n in footof.get(b["id"], [])]
+        after = land.pads(p, "SML", ignore=gone, taken=[q for v in spare.values() for q in v]); pid = lot(p, p.area, after, [b["id"] for b in mine])   # 헐면 생기는 자리
+        for b in mine: existing.append({"bid": b["id"], "use": b["kind"], "sector": SECTOR.get(b["kind"], "housing"), "m2": m2_of(b), "floors": int(b.get("floors") or 1), "age": age_of(b), "parcel": pid})
+    big = land.pads(g, ["LM"], ignore=[n for e in existing for n in footof.get(e["bid"], [])]) if g.area >= cv("block")["landmarkMinHa"] * 1e4 else {}
     ha = g.area / 1e4
     touch = [WIDTH(1)]                           # 접한 도로 폭: 블록 둘레에 닿는 가장 넓은 도로
-    blocks.append({"id": bid, "area_ha": round(ha, 2), "roadWidth": 0, "centroid": [round(g.centroid.x, 1), round(g.centroid.y, 1)],
-                   "poly": ring(g), "landmix": {"?": 1}, "kind": "building", "parcels": parcels, "existing": existing, "nbr": []})
+    blocks.append({"id": bid, "area_ha": round(ha, 2), "roadWidth": 0, "centroid": mid(g),
+                   "poly": ring(g), "landmix": {"?": 1}, "kind": "building", "parcels": parcels, "existing": existing, "nbr": [], **({"pad": big["LM"][0]} if big else {})})
 
 # 접한 도로 폭 — 블록 둘레 3m 안에 드는 도로 중 가장 넓은 것
 rtree_src = []
@@ -138,7 +150,7 @@ for b, g in zip(blocks, blocks_geo):
     b["roadWidth"] = max([rtree_src[j][1] for j in near if rtree_src[j][0].distance(g) <= WIDTH(4) / 2 + 3] or [0])
     # BLK-02 — 지목을 모르므로(「?」) 건축 가능으로 본다(BLK-04 임시)
     blk = cv("block")
-    b["kind"] = "landmark" if b["area_ha"] >= blk["landmarkMinHa"] and b["roadWidth"] >= blk["landmarkMinRoad"] else "building"
+    b["kind"] = "landmark" if b["area_ha"] >= blk["landmarkMinHa"] and b["roadWidth"] >= blk["landmarkMinRoad"] and "pad" in b else "building"
 
 # BLK-03 이웃: 경계를 공유(도로 건너 포함)하거나 중심 거리 ≤ nbrM
 nbrM = cv("block")["nbrM"]
@@ -183,4 +195,5 @@ OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "blocks.json").write_text(json.dumps({"v": 1, "source": "tiles", "blocks": blocks}, ensure_ascii=False, separators=(",", ":")) + "\n")
 (OUT / "start.json").write_text(json.dumps(start, ensure_ascii=False, indent=1) + "\n")
 kinds = {k: sum(b["kind"] == k for b in blocks) for k in ("landmark", "building", "none")}
-print(f"블록 {len(blocks)} · {kinds} · 필지 {sum(len(b['parcels']) for b in blocks)} · 기존 {start['mapStats']['buildings']}동 · 야간 {night} 주간 {day}")
+slots = {t: sum(len(p["pads"].get(t, [])) for b in blocks for p in b["parcels"] if not p["bld"]) for t in "SML"}
+print(f"블록 {len(blocks)} · {kinds} · 필지 {sum(len(b['parcels']) for b in blocks)} · 기존 {start['mapStats']['buildings']}동 · 빈자리 {slots} · 빈 단지 블록 {sum(b["kind"] == "landmark" and not b["existing"] for b in blocks)} · 야간 {night} 주간 {day}")

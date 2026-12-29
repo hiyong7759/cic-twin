@@ -62,6 +62,17 @@
 - 조각의 도로에는 폭이 없고 차로 수만 있어 폭 = 4 + 차로 × 6m 로 어림한다. 지목·필지 자료가 없어 ④와 필지는 격자(200m · 80m)로 자른다. 지목 「?」는 건축 가능으로 본다(BLK-02 단지 판정).
 - 판 범위는 혁신도시 조각 범위. 지도에서 나온 자료라 `web/data/game/` 에 만든다(main 에 올리지 않음, `build_all.sh` 와 배포·검수 흐름이 만든다).
 
+### BLK-11 빈자리 — 건물이 통째로 들어가는 곳만
+
+필지마다 급별(S·M·L)로 **건물이 통째로 들어가는 네모 자리**를 미리 재 둔다(`pads`, 급마다 셋까지). 단지는 블록에 하나(`pad`). 게임은 이 자리에만 짓는다.
+
+- 차도 · 보도 · 주차장 · 물 · 숲과 기존 건물(3m 띄움)을 뺀 땅에서 찾고, 앞면이 가까운 길을 본다. 비탈이 심한 곳은 뺀다.
+- 자리끼리도 겹치지 않는다. 한 필지의 자리 수가 그 필지에 지을 수 있는 동수다(PRJ-02).
+- 기존 건물이 있는 땅은 둘로 나눈다: 건물을 비켜 남은 빈 필지 하나, 헐어야 쓰는 필지 하나.
+- 단지 자리는 그 블록의 기존 건물이 헐린 뒤를 기준으로 잰다. 자리가 안 나오면 `landmark` 로 치지 않는다.
+- 재는 코드는 `scripts/game/lots.py`, 겹침 검산은 `scripts/qa/lots_test.py`(다른 방법으로 다시 잼).
+- 합성 자료(BLK-09)에는 땅 그림이 없어 자리도 없다. 그때는 필지 면적으로 센다.
+
 ### BLK-05 건물 용도 → 부문
 
 건물 용도는 이미 지도에 있다(건축물대장). 매핑표 하나만 있으면 된다.
@@ -121,14 +132,15 @@
 
 ## 구현
 
-- 스크립트: `scripts/game/build_blocks.py`(BLK-01~04) · `build_start.py`(BLK-05~07) · `gen_fixture.mjs`(BLK-09) · `count.py`(BLK-10)
+- 스크립트: `scripts/game/build_blocks.py`(BLK-01~04) · `lots.py`(BLK-11) · `build_start.py`(BLK-05~07) · `gen_fixture.mjs`(BLK-09) · `count.py`(BLK-10)
 - 산출: `web/data/game/blocks.json` · `start.json` (빌드 산출물, 직접 고치지 않는다)
 
 ```json
 { "v":1, "source":"parcels+ngii_roads",
   "blocks":[{ "id":"b0123", "area_ha":3.2, "roadWidth":14, "centroid":[x,n], "poly":[[x,n],…],
     "landmix":{"대":0.4,"전":0.3,"답":0.2,"잡":0.1}, "kind":"landmark",
-    "parcels":[{"id":"p..","area":820,"land":"대","poly":[…],"road":true,"bld":["건물 id"]}],
+    "parcels":[{"id":"p..","area":820,"land":"대","poly":[…],"road":true,"bld":["건물 id"],
+                "pads":{"S":[[x,n,반 변 m,방향 rad],…],"M":[…]}}], "pad":[x,n,반 변,방향],
     "existing":[{"bid":"…","use":"apt","sector":"housing","m2":18000,"floors":15,"age":12,"parcel":"p.."}],
     "nbr":["b0122","b0140"] }] }
 

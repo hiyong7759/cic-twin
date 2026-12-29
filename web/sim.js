@@ -222,16 +222,17 @@ function blockOfPoint(x, n) {
   return null;
 }
 
-// ---------- 고르기: 화면 좌표 → 블록. 시선이 땅 높이와 만나는 점을 몇 번 다듬어 찾는다(삼각형 8만 개를 다 재 보는 것보다 훨씬 싸다) ----------
+// ---------- 고르기: 화면 좌표 → 땅 좌표 [x, 북쪽 n] → 블록. 시선이 땅 높이와 만나는 점을 몇 번 다듬어 찾는다(삼각형 8만 개를 다 재 보는 것보다 훨씬 싸다) ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
-function blockAt(sx, sy) {
+function groundAt(sx, sy) {
   ndc.set((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const { origin: o, direction: d } = ray.ray; if (d.y >= -0.01) return null;
   let y = controls.target.y;
   for (let k = 0; k < 6; k++) { hit.copy(d).multiplyScalar((y - o.y) / d.y).add(o); const g = Y(heightAt(hit.x, -hit.z)) + 2.5; if (Math.abs(g - y) < 0.3) break; y = g; }
-  return blockOfPoint(hit.x, -hit.z);
+  return [hit.x, -hit.z];
 }
+const blockAt = (sx, sy) => { const g = groundAt(sx, sy); return g && blockOfPoint(...g); };
 const v3 = new THREE.Vector3();
 /** 지도 위 점(x, 북쪽 n, 땅 위 높이 m) → 화면 좌표. 카메라 뒤면 null */
 function screenOf(x, n, up = 0) {
@@ -335,5 +336,5 @@ renderer.setAnimationLoop((t) => {
 
 initCredits(); bright();
 $("boot").remove(); opened = true; rises = calm.matches ? null : [];
-const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, gpuName, blockAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
+const map = { THREE, renderer, scene, camera, controls, canvas, Y, minH, heightAt, tiles, bld, blocks, blockIx, blockOfPoint, paintBlocks, touch, quality, setQuality, speedTest, gpuName, blockAt, groundAt, screenOf, flyTo, passMonth, orbit, home, homeDist: 1450, app };
 await createApp(map, gameData);

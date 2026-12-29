@@ -2,10 +2,10 @@
 왜: 「판이 끝까지 돈다」만 보면 빠진 화면·기능이 통과로 보인다. 항목마다 규칙 번호를 달아 빠지면 실패로 나오게 한다(build.md 1-6).
 토막을 따로 돌린다(브라우저가 느려 한 줄로 돌리면 몇 분). 스크린샷은 OUT(기본 /tmp/cic-qa/sim)에 남긴다.
   coach = 따라 하기와 「지금 할 일」만 눌러 첫 과제 끝까지 · tips = 새 기능을 처음 볼 때 한 번 · 설정. 나머지 토막은 도움말을 끄고(설정에 있는 그 스위치) 화면 자체를 본다
-  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · tablet = 태블릿·작은 모니터에서 단추 겹침 · rough = 끊김·그래픽 초기화 같은 궂은 상황
+  first = 첫 화면 → 사다리 → 첫 과제 한 판 끝까지 · plan = 계획·덱·렌즈·놓기 · late = 저장판으로 연말·집적·돌발·미니게임·유치 · mobile = 휴대폰 · ending = 정규 과제 끝 화면 · renewed = 자유 판 연임 · tablet = 태블릿·작은 모니터에서 단추 겹침 · spot = 지을 자리와 추천 · rough = 끊김·그래픽 초기화 같은 궂은 상황
 사용: ./serve.sh 를 띄운 뒤  .venv/bin/python scripts/qa/sim_test.py [OUT] [토막]
 """
-import json, os, subprocess, sys, time
+import json, math, os, subprocess, sys, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -22,7 +22,7 @@ def need(ok, msg):
 
 if PART is None:                      # 토막을 둘씩 나란히 돌리고 결과를 모은다
     subprocess.run(["node", "--no-warnings", str(ROOT / "scripts/qa/sim_saves.mjs"), f"{OUT}/saves"], check=True)
-    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
+    bad, parts = [], [["first", "late2"], ["coach", "mobile"], ["plan", "late3"], ["late1", "tips"], ["flat", "done"], ["ending", "rough"], ["renewed", "tablet"], ["spot"]]     # 자동 검사 기계는 코어가 적어 셋이면 화면을 못 찍고 멈춘다
     for pair in parts:
         run = [(p, subprocess.Popen([sys.executable, __file__, OUT, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for p in pair]
         for p, r in run:
@@ -182,6 +182,28 @@ def plan(p):
     pg.keyboard.press("z"); pg.wait_for_timeout(150); need(S(pg, "staged.length") == 1, "SCN-04 빼기"); pg.keyboard.press("Enter"); pg.wait_for_timeout(300); need(S(pg, "state.projects.length") == 1, "SCN-04 Enter 로 확정"); need(S(pg, "planned") == 0 and S(pg, "sites") == 1, "SCN-15 확정하면 옅은 모형이 공사 현장으로 바뀐다"); pg.wait_for_timeout(900); need(pg.locator(".flyer").count() == 0, "SCN-15 날아간 카드가 화면에 남지 않는다")
     pol = next(c for c in st["deck"] if S(pg, f"E.ctxOf(__sim.state).cardMap.get('{c}').kind") == "policy"); js(pg, f'.hand .card[data-id="{pol}"]'); pg.wait_for_timeout(250); need(vis(pg, '.vp [data-k="add"]'), "PRJ-04 제도는 자리를 고르지 않고 바로 값 카드"); pg.keyboard.press("Escape")
     js(pg, '.corner [data-k="set"]'); pg.wait_for_timeout(200); need(pg.locator('.setwin input[type=range]').count() == 2, "소리 설정(음악·효과음)"); js(pg, '.setwin [data-k="back"]')
+    b.close()
+
+def spot(p):                          # 지을 자리(BLK-11): 추천은 지어지는 곳에만, 누르면 그 자리, 동수만큼 따로 선다
+    b, pg = resume(p, "y1"); print("SCN-04 · BLK-11 지을 자리"); pg.evaluate("__sim.map.orbit(false); __sim.state.cash = 9000")
+    three = pg.evaluate("""() => { const S = __sim, c = S.state.deck.find((k) => ["house", "pocketPark", "store", "infoCtr", "daycare"].includes(k) && S.placeable(k).length);
+      for (const b of S.map.blocks) for (const p of b.parcels) if ((p.pads?.S?.length ?? 0) === 3 && S.E.parcelState(S.state, S.E.ctxOf(S.state), p.id) === "empty") { const a = { type: "build", cardId: c, blockId: b.id, parcelId: p.id, count: 3 }; if (S.E.preview(S.state, a).ok) return [c, a, S.seats(a)]; } return null; }""")
+    need(three and len({(round(q["cx"]), round(q["cn"])) for q in three[2]}) == 3 and all(math.hypot(q["cx"] - r["cx"], q["cn"] - r["cn"]) >= q["half"] + r["half"] for i, q in enumerate(three[2]) for r in three[2][:i]), "PRJ-02 세 동은 저마다 다른 자리에 겹치지 않게 선다")
+    js(pg, f'.hand .card[data-id="{three[0]}"]'); pg.wait_for_selector(".mk.tag.top"); pg.wait_for_timeout(500)
+    q = three[2][0]; pg.evaluate("([x, n]) => __sim.map.flyTo(x, n, 500, 0)", [q["cx"], q["cn"]]); pg.wait_for_timeout(2500)
+    pg.mouse.click(*pg.evaluate("([x, n]) => __sim.map.screenOf(x, n)", [q["cx"], q["cn"]])); pg.wait_for_selector('.vp [data-k="add"]'); g = S(pg, "ghost")
+    need(g["parcelId"] == three[1]["parcelId"], "SCN-04 누른 데서 가장 가까운 빈자리가 골라진다"); need(pg.locator('.vp [data-o="count"]').count() == 3, "PRJ-02 동수는 들어가는 만큼만 고를 수 있다")
+    js(pg, '.vp [data-o="count"][data-v="3"]'); pg.wait_for_timeout(400); need(S(pg, "ghost.count") == 3 and S(pg, "ghost.parcelId") == three[1]["parcelId"] and not pg.locator('.vp [data-k="add"]').is_disabled(), "PRJ-02 세 동을 고르면 그대로 지을 수 있다"); pg.screenshot(path=f"{OUT}/spot.png")
+    pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); pg.wait_for_timeout(300); bad, n = [], 0
+    for c in S(pg, "state.deck"):
+        if S(pg, f"E.ctxOf(__sim.state).cardMap.get('{c}').kind") not in ("build", "landmark") or n >= 6: continue
+        js(pg, f'.hand .card[data-id="{c}"]'); pg.wait_for_timeout(700)
+        if pg.locator(".mk.tag.top").count():
+            n += 1; pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(1500)
+            if not pg.locator('.vp [data-k="add"]').count(): pg.eval_on_selector(".mk.tag.top", "e => e.click()"); pg.wait_for_timeout(600)      # 화면 밖이면 첫 번째는 그리로 날아간다
+            if not pg.locator('.vp [data-k="add"]').count() or pg.locator('.vp [data-k="add"]').is_disabled(): bad.append(c)
+        pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    need(n >= 3 and not bad, f"SCN-13 「추천」을 누르면 그대로 지을 수 있다({n}장, 안 되는 것 {bad})")
     b.close()
 
 def late1(p):

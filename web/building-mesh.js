@@ -163,12 +163,18 @@ export function createBuildings({ scene, Y, widen = 1 }) {
     const o = B[i];
     if (!o || o.hidden) return;
     o.hidden = true;
-    const y0 = Y(o.b.low) - 1.5;
+    const y0 = Y(o.b.low) - 1.5; o.ys = [];
     for (const [L, ri] of o.parts) {
       const r = L.ranges[ri], pos = L.geo.attributes.position;
-      for (let v = r.start; v < r.start + r.count; v++) pos.setY(v, y0);
+      for (let v = r.start; v < r.start + r.count; v++) { o.ys.push(pos.getY(v)); pos.setY(v, y0); }
       pos.needsUpdate = true;
     }
   }
-  return { B, idToB, pickables, bgroup, nightMats, addBuildings, addBuildingsSoft, paintBuilding, repaintAll, paint, hideBuilding };
+  /** 숨긴 건물을 다시 세운다(취소된 재개발) */
+  function showBuilding(i) {
+    const o = B[i]; if (!o?.hidden) return; o.hidden = false; let k = 0;
+    for (const [L, ri] of o.parts) { const r = L.ranges[ri], pos = L.geo.attributes.position; for (let v = r.start; v < r.start + r.count; v++) pos.setY(v, o.ys[k++]); pos.needsUpdate = true; }
+    o.ys = null;
+  }
+  return { B, idToB, pickables, bgroup, nightMats, addBuildings, addBuildingsSoft, paintBuilding, repaintAll, paint, hideBuilding, showBuilding };
 }
