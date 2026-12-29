@@ -571,5 +571,5 @@ body.placing #skillBar .slot:not(.locked):not([data-i="0"]) { border-color: var(
 #talk .say.mut, #talk .say.mut::after { border-color: #8d80b8; } #talk small { display: block; color: #ffb066; font-size: calc(13px * var(--tx, 1)); font-weight: 700; } #talk .mut small { color: #b9add9; }
 #talk p { margin: 2px 0 0; color: #f1ecff; font-size: calc(16px * var(--tx, 1)); line-height: 1.45; }
 #talk button { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; font-family: inherit; font-weight: 700; font-size: calc(15px * var(--tx, 1)); color: #1a0d00; background: #ff9a3c; border: 0; border-radius: 8px; cursor: pointer; } #talk button[hidden] { display: none; }
-#talk .gaze { left: 50%; top: 39%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.55); }
+#talk .gaze { left: 50%; top: 36%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.55); }
 body.photo #talk, body.ontitle #talk { visibility: hidden; }

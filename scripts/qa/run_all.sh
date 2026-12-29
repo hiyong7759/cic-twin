@@ -36,6 +36,7 @@ if on comfort; then
 fi
 if on view; then
   echo "▶ 던전 입구 표시·건물 비침";   "$PY" scripts/qa/dungeon_view_test.py
+  echo "▶ 던전 말풍선";   "$PY" scripts/qa/dungeon_talk_test.py
   echo "▶ 지도 ↔ 네온 도시 오가기";   "$PY" scripts/qa/mode_link_test.py
 fi
 if on map; then

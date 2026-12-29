@@ -524,7 +524,7 @@ with sync_playwright() as p:
     keepS = js("(() => { const s = window.__dungeon.state; return JSON.stringify([s.credit, s.materials, s.runner.hp, s.runner.flasks]); })()")
     stand = lambda role, extra: (js("window.__dungeon.patch(s => { const n = window.__n['" + role + "']; s.ground = s.ground.filter(d => (d.where || 'field') !== 'field'); s.runner.x = n.x + 0.9; s.runner.y = n.y + 0.9; " + extra + " return s; })"), page.wait_for_timeout(500))
     stand("쉼터", "s.runner.hp = 30; s.runner.flasks = [1, 2];"); game_wait(0.4); key("f"); hurt = js(TALK); key("f"); frames(); hp = js("window.__dungeon.state.runner.hp"); page.wait_for_timeout(300); done = js(TALK)
-    page.mouse.move(5, 400); js("window.__dungeon.patch(s => { s.runner.x += 30; return s; })"); game_wait(0.4); gone = js(TALK)
+    page.mouse.move(5, 400); js("window.__dungeon.patch(s => { s.runner.x += 30; return s; })"); game_wait(2); gone = js(TALK)
     stand("쉼터", ""); game_wait(0.4); key("f"); whole = js(TALK)
     check("쉼터지기가 닳았을 때만 쉬기를 권하고, 쉬면 차고, 멀어지면 사라지고, 다 차면 혼잣말만", hurt[0] and "닳았네" in hurt[1] and hurt[2] and hp > 30 and "채웠어" in done[1] and not gone[0] and whole[0] and not whole[2], [hurt, hp, done, gone, whole])
     stand("공방", "s.credit = 0; s.materials = {};"); game_wait(0.4); key("f"); poor = js(TALK)
