@@ -87,6 +87,7 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
   }
   const WHITE = [255, 0, 0, 0], YEL = [0, 255, 0, 0], ASP = [0, 0, 178, 0], TRK = [0, 0, 255, 0], WALK = [0, 0, 0, 204], CURB = [0, 0, 0, 255], MAYBE = [0, 0, 0, 128];      // 값 1 = 255
   const info = new WeakMap();                                 // 길 → { g, m } (한 번 잰 폭은 다시 재지 않는다)
+  let junction = new Map();                                    // 마디 → 거기 닿은 가장 넓은 차도 폭(m). 차가 정지선 앞에 서는 데 쓴다(drive.js)
   function build(c) {
     const t0 = performance.now(), roads = [], deg = new Map(), wid = new Map(); let wait = 0;
     for (const T of tiles.all) if (T.data === 2) for (const r of [...T.roads, ...T.roadsL]) { for (const k of [r.f, r.t]) deg.set(k, (deg.get(k) || 0) + 1); if (r.p.some((q) => Math.abs(q[0] - c.x) < REACH && Math.abs(q[2] - c.z) < REACH)) roads.push(r); }
@@ -186,7 +187,7 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
     for (const q of parts) { buf[0].set(q[0], at_ * 2); buf[1].set(q[1], at_ * 4); buf[2].set(q[2], at_); at_ += q[2].length; }
     if (geo) geo.dispose();
     geo = new THREE.BufferGeometry(); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); geo.setAttribute("position", new THREE.BufferAttribute(buf[0], 2)); geo.setAttribute("v", new THREE.BufferAttribute(buf[1], 4, true)); if (!LITE) geo.setAttribute("a", new THREE.BufferAttribute(buf[2], 1));
-    mesh.geometry = geo; P = V = A = null; return { roads: roads.length, wait, list: roads, n, ms: [t1 - t0, performance.now() - t1] };
+    mesh.geometry = geo; P = V = A = null; junction = wid; return { roads: roads.length, wait, list: roads, n, ms: [t1 - t0, performance.now() - t1] };
   }
 
   // ---------- 위에서 본 판으로 굽기 ----------
@@ -207,7 +208,7 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
   }
   let built = null, wide = null, close = null, stamp = "", state = { roads: 0, wait: 0 }; const fwd = new THREE.Vector3(), c = new THREE.Vector3();
   return {
-    get state() { return state; }, ground, groundY, list: () => (state.list || []).map((r) => { const { g, m } = info.get(r); const [x, z] = g.pt(g.L / 2); return { l: r.l, L: g.L, m, why: g.why, x, z, d: Math.hypot(x - built.x, z - built.z) }; }),
+    get state() { return state; }, ground, groundY, wide: (k) => junction.get(k), laneW: (r) => { const w = info.get(r)?.m?.cw; return w ? Math.min(w / (2 * r.l), 3.6) : null; }, list: () => (state.list || []).map((r) => { const { g, m } = info.get(r); const [x, z] = g.pt(g.L / 2); return { l: r.l, L: g.L, m, why: g.why, x, z, d: Math.hypot(x - built.x, z - built.z) }; }),
     /** 카메라가 움직였거나 새 조각이 왔을 때만 다시 그린다 (0.2초마다 불림) */
     tick(aim) {
       const h = camera.position.y - groundY(camera.position.x, camera.position.z); if (h > 420) { ROAD.uRk.value = 0; return; }

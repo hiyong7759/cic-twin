@@ -9,16 +9,29 @@ import { BODY, POS, JOINT, WEIGHT, FACE, POSE } from "./people-body.js";
 export const P_NEAR = LITE ? 25 : 40, P_MID = LITE ? 70 : 160;
 /** 한 걸음 주기(왼발+오른발)에 키 1.75m 어른이 나아가는 거리(m) */
 export const STRIDE = BODY.stride;
-/** 차림별 가중치 */
-export const KINDS = { man: 30, padding: 13, woman: 21, coat: 13, skirt: 8, child: 15 };
+/** 계절마다 어떤 차림이 얼마나 많은지(가중치, 임의 값). kids = 어린이 차림 */
+export const WEAR = {
+  spring: { man: 40, padding: 2, woman: 32, coat: 10, skirt: 16, child: 15 }, summer: { tee: 48, dress: 26, man: 4, woman: 8, skirt: 14, kid: 15 },
+  autumn: { man: 38, padding: 5, woman: 28, coat: 18, skirt: 11, child: 15 }, winter: { man: 10, padding: 42, woman: 8, coat: 38, skirt: 2, child: 15 },
+};
+export const KIDS = ["child", "kid"];
 const TW = 2048, FRAMES = BODY.walk + BODY.idle;
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 // ---------- 색: 사람마다 한 줄. 칸 = 피부·윗옷·아래옷·신발·머리·가방·눈·다리(스타킹). scripts/build_people_body.py 의 칸 번호와 같은 순서 ----------
 const SKINS = [0xd9a987, 0xe3b797, 0xcf9c78, 0xdcb091], HAIRS = [0x15110f, 0x1c1512, 0x2a1c15, 0x3a261a, 0x15110f, 0x77736e];
-const TOPS = [0x1b1d21, 0x1b1d21, 0x23304a, 0x55595e, 0x8d8f90, 0xcfc9bd, 0xe5e3de, 0x9a8465, 0x4a4f3a, 0x6b2a2c, 0x3f5f7d, 0x7d8ea0, 0xb9a48c, 0x2f4a40, 0xb98a8a];
-const BOTS = [0x17181b, 0x17181b, 0x2a3448, 0x35445e, 0x4a4b4d, 0x8a7d68, 0x5b6f8c], SHOES = [0x17171a, 0xd8d6d0, 0x3b2d24, 0x8b8c8e], BAGS = [0x1a1b1f, 0x2b3a52, 0x6e4f36, 0x5a5f55, 0x9c3a34], LEGS = [0x1b1a1d, 0x2a262a, 0xc99c7e];
-const ROWS = 96;
+const SHOES = [0x17171a, 0xd8d6d0, 0x3b2d24, 0x8b8c8e], BAGS = [0x1a1b1f, 0x2b3a52, 0x6e4f36, 0x5a5f55, 0x9c3a34];
+/** 계절별 옷 색: 겨울은 어둡게, 여름은 밝게. LEG = 치마·외투 밑 다리(겨울은 검은 스타킹만) */
+const DARKT = [0x1b1d21, 0x1b1d21, 0x1b1d21, 0x23304a, 0x55595e, 0x8d8f90, 0x9a8465, 0x4a4f3a, 0x6b2a2c, 0xcfc9bd], MIDT = [0x1b1d21, 0x23304a, 0x55595e, 0x8d8f90, 0xcfc9bd, 0xe5e3de, 0x9a8465, 0x4a4f3a, 0x3f5f7d, 0x7d8ea0, 0xb9a48c, 0x2f4a40, 0xb98a8a], LIGHTT = [0xe9e8e4, 0xe9e8e4, 0xe9e8e4, 0xcfc9bd, 0x1b1d21, 0x9fb2c2, 0x8d8f90, 0x23304a, 0xc7a9a0, 0x9dab96, 0xd6c9a4];
+const PAL = {
+  winter: { TOP: DARKT, BOT: [0x17181b, 0x17181b, 0x2a3448, 0x35445e, 0x4a4b4d], LEG: [0x1b1a1d, 0x232024] },
+  spring: { TOP: MIDT, BOT: [0x17181b, 0x2a3448, 0x35445e, 0x4a4b4d, 0x8a7d68, 0x5b6f8c], LEG: [0x1b1a1d, 0x2a262a, 0xc99c7e] },
+  summer: { TOP: LIGHTT, BOT: [0x17181b, 0x35445e, 0x5b6f8c, 0x8a7d68, 0xb5a98f, 0x4a4b4d], LEG: [0xd9a987, 0xe3b797] },
+};
+PAL.autumn = { ...PAL.spring, TOP: [...MIDT, ...DARKT] };
+const PART = 32, SEASONS = ["spring", "summer", "autumn", "winter"], ROWS = PART * 4;
+/** 계절에 맞는 색 줄 번호. n = 사람마다 정한 아무 정수 */
+export const rowOf = (season, n) => SEASONS.indexOf(season) * PART + (n % PART);
 let shared = null;
 /** 몸 자료를 한 번만 푼다: 장면별 자리·법선 그림, 차림·단계별 형상 */
 function body() {
@@ -54,7 +67,7 @@ function body() {
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); (G[k] ??= {})[lod] = g;
   }
   let sd = 7919; const rnd = () => ((sd = (sd * 48271) % 2147483647) / 2147483647), pick = (l) => l[Math.floor(rnd() * l.length)], pal = new Uint8Array(8 * ROWS * 4), c = new THREE.Color();
-  for (let r = 0; r < ROWS; r++) [pick(SKINS), pick(TOPS), pick(BOTS), pick(SHOES), pick(HAIRS), pick(BAGS), 0x1a1210, pick(LEGS)].forEach((h, i) => pal.set([h >> 16, (h >> 8) & 255, h & 255, 255], (r * 8 + i) * 4));
+  for (let r = 0; r < ROWS; r++) [pick(SKINS), pick(PAL[SEASONS[r / PART | 0]].TOP), pick(PAL[SEASONS[r / PART | 0]].BOT), pick(SHOES), pick(HAIRS), pick(BAGS), 0x1a1210, pick(PAL[SEASONS[r / PART | 0]].LEG)].forEach((h, i) => pal.set([h >> 16, (h >> 8) & 255, h & 255, 255], (r * 8 + i) * 4));
   const pt = new THREE.DataTexture(pal, 8, ROWS); pt.colorSpace = THREE.SRGBColorSpace; pt.needsUpdate = true;
   return (shared = { G, uni: { uBody: { value: t }, uPal: { value: pt } }, nv });
 }
@@ -97,7 +110,7 @@ export function createPeopleMeshes(counts) {
   });
   const floor = shade(Math.max(total, 1)); floor.frustumCulled = false; floor.count = 0; floor.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(floor);
   return {
-    group, all, rows: ROWS,
+    group, all,
     begin() { for (const m of all) m.count = 0; floor.count = 0; },
     put(kind, lod, m4, phase, row, walk) { const m = by[kind][lod], i = m.count++; m.setMatrixAt(i, m4); m.geometry.attributes.aP.setXYZ(i, phase, row, walk ? 1 : 0); if (lod < 2) floor.setMatrixAt(floor.count++, m4); },
     end() { for (const m of [...all, floor]) { m.visible = m.count > 0; for (const [a, n] of [[m.instanceMatrix, 16], [m.geometry.attributes.aP, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * n); a.needsUpdate = true; } } },

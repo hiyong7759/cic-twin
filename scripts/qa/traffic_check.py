@@ -25,6 +25,12 @@ with sync_playwright() as p:
     pg.wait_for_timeout(2000)   # 화면 밖 차도 재려고 시야 없이 한 번 담는다. 숨겨진(거리 LOD, 크기 0) 인스턴스는 제외하고 측정
     pos = pg.evaluate("""()=>{const {cars,people,camera}=window.__v; cars.update(0,camera.position); people.update(0,camera.position); const f=(m,n)=>{const a=m.instanceMatrix.array,o=[];for(let i=0;i<n;i++){if(Math.abs(a[i*16])+Math.abs(a[i*16+2])+Math.abs(a[i*16+5])<1e-6)continue;o.push([a[i*16+12],a[i*16+14]]);}return o};
       return {cars:cars.meshes.flatMap(m=>f(m,m.count)), people:people.meshes.flatMap(m=>f(m,m.count))}}""")
+    # 90초 흘린 뒤 서로 겹친 차·사람, 오래 막힌 차를 센다. 시각을 옮기면 사람 수가 달라지는지도 본다
+    flow = pg.evaluate("""()=>{const {cars,people,camera}=window.__v,c=camera.position; for(let i=0;i<900;i++){cars.update(.1,c);people.update(.1,c)}
+      const C=cars.list.filter(c=>!c.off&&!c.far), W=people.list.filter(p=>p.seen), ax=(c)=>[-1,0,1].map(k=>[c.X+k*Math.cos(c.yaw)*(c.L/2-.9),c.Z-k*Math.sin(c.yaw)*(c.L/2-.9)]), A=C.map(ax);
+      let hit=0; for(let i=0;i<C.length;i++)for(let j=0;j<i;j++)if((C[i].X-C[j].X)**2+(C[i].Z-C[j].Z)**2<150&&A[i].some(u=>A[j].some(v=>Math.hypot(u[0]-v[0],u[1]-v[1])<1.7)))hit++;
+      const n=(h)=>{window.__v.setSun(h);people.update(0,c);return people.list.filter(p=>!p.off).length};
+      return {cars:C.length,hit,jam:cars.list.filter(c=>!c.off&&c.still>75&&!c.seen).length,noon:n(12),night:n(3)}}""")
     b.close()
 def cls(x, z):
     c = at(x, z)
@@ -40,3 +46,7 @@ for k, v in pos.items():
     c = [cls(x, z) for x, z in v]
     print(k, "조각 바닥 그림 밖 개체", c.count("out")); c = [t for t in c if t != "out"]
     print(k, {t: round(c.count(t) / len(c) * 100) for t in ("asphalt", "sidewalk", "other")}, "%")
+print("90초 뒤", flow)
+if flow["hit"] > flow["cars"] * .02: sys.exit(f"실패: 겹친 차 {flow['hit']}쌍 / {flow['cars']}대")
+if flow["jam"] > 5: sys.exit(f"실패: 오래 막힌 차 {flow['jam']}대")
+if not flow["night"] < flow["noon"]: sys.exit("실패: 새벽에 사람이 줄지 않음")

@@ -8,7 +8,8 @@ import { createPost } from "./post.js";
 import { createStreetLight } from "./streetlight.js";
 import { createSigns } from "./signs.js";
 import { OrbitControls } from "./vendor/jsm/OrbitControls.js";
-import { makeCars, makePeople } from "./traffic.js";
+import { makeCars } from "./traffic.js";
+import { makePeople } from "./walkers.js";
 import { createFloorGuide } from "./floorguide.js";
 import { makeForest, seasonOfMonth } from "./trees.js";
 import { initEnv } from "./env.js";
@@ -81,7 +82,7 @@ const lamps = createStreetLight(renderer);
 const trees = forest.group;
 $("season").value = seasonOfMonth(new Date().getMonth() + 1);
 forest.setSeason($("season").value);
-$("season").onchange = (e) => forest.setSeason(e.target.value);
+$("season").onchange = (e) => { forest.setSeason(e.target.value); if (people) { disposeTraffic([people]); people = makeWalkers(); people.group.visible = $("tPpl").checked; window.__v && (window.__v.people = people); } };      // 옷차림도 계절에 맞춰 다시 뽑는다
 // 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 1.5초 — 늦으면 반영 없이 연다)
 const onsite = createOnsite();
 await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 1500))]);
@@ -102,22 +103,23 @@ renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - 
 
 // ---------- 차량 · 보행자 ----------
 // 도로·보도 경로는 조각에 들어 있다. 첫 화면 때 불러온 조각들의 경로로 한 번 만든다 (② 에서 조각이 많아지면 가까운 조각 것만 쓰도록 바꿀 곳)
-let cars = null, people = null, trafficAt = null;
+let cars = null, people = null, trafficAt = null, makeWalkers = null;
 const carView = new THREE.Frustum(), carM = new THREE.Matrix4();      // 화면에 드는 차·사람만 그리려고 매 프레임 다시 잡는 시야
 const TRAFFIC_R = 2500, TRAFFIC_MOVE = 1200;       // 주시점에서 이 안의 조각 도로로 만들고, 주시점이 이만큼 움직이면 다시 만든다
-function disposeTraffic() {
+function disposeTraffic(list = [cars, people]) {
   // 형상·재질에 더해 InstancedMesh 의 개체별 위치·색 버퍼도 풀어야 다시 만들 때마다 그래픽 메모리가 쌓이지 않는다
-  for (const t of [cars, people]) if (t) { scene.remove(t.group); t.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.isInstancedMesh && o.dispose(); }); }
+  for (const t of list) if (t) { scene.remove(t.group); t.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.isInstancedMesh && o.dispose(); }); }
 }
 function startTraffic() {
   const c = controls.target;
   const got = tiles.all.filter((T) => T.data === 2 && Math.hypot(Math.max(T.x0 - c.x, 0, c.x - T.x1), Math.max(T.z0 - c.z, 0, c.z - T.z1)) < TRAFFIC_R);
   const roads = got.flatMap((T) => [...T.roads, ...T.roadsL]), walks = got.flatMap((T) => [...T.walks, ...T.walksL]);
   if (!roads.length) return;                       // 아직 그 근처 조각이 안 불러와졌으면 다음 기회에 (trafficAt 을 안 바꿈)
-  const nc = makeCars(scene, roads, minH, 1800, roadSheet.ground);
+  const nc = makeCars(scene, roads, minH, LITE ? 1400 : 1800, roadSheet.ground, roadSheet);
   if (!nc) return;                                 // 30m 넘는 길이 아직 없으면 다음 기회에
   disposeTraffic();
-  cars = nc; people = makePeople(scene, walks, minH, 1500, roadSheet.ground);
+  cars = nc; const hot = got.flatMap((T) => [...T.bg.idxs, ...T.bgL.idxs]).map((i) => B[i]?.b).filter((b) => b?.biz?.length && b.polys?.[0]?.[0]?.[0]).map((b) => ({ x: b.polys[0][0][0][0], z: -b.polys[0][0][0][1], n: b.biz.length }));      // 업장이 있는 건물 둘레에 사람이 더 많다
+  makeWalkers = () => makePeople(scene, walks, minH, LITE ? 1000 : 1500, { ground: roadSheet.ground, roads, hot, season: $("season").value, cars: nc.list }); people = makeWalkers();
   cars.group.visible = $("tCar").checked; people.group.visible = $("tPpl").checked;
   for (const t of [cars, people]) t.group.traverse((o) => o.isMesh && litByStreet(o.material, 0.7));
   lamps.bake(roads, got.flatMap((T) => [...T.bg.idxs, ...T.bgL.idxs]).flatMap((i) => (B[i]?.sg ? B[i].sg.runs.filter((r) => r.L > 5).map((r) => { const a = r.pts[0], b = r.pts[r.pts.length - 1]; return { x: (a[0] + b[0]) / 2 + r.nx * 2.5, z: -((a[1] + b[1]) / 2 + r.nn * 2.5) }; }) : [])), c);

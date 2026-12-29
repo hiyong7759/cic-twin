@@ -171,11 +171,11 @@ function carMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, shadowSide: THREE.DoubleSide }); m.userData.look = true;                       // 밤 거리 빛을 여기서 직접 받는다(look.js litByStreet 를 덧씌우지 않게)
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = "attribute vec3 aK; varying vec3 vK, vWp, vWn;\n" + sh.vertexShader.replace("#include <color_vertex>", "vColor = color; vK = aK;\n#ifdef USE_INSTANCING_COLOR\n vColor *= mix( vec3( 1. ), instanceColor, aK.x );\n#endif")
+    sh.vertexShader = "attribute vec3 aK; attribute float aBr; varying vec3 vK, vWp, vWn; varying float vBr;\n" + sh.vertexShader.replace("#include <color_vertex>", "vColor = color; vK = aK; vBr = aBr;\n#ifdef USE_INSTANCING_COLOR\n vColor *= mix( vec3( 1. ), instanceColor, aK.x );\n#endif")
       .replace("#include <project_vertex>", "#include <project_vertex>\n { mat4 M = modelMatrix;\n#ifdef USE_INSTANCING\n M = M * instanceMatrix;\n#endif\n vWp = ( M * vec4( transformed, 1. ) ).xyz; vWn = mat3( M ) * normal; }");
-    sh.fragmentShader = "varying vec3 vK, vWp, vWn;\n" + GLSL + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+    sh.fragmentShader = "varying vec3 vK, vWp, vWn; varying float vBr;\n" + GLSL + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * streetLight( vWp ) * .75;
-      if ( vK.z > .5 ) totalEmissiveRadiance += vK.z < 1.5 ? vec3( 1., .90, .72 ) * uNight * 3.4 : vK.z < 2.5 ? vec3( 1., .018, .010 ) * ( .06 + uNight * 1.5 ) : vec3( 1., .78, .42 ) * uNight * 1.1;`)
+      if ( vK.z > .5 ) totalEmissiveRadiance += vK.z < 1.5 ? vec3( 1., .90, .72 ) * uNight * 3.4 : vK.z < 2.5 ? vec3( 1., .018, .010 ) * ( .06 + uNight * 1.1 + vBr * ( .75 + uNight * 2.4 ) ) : vec3( 1., .78, .42 ) * uNight * 1.1;`)
       .replace("#include <opaque_fragment>", `{ vec3 V = normalize( vWp - cameraPosition ), N = normalize( vWn ); float c = 1. - max( dot( - V, N ), 0. ), c2 = c * c;
       vec3 r = reflCol( reflect( V, N ), .35 ); outgoingLight += r * vK.y * ( .10 + .62 * c2 * c2 * c ) * mix( 1., .5, uNight );
       outgoingLight += uSunC * vK.y * .9 * pow( max( dot( reflect( V, N ), uSunD ), 0. ), 90. ); }
@@ -187,14 +187,14 @@ function carMaterial() {
 function floorMesh(count) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
   const m = new THREE.ShaderMaterial({ uniforms: { uNight: U.uNight }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `uniform float uNight; varying vec2 p, d; void main(){ d = instanceColor.xy * .5; float far = step( .01, uNight );
+    vertexShader: `uniform float uNight; varying vec2 p, d; varying float b; void main(){ d = instanceColor.xy * .5; b = instanceColor.z; float far = step( .01, uNight );
       p = vec2( position.x < 0. ? - d.x - 1.2 - 1.6 * far : d.x + 1. + 14. * far, position.z * ( d.y + .7 + 2.6 * far ) ); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4( p.x, .02, p.y, 1. ); }`,
-    fragmentShader: `uniform float uNight; varying vec2 p, d;
+    fragmentShader: `uniform float uNight; varying vec2 p, d; varying float b;
       void main(){ vec2 q = max( abs( p ) - d + vec2( .25, .15 ), 0. ); float a = .62 * ( 1. - smoothstep( 0., .75, length( q ) ) );
         float x = p.x - d.x; vec3 c = vec3( 0. );
         if ( uNight > .01 ) { float s = .55 + .13 * max( x, 0. ), u1 = ( p.y - d.y * .62 ) / s, u2 = ( p.y + d.y * .62 ) / s, l = exp( - u1 * u1 ) + exp( - u2 * u2 );
           c = vec3( 1., .88, .68 ) * ${LITE ? ".038" : ".065"} * l * smoothstep( -.1, 1.6, x ) * pow( 1. - smoothstep( 0., 14., x ), 1.6 );
-          c += vec3( 1., .06, .03 ) * .05 * ( 1. - smoothstep( 0., 2.4, - x - 2. * d.x ) ) * step( x, - 2. * d.x + .1 ) * ( 1. - smoothstep( d.y * .7, d.y + 1., abs( p.y ) ) ); }
+          c += vec3( 1., .06, .03 ) * ( .035 + .05 * b ) * ( 1. - smoothstep( 0., 2.4, - x - 2. * d.x ) ) * step( x, - 2. * d.x + .1 ) * ( 1. - smoothstep( d.y * .7, d.y + 1., abs( p.y ) ) ); }
         gl_FragColor = vec4( c * uNight, a );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -214,23 +214,23 @@ export const NEAR = LITE ? 45 : 130, MID = LITE ? 220 : 520;      // MID 밖은 
 /** 아주 먼 모양(약 30 삼각형): 아래 차체와 위 유리·지붕 상자. h = [어깨 높이, 전체 높이], c = [유리칸 뒤 x, 앞 x] */
 function dot(L, W, h, c, top = "paint", low = "paint") { const B = builder(), x = L / 2; B.box(-x, x, .28, h[0], -W / 2, W / 2, low); B.box(c[0], c[1], h[0], h[1], -W * .42, W * .42, "glass", top); B.box(x - .02, x + .03, h[0] - .28, h[0] - .12, -W * .42, W * .42, "head"); B.box(-x - .03, -x + .02, h[0] - .28, h[0] - .12, -W * .42, W * .42, "tail"); return B.done(); }
 const DOT = { sedan: () => dot(4.6, 1.84, [.96, 1.44], [-1.5, .7]), compact: () => dot(3.5, 1.58, [.96, 1.48], [-1.5, .75]), suv: () => dot(4.6, 1.9, [1.1, 1.68], [-2.0, .8]), truck: () => dot(5.1, 1.74, [1.15, 1.94], [1.02, 2.4]), boxtruck: () => { const B = builder(); B.box(-2.55, .92, .4, 2.5, -.88, .88, "white"); B.box(1, 2.5, .3, 1.15, -.86, .86, "paint"); B.box(1.02, 2.3, 1.15, 1.94, -.76, .76, "glass", "paint"); return B.done(); }, bus: () => dot(10.9, 2.48, [1.18, 3.06], [-5.4, 5.4], "white") };
-/** 차 묶음을 만든다. counts = 차종별 대수. put(차종, 단계 0 가까움 1 멂 2 아주 멂, 행렬, 색, 바닥 판) 을 차마다 부르고 begin/end 로 감싼다 */
+/** 차 묶음을 만든다. counts = 차종별 대수. put(차종, 단계 0 가까움 1 멂 2 아주 멂, 행렬, 색, 바닥 판, 브레이크 0~1) 을 차마다 부르고 begin/end 로 감싼다 */
 export function createCarMeshes(counts) {
   const mat = carMaterial(), group = new THREE.Group(), near = {}, far = {}, dots = {}, all = [];
-  const mk = (g, n, shadow) => { const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.castShadow = shadow; m.frustumCulled = false; m.count = 0; m.visible = false; group.add(m); all.push(m); return m; };
+  const mk = (g, n, shadow) => { const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); const br = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); br.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aBr", br); m.castShadow = shadow; m.frustumCulled = false; m.count = 0; m.visible = false; group.add(m); all.push(m); return m; };
   const farN = {}; for (const [k, n] of Object.entries(counts)) if (n) { near[k] = mk(SHAPES[k].make(), n, true); farN[SHAPES[k].far] = (farN[SHAPES[k].far] || 0) + n; }
   for (const [k, n] of Object.entries(farN)) { far[k] = mk(FAR[k](), n, !LITE); dots[k] = mk(DOT[k](), n, false); }
   const total = Object.values(counts).reduce((a, b) => a + b, 0), floor = floorMesh(total); floor.frustumCulled = false; floor.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(floor);
   return {
     group, all,
     begin() { for (const m of all) m.count = 0; floor.count = 0; },
-    put(kind, lod, m4, col, ground) {
+    put(kind, lod, m4, col, ground, brake = 0) {
       const s = SHAPES[kind], m = lod === 0 ? near[kind] : (lod === 1 ? far : dots)[s.far], i = m.count++;
       m.setMatrixAt(i, m4);
-      col.toArray(m.instanceColor.array, i * 3);
-      if (ground) { const j = floor.count++; floor.setMatrixAt(j, m4); floor.instanceColor.setXYZ(j, s.L, s.W, 0); }
+      col.toArray(m.instanceColor.array, i * 3); m.geometry.attributes.aBr.setX(i, brake);
+      if (ground) { const j = floor.count++; floor.setMatrixAt(j, m4); floor.instanceColor.setXYZ(j, s.L, s.W, brake); }
     },
-    end() { for (const m of [...all, floor]) { m.visible = m.count > 0; for (const [a, n] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * n); a.needsUpdate = true; } } },
+    end() { for (const m of [...all, floor]) { m.visible = m.count > 0; for (const [a, n] of [[m.instanceMatrix, 16], [m.instanceColor, 3], [m.geometry.attributes.aBr, 1]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * n); a.needsUpdate = true; } } },
     get drawn() { return all.reduce((a, m) => a + m.count, 0); },
   };
 }

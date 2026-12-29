@@ -143,6 +143,7 @@ def hands(b):
     o = [keep(keep(b, lambda P: abs(P[:, 0]) - .645), lambda P: .70 - abs(P[:, 0]))]
     for s, sg in (("l", 1), ("r", -1)): o += [rigid(*pod((sg * .728, 1.412, -.045), (.062, .015, .037), 8, 4, .7), "hand_" + s), rigid(*pod((sg * .705, 1.408, -.002), (.036, .011, .011), 5, 3, .8), "hand_" + s)]
     return join(*o)
+def arms(b, x0): return keep(keep(b, lambda P: abs(P[:, 0]) - x0), lambda P: .66 - abs(P[:, 0]))      # 반팔 밖으로 나온 팔
 def drape(m, loose):
     """몸통 옷은 살에 붙지 않고 늘어진다: 높이마다 몸 둘레를 감싼 둥근 통보다 안쪽인 점(가슴 사이·허리·가랑이)을 통까지 밀어낸다. loose = 허리가 얼마나 곧게 떨어지는지(0~1)"""
     P, F, W = m; P, W = P.copy(), W.copy(); T = P[abs(P[:, 0]) < .21]; ys = np.arange(.95, 1.37, .035); S = [T[abs(T[:, 1] - y) < .035] for y in ys]
@@ -150,8 +151,8 @@ def drape(m, loose):
     x, y, z = P.T; A, B, C = (np.interp(y, ys, v) for v in (a, f, r)); cz = (B + C) / 2; D = (B - C) / 2; R = np.maximum(np.hypot(x, z - cz), 1e-6); u, v = abs(x) / R, abs(z - cz) / R; t = ((u / A) ** 2.4 + (v / D) ** 2.4) ** (-1 / 2.4)
     on = ss(.205, .165, abs(x)) * ss(1.40, 1.33, y); k = 1 + np.maximum(t / R - 1, 0) * on; P[:, 0] = x * k; P[:, 2] = cz + (z - cz) * k
     lo = y < .97; h = .55 * ss(.97, .78, y[lo]); s_ = ss(-.1, .1, P[lo, 0]); W[lo] = 0; W[lo, BI["thigh_l"]] = h * s_; W[lo, BI["thigh_r"]] = h * (1 - s_); W[lo, BI["pelvis"]] = 1 - h; return P, F, W
-def top(b, hem, body, arm_, fold_, neck=1.488, flare=.012, loose=.6):
-    m = keep(keep(keep(b, lambda P: P[:, 1] - hem), lambda P: .672 - abs(P[:, 0])), lambda P: neck - .30 * (P[:, 2] + .03) - P[:, 1])      # 목둘레는 앞이 낮은 비스듬한 선
+def top(b, hem, body, arm_, fold_, neck=1.488, flare=.012, loose=.6, sleeve=.672):
+    m = keep(keep(keep(b, lambda P: P[:, 1] - hem), lambda P: sleeve - abs(P[:, 0])), lambda P: neck - .30 * (P[:, 2] + .03) - P[:, 1])      # 목둘레는 앞이 낮은 비스듬한 선
     m = drape(m, loose); f = lambda P: np.where(abs(P[:, 0]) > .215, arm_, body + flare * ss(hem + .12, hem, P[:, 1])) + .010 * ss(1.455, 1.49, P[:, 1]) * (abs(P[:, 0]) < .12)
     P, F, W = puff(m, f, fold_); return P, F, W
 def legs(b, thigh, calf, hi=.90, lo=.075, fold_=0.): return puff(keep(b, lambda P: np.minimum(hi - P[:, 1], P[:, 1] - lo)), lambda P: (calf + (thigh - calf) * ss(.45, .75, P[:, 1])) * (1 - .8 * ss(hi - .09, hi, P[:, 1])), fold_)
@@ -203,6 +204,10 @@ def kinds():
     yield "coat", base(w) + [(TOP, 210, top(w, .97, .026, .026, .003, 1.50, .004, .5)), (TOP, 70, cloth(.50, .204, .250, 1.01)), (BOTTOM, 90, legs(w, .006, .010, .64)), (HAIRC, 120, lh)]
     yield "skirt", base(w) + [(TOP, 210, jacket(w, .86, .208, .214, .022, .022, .003, flare=.0, loose=.45)), (BOTTOM, 60, cloth(.53, .172, .222, .93)), (LEG, 90, legs(w, .002, .002, .66)), (HAIRC, 120, lh)]
     yield "child", base(c) + [(TOP, 210, jacket(c, .79, .220, .218, .046, .038, .005, flare=.0)), (BOTTOM, 110, legs(c, .020, .032, .86, fold_=.004)), (HAIRC, 60, short_hair(c)), (BAG, 90, backpack(.030))]
+    # 여름 차림: 반팔
+    yield "tee", base(m) + [(TOP, 180, jacket(m, .81, .203, .208, .020, .030, .003, flare=.0, sleeve=.36)), (SKIN, 70, arms(m, .33)), (BOTTOM, 120, legs(m, .018, .030, .86, fold_=.004)), (HAIRC, 60, short_hair(m))]
+    yield "dress", base(w) + [(TOP, 180, top(w, .95, .018, .024, .003, flare=.004, loose=.35, sleeve=.33)), (TOP, 60, cloth(.52, .190, .245, .99)), (SKIN, 70, arms(w, .30)), (SKIN, 80, legs(w, .0, .0, .62)), (HAIRC, 120, lh), (BAG, 70, tote())]
+    yield "kid", base(c) + [(TOP, 180, jacket(c, .80, .208, .210, .024, .032, .003, flare=.0, sleeve=.38)), (SKIN, 70, arms(c, .35)), (BOTTOM, 80, legs(c, .026, .040, .86, .50, .003)), (SKIN, 70, legs(c, .0, .0, .56)), (HAIRC, 60, short_hair(c)), (BAG, 90, backpack(.020))]
 
 # ---------- 움직임. 원본의 걷는 동작은 발이 끌리고 뒤로 처져 쓰지 않고, 보통 걸음의 관절 각도(보행 분석에서 흔히 쓰는 대략의 곡선)로 만든다 ----------
 JOINT0 = {b: np.linalg.inv(INV[names.index(b)])[:3, 3] for b in BONES}
