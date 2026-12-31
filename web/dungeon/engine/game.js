@@ -434,10 +434,10 @@ export function step(state, action, ctx) {
       leaveRun(s, ctx);
       break;
     }
-    case 'pick': {                                                      // 줍기(RFT-09): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만. 상자에서 나온 것은 결과 창에서 받으므로 거리를 보지 않는다(여는 동안 걸어 나갔을 수 있다)
+    case 'pick': {                                                      // 줍기(RFT-09): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만. 상자를 연 뒤에는 결과 창에서 골라 받으므로 거리를 보지 않는다
       const d = (s.ground || []).find((x) => x.id === a.id && (x.where || 'field') === s.mode);
       if (!ok(d, '이미 없는 보상')) break;
-      if (!ok(d.box || len(d.x - s.runner.x, d.y - s.runner.y) <= C['fld.pick_r'], '너무 멀다 — 가까이 가서 줍기')) break;
+      if (!ok((inRoom(s) && s.run.opened) || len(d.x - s.runner.x, d.y - s.runner.y) <= C['fld.pick_r'], '너무 멀다 — 가까이 가서 줍기')) break;
       if (!ok(d.kind !== 'item' || !bagFull(s, ctx), `가방이 가득 찼다(${bagCount(s)} / ${C['ger.bag_max']}) — 버리거나 합친 뒤 줍는다`)) break;
       s.ground = s.ground.filter((x) => x !== d);
       takeDrop(s, d);
@@ -509,11 +509,22 @@ export function step(state, action, ctx) {
       const it = findItem(s, a.item); if (!ok(it, '없는 물건')) break;
       it.lock = !it.lock; break;
     }
-    case 'toss': {                                                      // 버리기(GER-14): 되돌릴 수 없고 받는 것도 없다. 잠근 것·세트에 담은 것·끼운 것은 버리지 않는다. 건물 안에서도 된다
+    case 'toss': {                                                      // 버리기(GER-14): 받는 것은 없다. 마지막에 버린 묶음 하나는 되찾을 수 있다. 잠근 것·세트에 담은 것·끼운 것은 버리지 않는다. 건물 안에서도 된다
       const on = new Set(D.PARTS.flatMap((k) => s.gear[k]?.chips || [])), ids = new Set((a.ids || []).filter((id) => { const it = s.gear.bag.find((p) => p.id === id) || s.chips.find((c) => c.id === id && !on.has(id)); return it && !it.lock && !inSets(s, id); }));
       if (!ok(ids.size, '버릴 수 있는 것이 없음')) break;
+      s.tossed = { bag: s.gear.bag.filter((p) => ids.has(p.id)), chips: s.chips.filter((c) => ids.has(c.id)) };
       s.gear.bag = s.gear.bag.filter((p) => !ids.has(p.id)); s.chips = s.chips.filter((c) => !ids.has(c.id));
       note(s, 'toss', { n: ids.size });
+      break;
+    }
+    case 'untoss': {                                                    // 마지막에 버린 것 되찾기(GER-14)
+      const q = s.tossed; if (!ok(q, '되찾을 것이 없음')) break;
+      s.gear.bag.push(...q.bag); s.chips.push(...q.chips); s.tossed = null;
+      note(s, 'untoss', { n: q.bag.length + q.chips.length });
+      break;
+    }
+    case 'lockAll': {                                                   // 고른 것을 한 번에 잠그기·풀기(GER-14)
+      for (const id of a.ids || []) { const it = findItem(s, id); if (it) it.lock = !!a.on; }
       break;
     }
     case 'setSave': {                                                   // 차림 세트(GER-15): 지금 낀 부품·칩·스킬 칸을 한 벌로 기억한다. 물건은 그대로 있고 번호만 적는다
