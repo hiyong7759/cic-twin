@@ -17,7 +17,8 @@ export const bossOf = (s) => s.cb.mobs.find((m) => m.boss && !m.sealed);
 // ───────── 방(BOS-02) ─────────
 // 폭주 방보다 좁고 기둥이 구석에 있어 가운데가 넓다. 보스는 안쪽에서 기다리고 러너는 남쪽 문으로 들어온다
 export const BOSS_ROOM = { w: 30, h: 24, n: 64, pillars: [[-10, -6], [10, -6], [-10, 6], [10, 6]], pillarR: 1, gates: [[0, -12, 1, 0]], box: [0, 3.2], from: [0, -9.5], boss: [0, 2],
-  props: [['barrier', -12, -11.4, 0.9, 0, -13, -12, -11, -11], ['barrier', 12, -11.4, 0.9, 0, 11, -12, 13, -11]] };
+  props: [['barrier', -12, -11.4, 0.9, 0, -13, -12, -11, -11], ['barrier', 12, -11.4, 0.9, 0, 11, -12, 13, -11]],
+  slots: [[-15, 10, -13, 12], [13, 10, 15, 12], [-9, 11, -5, 12], [5, 11, 9, 12], [-15, -12, -13, -10], [13, -12, 15, -10]] };   // slots: 큰 설비가 막는 칸(BOS-02). 구석과 북쪽 벽에만: 옆벽까지 채우니 용광로를 피할 자리가 모자랐다(보고 피한 승률 93 → 79%)
 export const roomOf = (s) => (isBoss(s) ? BOSS_ROOM : RUSH_ROOM);
 export const bossPlan = (ctx) => (ctx.cache.bossPlan ||= roomPlan(BOSS_ROOM));
 
