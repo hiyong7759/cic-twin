@@ -36,7 +36,11 @@ export function packMove(s, ctx, m, act) {
 }
 // ── 추격 ──
 export function clawAt(s, ctx, m, ux, uy) { const P = ctx.C['rsh.claw']; begin(m, '할퀴기', 'windup', sec(ctx, P['예고 초'])); m.dx = ux; m.dy = uy; addTele(s, ctx, { kind: 'cone', x: m.x, y: m.y, dx: ux, dy: uy, r: P['반경 m'], cos: dcos(P['반각 도'] * PI / 180), t: m.timer, dmg: m.dmg, attr: m.attr, src: m.id, by: srcOf(m), act: m.act }); }
-export function pounceAt(s, ctx, m, d, ux, uy, act) { const P = ctx.C['rsh.hunter']; begin(m, act, 'windup', sec(ctx, P['웅크림 초'])); m.dx = ux; m.dy = uy; m.run = d + P['지나침 m']; lane(s, ctx, m, ux, uy, m.run); }
+// 「덮치기」는 뛰어올라 러너가 서 있던 자리에 내리꽂힌다: 곧게 달려드는 돌진·떼와 바닥 모양도 대답도 다르게(줄 옆이 아니라 원 밖). 날아가는 동안 몸에 스치는 것으로는 아프지 않다
+export const leaping = (m) => m.act === '덮치기' && m.mode === 'dash';
+export function pounceAt(s, ctx, m, d, ux, uy, act) { const P = ctx.C['rsh.hunter'];
+  if (act === '덮치기') { begin(m, act, 'windup', sec(ctx, P['웅크림 초'])); m.dx = ux; m.dy = uy; m.run = d; addTele(s, ctx, { kind: 'circle', x: s.runner.x, y: s.runner.y, r: P['내리꽂는 m'], t: m.timer + sec(ctx, P['나는 초']), dmg: m.dmg, attr: m.attr, src: m.id, by: srcOf(m), act }); return; }
+  begin(m, act, 'windup', sec(ctx, P['웅크림 초'])); m.dx = ux; m.dy = uy; m.run = d + P['지나침 m']; lane(s, ctx, m, ux, uy, m.run); }
 // ── 원거리 ──
 export function shootAt(s, ctx, m, ux, uy, act) {
   const P = ctx.C['rsh.shooter'];
@@ -86,9 +90,9 @@ export function windupTick(s, ctx, m) {
   m.mode = 'dash'; m.timer = m.run; m.hitOnce = false;
 }
 export function dashTick(s, ctx, m) {
-  const C = ctx.C, R = s.runner, st = (m.type === '무리' ? C['rsh.pack_run']['빠르기'] : C['cbt.dash_speed']) * ctx.dt, x = m.x, y = m.y;
+  const C = ctx.C, R = s.runner, leap = leaping(m), st = leap ? m.run / sec(ctx, C['rsh.hunter']['나는 초']) : (m.type === '무리' ? C['rsh.pack_run']['빠르기'] : C['cbt.dash_speed']) * ctx.dt, x = m.x, y = m.y;
   moveBody(s, ctx, m, m.dx * st, m.dy * st, m.r); m.timer -= st;
-  if (!m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
+  if (!leap && !m.hitOnce && len(R.x - m.x, R.y - m.y) < m.r + C['cbt.runner_r']) { m.hitOnce = true; hurtRunner(s, ctx, m.dmg, m.attr, srcOf(m), m); }
   if (m.timer > 0 && len(m.x - x, m.y - y) >= st * 0.3) return;
   if (m.act === '튕겨 달리기' && m.next) { [m.dx, m.dy, m.timer] = m.next; m.next = null; m.hitOnce = false; return; }
   if (m.act === '되돌아 덮치기' && m.step === 0) {                // 지나친 자리에서 몸을 돌려 한 번 더. 그 뒤에는 더 오래 지친다

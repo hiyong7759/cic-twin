@@ -7,6 +7,7 @@ import { len } from './core.js';
 import { note, sec, inTele, hitFx, skillDamage, armAttr, mobsOf } from './game.js';
 import { inRoom } from './boss.js';
 import { stagger } from './bossmoves.js';
+import { leaping } from './moves.js';
 
 const live = (s) => inRoom(s) && s.run.phase === 'fight' && !s.run.dead;
 // 지금 구르면 간발인가: 곧 터질 예고 안에 서 있거나, 달려드는 몸·날아오는 탄이 곧 닿는다
@@ -14,7 +15,7 @@ export function danger(s, ctx) {
   if (!live(s)) return false; const C = ctx.C, R = s.runner, W = C['edg.window_s'], pad = C['cbt.runner_r'];
   if (s.cb.tele.some((t) => t.t <= sec(ctx, W) && inTele(t, R.x, R.y, pad))) return true;
   const hits = (x, y, vx, vy, r) => { const v = len(vx, vy); if (v < 0.1) return len(x - R.x, y - R.y) < r + pad + 1; const p = ((R.x - x) * vx + (R.y - y) * vy) / v; return p > -r && p < v * W + r + pad && Math.abs((R.x - x) * vy - (R.y - y) * vx) / v < r + pad; };
-  if (s.cb.mobs.some((m) => m.mode === 'dash' && !m.weak && !m.sealed && hits(m.x, m.y, m.dx * C['cbt.dash_speed'], m.dy * C['cbt.dash_speed'], m.r))) return true;
+  if (s.cb.mobs.some((m) => m.mode === 'dash' && !leaping(m) && !m.weak && !m.sealed && hits(m.x, m.y, m.dx * C['cbt.dash_speed'], m.dy * C['cbt.dash_speed'], m.r))) return true;
   return s.cb.shots.some((b) => hits(b.x, b.y, b.vx, b.vy, b.r));
 }
 // 구르기를 시작한 순간에 부른다. 간발이면 느려짐·반격·과부하

@@ -160,7 +160,7 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
   if (m.mode === 'windup') return windupTick(s, ctx, m);
   if (m.mode === 'aim') {
     if (m.timer > sec(ctx, C['rsh.shooter']['굳힘 초'])) { m.dx = ux; m.dy = uy; }   // 쏘기 조금 전부터는 방향을 굳힌다 — 그때 옆으로 걸으면 빗나간다
-    if (--m.timer <= 0) { m.mode = 'chase'; m.cd = m.cdMax; for (const [x, y] of aimRays(m, ctx)) s.cb.shots.push({ x: m.x, y: m.y, vx: x * C['rsh.shot_speed'], vy: y * C['rsh.shot_speed'], r: C['cbt.shot_r'], dmg: m.dmg, attr: m.attr, t: sec(ctx, m.range * 1.5 / C['rsh.shot_speed']) }); }
+    if (--m.timer <= 0) { m.step++; if (m.act === '쏘기' && m.step < C['rsh.shooter']['연발']) m.timer = sec(ctx, C['rsh.shooter']['연발 사이 초']); else { m.mode = 'chase'; m.cd = m.cdMax; } note(s, 'fire', { id: m.id, x: m.x, y: m.y, dx: m.dx, dy: m.dy, act: m.act }); for (const [x, y] of aimRays(m, ctx)) s.cb.shots.push({ x: m.x, y: m.y, vx: x * C['rsh.shot_speed'], vy: y * C['rsh.shot_speed'], r: C['cbt.shot_r'], dmg: m.dmg, attr: m.attr, act: m.act, t: sec(ctx, m.range * 1.5 / C['rsh.shot_speed']) }); }
     return;
   }
   if (hidden) return;
@@ -181,9 +181,9 @@ export function rushMob(s, ctx, m, d, ux, uy, spd, hidden) {
     if (d < m.range && m.cd <= 0 && turn1() && !blocked(s, ctx, m.x, m.y, R.x, R.y)) return chargeAt(s, ctx, m, ux, uy, act);
     if (d > m.range) go(R.x, R.y, 1.4); else around(P['거리 m'], P['도는 배']); return;
   }
-  if (m.type === '추격') {                       // 추격: 러너가 가는 앞쪽 옆으로 돌아가다가 가까워지면 덮치고, 그대로 지나쳐 다시 돈다
+  if (m.type === '추격') {                       // 추격: 러너가 가는 앞쪽 옆으로 돌아가다가 가까워지면 덮친다
     const P = C['rsh.hunter'];
-    if (d < P['덮치는 m']) {   // 웅크리며 짧은 줄을 긋고, 그 줄로만 덮친다. 옆으로 비키면 지나가서 잠깐 지친다
+    if (d < P['덮치는 m']) {   // 웅크렸다가 뛰어올라 내리꽂히거나, 줄을 긋고 달려들었다 되돌아온다. 비키면 잠깐 지친다
       if (act === '할퀴기' && m.cd <= 0) { if (d < C['rsh.claw']['다가오는 m'] && turn1()) return clawAt(s, ctx, m, ux, uy); go(R.x, R.y, 1.2); return; }
       if (m.cd <= 0 && turn1() && !blocked(s, ctx, m.x, m.y, R.x, R.y)) return pounceAt(s, ctx, m, d, ux, uy, act);
       around(P['덮치는 m'] - 0.6, 0.8); return;
