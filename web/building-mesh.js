@@ -6,13 +6,15 @@ import { GROUP_COLOR } from "./floorguide.js";
 import { rand } from "./util.js";
 import { gableRoof } from "./roof.js";
 import { KIND, FLOOR_COL, FRONT_H, DETAIL } from "./building-tex.js";
-import { wallMaterial, roofMaterial, runsOf, addWalls } from "./facade.js";
+import { wallMaterial, roofMaterial, runsOf, addWalls, accentOf, setAccent } from "./facade.js";
+import { dongLayer } from "./dong.js";
 import { FXK } from "./fxkinds.js";
 
 /** 건물 레이어 묶음을 만든다. 장면(scene)에 건물 그룹을 올리고, 건물 목록·색칠 도구를 돌려준다.
  *  widen: 건물마다 제 중심 기준으로 옆으로만 늘리는 배율(/sim 게임 필름 SCN-06, 지도 뷰어는 1)
  *  mats: 벽·지붕 재질을 만드는 함수 묶음. 안 주면 지도의 사진 같은 재질, /sim 은 밝은 미니어처 재질(game/ui/film.js) */
 export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMaterial, roof: () => roofMaterial(), detail: () => roofMaterial(true) } }) {
+  const real = mats.wall === wallMaterial;      // 지도의 사진 같은 모습일 때만 아파트 단지 색·동 번호를 넣는다(/sim 의 벽 재질은 그 값을 모른다)
   const layer = (role) => ({ P: [], N: [], U: [], F: role === "wall" || role === "front" ? [] : null, n: 0, ranges: [], role });
   const push = (L, g, grp) => {
     L.P.push(g.attributes.position.array.subarray(grp.start * 3, (grp.start + grp.count) * 3));
@@ -60,7 +62,7 @@ export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMateri
   function* buildSteps(list) {
     const wallL = Object.fromEntries(Object.keys(KIND).map((k) => [k, layer("wall")]));
     const roofL = layer("roof"), frontL = layer("front"), detailL = layer("detail");
-    const idxs = [], made = [];
+    const idxs = [], made = [], dong = real ? dongLayer() : null;
     for (const b0 of list) {
       const b = widen === 1 ? b0 : widened(b0);
       const seq = b.seq;                // seq: 전체 순번 (색 난수 씨앗 — 조각으로 나눠도 색이 같다)
@@ -73,7 +75,7 @@ export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMateri
       // 층 줄 수: 대장 층수가 높이와 맞으면(층고 2.5~7.5m) 그대로, 아니면 용도별 보통 층고로 나눈다
       const upH = ground + b.h - split || 1, want = b.floors ? b.floors - (hasFront ? 1 : 0) : 0;
       const nF = want > 0 && upH / want > 2.5 && upH / want < 7.5 ? want : Math.max(1, Math.round(upH / K.fh)), y0 = hasFront ? split : ground;
-      const seed = Math.floor(rand(seq + 5) * 256), style = rand(seq + 21) < 0.5 ? 0 : 1, shopStyle = [0, 1, 3][Math.floor(rand(seq + 33) * 3)]; let sgRuns = null;
+      const seed = Math.floor(rand(seq + 5) * 256), style = rand(seq + 21) < 0.5 ? 0 : 1, shopStyle = [0, 1, 3][Math.floor(rand(seq + 33) * 3)]; let sgRuns = null; const pal = real && k === "apt" ? accentOf(b) : 0;
       for (const rings of b.polys) {
         const shape = new THREE.Shape(rings[0].map(([x, n]) => new THREE.Vector2(x, n)));
         for (const hole of rings.slice(1)) shape.holes.push(new THREE.Path(hole.map(([x, n]) => new THREE.Vector2(x, n))));
@@ -81,7 +83,8 @@ export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMateri
         // 아파트: 짧은 옆벽은 창 없이, 남쪽은 거실 창, 북쪽은 작은 창. 나머지 용도는 건물마다 양식 하나
         const rowOf = k === "apt" ? (q) => (q.L < Lm * 0.45 && q.L < 18 ? 2 : q.nn < 0.25 ? 0 : 1) : () => style;
         if (hasFront) addWalls(frontL, runs, bottom, split, (y) => (y - ground) / FRONT_H, () => shopStyle, "front", seed, true);
-        addWalls(WL, runs, split, ground + b.h, (y) => (y - y0) / upH * nF, rowOf, k, seed, !hasFront);
+        addWalls(WL, runs, split, ground + b.h, (y) => (y - y0) / upH * nF, rowOf, k, seed, !hasFront, real && k === "apt" ? Math.min(nF, 255) : 255, pal);
+        if (dong && k === "apt" && rings === b.polys[0]) dong.add(b, runs, Lm, ground + b.h, upH / nF);
         const g = new THREE.ShapeGeometry(shape).toNonIndexed();      // 지붕 면
         g.rotateX(-Math.PI / 2); g.translate(0, ground + b.h, 0);
         push(roofL, g, { start: 0, count: g.attributes.position.count }); g.dispose();
@@ -126,6 +129,7 @@ export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMateri
     for (const [L, mat] of [[frontL, frontMat], [detailL, detailMat]]) if (L.n) { const m = buildMesh(L, mat); group.add(m); lod.push(m); }   // 1층 전면·옥상 디테일은 가까운 조각만 그림
     for (const e of made) { const i = B.push(e) - 1; idToB.set(e.b.id, i); idxs.push(i); for (const [L, k] of e.parts) L.ranges[k].i = i; }
     pickables.push(...group.children);
+    const dm = dong?.mesh(); if (dm) { group.add(dm); lod.push(dm); }      // 동 번호: 누르기·색칠과 상관없어 고를 수 있는 목록에는 넣지 않는다
     bgroup.add(group);
     for (const i of idxs) paintBuilding(i);
     return { group, idxs, lod };
@@ -149,7 +153,7 @@ export function createBuildings({ scene, Y, widen = 1, mats = { wall: wallMateri
       L.geo.attributes.color.needsUpdate = true;
     }
   }
-  const repaintAll = () => B.forEach((o, i) => o && paintBuilding(i));
+  const repaintAll = () => (real && setAccent(!(paint.filterGroup || paint.filterFx || paint.colorMode)), B.forEach((o, i) => o && paintBuilding(i)));
   // 건물을 숨긴다 — 그 건물 꼭짓점 높이를 바닥으로 접는다(/sim 철거·철수 SCN-07). 조각이 다시 불려 오면 부르는 쪽이 다시 건다
   function hideBuilding(i) {
     const o = B[i];

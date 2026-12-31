@@ -1,6 +1,6 @@
 // 지도 위에 얹는 표시들: 시설 이름표, 시설 핀(건물에 안 붙은 시설), 충전소 "충전 2/5" 핀, 버스 정류소 핀, 달리는 버스. 왜: 건물 안내 말고도
 // "근처에 뭐가 있나"(학교·공원·충전소·정류소)와 "지금 버스가 어디 있나"를 지도에서 바로 보게 한다. 화면 표시(HTML)라 3D 장면과 따로 매 프레임 위치만 맞춘다.
-// 겹치면 하위 등급 이름표부터 숨기고, 선택한 건물의 노란 핀 옆에 겹친 표시를 쌓아 가리지 않게 한다.
+// 겹치면 하위 등급 이름표부터 숨기고 핀은 하나만 남기며(+숨은 개수), 건물에 가려진 것은 흐리게 한다. 선택한 건물의 노란 핀 옆에 겹친 표시를 쌓아 가리지 않게 한다.
 // 바뀌는 정보: index.json 의 이름표·핀, data/live.json(충전소 위치), 버스 정류소·노선(bus.js), 실시간 충전·버스(live.js·bus.js).
 // 쓰는 곳: main.js(만듦, 매 프레임 updateLabels·updatePins), live.js 의 변경 알림(repaintEv).
 import * as THREE from "three";
@@ -8,6 +8,32 @@ import { esc } from "./floorguide.js";
 import { loadBus, stopCard, startArrival, createBusPos } from "./bus.js";
 import { FXK } from "./fxkinds.js";
 import { fillPill, labelKind, iconSVG } from "./icons.js";
+
+/** 표시가 건물에 가려졌는지 잰다. 눈에서 표시까지 곧은 선이 지나는 건물의 외곽선과 지붕 높이로 따진다(3D 도형을 뒤지는 것보다 훨씬 가볍다).
+ *  한 표시는 CHECK_MS 마다 한 번만 다시 재고, 그사이에는 앞의 답을 쓴다 */
+function createHides({ tiles, B, Y }) {
+  const CELL = 60, CHECK_MS = 250; let grid = new Map(), stamp = -1; const key = (x, z) => x * 65536 + z;
+  function rebuild() {
+    grid = new Map();
+    B.forEach((o) => { if (!o) return; const b = o.b; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, n] of b.polys[0][0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, -n); z1 = Math.max(z1, -n); }
+      const q = { r: b.polys.map((p) => p[0]), top: Y(b.base) + b.h }; for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) { const k = key(x, z), l = grid.get(k); l ? l.push(q) : grid.set(k, [q]); } });
+  }
+  /** 선(눈 e → 표시 p)이 외곽선을 지나는 자리에서 지붕보다 낮으면 가려진 것 */
+  function blocked(e, p) {
+    const dx = p.x - e.x, dz = p.z - e.z, dy = p.y - e.y, L = Math.hypot(dx, dz), n = Math.ceil(L / (CELL / 3)), seen = new Set(); let last = null;
+    for (let i = 0; i <= n; i++) {
+      const k = key(Math.floor((e.x + dx * i / n) / CELL), Math.floor((e.z + dz * i / n) / CELL)); if (k === last) continue; last = k;
+      for (const q of grid.get(k) || []) { if (seen.has(q)) continue; seen.add(q); if (Math.min(e.y, p.y) > q.top) continue;
+        for (const r of q.r) for (let j = 0; j < r.length; j++) { const a = r[j], b = r[(j + 1) % r.length], ex = b[0] - a[0], ez = -b[1] + a[1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue; const ax = a[0] - e.x, az = -a[1] - e.z, t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den; if (t > .001 && t < .995 && u >= 0 && u <= 1 && e.y + dy * t < q.top) return true; } }
+    }
+    return false;
+  }
+  return { test(m, p, e) {
+    const now = performance.now(); if (now < (m.hideAt || 0)) return !!m.behind; m.hideAt = now + CHECK_MS * (.8 + .4 * Math.random());
+    const st = tiles.loaded.data; if (st !== stamp) { stamp = st; rebuild(); }
+    return blocked(e, p);
+  } };
+}
 
 /** 이름표·핀·버스 표시를 만든다(충전소 위치·버스 정류소를 받는 동안 기다림). 건물 선택·이동은 ctx.select·ctx.search.pick 으로 한다 */
 export async function createPins(ctx) {
@@ -24,10 +50,10 @@ export async function createPins(ctx) {
   for (const l of labels) { l.w = l.el.offsetWidth; l.ph = l.el.offsetHeight; }   // 숨기기 전에 크기 측정
   let showLabels = true;
   $("tLbl").onchange = (e) => { showLabels = e.target.checked; $("labels").style.display = showLabels ? "" : "none"; $("pins").style.display = showLabels ? "" : "none"; };
-  const v3 = new THREE.Vector3();
+  const v3 = new THREE.Vector3(), placed = [];                 // placed: 이번 화면에 이미 놓은 이름표·핀의 네모(px). 이름표를 먼저 놓고 핀이 남은 자리를 쓴다
+  const hides = createHides({ tiles: ctx.tiles, B, Y });
   function updateLabels() {
-    if (!showLabels) return;
-    const placed = [];
+    placed.length = 0; if (!showLabels) return;
     const order = labels.map((l) => [l, camera.position.distanceTo(l.p)]).sort((a, b) => a[0].tier - b[0].tier || a[1] - b[1]);
     for (const [l, dist] of order) {
       v3.copy(l.p).project(camera);
@@ -36,11 +62,14 @@ export async function createPins(ctx) {
         const x = (v3.x + 1) / 2 * innerWidth - l.w / 2, y = (1 - v3.y) / 2 * innerHeight - l.ph - 10;
         const r = [x - 2, y - 2, x + l.w + 2, y + l.ph + 2];
         show = !placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
-        if (show) { placed.push(r); l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; }
+        if (show) { placed.push(r); fade(l, l.p); l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; }
       }
       l.el.style.display = show ? "" : "none";
     }
   }
+
+  /** 건물 뒤에 가려진 표시는 흐리게. 왜: 벽을 뚫고 또렷하게 보이면 앞 건물에 붙은 것으로 읽힌다(사용자 2026-12-31 "네가 제시한 거 다 처리해") */
+  function fade(m, p) { const h = hides.test(m, p, camera.position); if (h !== !!m.behind) { m.behind = h; m.el.classList.toggle("behind", h); } }
 
   // ---------- 시설 핀 (건물에 안 붙은 시설만) ----------
   const pinBox = $("pinbox");
@@ -80,7 +109,7 @@ export async function createPins(ctx) {
   evm.forEach((m) => paintEvMarker(m));                      // 실시간 값이 핀보다 먼저 도착했을 수 있다
   function paintEvMarker({ z, el }) {
     const t = live.pinText(z.id);
-    el.querySelector(".tx").textContent = t ? t.text : "충전소"; el.dataset.st = t ? t.cls : "";
+    el.querySelector(".tx").textContent = t ? t.text : "충전소"; el.dataset.st = t ? t.cls : ""; const m = pins.find((q) => q.el === el); if (m) m.w = 0;      // 글자가 바뀌면 폭을 다시 잰다
   }
   // 버스 정류소 핀(기준 정보, 가까이 갔을 때만) + 정류소 상세(도착 예정은 실시간, 노선표는 기준 정보)
   const bus = await loadBus();
@@ -175,22 +204,35 @@ export async function createPins(ctx) {
       if (show) { shown++; el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`; }
       el.style.display = show ? "" : "none";
     }
+    // 겹치면 하나만 남긴다: 가려지지 않은 것, 가까운 것 먼저. 방금 보이던 핀은 조금 봐줘서 카메라를 움직일 때 깜빡이지 않게 한다. 숨은 개수는 남은 핀에 "+N" 으로 적는다
+    const on = [], sid = info.sel.on ? B[ctx.selected]?.b.id : null, zoom = ctx.paint.filterFx;
     for (const m of pins) {
-      const { z, el, p, max } = m;
+      const { z, el, p, max } = m, d = camera.position.distanceTo(p);
       pv.copy(p).project(camera);
-      const show = showLabels && (z.k !== "site" || showSites) && (ctx.paint.filterFx ? z.k === ctx.paint.filterFx : true) && pv.z < 1 && Math.abs(pv.x) < 1.05 && Math.abs(pv.y) < 1.05 && (ctx.paint.filterFx || camera.position.distanceTo(p) < (max || 1500));   // 필터를 켜면 그 종류 핀은 멀리서도 보임
-      if (show) { m.sx = (pv.x + 1) / 2 * innerWidth; m.sy = (1 - pv.y) / 2 * innerHeight; el.style.transform = `translate(${m.sx.toFixed(1)}px, ${m.sy.toFixed(1)}px) translate(-50%, -100%)`; }
-      el.style.display = show ? "" : "none";
+      const ok = showLabels && (z.k !== "site" || showSites) && (zoom ? z.k === zoom : true) && pv.z < 1 && Math.abs(pv.x) < 1.05 && Math.abs(pv.y) < 1.05 && (zoom || d < (max || 1500));   // 필터를 켜면 그 종류 핀은 멀리서도 보임
+      if (!ok) { m.vis = false; el.style.display = "none"; continue; }
+      m.sx = (pv.x + 1) / 2 * innerWidth; m.sy = (1 - pv.y) / 2 * innerHeight; fade(m, p);
+      m.rank = d * (m.vis ? 0.75 : 1) + (m.behind ? 1e4 : 0) - (sid && z.bid === sid ? 1e6 : 0); on.push(m);
     }
+    on.sort((a, b) => a.rank - b.rank); const kept = [];
+    for (const m of on) {
+      const { el } = m; if (!m.w) { el.style.display = ""; m.w = el.offsetWidth || 60; m.h = el.offsetHeight; }
+      const r = [m.sx - m.w / 2 - 2, m.sy - m.h - 11, m.sx + m.w / 2 + 2, m.sy - 7], hit = (q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1];
+      const beside = info.sel.on && nearSel(m, sid), over = beside ? null : kept.find((k) => hit(k.r));      // 고른 건물의 노란 핀 옆 표시는 아래 stackBesidePin 이 따로 쌓는다
+      m.vis = !over && (beside || !placed.some(hit)); m.more = 0; if (over) over.m.more++;
+      el.style.display = m.vis ? "" : "none";
+      if (m.vis) { if (!beside) kept.push({ r, m }); el.style.transform = `translate(${m.sx.toFixed(1)}px, ${m.sy.toFixed(1)}px) translate(-50%, -100%)`; }
+    }
+    for (const m of on) if (m.vis && m.more !== (m.said || 0)) { m.said = m.more; const tx = m.el.querySelector(".tx"); if (m.more) tx.dataset.more = `+${m.more}`; else delete tx.dataset.more; m.w = 0; }
     if (info.sel.on) stackBesidePin();
   }
   // 선택한 건물의 노란 핀과 겹치는 표시(그 건물의 충전 표시, 핀 근처의 다른 핀)는 노란 핀 오른쪽 옆으로 옮긴다.
   // 첫 칸은 노란 핀 아랫선에 맞추고 더 있으면 위로 쌓는다. 노란 핀 아래는 건물이라 내려가지 않는다 (사용자 결정 2026-11-18)
   const PIN_HALF_W = 13, PIN_GAP = 6, STACK_NEAR_X = 60, STACK_NEAR_UP = 50, STACK_NEAR_DOWN = 40;   // 노란 핀 폭 26px 의 절반, 칸 사이 여백, 근처로 보는 범위: 화면 크기 1280×800 에서 보고 정한 값(근거 없음: 설계 판단)
+  const nearSel = (m, sid) => (m.z.k === "ev" && m.z.bid === sid) || (Math.abs(m.sx - info.sel.x) < STACK_NEAR_X && m.sy > info.sel.y - STACK_NEAR_UP && m.sy < info.sel.y + STACK_NEAR_DOWN);
   function stackBesidePin() {
     const sid = B[ctx.selected]?.b.id;
-    const near = pins.filter((m) => m.el.style.display !== "none" && m.sx != null &&
-      ((m.z.k === "ev" && m.z.bid === sid) || (Math.abs(m.sx - info.sel.x) < STACK_NEAR_X && m.sy > info.sel.y - STACK_NEAR_UP && m.sy < info.sel.y + STACK_NEAR_DOWN)));
+    const near = pins.filter((m) => m.vis && nearSel(m, sid));
     near.sort((a, b) => (b.z.bid === sid) - (a.z.bid === sid) || Math.abs(a.sx - info.sel.x) - Math.abs(b.sx - info.sel.x));
     let y = info.sel.y;
     for (const m of near) {
@@ -198,5 +240,5 @@ export async function createPins(ctx) {
       y -= (m.el.offsetHeight || 20) + 3;
     }
   }
-  return { updateLabels, updatePins, showPin, repaintEv: () => { for (const m of evm) paintEvMarker(m); } };
+  return { stops: bus?.stops || [], pins, labels, updateLabels, updatePins, showPin, repaintEv: () => { for (const m of evm) paintEvMarker(m); } };
 }

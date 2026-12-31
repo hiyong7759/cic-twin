@@ -31,6 +31,13 @@ with sync_playwright() as p:
       let hit=0; for(let i=0;i<C.length;i++)for(let j=0;j<i;j++)if((C[i].X-C[j].X)**2+(C[i].Z-C[j].Z)**2<150&&A[i].some(u=>A[j].some(v=>Math.hypot(u[0]-v[0],u[1]-v[1])<1.7)))hit++;
       const n=(h)=>{window.__v.setSun(h);people.update(0,c);return people.list.filter(p=>!p.off).length};
       return {cars:C.length,hit,jam:cars.list.filter(c=>!c.off&&c.still>75&&!c.seen).length,noon:n(12),night:n(3)}}""")
+    # 시내로 내려가 3분 흘린다: 횡단보도를 건너는 사람과 정류장에 선 버스가 있는지, 건너는 사람을 달리는 차가 지나가지 않는지
+    pg.evaluate("()=>{const {camera,controls,groundAt}=__v,y=groundAt(-600,850);controls.target.set(-600,y,850);camera.position.set(-540,y+70,940);controls.update();__v.setSun(14)}")
+    pg.wait_for_function("__v.roadSheet.zebras.length>0", timeout=60000); pg.wait_for_timeout(3000)
+    walk = pg.evaluate("""()=>{const {cars,people,camera}=__v,c=camera.position,W=new Set(),D=new Set();let hit=0;
+      for(let i=0;i<1800;i++){cars.update(.1,c);people.update(.1,c);for(const o of cars.list)if(o.dwell&&!o.off)D.add(o);
+        for(const p of people.list)if(p.cx?.i===1&&p.cx.go){W.add(p);for(const o of cars.list)if(!o.off&&!o.far&&o.v>1.5){const x=p.X-o.X,z=p.Z-o.Z,f=x*Math.cos(o.yaw)-z*Math.sin(o.yaw),s=x*Math.sin(o.yaw)+z*Math.cos(o.yaw);if(Math.abs(f)<o.L/2+.3&&Math.abs(s)<1.1)hit++}}}
+      return {zebra:__v.roadSheet.zebras.length,crossed:W.size,bus:D.size,hit}}""")
     b.close()
 def cls(x, z):
     c = at(x, z)
@@ -50,3 +57,5 @@ print("90초 뒤", flow)
 if flow["hit"] > flow["cars"] * .02: sys.exit(f"실패: 겹친 차 {flow['hit']}쌍 / {flow['cars']}대")
 if flow["jam"] > 5: sys.exit(f"실패: 오래 막힌 차 {flow['jam']}대")
 if not flow["night"] < flow["noon"]: sys.exit("실패: 새벽에 사람이 줄지 않음")
+print("횡단보도·정류장", walk)
+if not walk["crossed"] or not walk["bus"] or walk["hit"]: sys.exit(f"실패: 횡단보도·정류장 {walk}")

@@ -19,6 +19,7 @@ import { createFx } from "./fx.js";
 import { createTradePanel } from "./realtrade.js";
 import { createTerrain, addOuterTerrain } from "./terrain.js";
 import { createRoadSheet } from "./roadsheet.js";
+import { createYardSheet } from "./yardsheet.js";
 import { createSky, weatherName, WX } from "./sky.js";
 import { createWeather } from "./weather.js";
 import { createOnsite } from "./onsite.js";
@@ -82,8 +83,10 @@ forest.group.traverse((o) => o.isMesh && litByStreet(o.material, 0.5, "0.62, 0.7
 const lamps = createStreetLight(renderer);
 const trees = forest.group;
 $("season").value = seasonOfMonth(new Date().getMonth() + 1);
-forest.setSeason($("season").value);
-$("season").onchange = (e) => { forest.setSeason(e.target.value); if (people) { disposeTraffic([people]); people = makeWalkers(); people.group.visible = $("tPpl").checked; window.__v && (window.__v.people = people); } };      // 옷차림도 계절에 맞춰 다시 뽑는다
+/** 계절 하나로 나무·땅·먼 산을 같이 바꾼다 */
+const setSeason = (sn) => { forest.setSeason(sn); U.uWin.value = +(sn === "winter"); };
+setSeason($("season").value);
+$("season").onchange = (e) => { setSeason(e.target.value); if (people) { disposeTraffic([people]); people = makeWalkers(); people.group.visible = $("tPpl").checked; window.__v && (window.__v.people = people); } };      // 옷차림도 계절에 맞춰 다시 뽑는다
 // 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 1.5초 — 늦으면 반영 없이 연다)
 const onsite = createOnsite();
 await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 1500))]);
@@ -93,6 +96,7 @@ const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: ()
 // ---------- 그리는 차례: 가까운 건물 → 차·사람·나무 → 땅 → 먼 산 ----------
 // 왜: 가까운 것을 먼저 그리면 그 뒤에 가려진 벽·땅의 색을 계산하지 않아도 된다. 조각은 모두 원점에 놓인 도형이라 three.js 의 기본 차례로는 멀고 가까움을 모른다.
 const roadSheet = createRoadSheet({ renderer, tiles, index, camera });
+const yardSheet = createYardSheet({ renderer, tiles, B, camera, groundY: roadSheet.groundY });
 const depthOf = new WeakMap(), sph = new THREE.Vector3();
 function sortByDepth() {
   const put = (m, base) => { const g = m.geometry; if (!g) return; g.boundingSphere || g.computeBoundingSphere(); depthOf.set(m, base + Math.max(0, sph.copy(g.boundingSphere.center).distanceTo(camera.position) - g.boundingSphere.radius)); };
@@ -116,11 +120,11 @@ function startTraffic() {
   const got = tiles.all.filter((T) => T.data === 2 && Math.hypot(Math.max(T.x0 - c.x, 0, c.x - T.x1), Math.max(T.z0 - c.z, 0, c.z - T.z1)) < TRAFFIC_R);
   const roads = got.flatMap((T) => [...T.roads, ...T.roadsL]), walks = got.flatMap((T) => [...T.walks, ...T.walksL]);
   if (!roads.length) return;                       // 아직 그 근처 조각이 안 불러와졌으면 다음 기회에 (trafficAt 을 안 바꿈)
-  const nc = makeCars(scene, roads, minH, LITE ? 1400 : 1800, roadSheet.ground, roadSheet);
+  const nc = makeCars(scene, roads, minH, LITE ? 1400 : 1800, roadSheet.ground, roadSheet, ctx.pins?.stops);
   if (!nc) return;                                 // 30m 넘는 길이 아직 없으면 다음 기회에
   disposeTraffic();
   cars = nc; const hot = got.flatMap((T) => [...T.bg.idxs, ...T.bgL.idxs]).map((i) => B[i]?.b).filter((b) => b?.biz?.length && b.polys?.[0]?.[0]?.[0]).map((b) => ({ x: b.polys[0][0][0][0], z: -b.polys[0][0][0][1], n: b.biz.length }));      // 업장이 있는 건물 둘레에 사람이 더 많다
-  makeWalkers = () => makePeople(scene, walks, minH, LITE ? 1000 : 1500, { ground: roadSheet.ground, roads, hot, season: $("season").value, cars: nc.list }); people = makeWalkers();
+  makeWalkers = () => makePeople(scene, walks, minH, LITE ? 1000 : 1500, { ground: roadSheet.ground, roads, hot, season: $("season").value, cars: nc.list, sheet: roadSheet }); people = makeWalkers();
   cars.group.visible = $("tCar").checked; people.group.visible = $("tPpl").checked;
   for (const t of [cars, people]) t.group.traverse((o) => o.isMesh && litByStreet(o.material, 0.7));
   lamps.bake(roads, got.flatMap((T) => [...T.bg.idxs, ...T.bgL.idxs]).flatMap((i) => (B[i]?.sg ? B[i].sg.runs.filter((r) => r.L > 5).map((r) => { const a = r.pts[0], b = r.pts[r.pts.length - 1]; return { x: (a[0] + b[0]) / 2 + r.nx * 2.5, z: -((a[1] + b[1]) / 2 + r.nn * 2.5) }; }) : [])), c);
@@ -245,7 +249,7 @@ renderer.setAnimationLoop(() => {
   camera.updateMatrixWorld(); carView.setFromProjectionMatrix(carM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   cars?.update(dt, camera.position, carView); people?.update(dt, camera.position, carView);   // 첫 화면에 길 조각을 못 받았으면 아직 없다 (아래 tick 에서 다시 만든다)
   forest.update(camera.position); tiles.frame();
-  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); roadSheet.tick(controls.target); sortByDepth(); signs.tick(controls.target, bgroup.visible && !paint.filterGroup && !paint.filterFx && !paint.colorMode && camera.position.distanceTo(controls.target) < 1500); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
+  if (!ctx.exporting && (tickT += dt) > 0.2) { tickT = 0; tiles.tick(); roadSheet.tick(controls.target); yardSheet.tick(controls.target, bgroup.visible); sortByDepth(); signs.tick(controls.target, bgroup.visible && !paint.filterGroup && !paint.filterFx && !paint.colorMode && camera.position.distanceTo(controls.target) < 1500); if (!trafficAt || controls.target.distanceTo(trafficAt) > TRAFFIC_MOVE) startTraffic(); }
 
   // 그림자: 카메라 주시점 중심, 보는 거리에 맞춰 범위 조절 (가까이 볼수록 선명·저렴)
   const aim = controls.target, ext = Math.min(LITE ? 1300 : 1900, Math.max(220, camera.position.distanceTo(aim) * 1.1));

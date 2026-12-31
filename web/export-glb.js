@@ -7,7 +7,7 @@ import { exportWalls } from "./facade.js";
 /** 벽 메쉬 하나를 내보내기용 도형으로: 벽 그림의 줄(앞면·뒷면·창 없는 벽·1층)마다 면을 모아 재질 넷에 나눈다. 정점은 그대로 나눠 쓴다 */
 function splitWalls(g) {
   const row = g.attributes.aF, byRow = [[], [], [], []];
-  for (let i = 0; i < row.count; i++) byRow[row.array[i * 4]].push(i);
+  for (let i = 0; i < row.count; i++) byRow[row.array[i * 4] & 3].push(i);      // 아파트는 단지 색 번호가 함께 들어 있다(facade.js)
   const o = new THREE.BufferGeometry(); for (const k of ["position", "normal", "uv", "color"]) o.setAttribute(k, g.attributes[k]);
   const ix = new Uint32Array(row.count); let at = 0;
   byRow.forEach((l, r) => { if (!l.length) return; ix.set(l, at); o.addGroup(at, l.length, r); at += l.length; });
