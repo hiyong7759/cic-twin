@@ -4,6 +4,7 @@
 // 꽃색으로 바꿔 표현하므로 모양·삼각형 수가 그대로여서 그리기 부담이 늘지 않는다.
 // 바뀌는 정보: 조각 파일의 나무 목록(tbuf), 사용자가 고른 계절. 쓰는 곳: main.js(만듦·계절), tiles.js(조각 더하기·내리기).
 import * as THREE from "three";
+import { LITE } from "./look.js";
 import { mergeGeometries, mergeVertices } from "./vendor/jsm/utils/BufferGeometryUtils.js";
 
 /** 나무 번호 하나에서 항상 같은 0~1 값을 얻는다(조각으로 나눠 불러와도 같은 모양이 되게) */
@@ -67,8 +68,52 @@ const ring = (n, R, y, r, amp, seed, off = 0) => Array.from({ length: n }, (_, i
   const a = off + (i / n) * Math.PI * 2; return lump([Math.cos(a) * R, y + Math.sin(i * 2.3) * 0.4, Math.sin(a) * R], r, amp, seed + i);
 });
 
-/** 낙엽수의 겨울 색: 잎이 진 가지 색에 가까운 회갈색 */
-const WINTER_BARE = 0x6a5a48;
+/** 낙엽수의 겨울 색: 잎이 진 가지의 회갈색 */
+const WINTER_BARE = 0x746a5c;
+/** 겨울에 잎이 지고 가지만 남는 수종과 굵은 가지 수. 왜: 12월에 잎이 가득하면 계절이 틀려 보인다(사용자 2026-12-31 "네가 제시한 거 다 처리해").
+ *  회양목·철쭉·소나무·침엽수는 겨울에도 잎이 남아 빠진다 */
+const BARE = { zelkova: 7, cherry: 6, ipap: 6, ginkgo: 9, oak: 6, forsythia: 9, oakF: 5 };
+/** 가지만 남은 겨울 모양. 수관(box)과 같은 크기를 가지로 채운다: 줄기에서 굵은 가지 → 잔가지 → 끝가지. 가지는 세모 기둥·납작한 조각이라 잎 모양과 면 수가 비슷하다.
+ *  fine 이 거짓이면(산림) 끝가지를 줄이고, 휴대폰은 다시 절반으로 줄인다 */
+function bareGeo(box, limbs, seed, fine) {
+  const c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5), P = [], C = [], UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0);
+  let k = seed; const rnd = () => hash(++k * 1.37);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+  /** p → q 로 가는 가지. n = 면 수(2 면 납작한 조각), t = 끝으로 갈수록 밝아지는 정도 */
+  const stick = (p, q, r0, r1, n, t0, t1) => {
+    d.subVectors(q, p).normalize(); a.crossVectors(d, Math.abs(d.y) > 0.95 ? SIDE : UP).normalize(); b.crossVectors(d, a);
+    const at = (o, r, i) => { const w = (i / n) * Math.PI * 2; return [o.x + (a.x * Math.cos(w) + b.x * Math.sin(w)) * r, o.y + (a.y * Math.cos(w) + b.y * Math.sin(w)) * r, o.z + (a.z * Math.cos(w) + b.z * Math.sin(w)) * r]; };
+    for (let i = 0; i < n; i++) {
+      P.push(...at(p, r0, i), ...at(p, r0, i + 1), ...at(q, r1, i + 1)); C.push(t0, t0, t0, t0, t0, t0, t1, t1, t1);
+      if (n > 2) { P.push(...at(p, r0, i), ...at(q, r1, i + 1), ...at(q, r1, i)); C.push(t0, t0, t0, t1, t1, t1, t1, t1, t1); }      // 끝가지는 뾰족한 세모 한 장
+    }
+  };
+  const low = box.min.y, bush = low < 0.6, foot = bush ? 0 : low - h.y * 0.35;
+  for (let i = 0; i < limbs; i++) {
+    const w = (i + rnd() * 0.6) / limbs * Math.PI * 2, top = i === 0, ph = top ? 1.35 : 0.15 + rnd() * 0.75;                     // ph = 위로 들린 각
+    const s = new THREE.Vector3(0, bush ? 0 : foot + (h.x < h.y ? (i / limbs) * h.y * 1.5 : rnd() * h.y * 0.5), 0);
+    const e = new THREE.Vector3(c.x + Math.cos(w) * Math.cos(ph) * h.x * 0.62, c.y + Math.sin(ph) * h.y * 0.6, c.z + Math.sin(w) * Math.cos(ph) * h.z * 0.62);
+    if (e.y < s.y + 0.3) e.y = s.y + 0.3 + rnd() * h.y * 0.4;
+    const th = bush ? 0.035 : 0.05 + h.x * 0.022; stick(s, e, th * 1.7, th, 3, 0.55, 0.75);
+    for (let j = 0; j < (fine ? 5 : 3); j++) {
+      const p1 = s.clone().lerp(e, 0.45 + 0.55 * (j + 1) / (fine ? 5 : 3)), v = w + (rnd() - 0.5) * 2.6, u = 0.1 + rnd() * 1.1, l = 0.4 + rnd() * 0.24;
+      const q1 = new THREE.Vector3(p1.x + Math.cos(v) * Math.cos(u) * h.x * l, p1.y + Math.sin(u) * h.y * l, p1.z + Math.sin(v) * Math.cos(u) * h.z * l);
+      stick(p1, q1, th * 0.7, th * 0.3, 3, 0.75, 0.95);
+      for (let m = 0; m < (fine ? (LITE ? 4 : 8) : LITE ? 2 : 4); m++) {
+        const p2 = p1.clone().lerp(q1, 0.35 + 0.65 * rnd()), v2 = v + (rnd() - 0.5) * 2.4, u2 = 0.2 + rnd(), l2 = 0.24 + rnd() * 0.24;
+        stick(p2, new THREE.Vector3(p2.x + Math.cos(v2) * Math.cos(u2) * h.x * l2, p2.y + Math.sin(u2) * h.y * l2, p2.z + Math.sin(v2) * Math.cos(u2) * h.z * l2), th * 0.36, th * 0.06, 2, 0.95, 1.15);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
+  return g;
+}
+/** 겨울의 먼 나무 재질: 잎 덩어리를 점점이 비워 가지 사이로 뒤가 비치는 것처럼 보인다. 멀어서 가지 하나가 화면 점보다 가늘 때만 쓴다 */
+function hazeMat() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n if ( fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ) > .5 ) discard;"); };
+  m.customProgramCacheKey = () => "haze"; return m;
+}
 
 /**
  * 수종 정의. geo: 수관 형상(m, 지면 y 0), wood: 줄기·가지 형상,
@@ -101,10 +146,10 @@ export const SPECIES = {
     wood: null, col: { spring: 0x5f8f42, summer: 0x4f7f3a, autumn: 0x6a6a34, winter: 0x55583c } },
   azalea: { label: "철쭉", shadow: false, autumnSpread: 0.02,
     geo: () => crown([lump([0, 0.6, 0], [1.0, 0.65, 1.0], 0.25, 50), lump([1.3, 0.5, 0.3], [0.8, 0.55, 0.8], 0.25, 51), lump([-1.2, 0.5, -0.2], [0.85, 0.55, 0.85], 0.25, 52)], 0.5),
-    wood: null, col: { spring: 0x4a7436, summer: 0x4a7436, autumn: 0x8a3a2a, winter: 0x55583c }, bloom: { spring: [0xd8327a, 0.75] } },
+    wood: null, col: { spring: 0x4a7436, summer: 0x4a7436, autumn: 0x8a3a2a, winter: 0x5a4638 }, bloom: { spring: [0xd8327a, 0.75] } },
   forsythia: { label: "개나리", shadow: false,
     geo: () => crown([lump([0, 0.9, 0], [1.4, 0.9, 1.2], 0.3, 60), lump([1.4, 0.6, 0.2], [1.0, 0.6, 0.9], 0.3, 61), lump([-1.3, 0.65, -0.1], [1.0, 0.65, 0.9], 0.3, 62)], 0.5),
-    wood: null, col: { spring: 0x5a8a40, summer: 0x5a8a40, autumn: 0x7a7a34, winter: 0x55583c }, bloom: { spring: [0xf3c71c, 0.85] } },
+    wood: null, col: { spring: 0x5a8a40, summer: 0x5a8a40, autumn: 0x7a7a34, winter: WINTER_BARE }, bloom: { spring: [0xf3c71c, 0.85] } },
   // 산림: 수가 6만 그루 넘어 덩어리 3개 이하의 가벼운 판(detail 0)
   oakF: { label: "산림 활엽수", shadow: false, trunkCol: 0x56463a, autumnSpread: 0.1,
     geo: () => crown([lump([0, 8.2, 0], [3.0, 2.6, 3.0], 0.22, 70, 0), lump([1.4, 7.4, 0.6], [2.0, 1.8, 2.0], 0.25, 71, 0), lump([-1.2, 7.6, -0.8], [2.0, 1.8, 2.0], 0.25, 72, 0)]),
@@ -171,9 +216,10 @@ export function makeForest(scene, Y) {
   const kitOf = (k) => kits[k] || (kits[k] = (() => {
     const S = SPECIES[k], hiGeo = S.geo();
     hiGeo.computeBoundingBox(); const sz = hiGeo.boundingBox.getSize(new THREE.Vector3());
-    return { hiGeo, rad: (sz.x + sz.z) / 4, woodGeo: S.wood && S.wood(), loGeo: lodGeo(hiGeo, S.conifer, false), farGeo: lodGeo(hiGeo, S.conifer, true), bloom: {},
+    return { hiGeo, rad: (sz.x + sz.z) / 4, woodGeo: S.wood && S.wood(), loGeo: lodGeo(hiGeo, S.conifer, false), farGeo: lodGeo(hiGeo, S.conifer, true), bloom: {}, bare: null,
       mat: new THREE.MeshLambertMaterial({ vertexColors: true }), tmat: new THREE.MeshLambertMaterial({ color: S.trunkCol || 0x5e4a3a }) };
   })());
+  const haze = hazeMat();
   const KMIN = 0.55, KMAX = 1.7;                      // 사진의 수관 반지름에 맞춰 늘이고 줄이는 가로 배율 범위. 근거 없음: 모양이 깨지지 않는 선에서 정함 (2026-11-25)
   const tiles = new Map();                            // 조각 id → { meshes: [{ mesh, ids, k, lod }], keys: [구역 키], n }
   const chunks = new Map();                           // 구역 키 → { c: Vector3, hi: [], lo: [], far: [] }
@@ -249,10 +295,11 @@ export function makeForest(scene, Y) {
   const col = new THREE.Color(), base = new THREE.Color(), hsl = {};
   function applySeason(meshes, sn) {
     for (const { mesh, ids, k, lod } of meshes) {
-      const S = SPECIES[k], bl = S.bloom?.[sn], kit = kitOf(k);
+      const S = SPECIES[k], bl = S.bloom?.[sn], kit = kitOf(k), bare = sn === "winter" && BARE[k];
       // 꽃 핀 철의 가까운 수관은 정점 색이 이미 잎+꽃색이라 인스턴스 색은 밝기만 흔든다
       const bloomHi = lod === "hi" && bl;
-      if (lod === "hi") mesh.geometry = bl ? (kit.bloom[sn] || (kit.bloom[sn] = bloomGeo(kit.hiGeo, S.col[sn], bl))) : kit.hiGeo;
+      if (lod === "hi") mesh.geometry = bl ? (kit.bloom[sn] || (kit.bloom[sn] = bloomGeo(kit.hiGeo, S.col[sn], bl))) : bare ? (kit.bare ??= bareGeo(kit.hiGeo.boundingBox, bare, k.length * 97 + k.charCodeAt(0), k !== "oakF")) : kit.hiGeo;
+      else mesh.material = bare ? haze : kit.mat;
       base.set(S.col[sn]);
       if (bl && !bloomHi) base.lerp(col.set(bl[0]), bl[1] * 0.8);            // 먼 모양은 잎·꽃을 섞은 한 가지 색
       base.getHSL(hsl);
@@ -267,7 +314,7 @@ export function makeForest(scene, Y) {
     }
   }
   function setSeason(sn) { season = sn; for (const rec of tiles.values()) applySeason(rec.meshes, sn); }
-  return { group, addTile, removeTile, setSeason, update, get count() { return total; }, get nearCount() { return nearCount; } };
+  return { group, haze, addTile, removeTile, setSeason, update, get count() { return total; }, get nearCount() { return nearCount; } };
 }
 
 /** 월(1~12)을 계절로: 처음 열 때 지금 달에 맞는 계절을 고르려고 */

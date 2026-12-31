@@ -1,4 +1,4 @@
-// 보행자: 보도를 걷고, 서로 비켜 가고, 차도 앞에서 돌아서고, 업장이 많은 곳과 낮에 더 많다. 모양은 people.js.
+// 보행자: 보도를 걷고, 서로 비켜 가고, 차도 앞에서 돌아서거나 횡단보도로 건너고, 업장이 많은 곳과 낮에 더 많다. 모양은 people.js.
 // 사람 수·시간대 비율·옷차림은 임의 값이고 실제 유동인구 자료가 아니다. 걷는 길은 조각의 walks(보도 둘레 선), 업장이 많은 곳은 건물의 업장 수(biz).
 // 바뀌는 정보: 시각(look.js uHour)에 따라 나와 있는 사람 수, 계절(화면의 계절 선택)에 따라 옷차림.
 import * as THREE from "three";
@@ -38,7 +38,7 @@ function stretches(paths, roads) {
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), P = new THREE.Vector3(), Dv = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 /** opt = {ground(x, z) 땅 높이, roads 조각의 도로, hot [{x, z, n 업장 수}], season, cars 차 목록(건널목에서 살핀다)} */
-export function makePeople(scene, walksData, minH, count, { ground = null, roads = [], hot = [], season = "autumn", cars = [] } = {}) {
+export function makePeople(scene, walksData, minH, count, { ground = null, roads = [], hot = [], season = "autumn", cars = [], sheet = null } = {}) {
   const paths = walksData.map((w) => makePath(w, minH)), runs = stretches(paths, roads), wear = WEAR[season] || WEAR.autumn;
   // 자리마다 가중치: 기본 + 둘레 업장 수
   const hg = new Map(); for (const h of hot) { const k = Math.floor(h.x / HOT) * 65536 + Math.floor(h.z / HOT); hg.set(k, (hg.get(k) || 0) + h.n); }
@@ -55,8 +55,31 @@ export function makePeople(scene, walksData, minH, count, { ground = null, roads
     p.w = p.dir * p.home; p.face = rand() * 6.28; p.v = p.child ? p.v0 * .85 : p.v0; people.push(p);
     if (group) { const c = dress({ r, path: p.path, seg: 0, ph: rand(), still, wait: 0, sway: .15, yaw: 0, rank: p.rank, mate: p, ds: rand() * .3 - .15, look: -1 }, rand() < .4); if (still) p.look = 1; if (c.child) p.v *= .85; p.home = .68; p.w = p.dir * .68; people.push(c); }      // 둘이 나란히: 같이 걷거나 마주 보고 서 있다
   }
+  // ---------- 횡단보도: 보도를 걷다가 횡단보도 끝을 지나면 가끔 건너편 보도로 건너간다 ----------
+  const ZC = 8, zg = new Map(), links = new Map(); let zebraV = -1;      // zg: 걷는 구간의 점 격자, links: 구간 → 닿은 횡단보도 [{ s, cr, side }]
+  for (const r of runs) { const n0 = r.xz.length / 2, i0 = Math.round(r.a / STEP); for (let i = 0; i < r.n; i++) { const k = ((i0 + i) % n0) * 2, q = Math.floor(r.xz[k] / ZC) * 65536 + Math.floor(r.xz[k + 1] / ZC), l = zg.get(q), v = [r, r.a + i * STEP, r.xz[k], r.xz[k + 1]]; l ? l.push(v) : zg.set(q, [v]); } }
+  /** 횡단보도 끝에서 가장 가까운 보도 자리(8m 안) */
+  const nearRun = ([x, z]) => { let best = 8, o = null; const X = Math.floor(x / ZC), Z = Math.floor(z / ZC); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of zg.get((X + a) * 65536 + Z + b) || []) { const d = Math.hypot(v[2] - x, v[3] - z); if (d < best) { best = d; o = v; } } return o; };
+  function link() {
+    zebraV = sheet.zebraV; links.clear();
+    for (const c of sheet.zebras) { c.ends = [nearRun(c.A), nearRun(c.B)]; if (!c.ends[0] || !c.ends[1]) continue; c.ends.forEach((v, side) => { const l = links.get(v[0]), o = { s: v[1], cr: c, side }; l ? l.push(o) : links.set(v[0], [o]); }); }
+  }
+  /** 지금 건너기 시작해도 되는가: 횡단보도로 다가오거나 교차로 안에서 이쪽으로 도는 차가 없어야 한다. 멈춰 있는 차는 괜찮다 */
+  function calm(c) { return !cars.some((o) => { if (o.off || o.far) return false; const d = Math.hypot(o.X - c.x, o.Z - c.z); return d < o.L / 2 + 3 || (o.go ? d < 30 : o.v > .6 && d < 11 + o.v * 2.4); }); }
+  /** 건너기 시작: 지금 자리 → 횡단보도 이쪽 끝 → 저쪽 끝 → 건너편 보도 */
+  function depart(p, l) {
+    const c = l.cr, a = l.side ? c.B : c.A, b = l.side ? c.A : c.B, to = c.ends[1 - l.side], j = (rand() - .5) * 1.8, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ox = -dz / L * j, oz = dx / L * j;      // j = 폭 3m 안에서 비낀 자리
+    p.cx = { c, to, pts: [[p.X, p.Z], [a[0] + ox, a[1] + oz], [b[0] + ox, b[1] + oz], [to[2], to[3]]], i: 0, d: 0, wait: 0 };
+  }
+  function cross(p, dt) {
+    const x = p.cx; p.step = 0;
+    if (x.i === 1 && !x.go) { if ((x.c.hold > 0 && x.c.left > 6) || calm(x.c)) { x.go = true; } else { x.wait += dt; p.ph = (p.ph + dt * p.sway) % 1; if (x.wait > 45) { p.cx = null; p.seen = false; } return; } }      // 오래 못 건너면 그냥 가던 길로
+    const a = x.pts[x.i], b = x.pts[x.i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), v = p.v * (x.i === 1 ? 1.12 : 1), m = Math.min(v * dt, l - x.d);
+    if (x.i === 1) { x.c.hold = .7; x.c.left = Math.max(x.c.left || 0, l - x.d); } x.d += v * dt; p.step = m; p.ph = (p.ph + m / (STRIDE * p.k)) % 1;
+    if (x.d >= l) { x.i++; x.d = 0; if (x.i === 2) x.c.rest = 14; if (x.i > 2) { const [r, s] = x.to, R = 40 + rand() * 120; Object.assign(p, { r, path: paths[r.pi], s, seg: 0, w: 0, dir: rand() < .5 ? 1 : -1, lo: r.loop ? s - R : Math.max(r.a + .5, s - R), hi: r.loop ? s + R : Math.min(r.a + (r.n - 1) * STEP - .5, s + R), cx: null, tired: 25 }); } }
+  }
   const mesh = createPeopleMeshes(counts), { group } = mesh; scene.add(group);
-  const ball = new THREE.Sphere(new THREE.Vector3(), 2), FAR2 = 600 * 600, FLOOR2 = P_MID * P_MID;
+  const ball = new THREE.Sphere(new THREE.Vector3(), 2), FAR2 = 600 * 600, FLOOR2 = P_MID * P_MID, ZR2 = 230 * 230;      // ZR = 횡단보도 자리를 재 둔 범위(도로판, roadsheet.js)
   let frame = 0, hourAt = -9; const near = new Map();
   /** 시각에 맞춰 나와 있는 사람을 바꾼다. 보이는 사람은 눈앞에서 없애지 않는다(시각을 크게 옮겼을 때만 한꺼번에) */
   function setHour() {
@@ -67,7 +90,8 @@ export function makePeople(scene, walksData, minH, count, { ground = null, roads
   /** 건널목 앞: 가까이 오는 차가 있으면 기다린다 */
   function clear(p, c) { sample(p.path, ((c[0] + c[1]) / 2 % p.path.len + p.path.len) % p.path.len, 0, P, Dv); return !cars.some((o) => !o.off && !o.far && (o.X - P.x) ** 2 + (o.Z - P.z) ** 2 < (o.v > 1 ? 22 : 5) ** 2); }
   function walk(p, dt) {
-    if (p.mate) { const m = p.mate; p.dir = m.dir; p.s = m.s + (m.still ? .8 : p.ds); p.w = m.still ? m.w : m.w - m.dir * .62; p.wait = m.wait; if (!m.still && !(m.wait > 0)) p.ph = (p.ph + (m.step || 0) / (STRIDE * p.k)) % 1; else p.ph = (p.ph + dt * p.sway) % 1; return; }
+    if (p.mate) { const m = p.mate; p.r = m.r; p.path = m.path; p.dir = m.dir; p.s = m.s + (m.still ? .8 : p.ds); p.w = m.still ? m.w : m.w - m.dir * .62; p.wait = m.wait; if (!m.still && !(m.wait > 0)) p.ph = (p.ph + (m.step || 0) / (STRIDE * p.k)) % 1; else p.ph = (p.ph + dt * p.sway) % 1; return; }
+    if (p.cx) return cross(p, dt);
     if (p.still) { p.ph = (p.ph + dt * p.sway) % 1; return; }
     if (p.wait > 0) { p.wait -= dt; p.step = 0; p.ph = (p.ph + dt * p.sway) % 1; if (p.wait > 0) return; if (p.turn) { p.turn = false; p.dir = -p.dir; } }
     let v = p.v, push = 0; const L = p.near && near.get(p.path);
@@ -76,11 +100,13 @@ export function makePeople(scene, walksData, minH, count, { ground = null, roads
     const m = v * dt, next = p.s + m * p.dir;
     if (next > p.hi || next < p.lo) { p.wait = 1.5 + rand() * 5; p.turn = true; return; }
     if (p.r.cross.length && !p.child) for (const c of p.r.cross) { const e = p.dir > 0 ? c[0] : c[1]; if ((p.s - e) * p.dir <= 0 && (next - e) * p.dir > 0 && !clear(p, c)) { p.wait = .8; p.step = 0; return; } }
+    if (p.tired > 0) p.tired -= dt; else if (p.close0 && links.size) for (const l of links.get(p.r) || []) { let e = l.s; if (p.r.loop) e += Math.round((p.s - e) / p.path.len) * p.path.len; if ((p.s - e) * p.dir <= 0 && (next - e) * p.dir > 0) { p.tired = 12; if (!(l.cr.rest > 0) && rand() < .6) { depart(p, l); return; } } }
     p.s = next; p.step = m; p.ph = (p.ph + m / (STRIDE * p.k)) % 1;      // 나아간 거리만큼 걸음이 돌아 발이 미끄러지지 않는다
   }
   /** view = 카메라 시야(THREE.Frustum). 주면 화면 밖 사람은 담지 않는다(움직임은 계속된다) */
   function update(dt, cam, view) {
-    if (!group.visible) return;
+    if (!group.visible) { if (sheet) for (const c of sheet.zebras) c.hold = 0; return; }
+    if (sheet) { if (zebraV !== sheet.zebraV) link(); for (const c of sheet.zebras) { c.hold = Math.max(0, c.hold - dt); c.rest = Math.max(0, c.rest - dt); c.left = 0; } }
     if (frame++ % 20 === 0 || Math.abs(U.uHour.value - hourAt) > .3) setHour();
     near.clear(); for (const p of people) if (p.near && !p.off) { const l = near.get(p.path); l ? l.push(p) : near.set(p.path, [p]); }
     mesh.begin();
@@ -91,15 +117,16 @@ export function makePeople(scene, walksData, minH, count, { ground = null, roads
       if (view && !was && p.close === false && (frame + i) % 4) return;      // 화면 밖 사람은 네 프레임에 한 번만 자리를 다시 잡는다
       p.seg = sample(p.path, (p.s % p.path.len + p.path.len) % p.path.len, p.seg, P, Dv);
       const h = Math.hypot(Dv.x, Dv.z) || 1; P.x -= Dv.z / h * p.w; P.z += Dv.x / h * p.w;      // w = 보도 선에서 오른쪽으로 비낀 거리(선의 방향 기준)
-      p.far = !!cam && (P.x - cam.x) ** 2 + (P.z - cam.z) ** 2 > FAR2;
-      if (p.far) { p.near = false; return; }
-      const d2 = cam ? (P.x - cam.x) ** 2 + (P.y - cam.y) ** 2 + (P.z - cam.z) ** 2 : 0; p.near = d2 < FLOOR2; p.close = d2 < 900;
-      const sg = p.still && p.look ? p.look : p.dir, to = p.still && !p.look ? p.face : Math.atan2(-Dv.z * sg, Dv.x * sg), dy = Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)); p.yaw += p.set ? dy * Math.min(1, dt * 5) : dy; p.set = true;      // 몸은 천천히 돌린다
+      const lead = p.mate || p, x = lead.cx; if (x && lead.X !== undefined) { const a = x.pts[x.i], b = x.pts[x.i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.min(1, x.d / l), o = p.mate ? .62 : 0; Dv.set((b[0] - a[0]) / l, 0, (b[1] - a[1]) / l); P.x = a[0] + (b[0] - a[0]) * t - Dv.z * o; P.z = a[1] + (b[1] - a[1]) * t + Dv.x * o; }
+      p.X = P.x; p.Z = P.z; p.far = !!cam && (P.x - cam.x) ** 2 + (P.z - cam.z) ** 2 > FAR2;
+      if (p.far) { p.near = p.close0 = false; return; }
+      const d2 = cam ? (P.x - cam.x) ** 2 + (P.y - cam.y) ** 2 + (P.z - cam.z) ** 2 : 0; p.near = d2 < FLOOR2; p.close = d2 < 900; p.close0 = d2 < ZR2;
+      const sg = x ? 1 : p.still && p.look ? p.look : p.dir, to = p.still && !p.look ? p.face : Math.atan2(-Dv.z * sg, Dv.x * sg), dy = Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)); p.yaw += p.set ? dy * Math.min(1, dt * 5) : dy; p.set = true;      // 몸은 천천히 돌린다
       ball.center.copy(P); if (view && d2 > 400 && !view.intersectsSphere(ball)) return;       // 20m 안은 화면 밖이어도 그림자가 들어올 수 있어 그린다
       p.seen = true;
-      if (ground && p.near) { const y = ground(P.x, P.z); if (y !== null && Math.abs(y - P.y) < 1.5) P.y = y + 0.01; }
+      if (ground && (p.near || x)) { const y = ground(P.x, P.z); if (y !== null && Math.abs(y - P.y) < 1.5) P.y = y + 0.01; }
       m4.compose(P, q.setFromAxisAngle(UP, p.yaw), sc.setScalar(p.k));
-      mesh.put(p.kind, d2 < P_NEAR * P_NEAR ? 0 : d2 < P_MID * P_MID ? 1 : 2, m4, p.ph, p.row, !p.still && !(p.wait > 0));
+      mesh.put(p.kind, d2 < P_NEAR * P_NEAR ? 0 : d2 < P_MID * P_MID ? 1 : 2, m4, p.ph, p.row, !p.still && !(p.wait > 0) && !(x && x.i === 1 && !x.go));
     });
     mesh.end();
   }

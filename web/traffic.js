@@ -41,13 +41,20 @@ const CAR_TYPES = [                     // 모양 이름(cars.js SHAPES), 가중
 ];
 const SINK = 0.1;                       // 경로는 땅보다 0.15m 위에 있다(자료). 바퀴가 떠 보이지 않게 내리는 높이(m)
 /** ground(x, z) = 땅 높이. 주면 가까운 차의 앞뒤를 땅에 붙인다. 땅과 1.5m 넘게 다르면(다리·지하차도) 경로 높이를 그대로 쓴다 */
-export function makeCars(scene, roadsData, minH, count = 600, ground = null, sheet = null) {
+export function makeCars(scene, roadsData, minH, count = 600, ground = null, sheet = null, stops = []) {
   const roads = roadsData.map((r) => ({ ...makePath(r.p, minH), src: r, lanes: r.l, f: r.f, t: r.t }));
   const total = CAR_TYPES.reduce((s, t) => s + t.w, 0);
   // 큰길일수록 차가 많게: 가중치 = 차로수² × 길이
   const wts = roads.map((r) => (r.len < 30 ? 0 : r.lanes * r.lanes * r.len)), wsum = wts.reduce((a, b) => a + b, 0);   // 30m 미만 토막길에는 차를 두지 않는다
   if (!wsum) return null;                                   // 둘 길이 없으면 만들지 않는다 (부르는 쪽이 다음 기회에 다시 시도)
   const pickRoad = () => { let x = rand() * wsum; for (let i = 0; i < roads.length; i++) if ((x -= wts[i]) < 0) return i; return 0; };
+  // 정류장(자료의 위치)을 가장 가까운 길의 옆에 붙인다: 길 위 자리 s 와 그쪽으로 지나는 방향(우측통행)
+  const Q = new THREE.Vector3(); for (const st of stops) {
+    const x = st.x, z = -st.n; let best = 26, hit = null;                 // 26m = 넓은 길 가운데 선에서 보도 안쪽 정류장까지
+    for (const r of roads) for (let i = 0; i < r.pts.length - 1; i++) { const a = r.pts[i], b = r.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)), d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z); if (d < best) { best = d; hit = [r, r.cum[i] + t * (r.cum[i + 1] - r.cum[i]), (x - a.x) * -dz + (z - a.z) * dx > 0 ? 1 : -1]; } }
+    if (!hit) continue; const [r, s0, dir] = hit, m = r.lanes * 3.3 + 16; if (r.len < m * 2) continue;      // 교차로에 너무 붙은 자리는 버스가 정지선과 겹치지 않게 안쪽으로 옮기고, 짧은 길이면 뺀다
+    const s = Math.min(r.len - m, Math.max(m, s0)); (r.stops ??= []).push({ s, dir, id: st.id });
+  }
   const cars = [], counts = {};
   for (let i = 0; i < count; i++) {
     let r = rand() * total, T = CAR_TYPES[0];
@@ -55,13 +62,13 @@ export function makeCars(scene, roadsData, minH, count = 600, ground = null, she
     const ri = pickRoad();
     const dir = rand() < 0.5 ? 1 : -1;
     counts[T.name] = (counts[T.name] || 0) + 1;
-    cars.push({ T, r: ri, dir, s: rand() * roads[ri].len, seg: 0, lane: Math.floor(rand() * roads[ri].lanes), L: SHAPES[T.name].L,
+    cars.push({ T, r: ri, dir, s: rand() * roads[ri].len, seg: 0, lane: T.name === "bus" ? roads[ri].lanes - 1 : Math.floor(rand() * roads[ri].lanes), bus: T.name === "bus", L: SHAPES[T.name].L,
       v0: (/bus|truck/.test(T.name) ? 8 : 10) + rand() * 4, rank: (i + .5) / count, yaw: 0, X: 0, Z: 0, k: 0, col: new THREE.Color(pick(T.cols)), far: false });
   }
   // 이번 프레임에 보이는 차만 차종 묶음에 담는다: 가까우면 자세한 모양, 멀면 단순한 모양, 더 멀면 그리지 않는다
   const mesh = createCarMeshes(counts), { group } = mesh; scene.add(group);
 
-  const drive = makeDrive(roads, cars, rand, sheet?.wide); let hourAt = -9;
+  const drive = makeDrive(roads, cars, rand, sheet?.wide, sheet?.zebra); let hourAt = -9;
   /** 시각에 맞춰 다니는 차 수를 바꾼다. 보이는 차는 눈앞에서 없애지 않고, 시각을 크게 옮겼을 때만 한꺼번에 바꾼다 */
   function setHour() {
     const h = U.uHour.value, k = share(CAR_HOURS, h), jump = Math.abs(h - hourAt) > .3; hourAt = h;
@@ -105,5 +112,5 @@ export function makeCars(scene, roadsData, minH, count = 600, ground = null, she
     });
     mesh.end();
   }
-  return { group, update, count, list: cars, meshes: mesh.all, setNight() {}, get drawn() { return mesh.drawn; } };       // 등은 look.js 의 밤 값(uNight)을 셰이더가 바로 읽는다
+  return { group, update, count, list: cars, roads, meshes: mesh.all, setNight() {}, get drawn() { return mesh.drawn; } };       // 등은 look.js 의 밤 값(uNight)을 셰이더가 바로 읽는다
 }

@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { rand } from "./util.js";
 import { U, GLSL, LITE } from "./look.js";
 import { ROAD } from "./roadsheet.js";
+import { YARD } from "./yardsheet.js";
 import { GROUND_PARS, GROUND_MAP } from "./ground.js";
 
 /** 바닥 그림 해상도 단계(0~3)별 지형 격자 간격. 먼 조각일수록 거칠게 */
@@ -38,7 +39,7 @@ export function createTerrain({ scene, renderer, index, Y, changed, keepImage })
   function groundMaterial(m, tex) {
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U, ROAD);
+      Object.assign(sh.uniforms, U, ROAD, YARD);
       sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vWp = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
       sh.fragmentShader = "varying vec3 vWp;\n" + GLSL + GROUND_PARS + sh.fragmentShader.replace("#include <map_fragment>", GROUND_MAP)
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += ( diffuseColor.rgb + 0.02 ) * streetLight( vWp );");
@@ -208,7 +209,10 @@ export async function addOuterTerrain({ scene, Y, minH }) {
   const og = new THREE.BufferGeometry();
   og.setAttribute("position", new THREE.BufferAttribute(pos, 3)); og.setAttribute("color", new THREE.BufferAttribute(col, 3));
   og.setIndex(idx); og.computeVertexNormals();
-  const outer = new THREE.Mesh(og, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const om = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // 겨울에는 먼 논밭과 산도 마른 색으로(가까운 땅은 ground.js). 산은 소나무가 섞여 있어 덜 바꾼다
+  om.onBeforeCompile = (sh) => { sh.uniforms.uWin = U.uWin; sh.fragmentShader = "uniform float uWin;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n { float l = dot( diffuseColor.rgb, vec3( .3, .55, .15 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.12, 1.00, .76 ) * l * .92, uWin * mix( .55, .9, smoothstep( .1, .3, l ) ) ); }"); };
+  const outer = new THREE.Mesh(og, om);
   outer.receiveShadow = true;
   outer.renderOrder = 1;                             // 가까운 땅·건물 다음에 그린다(가려진 곳은 계산하지 않게)
   scene.add(outer);
