@@ -64,12 +64,15 @@ export function fitOf(s, ctx, tier, p) {
 export const RUSH_ROOM = { w: 32, h: 22, n: 64, pillars: [[-8, -5], [8, -5], [-8, 5], [8, 5]], pillarR: 1, gates: [[0, 11, 1, 0], [0, -11, 1, 0], [-16, 0, 0, 1], [16, 0, 0, 1]], box: [0, 3.2],
   // 벽에 붙은 물건: [그림 이름, x, y, 높이, 돌린 90도 수, 막는 칸 x0, y0, x1, y1]. 그림(place.js)과 막는 자리가 어긋나지 않게 한 표를 같이 쓴다
   props: [['vending', -13, 10.4, 2, 3, -14, 10, -11, 11], ['vending', -11.7, 10.4, 2, 3], ['vending', 11.7, 10.4, 2, 3, 11, 10, 14, 11], ['vending', 13, 10.4, 2, 3],
-    ['bench', -15.4, -6, 0.8, 0, -16, -7, -15, -5], ['bench', 15.4, 6, 0.8, 0, 15, 5, 16, 7], ['barrier', -11, -10.4, 0.9, 0, -12, -11, -10, -10], ['barrier', 11, -10.4, 0.9, 0, 10, -11, 12, -10], ['bags2', -15, 8, 0.9, 0, -16, 7, -14, 9]] };
+    ['bench', -15.4, -6, 0.8, 0, -16, -7, -15, -5], ['bench', 15.4, 6, 0.8, 0, 15, 5, 16, 7], ['barrier', -11, -10.4, 0.9, 0, -12, -11, -10, -10], ['barrier', 11, -10.4, 0.9, 0, 10, -11, 12, -10], ['bags2', -15, 8, 0.9, 0, -16, 7, -14, 9]],
+  // 큰 설비가 막는 칸 [x0, y0, x1, y1](RSH-12). 무엇이 서는지는 건물마다 다르고(roomset.js) 자리는 같다. 문 앞과 가운데는 비운다
+  slots: [[-16, 9, -14, 11], [14, 9, 16, 11], [-8, 10, -5, 11], [5, 10, 8, 11], [-16, -11, -14, -9], [14, -11, 16, -9], [-7, -11, -4, -10], [4, -11, 7, -10], [-16, 3, -15, 6], [15, -6, 16, -3]] };
 export const rushPlan = (ctx) => (ctx.cache.rushPlan ||= roomPlan(RUSH_ROOM));
 export function roomPlan(room) {             // 방 하나의 걸을 수 있는 땅과 거리 지도(폭주 방·보스 방)
   const { w, h, n, pillars, pillarR: r } = room, g = new Int32Array(n * n).fill(1), put = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[(y + n / 2) * n + x + n / 2] = v; };
   put(-w / 2, -h / 2, w / 2, h / 2, 0); for (const [x, y] of pillars) put(x - r, y - r, x + r, y + r, 1);
   for (const [, , , , , x0, y0, x1, y1] of room.props) if (x0 !== undefined) put(x0, y0, x1, y1, 1);
+  for (const q of room.slots) put(...q, 1);
   const land = makeLand(g, n, -n / 2, -n / 2), at = distMap(land, 0, 0);
   return { cx: 0, cy: 0, w: n / 2, land, from: at, back: at, boss: [0, 0], front: [0, 0], homes: [], length: 0 };
 }

@@ -7,7 +7,7 @@ import { isRush, doorFront, atDoor, spotsOf, fitOf, fitRatio, chipFit, rushPlan,
 import { MOVES, movesOpen } from '../../web/dungeon/engine/moves.js';
 import { dodge } from '../dungeon/dodge.mjs';
 import { penPoints } from '../../web/dungeon/engine/pen.js';
-import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
+import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM, bossPlan } from '../../web/dungeon/engine/boss.js';
 import { SETS } from '../../web/dungeon/engine/bossmoves.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
 import { jobWay, bagCount, synergyOn, clearGroup } from '../../web/dungeon/engine/game.js';
@@ -67,7 +67,9 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
     ok(w.places.every((p) => { const [x, y] = doorFront(p, 3); return R.at(x, y) && !ctx.city.prop(...doorFront(p)); }) && npcSpots(ctx).every((n) => R.at(n.x, n.y)) && w.ground.every((d) => R.at(d.x, d.y)), '문·동네 사람·길가 자원은 물건에 막히지 않고 닿음');
     const n = npcSpots(ctx)[0]; w.runner.x = n.x - 3; w.runner.y = n.y; w = advance(w, Array.from({ length: 8 }, () => ({ x: 1, y: 0, ax: 0, ay: 0 })), ctx); let near = 9; for (let i = 0; i < 40; i++) { w = advance(w, [{ x: 1, y: 0, ax: 0, ay: 0 }], ctx); near = Math.min(near, Math.hypot(w.runner.x - n.x, w.runner.y - n.y)); }
     ok(near > ctx.C['fld.body_r'] - 0.01 && w.runner.x > n.x, '동네 사람을 뚫지 않고 비켜 감');
-    const pl = rushPlan(ctx); ok(RUSH_ROOM.props.every(([, x, y]) => pl.land.solid(x, y)), '폭주 방의 물건은 그림 자리에서 막힘'); }
+    const pl = rushPlan(ctx); ok(RUSH_ROOM.props.every(([, x, y]) => pl.land.solid(x, y)), '폭주 방의 물건은 그림 자리에서 막힘');
+    for (const [n, room, plan] of [['폭주 방', RUSH_ROOM, pl], ['보스전 방', BOSS_ROOM, bossPlan(ctx)]]) { let miss = 0, open = 0; for (let x = -room.w / 2 + 0.5; x < room.w / 2; x++) for (let y = -room.h / 2 + 0.5; y < room.h / 2; y++) { if (plan.land.solid(x, y)) continue; open++; if (!(plan.from.at(x, y) >= 0)) miss++; }
+      ok(room.slots.every(([a, b, c, d]) => plan.land.solid((a + c) / 2, (b + d) / 2)) && room.gates.every(([gx, gy]) => room.slots.every(([a, b, c, d]) => c <= gx - 3 || a >= gx + 3 || d <= gy - 3 || b >= gy + 3)) && !miss && open / (room.w * room.h) > 0.88, `${n}: 큰 설비 자리는 막히고, 문 앞 3 m 는 비고, 갇힌 칸이 없음(빈 바닥 ${Math.round(open / room.w / room.h * 100)}%)`); } }
   const x0 = s.runner.x; s = advance(s, [{ x: 1, y: 0, ax: 0, ay: 0, dodge: true }, ...still(9)], ctx);
   ok(s.fx.some((f) => f.k === 'roll') && Math.abs(s.runner.x - x0) > 2, '구르기는 도시에서도 됨');
   ok((s.acts['걷기'] || 0) === 0, '도시 걷기는 걷기 행동 수치에 세지 않음(SKL-02)');

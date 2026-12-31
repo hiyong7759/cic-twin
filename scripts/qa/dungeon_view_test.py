@@ -129,7 +129,7 @@ with sync_playwright() as p:
     run(.3)
     ck('G 로 바로 입장 창이 뜬다', pg.locator('#center button[data-tier]').count() == 5)
     pg.keyboard.press('1')
-    run(1)
+    run(3)   # 카메라가 자리를 잡을 때까지
     r = pg.evaluate('[__dungeon.state.mode,__dungeon.view.chase.on,__dungeon.view.cam.position.y]')
     ck('싸움터에 들어가면 위에서 본다', r[0] == 'rift' and not r[1] and r[2] > 9, r)
     pg.mouse.move(500, 200)

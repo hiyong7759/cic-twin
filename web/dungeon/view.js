@@ -308,7 +308,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   }
   // 90초 폭주 방·보스전 방: 한 번 지어 두고 다시 쓴다. 도시는 통째로 숨긴다(안에서는 바깥과 단절)
   enterRush(ctx, boss) {
-    this.rushRoom ||= new RushRoom(this); this.bossRoom ||= new RushRoom(this, BOSS_ROOM, 'boss'); this.plan = boss ? bossPlan(ctx) : rushPlan(ctx); this.bits = null; this.cut.win.value.w = 0; (boss ? this.bossRoom : this.rushRoom).edge = 0; if (!boss) this.rushRoom.dress(this.now.run.attr, this.now.run.tier);
+    this.rushRoom ||= new RushRoom(this); this.bossRoom ||= new RushRoom(this, BOSS_ROOM, 'boss'); this.plan = boss ? bossPlan(ctx) : rushPlan(ctx); this.bits = null; this.cut.win.value.w = 0; (boss ? this.bossRoom : this.rushRoom).edge = 0; (boss ? this.bossRoom : this.rushRoom).dress(this.now.run.attr, this.now.run.tier, this.now.run.boss);
     const l = this.plan.land, n = l.n, cv = this.riftImg = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d'), { w, h } = boss ? BOSS_ROOM : RUSH_ROOM;
     g.fillStyle = boss ? '#a85426' : '#a83480'; g.fillRect(n / 2 - w / 2 - 1, n / 2 - h / 2 - 1, w + 2, h + 2); g.fillStyle = '#141822'; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (l.g[j * n + i] === 0) g.fillRect(i, n - 1 - j, 1, 1);
   }
