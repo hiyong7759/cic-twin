@@ -7,9 +7,8 @@
 // 바뀌는 정보: 없음. 몸(o)에 지금 자세만 적어 둔다
 import * as THREE from 'three';
 import { SIDE } from './rim.js';
-import { GOO, CRACK, TREAD, CIRCUIT, FLY, LINE, FLARE } from './vfx.js';
+import { TAU, rnd } from './runfx.js';
 
-const TAU = Math.PI * 2, rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const ease = (k) => k * k * (3 - 2 * k), C = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ');
 const FIRE = 0xff6a1f, PINK = 0xff4a8f, HOTW = 0xffd9cf;      // 연등의 불, 연꽃의 분홍, 달아오른 흰빛
 
@@ -60,75 +59,77 @@ export class FoeFx {
     R.position.x += ox; R.position.z += oz; R.position.y += Math.max(0, S.u * big + (h - C.y) * full); R.rotation.y += y; R.rotation.x += p; R.rotation.z += r; R.scale.y *= S.s; const w = 1 + (1 - S.s) * 0.5; R.scale.x *= w; R.scale.z *= w;
     o.off[0] = ox; o.off[1] = oz; o.off[2] = y;
   }
-  // 한 장면의 시작: 자취는 0.05초에 한 번만 놓는다(장면 수가 많은 컴퓨터에서 불티가 넘치지 않게)
-  begin(dt) { this.t += dt; this.on = this.t >= 0.05; if (this.on) this.t %= 0.05; this.left = 70; }
-  bit(...a) { if (this.left-- > 0) this.v.bit(...a); }
+  // 한 장면의 시작: 자취는 0.05초에 한 번만 놓는다(장면 수가 많은 컴퓨터에서 알갱이가 넘치지 않게). left = 이번에 놓아도 되는 수 — 몹이 몰려도 화면이 덮이지 않게 한다
+  begin(dt) { this.t += dt; this.on = this.t >= 0.05; if (this.on) this.t %= 0.05; this.left = 150; }
+  dots(n, base, fn) { n = Math.min(n, this.left); if (n > 0) { this.left -= n; this.v.grains.many(n, base, fn); } }
   // 몸 곁의 자취와 힘 모으기. x·y = 지금 보이는 자리
   trail(o, m, x, y) {
-    if (!this.on || m.weak) { if (m.weak) o.last = null; return; } const v = this.v, hot = SIDE.hot, go = m.mode === 'dash', T = m.boss ? '보스' : m.elite ? '엘리트' : m.type, L = o.last, h = (o.ps?.u || 0) + (o.root.position.y > 1.2 && m.boss ? o.root.position.y : 0), k = Math.min(1, o.pt / o.pT);
+    if (!this.on || m.weak) { if (m.weak) o.last = null; return; } const hot = SIDE.hot, go = m.mode === 'dash', T = m.boss ? '보스' : m.elite ? '엘리트' : m.type, L = o.last, h = (o.ps?.u || 0) + (o.root.position.y > 1.2 && m.boss ? o.root.position.y : 0), k = Math.min(1, o.pt / o.pT);
     if (go && L) {
-      const dx = x - L[0], dy = y - L[1], d = Math.hypot(dx, dy); if (d > 0.05 && d < 4) { const ux = dx / d, uy = dy / d;
-        if (T === '돌진') {   // 미등 두 줄이 길게 끌리고 바퀴 자국이 남는다. 튕겨 달리기는 옆으로 미끄러지며 고무 탄내처럼 불티를 뿌린다
-          for (const s of [-1, 1]) if (this.left-- > 0) v.beam([L[0] - uy * 0.42 * s, L[1] + ux * 0.42 * s, 0.55], [x - uy * 0.42 * s, y + ux * 0.42 * s, 0.55], 0.08, 0.42, hot, { k: 1.5 }); v.mark(TREAD, (x + L[0]) / 2, (y + L[1]) / 2, 0.62, d * 0.62, 1.1, FIRE, { rot: Math.atan2(ux, -uy) + Math.PI, k: 0.9 });
-          if (m.act === '튕겨 달리기') for (const s of [-1, 1]) this.bit(FLY, [x - uy * 0.5 * s, y + ux * 0.5 * s, 0.1], [-uy * s * 5 - ux * 4, ux * s * 5 - uy * 4, rnd(1, 3)], 0.35, 0.05, FIRE, { long: 1.5 });
-        } else if (T === '추격') { if (this.left-- > 0) v.beam([L[0], L[1], (L[2] || 0) + 0.7], [x, y, h + 0.7], 0.2, 0.34, FIRE, { k: 1.1 }); for (let i = 0; i < 3; i++) this.bit(FLY, [x + rnd(-0.3, 0.3), y + rnd(-0.3, 0.3), h + rnd(0.3, 1)], [-ux * 2, -uy * 2, rnd(0.5, 2)], rnd(0.35, 0.7), rnd(0.05, 0.1), i ? FIRE : hot, { long: 0.5, g: -2 }); }   // 불꼬리와 떠오르는 불씨
-        else if (T === '무리') { for (let i = 0; i < 2; i++) this.bit(FLY, [x + rnd(-0.4, 0.4), y + rnd(-0.4, 0.4), rnd(0.2, 1)], [-ux * 3, -uy * 3, rnd(0, 2)], rnd(0.25, 0.5), rnd(0.07, 0.12), i ? hot : PINK, { long: 0, g: 5 }); }   // 떨어지는 글자 조각
-        else if (T === '보스') { v.mark(TREAD, (x + L[0]) / 2, (y + L[1]) / 2, m.r * 0.8, d * 0.62, 1.3, hot, { rot: Math.atan2(ux, -uy) + Math.PI, k: 1.2 }); v.spray(x, y, 0.3, 5, 6, FIRE, { dir: Math.atan2(-uy, -ux), wide: 0.9, up: 4, life: 0.5, size: 0.08, r: m.r * 0.6 }); }
+      const dx = x - L[0], dy = y - L[1], d = Math.hypot(dx, dy); if (d > 0.05 && d < 4) { const ux = dx / d, uy = dy / d, h0 = L[2] || 0, on = (n, base, side, z) => this.dots(n, base, (q, i, u) => { const b = side(i); q.x = L[0] + dx * u - uy * b; q.y = L[1] + dy * u + ux * b; q.h = h0 + (h - h0) * u + z(i); });
+        if (T === '돌진') on(10, { c: hot, life: 0.4 }, (i) => (i % 2 ? 0.42 : -0.42), () => 0.55);                                                          // 미등 두 줄이 점선으로 끌린다
+        else if (T === '추격') on(12, { c: FIRE, life: 0.38, g: -2, wob: 0.05 }, () => rnd(-0.2, 0.2), () => rnd(0.4, 1));                                     // 불꼬리
+        else if (T === '무리') on(4, { c: PINK, life: 0.35, g: 4 }, () => rnd(-0.3, 0.3), () => rnd(0.2, 0.9));                                                // 떨어지는 글자 가루
+        else if (T === '보스') on(40, { c: FIRE, life: 0.6, g: -1.5, wob: 0.1 }, () => rnd(-1, 1) * m.r * 0.8, () => rnd(0.1, 1.5));
       }
-      if (o.nx && !m.next) { v.spray(L[0], L[1], 0.8, 16, 9, FIRE, { up: 5, life: 0.5, size: 0.06 }); v.sk.rocks(L[0], L[1], 6, { c: 0x7d7480 }); }                                                                                       // 벽에 부딪쳐 튕기는 순간
+      if (o.nx && !m.next) this.v.fx.spark(L[0], L[1], 0.8, 40, 7, FIRE, { up: 4 });                                                                            // 벽에 부딪쳐 튕기는 순간
     } else if (m.mode === 'windup' || m.mode === 'aim') {
-      const a = rnd(TAU), q = 1.2 + rnd(1);
-      if (T === '원거리') { const n = m.act === '따라 떨구기' ? 1 : 1 + Math.round(k * 2); for (let i = 0; i < n; i++) { const b = a + i * 2.1, z = h + 1.1; this.bit(LINE, [x + Math.cos(b) * q, y + Math.sin(b) * q, z + rnd(-0.6, 0.8)], [-Math.cos(b) * q / 0.25, -Math.sin(b) * q / 0.25, 0], 0.25, 0.04, i % 2 ? PINK : hot, { long: 1.5 }); } if (m.act !== '따라 떨구기') this.bit(FLARE, [x + m.dx * 0.5, y + m.dy * 0.5, h + 1.1], [0, 0, 0], 0.09, 0.3 + k * 0.9, PINK, { k: 0.8 }); }   // 빛을 빨아들여 꽃심에 모은다
-      else if (T === '돌진') { for (let i = 0; i < 2; i++) this.bit(FLY, [x - m.dx * 0.9, y - m.dy * 0.9, 0.35], [-m.dx * rnd(3, 6) + rnd(-1, 1), -m.dy * rnd(3, 6) + rnd(-1, 1), rnd(0.3, 1.8)], rnd(0.25, 0.5), 0.05 + 0.05 * k, i ? FIRE : 0xa08a90, { long: i ? 1.3 : 0.4, g: i ? 6 : -1 }); }                                                                     // 헛바퀴와 배기 불꽃
-      else if (T === '추격') this.bit(FLY, [x + rnd(-0.35, 0.35), y + rnd(-0.35, 0.35), 0.4 + rnd(0.6)], [0, 0, rnd(1.5, 3)], rnd(0.3, 0.6), 0.04 + 0.05 * k, FIRE, { long: 0.6, g: -2 });
-      else if (T === '엘리트') { for (let i = 0; i < 2; i++) this.bit(LINE, [x + Math.cos(a + i * 3) * 2.4, y + Math.sin(a + i * 3) * 2.4, 0.2], [-Math.cos(a + i * 3) * 6, -Math.sin(a + i * 3) * 6, 5 + k * 3], 0.38, 0.05, i ? hot : HOTW, { long: 1.4 }); }                                                                  // 바닥의 빛을 끌어올린다
-      else if (Math.random() < 0.4) this.bit(FLY, [x + rnd(-0.5, 0.5), y + rnd(-0.5, 0.5), 0.2], [0, 0, rnd(2, 4)], 0.3, 0.08, hot, { long: 0, g: 3 });
+      const inw = (n, r, z, c) => this.dots(n, { c, life: 0.25 }, (q) => { const b = rnd(TAU); q.x = x + Math.cos(b) * r; q.y = y + Math.sin(b) * r; q.h = z + rnd(-0.5, 0.5); q.vx = -Math.cos(b) * r / 0.25; q.vy = -Math.sin(b) * r / 0.25; });
+      if (T === '원거리') inw(2 + k * 5, 1.1, h + 1.1, PINK);                                                                                                  // 꽃심에 빛을 모은다
+      else if (T === '돌진') this.dots(4, { c: 0xc09890, life: 0.4, drag: 2 }, (q) => { q.x = x - m.dx * 0.9; q.y = y - m.dy * 0.9; q.h = 0.3; q.vx = -m.dx * rnd(3, 6) + rnd(-1, 1); q.vy = -m.dy * rnd(3, 6) + rnd(-1, 1); q.vh = rnd(1.5); });   // 헛바퀴 먼지
+      else if (T === '추격') this.dots(3, { c: FIRE, life: 0.45, wob: 0.05 }, (q) => { q.x = x + rnd(-0.35, 0.35); q.y = y + rnd(-0.35, 0.35); q.h = 0.4 + rnd(0.6); q.vh = rnd(1.5, 3); });
+      else if (T === '엘리트') this.dots(8, { cx: x, cy: y, ch: 0, c: hot, life: 0.4, spin: 3 }, (q) => { const b = rnd(TAU); q.x = x + Math.cos(b) * 1.8; q.y = y + Math.sin(b) * 1.8; q.h = 0.1; q.vx = -Math.cos(b) * 2.5; q.vy = -Math.sin(b) * 2.5; q.vh = 4 + k * 3; });   // 바닥에서 끌어올린다
+      else if (Math.random() < 0.4) this.dots(2, { c: hot, life: 0.3 }, (q) => { q.x = x + rnd(-0.5, 0.5); q.y = y + rnd(-0.5, 0.5); q.h = 0.2; q.vh = rnd(2, 4); });
     } else if (Math.random() < 0.035) {   // 성질마다 새어 나오는 것: 쇠 몸은 쇳불티, 드러난 회로는 잔번개, 냉각 약함은 김
-      if (m.trait === '쇠 몸') v.spray(x, y, 1, 3, 3, 0xffb890, { up: 2, life: 0.3, size: 0.03 }); else if (m.trait === '드러난 회로') v.zap([x - 0.4, y, 0.5], [x + 0.4, y + rnd(-0.4, 0.4), 1.3], PINK, { w: 0.035, life: 0.14, jag: 0.2, fork: 0 }); else if (m.trait === '냉각 약함') for (let i = 0; i < 3; i++) this.bit(FLY, [x, y, 1.2], [rnd(-0.5, 0.5), rnd(-0.5, 0.5), rnd(1, 2)], 0.7, 0.1, 0x8a8f9c, { long: 0.3, g: -1 });
+      if (m.trait === '쇠 몸') this.v.fx.spark(x, y, 1, 4, 3, 0xffb890, { up: 2, life: 0.3 }); else if (m.trait === '드러난 회로') this.v.fx.zap([x - 0.4, y, 0.5], [x + 0.4, y + rnd(-0.4, 0.4), 1.3], PINK, { jag: 0.15 }); else if (m.trait === '냉각 약함') this.dots(5, { c: 0x8a8f9c, life: 0.8, wob: 0.06 }, (q) => { q.x = x; q.y = y; q.h = 1.2; q.vx = rnd(-0.4, 0.4); q.vh = rnd(1, 2); });
     }
     o.nx = !!m.next; o.last = [x, y, h];
   }
-  // 떨어지는 것: 예고 원이 다 차기 직전에 하늘에서 내려온다. 원거리의 꽃봉오리, 용광로의 쇳물, 용의 번개
+  // 떨어지는 것: 예고 원이 다 차기 직전에 하늘에서 내려온다. 원거리의 꽃봉오리, 용광로의 쇳물
   falls(tele, mobs, ctx) {
-    const hot = SIDE.hot; for (const e of tele) { if (e.kind !== 'circle' || e.t > 7 || this.drops.has(e.id) || !/^(따라 떨구기|쇳물 비|번개 바닥)$/.test(e.act || mobs.find((m) => m.id === e.src)?.act || '')) continue; this.drops.add(e.id); if (this.drops.size > 200) this.drops = new Set([...this.drops].slice(-60));
-      const T = Math.max(1, e.t) * ctx.dt, act = e.act || mobs.find((m) => m.id === e.src)?.act; if (act === '번개 바닥') continue; const c = act === '쇳물 비' ? FIRE : PINK, z = 7;
-      if (act === '쇳물 비') this.v.solid.put(this.v.t, 'orb', [e.x, e.y, z], { v: [0, 0, -z / T], s: [0.32, 0.5, 0.32], mode: 2, life: T, c, glow: 0.8 }); else for (let i = 0; i < 4; i++) this.v.solid.put(this.v.t, 'petal', [e.x, e.y, z], { v: [0, 0, -z / T], yaw: i * 1.57, spin: 7, s: [0.8, 0.9, 0.8], mode: 2, life: T, c: i % 2 ? hot : c, glow: 0.15 }); for (let i = 0; i < 4; i++) this.v.bit(FLY, [e.x, e.y, z * (1 - i / 5)], [rnd(-1, 1), rnd(-1, 1), 0], 0.35, 0.06, c, { wait: T * i / 5, long: 0.6, g: 3 }); }
+    for (const e of tele) { if (e.kind !== 'circle' || e.t > 7 || this.drops.has(e.id)) continue; const act = e.act || mobs.find((m) => m.id === e.src)?.act; if (act !== '따라 떨구기' && act !== '쇳물 비') continue; this.drops.add(e.id); if (this.drops.size > 200) this.drops = new Set([...this.drops].slice(-60));
+      const T = Math.max(1, e.t) * ctx.dt, z = 7, iron = act === '쇳물 비', n = 60; this.v.grains.many(n, { cx: e.x, cy: e.y, ch: 0, c: iron ? FIRE : PINK, life: T + 0.1, spin: iron ? 0 : 6 }, (q, i, u) => { const a = i * 2.4, w = iron ? 0.16 * (1 - u) : Math.sin(u * Math.PI) * 0.26; q.x = e.x + Math.cos(a) * w; q.y = e.y + Math.sin(a) * w; q.h = z + u * 0.6; q.vh = -z / T; q.wait = iron ? u * 0.08 : 0; }); }
   }
-  // 쏘는 순간(원거리): 몸이 뒤로 밀리고 꽃잎이 튄다
-  fire(f, o) { const v = this.v, a = Math.atan2(f.dy, f.dx); if (o) o.kb = 1; v.bit(FLARE, [f.x + f.dx * 0.6, f.y + f.dy * 0.6, 1.1], [0, 0, 0], 0.1, 0.8, PINK, { k: 0.7 }); v.spray(f.x + f.dx * 0.5, f.y + f.dy * 0.5, 1.1, f.act === '세 갈래' ? 10 : 5, 8, PINK, { dir: a, wide: f.act === '세 갈래' ? 0.7 : 0.25, up: 1.5, life: 0.28, size: 0.06 }); if (f.act === '세 갈래') for (let i = -1; i <= 1; i++) { const b = a + i * 0.5; v.solid.put(v.t, 'petal', [f.x, f.y, 1], { v: [Math.cos(b) * 5, Math.sin(b) * 5, 1.5], g: 7, yaw: Math.atan2(Math.cos(b), -Math.sin(b)), pitch: 1.2, s: 0.7, life: 0.4, c: PINK }); } }
+  // 쏘는 순간(원거리): 몸이 뒤로 밀리고 꽃가루가 튄다
+  fire(f, o) { if (o) o.kb = 1; const wide = f.act === '세 갈래'; this.v.fx.spark(f.x + f.dx * 0.5, f.y + f.dy * 0.5, 1.1, wide ? 40 : 14, 7, PINK, { dir: Math.atan2(f.dy, f.dx), wide: wide ? 0.7 : 0.25, up: 1.5, life: 0.26 }); }
   // 날아가는 탄 뒤의 자취
-  shots(L) { if (!this.on) return; const n = Math.min(L.length, 40), st = Math.max(1, Math.ceil(L.length / 40)); for (let i = 0; i < n; i++) { const b = L[(i * st) % L.length], V = Math.hypot(b.vx, b.vy) || 1; this.bit(FLY, [b.x, b.y, 1 + rnd(-0.1, 0.1)], [-b.vx * 0.15 + rnd(-0.6, 0.6), -b.vy * 0.15 + rnd(-0.6, 0.6), rnd(-0.3, 0.6)], b.act === '세 갈래' ? 0.45 : 0.28, 0.06, b.act ? PINK : SIDE.hot, { long: b.act === '세 갈래' ? 0 : 1.2, g: 0.5 }); if (!b.act && Math.random() < 0.08) this.v.zap([b.x - b.vx / V * 0.7, b.y - b.vy / V * 0.7, 1], [b.x, b.y, 1.1], HOTW, { w: 0.03, life: 0.12, jag: 0.25, fork: 0 }); } }
-  pillars(x, y, r, n, h, c) { for (let i = 0; i < n; i++) { const a = i * TAU / n; this.v.solid.put(this.v.t, 'bar', [x + Math.cos(a) * r, y + Math.sin(a) * r, 0], { yaw: Math.atan2(Math.cos(a), -Math.sin(a)), s: [0.45, h * rnd(0.65, 1.1), 0.45], mode: 1, life: 0.5, wait: rnd(0.07), c, glow: 0.2 }); } }
+  // 날아오는 탄: 탄 하나가 알갱이 수십 개로 된 작은 덩이다. 0.05초마다 다음 자리까지 함께 나는 알갱이를 새로 놓는다. 가운데는 밝게 뭉쳐 어디를 피해야 하는지 보이고, 큰 빛 공은 쓰지 않는다
+  shots(L, t) {
+    if (!this.on || !L.length) return; const G = this.v.grains, m = Math.max(6, Math.min(44, Math.floor(1300 / L.length)));
+    for (let k = 0; k < Math.min(L.length, 300); k++) { const b = L[k], v = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / v, uy = b.vy / v, r = b.r, put = (q, a, c, h) => { q.x = b.x + ux * a - uy * c; q.y = b.y + uy * a + ux * c; q.h = 1 + h; q.vx = b.vx; q.vy = b.vy; };
+      G.many(m, { c: SIDE.hot, life: 0.15, rep: 3, jit: 0.03, ch: 1, k: 1.25 }, (q, i, u) => { const a = i * 2.4; if (i % 3 === 0) { q.c = 0xffe4dc; q.k = 1.7; }
+        if (b.act === '쏘기') { const w = r * 0.5 * (1 - u); put(q, (u - 0.6) * r * 3.4, Math.cos(a) * w, Math.sin(a) * w); }                                               // 창끝: 앞이 뾰족하다
+        else if (b.act === '세 갈래') { const e = t * 14 + b.vx + (i % 3) * 2.094, d = u * r * 1.5; put(q, Math.cos(e + u) * d, Math.sin(e + u) * d, 0); }                   // 세 날이 도는 표창
+        else { const z = 1 - 2 * (i + 0.5) / m, w = Math.sqrt(1 - z * z), d = i % 3 ? r : r * 0.4; put(q, Math.cos(a + t * 6) * w * d, Math.sin(a + t * 6) * w * d, z * d); } });   // 속이 뭉친 공
+      G.many(2, { c: b.act ? PINK : SIDE.hot, life: 0.3, wob: 0.03, rep: 2 }, (q) => { q.x = b.x - b.vx * rnd(0.05); q.y = b.y - b.vy * rnd(0.05); q.h = 1; q.vx = b.vx * 0.1; q.vy = b.vy * 0.1; }); }
+  }
   // 예고가 끝난 순간. 돌려주는 값: 그렸나(모르는 공격이면 vfx.js 의 slam 이 맡는다)
-  // 존재 이유(사용자 2026-12-31 "지금 대부분이 바닥만 이렇게 밝게 하는 스타일인데 그런 모양 말고 입체적으로 보여야 되고", "강약 조절이 확실해야 돼"):
-  //   때린 자국은 덩어리로 솟고, 바닥 그림은 금 간 자리에만 옅게 쓴다. 크기 순서는 졸개 < 엘리트 < 보스이고, 문 등급(q 0~1)이 높을수록 조각이 많고 크다
+  // 지키는 것: 크기 순서는 졸개 < 엘리트 < 보스이고, 문 등급(q 0~1)이 높을수록 알갱이가 많다. 알갱이 하나의 크기는 모두 같다(사용자 2026-12-31 "하나의 입자 크기를 줄이고 그거를 반복하는 패턴으로")
   boom(f) {
-    const v = this.v, K = v.sk, q = this.q ?? 0.5, hot = SIDE.hot, x = f.x, y = f.y, r = f.r || 2, A = f.act, n = (a, b) => Math.round(a + (b - a) * q), m = (a, b) => a + (b - a) * q, put = (name, p, o) => v.solid.put(v.t, name, p, o), face = (ux, uy) => Math.atan2(ux, -uy);
-    const crack = (R, c, k = 0.16, life = 0.8) => v.mark(CRACK, x, y, R, R, life, c, { k }), rubble = (a, b, o = {}) => K.rocks(x, y, n(a, b), { r: r * 0.4, c: 0x7d7480, ...o });
-    if (f.kind === 'line' && !f.hit) {   // 달려 나가는 순간의 발밑
-      if (f.who === '돌진' || f.who === '보스') { K.rocks(x - f.dx, y - f.dy, f.who === '보스' ? 9 : n(2, 5), { z: 0.7, c: 0x7d7480 }); v.spray(x, y, 0.2, n(3, 9), 8, FIRE, { dir: Math.atan2(-f.dy, -f.dx), wide: 0.6, up: 2.5, life: 0.4, size: 0.06 }); }
-      else v.spray(x, y, 0.2, n(1, 4), 4, f.who === '추격' ? FIRE : hot, { r: 0.4, up: 2, life: 0.25, size: 0.05 }); return true; }
-    if (f.who === '무리') {   // 네모난 이빨이 위아래로 맞물린다
-      const dx = x - f.sx, dy = y - f.sy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d; for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) put('spike', [x - uy * i * 0.3, y + ux * i * 0.3, 0.75 + s * 0.75], { v: [0, 0, -s * 2.6], yaw: face(ux, uy), pitch: s > 0 ? Math.PI : 0, s: [0.26, m(0.5, 0.75), 0.26], life: 0.24, from: 0.8, c: i ? hot : HOTW, glow: 0.12 }); return true; }
-    switch (A) {
-      case '덮치기': K.spikes(x, y, r * 0.55, n(5, 9), m(0.7, 1.3), { c: FIRE, glow: m(0.1, 0.4), lean: 0.75 }); rubble(3, 9); crack(r * 1.1, FIRE); v.spray(x, y, 0.3, n(3, 12), 6, FIRE, { up: 5, life: 0.5, size: 0.06 }); return true;   // 내리꽂힌 자리에서 바닥판이 바깥으로 들린다
-      case '할퀴기': for (let i = -1; i <= 1; i++) put('blade', [x, y, 0.85 + i * 0.38], { yaw: face(f.dx, f.dy) + 0.9, spin: -9, roll: 0.3 + i * 0.12, s: [r * 0.92, m(0.8, 1.6), r * 0.92], life: 0.24, wait: (i + 1) * 0.025, c: i ? hot : HOTW, glow: m(0.08, 0.35) }); v.spray(x + f.dx * r * 0.5, y + f.dy * r * 0.5, 0.7, n(2, 9), 8, FIRE, { dir: Math.atan2(f.dy, f.dx) + 1.2, wide: 0.6, up: 2, life: 0.3, size: 0.05 }); return true;   // 발톱 세 줄
-      case '따라 떨구기': for (let i = 0; i < 6; i++) { const a = i * TAU / 6; put('petal', [x + Math.cos(a) * 0.15, y + Math.sin(a) * 0.15, 0.05], { yaw: face(Math.cos(a), Math.sin(a)), pitch: 0.15, tumble: 2.6, s: [r * 0.95, r * 0.8, r * 0.95], from: 0.5, life: 0.55, c: i % 2 ? PINK : hot, glow: m(0.08, 0.35) }); } for (let i = 0, k = n(2, 8); i < k; i++) { const a = rnd(TAU); put('petal', [x, y, 0.5], { v: [Math.cos(a) * 3, Math.sin(a) * 3, rnd(3, 6)], g: 9, s: 0.4, spin: 6, tumble: 7, life: 0.7, c: PINK }); } return true;   // 떨어진 봉오리가 꽃잎으로 벌어진다
-      case '발 구르기': K.spikes(x, y, ((f.r0 || 1) + r) / 2, n(9, 18), m(0.5, 1.1), { c: hot, glow: m(0.04, 0.25), lean: 0.6, w: 0.5 }); K.rocks(x, y, n(6, 18), { r: r * 0.7, c: 0x7d7480, up: 0.9 }); crack(r, hot, 0.12); return true;                       // 떨어진 차체가 둘레의 바닥판을 들어 올린다
-      case '내려치기': K.spikes(x, y, r * 0.35, 5, m(1.5, 2.3), { c: hot, glow: 0.25, lean: 0.35, life: 0.6 }); K.spikes(x, y, r * 0.75, n(8, 14), m(0.9, 1.5), { c: hot, glow: 0.15, lean: 0.6, wait: 0.06, life: 0.6 }); rubble(8, 20, { sp: 1.4, up: 1.3, z: 1.3 }); crack(r * 1.05, hot, 0.22, 1.1); return true;
-      case '안팎 치기': if (f.r0) this.pillars(x, y, (f.r0 + r) / 2, n(10, 16), m(1.5, 2.5), hot); else { for (let i = 0; i < 3; i++) put('blade', [x, y, 0.5 + i * 0.5], { yaw: i * 2.1, spin: 13, s: [r * 0.95, 1.6, r * 0.95], life: 0.4, from: 0.5, c: i ? hot : HOTW, glow: 0.2 }); rubble(3, 9); } return true;   // 안은 회오리 칼날, 밖은 솟는 기둥
-      case '십자 치기': this.lane(f, hot, 9, m(1.2, 2)); return true;
+    const v = this.v, B = v.fx, G = v.grains, e = this.q ?? 0.5, hot = SIDE.hot, x = f.x, y = f.y, r = f.r || 2, n = (a, b) => Math.round(a + (b - a) * e), a = Math.atan2(f.dy || 0, f.dx || 0);
+    if (f.kind === 'line' && !f.hit) { B.spark(x, y, 0.2, f.who === '보스' ? 60 : n(8, 22), 5, f.who === '돌진' ? 0xc09890 : FIRE, { dir: a + Math.PI, wide: 0.7, up: 2 }); return true; }   // 달려 나가는 순간의 발밑
+    if (f.who === '무리') {   // 점으로 그린 이빨 두 줄이 맞물린다
+      const dx = x - f.sx, dy = y - f.sy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, m = n(9, 15); G.many(m * 2, { c: hot, life: 0.22 }, (q, i) => { const s = i % 2 ? 1 : -1, u = Math.floor(i / 2) / (m - 1) * 2 - 1, tooth = Math.abs(((u * 1.5 + 9) % 1) - 0.5) * 0.45; q.x = x - uy * u * 0.5; q.y = y + ux * u * 0.5; q.h = 0.8 + s * (0.75 - tooth); q.vh = -s * 2.4; if (!(i % 6)) q.c = HOTW; }); return true; }
+    switch (f.act) {
+      case '덮치기': B.wave(x, y, 0.3, r * 1.05, n(60, 190), FIRE, { rows: 3, hop: 3.2 }); B.cracks(x, y, r * 0.9, n(4, 7), hot, { gap: 0.12 }); return true;                                 // 내리꽂힌 자리에서 불씨가 왕관처럼 튄다
+      case '할퀴기': for (let i = -1; i <= 1; i++) B.slash(x, y, 0.85 + i * 0.36, r * 0.92, a + 0.55, { rows: n(2, 4), per: n(18, 34), arc: 1.3, spin: -8, life: 0.22, wait: (i + 1) * 0.03, c: hot, tilt: 0.12 }); return true;   // 발톱 세 줄
+      case '따라 떨구기': G.many(n(80, 240), { cx: x, cy: y, ch: 0, c: PINK, life: 0.5, drag: 3, spin: 1 }, (q, i, u) => { const b = u * TAU, w = 0.45 + 0.55 * Math.abs(Math.cos(b * 3)), V = r * 3.4 * w * (i % 2 ? 1 : 0.6); q.x = x; q.y = y; q.h = 0.12; q.vx = Math.cos(b) * V; q.vy = Math.sin(b) * V; q.vh = i % 2 ? 0.6 : 2.6; if (!(i % 2)) q.c = hot; }); return true;   // 여섯 꽃잎으로 벌어진다
+      case '발 구르기': B.wave(x, y, f.r0 || 1, r, n(110, 340), hot, { rows: 4, hop: 2.4, life: 0.4 }); return true;                                                                          // 둘레로 먼지 벽이 밀려 나간다
+      case '내려치기': B.cracks(x, y, r, n(7, 11), hot, { gap: 0.1, up: 2.6 }); B.wave(x, y, 0.3, r * 0.8, n(130, 320), FIRE, { rows: 4, hop: 4.5, life: 0.5 }); return true;
+      case '안팎 치기': if (f.r0) this.pillars(x, y, (f.r0 + r) / 2, n(10, 16), 2.2, hot, n(12, 24)); else for (let i = 0; i < 3; i++) B.slash(x, y, 0.4 + i * 0.45, r * 0.92, i * 2.1, { rows: n(3, 5), per: n(26, 46), arc: 1.7, spin: 12, life: 0.36, c: hot }); return true;   // 안은 회오리, 밖은 솟는 기둥
+      case '십자 치기': this.lane(f, hot, n(90, 210), 2.6); return true;
       // ── 보스 ──
-      case '내려찍기': for (const [k, c, h, w] of [[0.3, 6, 3, 0], [0.62, 11, 2.1, 0.06], [0.95, 17, 1.3, 0.12]]) K.spikes(x, y, r * k, c, h, { c: k < 0.5 ? FIRE : hot, glow: 0.3, lean: 0.3 + k * 0.4, wait: w, life: 0.75 }); K.rocks(x, y, 30, { r: r * 0.6, sp: 1.7, up: 1.6, z: 1.7, c: 0x7d7480 }); crack(r * 1.2, hot, 0.35, 1.4); v.bit(FLARE, [x, y, 1], [0, 0, 0], 0.2, 2.6, FIRE); return true;
-      case '휩쓸기': if (f.r0) { this.pillars(x, y, (f.r0 + r) / 2, 20, 2.6, FIRE); } else { for (let i = 0; i < 4; i++) put('blade', [x, y, 0.5 + i * 0.45], { yaw: i * 1.57, spin: 12, roll: 0.08 * (i - 1.5), s: [r, 2.6, r], life: 0.5, from: 0.55, c: i % 2 ? FIRE : hot, glow: 0.3 }); v.spray(x, y, 0.8, 18, r * 2.6, FIRE, { up: 3, life: 0.45, size: 0.08 }); K.rocks(x, y, 12, { r, c: 0x7d7480 }); } return true;
-      case '번개 바닥': v.zap([x, y, 9], [x, y, 0.1], hot, { w: 0.18, life: 0.28, jag: 0.8, fork: 2, k: 1.4 }); K.spikes(x, y, r * 0.5, 7, 1, { c: HOTW, glow: 0.4, lean: 0.8, w: 0.2, life: 0.35 }); K.rocks(x, y, 5, { r: r * 0.4, c: 0x7d7480 }); v.mark(CIRCUIT, x, y, r * 1.1, r * 1.1, 0.5, hot, { k: 0.7 }); return true;
-      case '쇳물 비': for (let i = 0; i < 9; i++) { const a = rnd(TAU), w = rnd(2, 5); put('orb', [x, y, 0.3], { v: [Math.cos(a) * w, Math.sin(a) * w, rnd(4, 8)], g: 18, s: rnd(0.1, 0.24), life: rnd(0.5, 0.75), c: FIRE, glow: 0.8 }); } put('orb', [x, y, 0], { s: [r * 0.7, 0.28, r * 0.7], from: 0.3, life: 0.6, c: FIRE, glow: 0.12 }); v.mark(GOO, x, y, r * 1.1, r * 1.1, 0.65, FIRE, { from: 0.3, k: 0.8 }); return true;
-      case '불줄기': this.lane(f, FIRE, 12, 1.7, true); return true;
-      case '전기탄': v.mark(CIRCUIT, x, y, r * 1.1, r * 1.1, 0.45, hot, { k: 0.7 }); for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + rnd(0.5); v.zap([x, y, 1.6], [x + Math.cos(a) * r, y + Math.sin(a) * r, 0.2], PINK, { w: 0.07, life: 0.22, jag: 0.35 }); } return true;
+      case '내려찍기': B.cracks(x, y, r * 1.15, 13, hot, { gap: 0.09, up: 3 }); for (let i = 0; i < 3; i++) B.wave(x, y, 0.4, r * (0.5 + i * 0.28), 240, i ? hot : FIRE, { rows: 4, hop: 6 - i * 1.5, wait: i * 0.06, life: 0.6 }); return true;
+      case '휩쓸기': if (f.r0) this.pillars(x, y, (f.r0 + r) / 2, 22, 2.8, FIRE, 28); else for (let i = 0; i < 4; i++) B.slash(x, y, 0.4 + i * 0.4, r * 0.97, i * 1.57, { rows: 6, per: 64, arc: 1.5, spin: 11, life: 0.45, c: i % 2 ? FIRE : hot }); return true;
+      case '번개 바닥': B.zap([x + rnd(-1, 1), y, 8], [x, y, 0.1], hot, { n: 3, gap: 0.09, jag: 0.45, life: 0.2 }); B.wave(x, y, 0.2, r, 130, HOTW, { rows: 3, hop: 2.4 }); return true;
+      case '쇳물 비': G.many(150, { c: FIRE, g: 16, life: 0.6 }, (q) => { const b = rnd(TAU), w = rnd(0.6, 1) * r * 1.6; q.x = x; q.y = y; q.h = 0.2; q.vx = Math.cos(b) * w; q.vy = Math.sin(b) * w; q.vh = rnd(3, 6.5); if (Math.random() < 0.2) q.c = HOTW; }); return true;   // 쇳물이 튄다
+      case '불줄기': this.lane(f, FIRE, 260, 3.2, true); return true;
+      case '전기탄': for (let i = 0; i < 6; i++) { const b = i * TAU / 6 + rnd(0.5); B.zap([x, y, 1.6], [x + Math.cos(b) * r, y + Math.sin(b) * r, 0.2], PINK, { jag: 0.25, life: 0.18 }); } return true;
     }
     return false;
   }
-  // 줄 모양 공격: 줄을 따라 네모 기둥(불줄기는 불꽃 송곳)이 차례로 솟고 돌이 튄다
-  lane(f, c, n, h, more) { const v = this.v, yaw = Math.atan2(f.dx, -f.dy); for (let i = 0; i < n; i++) { const q = f.l * (i + 0.5) / n, x = f.x + f.dx * q, y = f.y + f.dy * q, W = more ? i * 0.012 : Math.abs(i - (n - 1) / 2) * 0.018;
-    if (more) { v.sk.spikes(x, y, f.w * 0.22, 3, h, { c: i % 2 ? c : SIDE.hot, glow: 0.3, lean: 0.25, w: 0.42, wait: W, life: 0.42 }); v.spray(x, y, 0.4, 2, 2, c, { up: 5, life: 0.4, size: 0.06, wait: W }); } else { v.solid.put(v.t, 'bar', [x, y, 0], { yaw: yaw + rnd(-0.2, 0.2), roll: rnd(-0.2, 0.2), s: [f.w * 0.3, h * rnd(0.6, 1.25), f.l / n * 0.45], mode: 1, life: 0.45, wait: W, c, glow: 0.06 }); v.sk.rocks(x, y, 1, { r: f.w * 0.4, wait: W, z: 0.8, c: 0x7d7480 }); } } }
+  // 둘레에 솟는 기둥: 기둥 하나가 줄지어 오르는 알갱이다
+  pillars(x, y, r, n, up, c, m) { this.v.grains.many(n * m, { c, life: 0.5, g: 3 }, (q, i) => { const j = i % m, b = Math.floor(i / m) * TAU / n, z = (j % 3) * TAU / 3; q.x = x + Math.cos(b) * r + Math.cos(z) * 0.12; q.y = y + Math.sin(b) * r + Math.sin(z) * 0.12; q.h = 0.05 + Math.floor(j / 3) * 0.12; q.vh = up; q.wait = j * 0.006; }); }
+  // 줄 모양 공격: 줄의 두 가와 가운데에서 알갱이 막이 차례로 솟는다. flame = 흔들리며 타오른다
+  lane(f, c, n, up, flame) { this.v.grains.many(n, { c, life: flame ? 0.5 : 0.42, g: flame ? -2 : 6, wob: flame ? 0.12 : 0 }, (q, i, u) => { const l = u * f.l, b = flame ? rnd(-0.45, 0.45) * f.w : (i % 3 - 1) * f.w * 0.42; q.x = f.x + f.dx * l - f.dy * b; q.y = f.y + f.dy * l + f.dx * b; q.h = 0.06; q.vh = up * rnd(0.5, 1); q.wait = flame ? u * 0.12 : Math.abs(u - 0.5) * 0.16; if (i % 7 === 0) q.c = HOTW; }); }
 }
