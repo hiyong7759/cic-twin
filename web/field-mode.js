@@ -5,7 +5,7 @@
 // 화면은 글자(esc)로만 그린다. 쓰는 곳: main.js(주소에 ?field 가 있을 때만 불러옴).
 import * as THREE from "three";
 import { esc, GROUP_COLOR } from "./floorguide.js";
-import { toPublic } from "./onsite.js";
+import { toPublic, shopKey } from "./onsite.js";
 
 const ST = [["open", "영업중"], ["paused", "휴업·공사"], ["closed", "폐업·없음"], ["renamed", "이름 바뀜"]];
 const GROUPS = Object.keys(GROUP_COLOR);
@@ -33,11 +33,59 @@ export async function createFieldMode(ctx, onsite) {
     return null;
   }
   const myNo = (await me.json().catch(() => ({}))).by;
-  let recs = [];
+  let recs = [], reps = [];
   async function reload() {
     const r = await api("/api/field/records").catch(() => null);
     if (r?.ok) { recs = (await r.json()).items || []; onsite.set(toPublic(recs)); }
+    const p = await api("/api/field/reports").catch(() => null); if (p?.ok) reps = (await p.json()).items || [];
     drawBar();
+  }
+
+  // ---- 층 모르는 업장이 많은 건물 목록 ----
+  // 왜: 업장 열 곳 중 넷은 층을 모르고 공개 자료로는 채울 수 없다(docs/interior-info-survey.md). 앞의 20동에 그 셋 중 하나가 몰려 있어, 어디부터 가면 되는지 보여 준다(사용자 2026-12-31 "나머지 다 하고").
+  // 바뀌는 정보: data/floor_todo.json(배포 묶음을 만들 때 scripts/package_web.py 가 만듦) − 이미 층을 넣거나 폐업으로 적은 업장. 파일이 없으면 단추를 숨긴다
+  const todo = await fetch("./data/floor_todo.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  let todoNear = false;
+  function todoLeft() {
+    const done = new Set(toPublic(recs).filter((r) => r.n && (r.f != null || r.st === "closed")).map((r) => shopKey(r.a, r.n, r.c)));
+    return (todo || []).map(([id, name, addr, all, miss]) => ({ id, name, addr, all, n: miss.filter(([n, c]) => !done.has(shopKey(addr, n, c))).length })).filter((b) => b.n && ctx.search.loc[b.id]);
+  }
+  function showTodo() {
+    cur = null;
+    const dist = (b) => { const [x, n] = ctx.search.loc[b.id]; return Math.hypot(x - mePos.x, n - mePos.n); };
+    const near = todoNear && mePos, left = todoLeft(), list = near ? left.map((b) => ({ ...b, d: dist(b) })).sort((p, q) => p.d - q.d) : left.sort((p, q) => q.n - p.n);
+    sheet.classList.remove("form");
+    sheet.innerHTML = `<button class="fx" title="닫기">×</button><h3>층 모르는 업장 <small>${left.reduce((a, b) => a + b.n, 0).toLocaleString()}곳 · 건물 ${left.length}동</small></h3>
+      <div class="fchips"><span class="fchip${near ? "" : " on"}" data-o="n">많은 순</span><span class="fchip${near ? " on" : ""}" data-o="d">가까운 순</span></div>
+      ${list.slice(0, 60).map((b) => `<div class="frow" data-b="${esc(b.id)}"><div class="fn">${esc(b.name || b.addr)}<small>${b.name && b.addr !== b.id ? esc(b.addr) + " · " : ""}업장 ${b.all}곳 중${b.d != null ? ` · ${Math.round(b.d).toLocaleString()}m` : ""}</small></div><span class="fst q">${b.n}곳 모름</span></div>`).join("") || `<div class="fsub">남은 곳이 없습니다</div>`}`;
+    sheet.style.display = "block"; sheet.scrollTop = 0; place();
+    sheet.querySelector(".fx").onclick = () => (sheet.style.display = "none");
+    sheet.querySelectorAll("[data-o]").forEach((el) => { el.onclick = () => { todoNear = el.dataset.o === "d"; if (todoNear && !mePos) { todoNear = false; return say("내 위치를 아직 모릅니다 (위치 권한 허용 필요)", true); } showTodo(); }; });
+    sheet.querySelectorAll("[data-b]").forEach((el) => { el.onclick = async () => { const my = ++ctx.nav.seq, i = await ctx.goToBuilding(el.dataset.b); if (i != null && my === ctx.nav.seq) ctx.select(i); }; });
+  }
+
+  // ---- 이용자 제보: 읽고 [반영] 하거나 [버리기]. 반영한 것은 '이용자 제보' 출처로 지도에 나오고, 입력 기록에서 되돌릴 수 있다 ----
+  const addrOf = async (id) => { const [x, n] = ctx.search.loc[id], i = await ctx.tiles.whenBuilding(id, x, n), o = i == null ? null : B[i]?.b; return o && (o.addr || o.id); };
+  function showReports() {
+    cur = null; sheet.classList.remove("form");
+    const T = { closed: "폐업·없어짐", floor: "층·호가 다름", renamed: "이름이 바뀜", add: "빠진 가게", etc: "그 밖의 내용" };
+    const what = ({ kind, rec: r }) => [T[kind], r.nn && (r.n ? `→ ${r.nn}` : ""), r.f != null && fl(r.f), r.ho && `${r.ho}호`, r.n && r.c && `업종 ${r.c}`, r.g].filter(Boolean).join(" · ");
+    sheet.innerHTML = `<button class="fx" title="닫기">×</button><h3>이용자 제보 <small>${reps.length}건</small></h3>${reps.length > 9 ? `<button class="fbtn g sm" data-all>모두 버리기</button>` : ""}
+      ${reps.map((p) => `<div class="frow off rep"><div class="fn" data-go="${esc(p.rec.bid)}">${esc(p.rec.n || p.rec.nn || "건물 정보")}<small>${esc(what(p))}</small><small>${esc(mmdd(p.d))}${p.rec.a !== p.rec.bid ? ` · ${esc(p.rec.a)}` : ""}</small>${p.m ? `<small class="rm">${esc(p.m)}</small>` : ""}</div>
+        ${p.kind === "etc" ? `<button class="fbtn g sm" data-rep="${esc(p.id)}">확인함</button>` : `<button class="fbtn sm" data-rep="${esc(p.id)}" data-ok disabled>확인 중</button><button class="fbtn g sm" data-rep="${esc(p.id)}">버리기</button>`}</div>`).join("") || `<div class="fsub">들어온 제보가 없습니다</div>`}`;
+    sheet.style.display = "block"; place();
+    sheet.querySelector(".fx").onclick = () => (sheet.style.display = "none");
+    const all = sheet.querySelector("[data-all]");                      // 지우면 되돌릴 수 없어 두 번 눌러야 한다
+    if (all) all.onclick = async () => { if (!all.dataset.sure) { all.dataset.sure = 1; all.textContent = `정말 ${reps.length}건을 모두 버릴까요?`; return; } const r = await api("/api/field/report", { all: true, ok: false }).catch(() => null); if (!r?.ok) return say("처리하지 못했습니다. 다시 눌러 주세요", true); await reload(); showReports(); };
+    // 제보의 주소와 건물이 실제로 맞을 때만 [반영] 을 켠다. 다르면 눌러 본 건물과 바뀌는 건물이 달라진다
+    sheet.querySelectorAll("[data-ok]").forEach(async (el) => { const { rec: q } = reps.find((x) => x.id === el.dataset.rep), ok = Object.hasOwn(ctx.search.loc, q.bid) && (await addrOf(q.bid)) === q.a; el.disabled = !ok; el.textContent = ok ? "반영" : "주소 안 맞음"; });
+    sheet.querySelectorAll("[data-go]").forEach((el) => { el.onclick = async () => { const my = ++ctx.nav.seq, i = await ctx.goToBuilding(el.dataset.go); if (i != null && my === ctx.nav.seq) ctx.select(i); else if (i == null) say("지도에서 그 건물을 찾지 못했습니다", true); }; });
+    sheet.querySelectorAll("[data-rep]").forEach((el) => { el.onclick = async () => {
+      el.disabled = true; const ok = "ok" in el.dataset, p = reps.find((x) => x.id === el.dataset.rep), r = await api("/api/field/report", { id: p.id, ok }).catch(() => null);
+      if (!r?.ok) { el.disabled = false; return say(r?.status === 409 ? "이미 폐업으로 적은 업장입니다" : "처리하지 못했습니다. 다시 눌러 주세요", true); }
+      await reload(); for (const o of B) if (o && (o.b.addr || o.b.id) === p.rec.a) { onsite.patch(o.b); o.groups = new Set((o.b.biz || []).map((x) => x.g)); }
+      say(ok ? "지도에 반영했습니다" : "제보를 지웠습니다"); showReports();
+    }; });
   }
 
   // ---- 내 위치(GPS): 화면에 파란 점만. 저장하지 않는다 ----
@@ -73,9 +121,11 @@ export async function createFieldMode(ctx, onsite) {
   function drawBar() {
     const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const n = recs.filter((r) => r.d === today).length;
-    bar.innerHTML = `<b>관리자${myNo ? " " + esc(myNo) : ""}</b><button class="fbtn g" id="fRecent">오늘 ${n}건</button><span class="sp"></span>
-      <button class="fbtn g" id="fMe" title="내 위치로">◎ 내 위치</button><button class="fbtn" id="fAdd" title="내 위치(없으면 화면 가운데)에 새 업장">＋ 새 업장</button>`;
+    bar.innerHTML = `<b>관리자${myNo ? " " + esc(myNo) : ""}</b><button class="fbtn g" id="fRecent">오늘 ${n}건</button>${todo?.length ? `<button class="fbtn g" id="fTodo" title="층 모르는 업장이 많은 건물">층 모름</button>` : ""}<button class="fbtn${reps.length ? "" : " g"}" id="fReps">제보 ${reps.length}</button><span class="sp"></span>
+      <button class="fbtn g" id="fMe" title="내 위치로">◎<span class="fw">&nbsp;내 위치</span></button><button class="fbtn" id="fAdd" title="내 위치(없으면 화면 가운데)에 새 업장">＋<span class="fw">&nbsp;새 업장</span></button>`;
     $("fRecent").onclick = showRecent;
+    $("fReps").onclick = showReports;
+    if ($("fTodo")) $("fTodo").onclick = showTodo;
     $("fMe").onclick = () => { if (mePos) goTo(mePos.x, mePos.n); else { follow = true; say(navigator.geolocation ? "위치를 찾는 중… (위치 권한 허용 필요)" : "이 브라우저는 위치를 주지 않습니다", true); } };
     $("fAdd").onclick = addHere;
   }
@@ -101,18 +151,22 @@ export async function createFieldMode(ctx, onsite) {
     const info = $("info"); if (!cur || !info) return;
     info.querySelector(".fadm.bld")?.remove();
     const addr = cur.b.addr || cur.b.id;
+    const noF = noFloor();
     const gone = toPublic(recs).filter((r) => r.a === addr && r.st === "closed");
     const box = Object.assign(document.createElement("div"), { className: "fadm bld" });
-    box.innerHTML = `<div class="flbl">관리자 · 층별 안내에서 업장이나 '미확인' 호수를 누르면 입력</div><button class="fbtn sm" data-fadd>＋ 이 건물에 업장 추가</button>
+    box.innerHTML = `<div class="flbl">관리자 · 층별 안내에서 업장이나 '미확인' 호수를 누르면 입력</div><button class="fbtn sm" data-fadd>＋ 이 건물에 업장 추가</button>${noF.length ? `<button class="fbtn sm" data-fseq>층 모르는 ${noF.length}곳 이어서 입력</button>` : ""}
       ${gone.map((r) => `<div class="frow off"><div class="fn">${esc(r.n || r.nn)}<small>폐업·없음 ${esc(mmdd(r.d))}${r.by != null ? ` · 관리자 ${esc(r.by)}` : ""}</small></div><button class="fbtn g sm" data-undo="${esc(r.id)}">되돌리기</button></div>`).join("")}`;
     info.appendChild(box);
     box.querySelector("[data-fadd]").onclick = () => form({});
+    if (noF.length) box.querySelector("[data-fseq]").onclick = () => form({ z: noF[0], seq: new Set() });
     box.querySelectorAll("[data-undo]").forEach((el) => { el.onclick = () => undo(el.dataset.undo); });
   }
+  /** 지금 건물에서 층을 모르는 업장(skip: 이번에 건너뛴 것) */
+  const noFloor = (skip) => (cur?.b.biz || []).filter((z) => z.f == null && !skip?.has(z));
   /** 저장·되돌리기 뒤: 업장 목록을 다시 고치고 정보창을 새로 그린다(고친 업장 상세는 계속 열어 둠) */
   function redraw(z) {
     if (!cur) return;
-    onsite.patch(cur.b); ctx.select(cur.i);
+    onsite.patch(cur.b); if (B[cur.i]) B[cur.i].groups = new Set((cur.b.biz || []).map((x) => x.g)); ctx.select(cur.i);   // 업종 칩이 새 업장의 건물도 칠하게
     if (z && (cur.b.biz || []).includes(z)) ctx.guide.refresh(z);
   }
 
@@ -137,7 +191,8 @@ export async function createFieldMode(ctx, onsite) {
   }, true);
 
   // ---- 입력: 거의 누르기만. 글자는 새 상호뿐 ----
-  function form({ z, at, pre }) {
+  function form({ z, at, pre, seq }) {                          // seq: 층 모르는 업장을 이어서 넣는 중이면 건너뛴 업장들(저장하면 다음 업장이 바로 열린다)
+    const next = () => { const q = noFloor(seq)[0]; if (q) form({ z: q, seq }); else { sheet.style.display = "none"; say("이 건물은 끝났습니다"); } };
     const b = cur?.b, isNew = !z;
     const st0 = "open", f0 = z?.f ?? pre?.f ?? null, ho0 = z?.ho?.[0] || pre?.ho || "", g0 = z?.g || null;
     const top = Math.min(Math.max(b?.floors || 5, f0 || 1, 3), 40), und = Math.max(b?.under || 0, f0 < 0 ? -f0 : 0);
@@ -154,7 +209,8 @@ export async function createFieldMode(ctx, onsite) {
       <div class="flbl">호 (선택)</div><div id="fHo"></div>
       <div class="flbl" id="fNmL">상호${isNew ? "" : " (이름 바뀜일 때)"}</div><input class="ft" id="fNm" maxlength="40" placeholder="예: 하늘수학학원" autocomplete="off">
       <div class="flbl">업종</div>${chips("g", GROUPS.map((g) => [g, g]), S.g)}</div>
-      <button class="fbtn save" id="fSave">저장</button>`;
+      <button class="fbtn save" id="fSave">${seq ? `저장하고 다음 (${noFloor(seq).length}곳 남음)` : "저장"}</button>${seq ? `<button class="fbtn wide" id="fSkip">건너뛰기</button>` : ""}`;
+    if (seq) $("fSkip").onclick = () => { seq.add(z); next(); };
     const drawHo = () => {
       const it = hoItems(); const custom = S.ho && !it.some(([v]) => v === S.ho);
       $("fHo").innerHTML = (it.length ? chips("ho", [...it, ...(custom ? [[S.ho, S.ho]] : [])], S.ho) : `<div class="fsub">층을 먼저 고르세요</div>`)
@@ -180,9 +236,10 @@ export async function createFieldMode(ctx, onsite) {
     $("fSave").onclick = async () => {
       const nn = $("fNm").value.trim();
       if ((isNew || S.st === "renamed") && !nn) return say("상호를 적어 주세요", true);
+      if (seq && S.f == null && S.st !== "closed") return say("층을 고르거나 건너뛰기를 누르세요", true);
       if (S.ho && !/^[0-9A-Za-z가-힣-]{1,8}$/.test(S.ho)) return say("호는 글자·숫자·- 8자까지", true);
       const rec = { st: isNew ? "open" : S.st, f: S.f, ho: S.ho || null, g: S.g || undefined };
-      if (b) rec.a = b.addr || b.id; else { rec.x = at.x; rec.z = at.n; }
+      if (b) { rec.a = b.addr || b.id; if (isNew || (z.os && !z.os.n)) rec.bid = b.id; } else { rec.x = at.x; rec.z = at.n; }
       const added = z?.os && !z.os.n;                             // 지도에 없던, 현장에서 더한 업장 → 그 업장 번호(ak)로 이어 적는다(이력)
       if (added) Object.assign(rec, { st: S.st === "renamed" ? "open" : S.st, nn: S.st === "renamed" ? nn : z.os.nn, g: S.g || z.os.g, ak: z.os.k });
       else {
@@ -198,6 +255,7 @@ export async function createFieldMode(ctx, onsite) {
       say("저장됨 · 지도에 반영");
       sheet.style.display = "none";
       if (b) redraw(z);
+      if (seq) next();
     };
   }
 
