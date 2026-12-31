@@ -208,6 +208,17 @@ const skinAttr = (s) => chipOf(s, 'skin')?.attr || null;                // GER-1
 export const chipPow = (ctx, c) => (c ? 1 + ctx.C['ger.chip_power'] * (ctx.C['ger.grades'][c.grade || 0] * (1 + ctx.C['ger.upgrade_step'] * (c.up || 0)) - 1) : 1);
 export const armChipPow = (s, ctx) => chipPow(ctx, chipOf(s, 'arm'));
 const nerveBoost = (s, ctx, attr) => { const c = chipOf(s, 'nerve'); return c?.attr === attr ? ctx.C['ger.chip_boost'] * chipPow(ctx, c) : 1; };   // GER-13 신경 칩 = 키우기
+// 시너지(SKL-10~12): 같은 속성 지식이 다 모이고(원리) 그 칩을 팔에 꽂은 채 스킬 둘을 함께 쓰면 그 짝이 열리고, 둘을 끼고 있는 동안 그 속성의 반응이 커진다.
+// 왜: 화면에는 「시너지 준비됨」이 떴는데 그 뒤로 아무 일도 없어 지식을 더 모을 까닭이 없었다
+export const pairOf = (a, b, attr) => [a, b].sort().join('+') + ':' + attr;
+export const synergyOn = (s, attr) => { if (!attr || armAttr(s) !== attr || !s.insights?.length) return null; const W = worn(s); return s.insights.find((q) => { const [ab, t] = q.split(':'); return t === attr && ab.split('+').every((id) => W.includes(id)); }) || null; };
+const boost = (s, ctx, attr) => nerveBoost(s, ctx, attr) * (synergyOn(s, attr) ? ctx.C['skl.synergy_mult'] : 1);
+function findInsight(s, ctx) {               // 무리를 정리한 때마다: 이번에 함께 쓴 스킬 짝을 연다. 확률은 없다
+  const attr = armAttr(s); if (!attr || knowCount(s, attr) < ctx.C['knw.principle_n']) return;
+  const L = worn(s).filter((id) => s.fired[id] > 0), had = !!synergyOn(s, attr), fresh = []; s.insights ||= [];
+  L.forEach((a, i) => L.slice(i + 1).forEach((b) => { const k = pairOf(a, b, attr); if (!s.insights.includes(k)) { s.insights.push(k); fresh.push([a, b]); } }));
+  if (fresh.length) note(s, 'insight', { attr, pair: fresh[0], n: fresh.length, first: !had });
+}
 const famMod = (s, ctx, what) => ctx.C['ger.family_mod'][s.gear.arm?.family]?.[what] ?? 1;            // GER-03
 const knowCount = (s, attr) => s.knowledge.filter((k) => k.startsWith(attr + '#')).length;
 // 지금 싸움에 있는 몹: 균열 무리의 몹 + 보스·보스가 부른 몹. 도시에는 몹이 없다(FLD-01)
@@ -858,6 +869,7 @@ function addPieces(s, ctx, attr, n) {      // 조각이 모이면 지식(KNW-03)
 function addKnowledge(s, ctx, attr) {
   const n = knowCount(s, attr);
   if (n >= ctx.C['knw.per_attr']) return;
+  if (n === 0) for (const [id, k] of Object.entries(s.skills)) { const top = Object.entries(k.xpBy || {}).filter(([a]) => a !== '없음').sort((a, b) => b[1] - a[1])[0]; if (k.level > 0 && !k.embodied && top?.[0] === attr) { k.embodied = true; note(s, 'embody', { id, attr }); } }   // 체득(SKL-06): 모르는 채 익힌 스킬은 그 속성을 처음 알 때 더 깊이 이해한다
   s.knowledge.push(attr + '#' + n);
   note(s, 'knowledge', { attr, n: n + 1 });
   if (n + 1 === ctx.C['knw.principle_n']) note(s, 'principle', { attr });   // 원리 = 화면에서 「시너지 준비됨」(KNW-05, KNW-08)
@@ -881,7 +893,7 @@ export function clearGroup(s, ctx, tier) {
   if (tot > 0 && tier >= s.openTier - C['skl.weak_gap'] + 1 - 1 && !(tier <= s.openTier - C['skl.weak_gap'])) {
     for (const [id, n] of Object.entries(s.fired)) if (id !== '기본 공격' && s.skills[id]) addXp(s, ctx, id, C['skl.xp_clear'] * tw(ctx, tier) * (n / tot));
   }
-  s.fired = {};
+  findInsight(s, ctx); s.fired = {};
 }
 // 판 끝: 보스 정리 → 상자(RFT-09), 정화도(CTY-04), 다음 등급(CTY-06), 균열이 사라지고 새 균열(RFT-02)
 function finishRun(s, ctx) {
@@ -1331,19 +1343,19 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
   if (attr === '물') {
     if (m.st.heat > 0) { react = '김'; steam(s, ctx, m); }                                         // 5 물 + 과열
     else {
-      if (m.trait === '드러난 회로') { if (halt(s, ctx, m, 'stun', C['cbt.stun_s'] * nerveBoost(s, ctx, '물'))) react = D.REACT_NAME[m.trait]; reveal(); }  // 3 합선
+      if (m.trait === '드러난 회로') { if (halt(s, ctx, m, 'stun', C['cbt.stun_s'] * boost(s, ctx, '물'))) react = D.REACT_NAME[m.trait]; reveal(); }  // 3 합선
       m.st.wet = sec(ctx, C['cbt.wet_s']);
     }
   } else if (attr === '전기') {
     jolt(s, ctx, m);
     if (depth === 0) {
       if (m.st.wet > 0) {                                                                         // 1 전기 + 젖음 → 번짐
-        const r = C['cbt.spread_r'] * nerveBoost(s, ctx, '전기');
+        const r = C['cbt.spread_r'] * boost(s, ctx, '전기');
         for (const o of mobsOf(s)) if (o !== m && o.st.wet > 0 && len(o.x - m.x, o.y - m.y) < r) hitMob(s, ctx, o, raw, '전기', 1);
         react = react || '감전!';
       }
       if (m.trait === '쇠 몸') {                                                                   // 2 전기 + 쇠 → 이어짐
-        let cur = m; const done = new Set([m.id]); const n = Math.round(C['cbt.chain_n'] * nerveBoost(s, ctx, '전기'));
+        let cur = m; const done = new Set([m.id]); const n = Math.round(C['cbt.chain_n'] * boost(s, ctx, '전기'));
         for (let k = 0; k < n; k++) {
           let nx = null, nd = C['cbt.chain_r'];
           for (const o of mobsOf(s)) if (!done.has(o.id) && !o.weak && o.trait === '쇠 몸') { const dd = len(o.x - cur.x, o.y - cur.y); if (dd < nd) { nd = dd; nx = o; } }
@@ -1358,16 +1370,17 @@ function hitMob(s, ctx, m, dmg, attr, depth = 0) {
     else {
       const fast = m.trait === '냉각 약함' ? C['cbt.heat_fast'] : 1;
       if (fast > 1) { reveal(); react = D.REACT_NAME[m.trait]; }
-      m.st.heat += C['cbt.heat_per_hit'] * fast * nerveBoost(s, ctx, '열');
+      m.st.heat += C['cbt.heat_per_hit'] * fast * boost(s, ctx, '열');
       if (m.st.heat >= C['cbt.heat_max']) { if (halt(s, ctx, m, 'off', C['cbt.off_s'])) { m.st.heat = 0; react = '꺼짐!'; } else m.st.heat = C['cbt.heat_max']; }   // 4 과열 → 꺼짐
     }
   } else if (attr === '바이러스') {
     m.st.inf = sec(ctx, C['cbt.infect_s']); m.st.infDps = Math.max(m.st.infDps, dmg * C['cbt.infect_frac']);
     if (depth === 0 && (m.trait === '연결됨' || m.type === '무리')) {                               // 6 바이러스 + 연결됨·무리 → 퍼짐
       const r = C['cbt.link_r'] * nerveBoost(s, ctx, '바이러스');
-      for (const o of mobsOf(s)) if (o !== m && !o.weak && (o.trait === '연결됨' || o.type === '무리') && len(o.x - m.x, o.y - m.y) < r && o.st.off <= 0) {
-        o.st.inf = sec(ctx, C['cbt.infect_s']); o.st.infDps = Math.max(o.st.infDps, dmg * C['cbt.infect_frac']); note(s, 'chain', { x0: m.x, y0: m.y, x1: o.x, y1: o.y, attr });
-      }
+      const got = new Set([m.id]), pass = (from) => mobsOf(s).filter((o) => {   // 한 몹에서 닿는 몹들로 옮는다
+        if (got.has(o.id) || o.weak || !(o.trait === '연결됨' || o.type === '무리') || len(o.x - from.x, o.y - from.y) >= r || o.st.off > 0) return false;
+        got.add(o.id); o.st.inf = sec(ctx, C['cbt.infect_s']); o.st.infDps = Math.max(o.st.infDps, dmg * C['cbt.infect_frac']); note(s, 'chain', { x0: from.x, y0: from.y, x1: o.x, y1: o.y, attr }); return true;
+      }), near = pass(m); if (synergyOn(s, '바이러스')) near.forEach(pass);   // 시너지(SKL-12): 옮은 몹에서 한 번 더 이어서
       if (m.trait === '연결됨') { react = D.REACT_NAME[m.trait]; reveal(); }
     }
   }
@@ -1488,7 +1501,7 @@ function statusTick(s, ctx, b, isRunner) {
   if (st.inf > 0) {
     st.inf--;
     const d = st.infDps * ctx.dt;
-    if (isRunner) { const q = isRush(s) ? Math.min(d, Math.max(0, b.hp - 1)) : d; tally(s, 'took', '감염', q); b.hp -= q; if (b.hp <= 0) s.lastHit = { src: '감염', attr: '바이러스', v: Math.round(d) }; if (isRush(s) && st.inf % sec(ctx, 1) === 0) note(s, 'infect', { v: st.infDps }); }   // 폭주에서는 감염만으로 쓰러지지 않고, 1초마다 얼마나 닳는지 보인다
+    if (isRunner) { const q = isRush(s) ? Math.min(d, Math.max(0, b.hp - 1)) : d; tally(s, 'took', '감염', q); if (b.hp > 0 && b.hp - q <= 0) s.lastHit = { src: '감염', attr: '바이러스', v: Math.round(d) }; b.hp -= q; if (isRush(s) && st.inf % sec(ctx, 1) === 0) note(s, 'infect', { v: st.infDps }); }   // 폭주에서는 감염만으로 쓰러지지 않고, 1초마다 얼마나 닳는지 보인다. 이미 쓰러뜨린 한 방이 있으면 그 까닭을 덮지 않는다(전에는 같은 순간의 감염이 덮어 쓰러진 까닭이 틀리게 나왔다)
     else if (!b.weak) { tally(s, 'gave', '감염', Math.min(d, b.hp)); lose(s, ctx, b, d); if (b.hp <= 0) weaken(s, ctx, b); }
     if (st.inf === 0) st.infDps = 0;
   }

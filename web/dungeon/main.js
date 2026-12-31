@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { bagCount, bagFull, sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, chipPow, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { bagCount, bagFull, sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, synergyOn, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, chipPow, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
 import { isBoss, inRoom, roomOf, bossOf, bossEdge, nextBoss, BOSS_ROOM } from './engine/boss.js';
 import { Talk } from './talk.js';
@@ -799,7 +799,9 @@ function handleFx(fx) {
       case 'level': SFX.level(); toast(`${f.id} 숙련 ${f.level}단계`); break;
       case 'box': { const n = boxesOf(ctx, state.seed, f.bid).length, got = state.surveyed[f.bid] || 0; let k = 0; for (let i = 0; i < n; i++) if (got & (1 << i)) k++; SFX.coin(); rumble(0.15, 0.4, 120); num(f.x, f.y, `${k} / ${n}`, '#ffd24a'); break; }   // 몇 번째 상자인지
       case 'knowledge': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} 지식 ${f.n}개`); break;
-      case 'principle': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} — 시너지 준비됨`, 'mag'); break;
+      case 'principle': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} — 시너지 준비됨 · ${f.attr} 칩을 팔에 꽂고 스킬 둘을 함께 쓴다`, 'mag'); break;
+      case 'insight': SFX.grow(); rumble(0.4, 0.7, 260); if (f.first) banner(`시너지 발견 — ${f.attr}`, `${f.pair.join(' + ')}${f.n > 1 ? ` 밖에 ${f.n - 1}짝` : ''} · ${SYN_DOES[f.attr]}`, true, 'skill', skillArtName(f.pair[0])); else toast(`시너지 발견 — ${f.attr} · ${f.pair.join(' + ')}`, 'mag'); break;
+      case 'embody': toast(`깊이 이해 — ${f.id} · ${f.attr} 지식의 힘을 더 크게 받는다`, 'mag'); break;
       case 'survey': surveyDone(f, fx); break;
       case 'chain': SFX.chain(f); break;
       case 'boom': case 'burst': SFX.boom(f); break;
@@ -1100,7 +1102,7 @@ function renderHud(force) {
 // 보스·엘리트 등장 글자(장르 관례: 화면 위쪽에 크게 이름이 떴다 사라짐)
 // 키울 스킬 카드를 고르는 동안에는 큰 글자가 카드를 덮지 않게 미뤄 두었다가 고른 뒤에 띄운다
 const waitBn = [], picking = () => !$('#center').hidden && ['grow', 'dead', 'clear'].includes($('#center').dataset.kind);   // 이 창들이 떠 있는 동안 큰 글은 기다린다 — 쓰러진 순간 생긴 새 스킬이 창의 제목을 덮었다
-const keepBn = (t) => /^(새 스킬|직업 열림|러너 격|고른 러너)/.test(t) || $('#center').dataset.kind === 'grow';   // 판이 끝난 뒤에도 알릴 것만 남기고, 지나간 것(엘리트 등)은 버린다
+const keepBn = (t) => /^(새 스킬|시너지 발견|직업 열림|러너 격|고른 러너)/.test(t) || $('#center').dataset.kind === 'grow';   // 판이 끝난 뒤에도 알릴 것만 남기고, 지나간 것(엘리트 등)은 버린다
 function holdBanner() { const b = $('#banner'); if (b.hidden || !banner.last) return; clearTimeout(banner.t); clearTimeout(banner.t2); b.classList.remove('on'); b.hidden = true; if (keepBn(banner.last[0])) waitBn.push(banner.last); }
 function heldBanner() { if (waitBn.length && $('#banner').hidden && !picking() && !menu.on) banner(...waitBn.shift()); }
 function banner(title, sub, small, kind = '', icon = '') {
@@ -1433,6 +1435,7 @@ const busyNote = () => (state.mode === 'rift' ? '건물 안 — 장비·스킬 �
 function skillPanel() {
   const prog = emergeProgress(state, ctx), out = [head('스킬', () => { openL = null; renderPanels(); })];
   out.push(el('p', {}, ...rich(`장착 ${worn(state).length}/${skillSlots(state, ctx)} — 스킬을 누르면 빈 칸에 들어가고, 다시 누르면 빠진다. ${dev.pad ? '{lock} 를 누르면 넣을 칸을 고른다. ' : '가리킨 채 칸의 키를 누르면 그 칸에 들어간다. '}행동이 쌓이면 스킬이 생긴다.`)));
+  { const a = armAttr(state); if (synergyOn(state, a)) out.push(el('p', { class: 'syn' }, el('b', {}, `${a} 시너지 켜짐`), ` — ${SYN_DOES[a]}`)); }
   const bn = busyNote(); if (bn) out.push(el('p', { class: 'warn' }, bn));
   out.splice(1, 0, wayCard());   // 어디로 가고 있는지부터(SKL-18)
   // 가진 스킬은 큰 줄(장착한 것부터), 아직 없는 것은 두 칸짜리 작은 줄 — 잠긴 줄이 화면을 다 차지하지 않게
@@ -1863,6 +1866,9 @@ function bestiary() {
   if (un.length) out.push(el('h4', { class: 'trait' }, '아직 성질을 모르는 몹', el('small', {}, `연구 ${st[0]}를 채우거나, 잘 듣는 속성으로 맞히면 안다`)), el('div', { class: 'cols' }, un.map((k) => card(k, false))));   // 어느 성질인지는 말하지 않는다
   return out;
 }
+// 시너지가 하는 일(SKL-12) 한 줄
+const SYN_DOES = { 전기: '감전이 더 멀리 번지고 더 많이 이어진다', 물: '합선으로 멈추는 시간이 길어진다', 열: '더 빨리 과열되어 꺼진다', 바이러스: '옮은 몹에서 한 번 더 퍼진다' };
+const synSay = (a) => { const on = synergyOn(state, a), L = (state.insights || []).filter((q) => q.endsWith(':' + a)); return on ? `시너지 켜짐 — ${SYN_DOES[a]}` : L.length ? `시너지 ${L.length}짝 찾음 — ${a} 칩을 팔에 꽂고 ${L[0].split(':')[0].split('+').join(' · ')}처럼 함께 쓴 스킬을 끼우면 켜진다` : `시너지 준비됨 — ${a} 칩을 팔에 꽂고 스킬 둘을 함께 쓴 채 싸우면 열린다`; };
 function knowPanel() {
   const C = ctx.C, out = [head('지식 · 도감', () => { openL = null; renderPanels(); }), el('p', {}, '하늘색 문이 있는 건물에 들어가 상자를 모두 열면 그 건물 쓰임에 맞는 조각을 얻는다. 조각이 다 모이면 지식이 되고, 같은 속성 스킬이 세진다.'), el('h3', {}, '지식')];
   const usesOf = (a) => Object.keys(USE_ATTR).filter((u) => USE_ATTR[u] === a).join('·');   // 원하는 속성을 골라 모으게(KNW-01)
@@ -1871,7 +1877,7 @@ function knowPanel() {
     const n = state.knowledge.filter((k) => k.startsWith(a + '#')).length;
     const all = n >= C['knw.per_attr'];   // 다 모은 뒤에는 남은 조각 수를 적지 않는다(「조각 2/3」과 「다 모았다」가 같이 보이면 덜 모은 것으로 읽힌다)
     ac.append(el('div', { class: 'card know' }, el('div', { class: 't ico a-' + a }, pic(attrArt(a), ''), `${a} — 지식 ${n}/${C['knw.per_attr']}`),
-      el('p', {}, [!all && `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}`, n && `${a} 스킬 위력 ×${C['knw.bonus']}`].filter(Boolean).join(' · ')), bar(all ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, all ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`, n >= C['knw.principle_n'] ? el('span', { class: 'gr' }, '시너지 준비됨') : null)));
+      el('p', {}, [!all && `조각 ${state.pieces[a] || 0}/${C['knw.pieces']}`, n && `${a} 스킬 위력 ×${C['knw.bonus']}`].filter(Boolean).join(' · ')), bar(all ? 1 : (state.pieces[a] || 0) / C['knw.pieces']), el('p', { class: 'src' }, all ? '다 모았다' : `${usesOf(a)} 건물에서 나온다`), n >= C['knw.principle_n'] ? el('p', { class: 'syn' + (synergyOn(state, a) ? ' on' : '') }, synSay(a)) : null));
   }
   out.push(ac, el('h3', {}, '몹 도감')); if (Object.keys(state.research).length) out.push(el('p', { class: 'dim' }, `봉인할수록 연구가 쌓인다. 90초 폭주의 졸개는 ${Math.round(1 / C['rsh.count'])}마리를 하나로 센다.`));
   if (!Object.keys(state.research).length) out.push(el('p', {}, '아직 봉인한 몹이 없다. 싸움터에서 같은 몹을 여러 번 봉인하면 성질과 습성이 차례로 적힌다.'));

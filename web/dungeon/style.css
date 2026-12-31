@@ -159,6 +159,7 @@ body.no-hMap .mapring, body.no-hGoal .objective { display: none; } body.no-hMenu
 .panel p { margin: 4px 0; color: var(--dim); font-size: 13px; }
 .panel .warn, .panel p.warn { color: #ff8aa2; font-weight: 700; }
 .panel p.pausedline, .pausedline { color: #ffe66b; font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+.panel .syn { color: #cfc6ff; font-size: 13px; line-height: 1.6; margin: 0 0 10px; } .panel .syn b, .panel .syn.on { color: #6bff9a; } .panel .card .syn { margin: 6px 0 0; font-size: 12px; }
 .panel .dim { color: var(--dim); font-size: 13px; line-height: 1.6; margin: 0 0 10px; }
 
 /* 가방: 러너 몸 그림 둘레에 개조 부위 셋, 그 아래 칸 나뉜 가방과 재화 */
