@@ -10,7 +10,7 @@ import { penPoints } from '../../web/dungeon/engine/pen.js';
 import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM, bossPlan } from '../../web/dungeon/engine/boss.js';
 import { SETS } from '../../web/dungeon/engine/bossmoves.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
-import { jobWay, bagCount, synergyOn, clearGroup } from '../../web/dungeon/engine/game.js';
+import { jobWay, bagCount, synergyOn, clearGroup, wantAttr, xpNeed } from '../../web/dungeon/engine/game.js';
 import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
 const root = new URL('../../', import.meta.url);
@@ -710,6 +710,10 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   ok(fitRatio(put('arm', 0, 5), ctx, 3) > fitRatio(put('arm', 0, 0), ctx, 3), '문 이름표도 칩의 세기를 셈함');
   const chase = (hit, tier) => { const q = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); q.grow ||= {}; q.grow['따돌리기'] = tier * coef['skl.grow_unit']['따돌리기']; const m = makeMob(q, ctx, '추격', 1, null, hit ? 1 : 9, 0, {}); Object.assign(m, { mode: 'dash', act: '되돌아 덮치기', step: 1, timer: 0.1, dx: hit ? -1 : 1, dy: 0, hitOnce: false, since: q.t, hp: 1e6, max: 1e6 }); q.cb.mobs = [m]; q.runner.x = q.runner.y = 0; q.runner.safe = 0; const z = advance(q, [{ x: 0, y: 0, ax: 1, ay: 0 }], ctx); return [(z.grow['따돌리기'] || 0) - q.grow['따돌리기'], z.cb.mobs[0].timer, z.cb.mobs[0].mode]; };
   const [miss, t0, mode] = chase(false, 0), [hit] = chase(true, 0), [, t5] = chase(false, 5); ok(miss === 1 && hit === 0 && mode === 'tired' && t5 > t0, `덤빈 추격이 헛치고 지치면 따돌린 것으로 세고(맞으면 안 셈), 자란 만큼 더 오래 지침(${t0} → ${t5} 틱)`);
+}
+{ // 구간 힌트(SKL-05): 정한 숙련에 이른 순간, 그 속성 지식이 없을 때만 한 번 알린다
+  const up = (lv, know) => { const q = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); q.fx = []; q.chips = [{ id: 'cx', attr: '열', grade: 0, up: 0 }]; q.gear.arm.chips = ['cx']; q.skills = {}; for (const id of ['파동', '휩쓸기']) q.skills[id] = { level: lv, xp: xpNeed(ctx, lv) - 1, xpBy: {}, embodied: false, branch: null }; q.equipped = ['파동', '휩쓸기']; q.knowledge = know ? ['열#0'] : []; q.fired = { 파동: 1, 휩쓸기: 1 }; clearGroup(q, ctx, 1); return q; };
+  const at = coef['skl.hint_levels'][0], h = (q) => q.fx.filter((f) => f.k === 'hint'), a = up(at - 1, false); ok(h(a).length === 1 && h(a)[0].attr === '열' && wantAttr(a, ctx, '파동') === '열' && !h(up(at - 1, true)).length && !h(up(at - 2, false)).length && !wantAttr(up(at - 2, false), ctx, '파동'), `숙련 ${at}단계에 이르면 모르는 속성의 지식을 얻으라고 한 번 알려 줌`);
 }
 { // 시너지와 깊이 이해(SKL-06·SKL-10~12): 화면이 약속한 일이 정말 일어나는지
   const make = (know, chip, two) => { let q = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); q.skills = { ...q.skills, 파동: { level: 1, xp: 0, xpBy: {} }, 휩쓸기: { level: 1, xp: 0, xpBy: {} } }; q.equipped = ['파동', '휩쓸기']; q.chips = [{ id: 'cx', attr: chip, grade: 0, up: 0 }]; q.gear.arm.chips = ['cx']; q.knowledge = Array.from({ length: know }, (_, i) => '열#' + i); q.fired = { 파동: 2, ...(two ? { 휩쓸기: 1 } : {}) }; clearGroup(q, ctx, 1); return q; };

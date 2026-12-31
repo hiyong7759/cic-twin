@@ -866,10 +866,13 @@ function addPieces(s, ctx, attr, n) {      // 조각이 모이면 지식(KNW-03)
   s.pieces[attr] = (s.pieces[attr] || 0) + n;
   while (s.pieces[attr] >= ctx.C['knw.pieces'] && knowCount(s, attr) < ctx.C['knw.per_attr']) { s.pieces[attr] -= ctx.C['knw.pieces']; addKnowledge(s, ctx, attr); }
 }
+const topAttr = (k) => Object.entries(k.xpBy || {}).filter(([a]) => a !== '없음').sort((a, b) => b[1] - a[1])[0]?.[0];   // 그 스킬을 익히며 가장 많이 꽂았던 칩의 속성(SKL-03)
+// 구간 힌트(SKL-05): 꽤 익힌 스킬인데 그 속성의 지식이 하나도 없으면 무엇을 얻으면 되는지. 없으면 undefined
+export const wantAttr = (s, ctx, id) => { const k = s.skills[id], a = k && k.level >= ctx.C['skl.hint_levels'][0] && topAttr(k); return a && !knowCount(s, a) ? a : undefined; };
 function addKnowledge(s, ctx, attr) {
   const n = knowCount(s, attr);
   if (n >= ctx.C['knw.per_attr']) return;
-  if (n === 0) for (const [id, k] of Object.entries(s.skills)) { const top = Object.entries(k.xpBy || {}).filter(([a]) => a !== '없음').sort((a, b) => b[1] - a[1])[0]; if (k.level > 0 && !k.embodied && top?.[0] === attr) { k.embodied = true; note(s, 'embody', { id, attr }); } }   // 체득(SKL-06): 모르는 채 익힌 스킬은 그 속성을 처음 알 때 더 깊이 이해한다
+  if (n === 0) for (const [id, k] of Object.entries(s.skills)) { if (k.level > 0 && !k.embodied && topAttr(k) === attr) { k.embodied = true; note(s, 'embody', { id, attr }); } }   // 체득(SKL-06): 모르는 채 익힌 스킬은 그 속성을 처음 알 때 더 깊이 이해한다
   s.knowledge.push(attr + '#' + n);
   note(s, 'knowledge', { attr, n: n + 1 });
   if (n + 1 === ctx.C['knw.principle_n']) note(s, 'principle', { attr });   // 원리 = 화면에서 「시너지 준비됨」(KNW-05, KNW-08)
@@ -1596,7 +1599,7 @@ function addXp(s, ctx, id, xp) {
   const sk = s.skills[id], C = ctx.C; if (!sk || sk.level >= C['skl.max_level']) return;
   sk.xp += xp;
   const attr = armAttr(s) || '없음'; sk.xpBy ||= {}; sk.xpBy[attr] = (sk.xpBy[attr] || 0) + xp;      // 속성별로도 적는다(SKL-03). 이 칸이 빈 저장이면 채운다 — 하나 비었다고 하던 판을 깨진 것으로 보지 않게
-  while (sk.level < C['skl.max_level'] && sk.xp >= xpNeed(ctx, sk.level)) { sk.xp -= xpNeed(ctx, sk.level); sk.level += 1; note(s, 'level', { id, level: sk.level }); }
+  while (sk.level < C['skl.max_level'] && sk.xp >= xpNeed(ctx, sk.level)) { sk.xp -= xpNeed(ctx, sk.level); sk.level += 1; note(s, 'level', { id, level: sk.level }); if (C['skl.hint_levels'].includes(sk.level)) { const want = wantAttr(s, ctx, id); if (want && !s.fx.some((f) => f.k === 'hint' && f.attr === want)) note(s, 'hint', { id, attr: want }); } }   // 여럿이 함께 올라도 같은 속성은 한 번만 알린다
 }
 
 // 화면 없는 실행기용(DGE-06): 틱마다 policy(state) 가 스틱 값을 정한다. 받은 state 는 그대로 두고 끝난 state 를 돌려준다
