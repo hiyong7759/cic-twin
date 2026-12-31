@@ -184,6 +184,7 @@
  "fld.view_m": 16.0,
  "fld.walk_speed": 6.0,
  "ger.armor_hp": 5.0,
+ "ger.bag_max": 40.0,
  "ger.base_power": {
   "신경": 0.0,
   "팔": 10.0,

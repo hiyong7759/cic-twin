@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropItem, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
+import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropPrize, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 import { stageOf } from './stage.js';
 import { lightBoss, inRoom, roomOf } from './boss.js';
 import { edgeReset } from './edge.js';
@@ -217,7 +217,7 @@ export function openRushBox(s, ctx) {
   const C = ctx.C, run = s.run, p = s.places.find((q) => q.id === run.place), attr = run.attr || D.ATTRS[Math.floor(rng(s.seed, 'drop', run.rift, 'mat') * 4)];
   const rw = { credit: Math.round(C['rsh.credit'] * tw(ctx, run.tier)), mat: C['rsh.mat'], attr, item: null, seals: run.seals, best: !!s.bests?.[run.tier] && run.seals > s.bests[run.tier] };   // 신기록은 같은 등급끼리 견준다
   s.credit += rw.credit; s.materials[attr] = (s.materials[attr] || 0) + rw.mat;
-  if (rng(s.seed, 'drop', run.rift, run.tier, 'roll') < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropItem(s, ctx, run.tier, run.rift); s.pity.drop = 0; } else s.pity.drop += 1;
+  if (rng(s.seed, 'drop', run.rift, run.tier, 'roll') < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropPrize(s, ctx, run.tier, run.rift); s.pity.drop = 0; } else s.pity.drop += 1;
   s.zones.z0.purify = Math.min(100, s.zones.z0.purify + C['rsh.purify']);
   s.best = Math.max(s.best || 0, run.seals); s.bests = { ...s.bests, [run.tier]: Math.max(s.bests?.[run.tier] || 0, run.seals) };
   if (run.tier >= s.openTier && s.openTier < C['cty.tiers']) s.openTier = run.tier + 1;

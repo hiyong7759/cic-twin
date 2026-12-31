@@ -271,6 +271,9 @@ function openCity(s, ctx) {                 // 불 켜진 문(등급마다 rsh.d
   lightDoors(s, ctx);
   fillRoad(s, ctx);
 }
+// 가방에 든 수(GER-14): 부품과 꽂지 않은 칩. 낀 것과 꽂은 것은 세지 않는다. 한도는 새로 줍는 것만 막는다 — 칩을 빼거나 갈아입다가 물건이 사라지는 일은 없다
+export const bagCount = (s) => { const on = new Set(D.PARTS.flatMap((k) => s.gear[k]?.chips || [])); return s.gear.bag.length + s.chips.filter((c) => !on.has(c.id)).length; };
+export const bagFull = (s, ctx) => bagCount(s) >= ctx.C['ger.bag_max'];
 // 세트에 담긴 물건인지(GER-15): 합성에서 빼려고 본다
 export const inSets = (s, id) => (s.sets || []).some((q) => q && Object.values(q.parts).some((w) => w.id === id || w.chips.includes(id)));
 // 예전 저장을 지금 규칙으로(v1 = 도시에 몹이 있던 때, v2 = 외곽 균열이 있던 때): 도시 몹과 하던 균열·입구만 지우고, 장비·스킬·지식·진행은 그대로 둔다
@@ -431,10 +434,11 @@ export function step(state, action, ctx) {
       leaveRun(s, ctx);
       break;
     }
-    case 'pick': {                                                      // 줍기(RFT-09): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만
+    case 'pick': {                                                      // 줍기(RFT-09): 이름표를 눌러 받는다. 거리 fld.pick_r 안에서만. 상자에서 나온 것은 결과 창에서 받으므로 거리를 보지 않는다(여는 동안 걸어 나갔을 수 있다)
       const d = (s.ground || []).find((x) => x.id === a.id && (x.where || 'field') === s.mode);
       if (!ok(d, '이미 없는 보상')) break;
-      if (!ok(len(d.x - s.runner.x, d.y - s.runner.y) <= C['fld.pick_r'], '너무 멀다 — 가까이 가서 줍기')) break;
+      if (!ok(d.box || len(d.x - s.runner.x, d.y - s.runner.y) <= C['fld.pick_r'], '너무 멀다 — 가까이 가서 줍기')) break;
+      if (!ok(d.kind !== 'item' || !bagFull(s, ctx), `가방이 가득 찼다(${bagCount(s)} / ${C['ger.bag_max']}) — 버리거나 합친 뒤 줍는다`)) break;
       s.ground = s.ground.filter((x) => x !== d);
       takeDrop(s, d);
       break;
@@ -504,6 +508,13 @@ export function step(state, action, ctx) {
     case 'lock': {                                                      // 잠그기·풀기(GER-14): 잠근 것은 합성에 쓰이지 않는다. 건물 안에서도 된다
       const it = findItem(s, a.item); if (!ok(it, '없는 물건')) break;
       it.lock = !it.lock; break;
+    }
+    case 'toss': {                                                      // 버리기(GER-14): 되돌릴 수 없고 받는 것도 없다. 잠근 것·세트에 담은 것·끼운 것은 버리지 않는다. 건물 안에서도 된다
+      const on = new Set(D.PARTS.flatMap((k) => s.gear[k]?.chips || [])), ids = new Set((a.ids || []).filter((id) => { const it = s.gear.bag.find((p) => p.id === id) || s.chips.find((c) => c.id === id && !on.has(id)); return it && !it.lock && !inSets(s, id); }));
+      if (!ok(ids.size, '버릴 수 있는 것이 없음')) break;
+      s.gear.bag = s.gear.bag.filter((p) => !ids.has(p.id)); s.chips = s.chips.filter((c) => !ids.has(c.id));
+      note(s, 'toss', { n: ids.size });
+      break;
     }
     case 'setSave': {                                                   // 차림 세트(GER-15): 지금 낀 부품·칩·스킬 칸을 한 벌로 기억한다. 물건은 그대로 있고 번호만 적는다
       if (!ok([0, 1, 2].includes(a.i), '없는 세트')) break;
@@ -879,7 +890,13 @@ function finishRun(s, ctx) {
   note(s, 'clear', { ...rw, x: s.runner.x, y: s.runner.y });
 }
 export function dropItem(s, ctx, tier, key) { const it = rollItem(s, ctx, tier, key); giveItem(s, it); return it; }
-// 장비를 받는다(보스 상자는 바로, 몹이 떨군 것은 주울 때)
+// 상자에서 나온 장비는 상자 앞에 놓인다: 받을지는 사람이 정한다(RSH-05). 왜: 열기만 하면 다 들어와 필요 없는 것까지 쌓였다(사용자 2026-12-31)
+export function dropPrize(s, ctx, tier, key) {
+  const item = rollItem(s, ctx, tier, key), [bx, by] = roomOf(s).box, R = s.runner;
+  s.ground.push({ id: 'g' + (++s.groundSeq), kind: 'item', item, x: (bx + R.x) / 2, y: (by + R.y) / 2, where: 'rift', box: true });
+  return item;
+}
+// 장비를 받는다(균열 보스 상자는 바로, 바닥의 것은 주울 때)
 function giveItem(s, it) {
   const { kind, ...rest } = it;
   if (kind === 'chip') s.chips.push(rest); else s.gear.bag.push(rest);

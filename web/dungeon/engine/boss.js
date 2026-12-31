@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 bos.*, 규칙은 docs/games/dungeon/modules/bos.md. 보스의 공격과 변신은 game.js 의 것(CBT-05)을 그대로 쓴다.
 import { rng, len } from './core.js';
 import * as D from './data.js';
-import { hurtRunner, note, standUp, maxHp, clearGroup, dropItem, fillRoad, makeBoss, sec, tw } from './game.js';
+import { hurtRunner, note, standUp, maxHp, clearGroup, dropPrize, fillRoad, makeBoss, sec, tw } from './game.js';
 import { edgeReset } from './edge.js';
 import { SETS } from './bossmoves.js';
 import { isRush, spotsOf, fitRatio, roomPlan, doorFront, RUSH_ROOM } from './rush.js';
@@ -81,7 +81,7 @@ export function openBossBox(s, ctx) {
   const C = ctx.C, run = s.run, b = run.boss, p = s.places.find((q) => q.id === run.place), was = s.bossWins?.[b] || { n: 0, best: {} }, t = Math.round(run.time * ctx.dt * 10) / 10, old = was.best[run.tier], key = run.rift + ':' + was.n;   // key: 같은 문을 바로 입장으로 되풀이해도 늘 같은 것이 나오지 않게
   const rw = { boss: b, credit: Math.round(C['rft.reward_credit'] * tw(ctx, run.tier)), mat: C['rft.reward_mat'], attr: run.attr, item: null, sec: t, best: old !== undefined && t < old, first: !was.n };
   s.credit += rw.credit; s.materials[rw.attr] = (s.materials[rw.attr] || 0) + rw.mat;
-  if (rng(s.seed, 'drop', key, run.tier, 'roll') < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropItem(s, ctx, run.tier, key); s.pity.drop = 0; } else s.pity.drop += 1;
+  if (rng(s.seed, 'drop', key, run.tier, 'roll') < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropPrize(s, ctx, run.tier, key); s.pity.drop = 0; } else s.pity.drop += 1;
   if (rw.first) { rw.chip = { kind: 'chip', id: 'c' + (++s.itemSeq), attr: D.BOSSES[b].attr, grade: 0, up: 0 }; const { kind, ...c } = rw.chip; s.chips.push(c); }
   s.zones.z0.purify = Math.min(100, s.zones.z0.purify + C['cty.purify_per_boss']);
   s.bossWins = { ...s.bossWins, [b]: { n: was.n + 1, best: { ...was.best, [run.tier]: old === undefined ? t : Math.min(old, t) } } };
