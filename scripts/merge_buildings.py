@@ -24,6 +24,8 @@ _ngii = [g for t, g, _ in src if t == "ngii" and not g.is_empty]
 _seen = {k: ghosts.Seen([g for t, g, _ in src if t == k and not g.is_empty], KX, KY) for k in ("ngii", "osm")}   # 작은 건물도 '있다'는 근거라 12㎡ 거르기 전에 만든다
 src = [s for s in src if not s[1].is_empty and area(s[1]) >= 12]
 
+src_all = src
+
 # 필지 번호(PNU)는 건물이 실제로 서 있는 지금 지적도 필지에서 가져온다. 왜: 통합정보 파일에는 혁신도시 조성 전 옛 지번이,
 # 국가기본도에는 다른 법정동 코드가 붙은 경우가 있어(예: 천년나무7단지) 그대로 쓰면 건축물대장(지금 지번)과 이어지지 않는다(2026-12-02 확인)
 _parcels = [(f["properties"]["pnu"], shape(f["geometry"])) for f in load("parcels")]
@@ -53,14 +55,15 @@ if reg:
     for k, t in (("gone", "지금은 없는 건물 뺌"), ("unsure", "확실하지 않아 남김")): print(t, len(log[k]), dict(collections.Counter(r["why"] for r in log[k])))
     if not any("se" in q for t, _, q in src if t == "ngii"): print("경고: ngii_buildings.geojson 에 건물 구분(se)이 없어 단지 안 벽 없는 지붕을 못 뺐습니다. fetch_dl.buildings() 를 다시 돌리세요")
 
-accepted = []
-for s in src:   # gis → osm → ngii 순서
-    g = s[1]
-    if accepted:
-        tree = STRtree([a[1] for a in accepted])
-        ov = sum(accepted[i][1].intersection(g).area for i in tree.query(g))
-        if ov > 0.3 * g.area: continue
-    accepted.append(s)
+def pick(cands):
+    """겹치는 외곽선 가운데 앞 출처 것을 고른다. cands 는 gis → osm → ngii 순서"""
+    tree = STRtree([s[1] for s in cands]); ok = [False] * len(cands)
+    for k, s in enumerate(cands):
+        ok[k] = sum(cands[i][1].intersection(s[1]).area for i in tree.query(s[1]) if ok[i]) <= 0.3 * s[1].area
+    return [s for s, o in zip(cands, ok) if o]
+accepted = pick(src)
+# 시내 범위(make_city_zone.py)는 건물이 모인 정도로 정한다. 없는 건물을 뺐다고 지도 범위까지 줄어 가장자리 가게가 사라지지 않게, 빼기 전 위치를 따로 남긴다
+save_json(ROOT / "data/raw/zone_points.json", [list(g.representative_point().coords[0]) for _, g, _ in pick(src_all)])
 
 alltree = STRtree([s[1] for s in src])
 GIS_USE = {"01": "house", "02": "apt", "03": "shop", "04": "shop", "07": "shop", "13": "shop", "15": "shop", "16": "shop",
