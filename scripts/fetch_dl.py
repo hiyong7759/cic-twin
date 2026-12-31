@@ -105,7 +105,8 @@ def buildings():
         p = f["properties"]
         fl = int(num(p.get("bflr_co")))
         out.append({"type": "Feature", "geometry": f["geometry"], "properties": {
-            "nf_id": p.get("nf_id"), "pnu": p.get("pnu_no") or "", "name": (p.get("buld_nm") or "").strip(), "floors": fl if fl >= 2 else None}})
+            "nf_id": p.get("nf_id"), "pnu": p.get("pnu_no") or "", "name": (p.get("buld_nm") or "").strip(), "floors": fl if fl >= 2 else None,
+            "se": p.get("buld_se") or ""}})   # 건물 구분: 벽 없는 지붕(무벽건물)을 가려내는 데 쓴다(ghosts.py)
     save_json(ROOT / "data/raw/ngii_buildings.geojson", {"type": "FeatureCollection", "features": out})
 
 
