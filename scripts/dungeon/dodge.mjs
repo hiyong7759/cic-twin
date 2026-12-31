@@ -2,13 +2,13 @@
 // 존재 이유: 모든 공격이 정말 걸어서 피해지는지, 보고 피하는 사람에게 얼마나 어려운지를 화면 없이 잰다. 검사(dungeon_test.mjs)와 실행기(headless_rush.mjs)가 같이 쓴다
 import { inTele, landOf } from '../../web/dungeon/engine/game.js';
 import { danger } from '../../web/dungeon/engine/edge.js';
-import { aimRays } from '../../web/dungeon/engine/moves.js';
+import { aimRays, leaping } from '../../web/dungeon/engine/moves.js';
 const lane = (x, y, dx, dy, l, w) => ({ kind: 'line', x, y, dx, dy, l, w });
 // miss = 놓치는 몫(0~1): 사람은 여럿이 겹치면 못 보는 것이 있다. 같은 예고는 끝까지 보거나 끝까지 놓친다
 const seen = (key, miss) => { let h = 7; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) % 9973; return (h * 7919 % 9973) / 9973 >= miss; };
 export function threats(s, ctx, react, miss = 0) {
   const C = ctx.C, late = react / ctx.dt, L = s.cb.tele.filter((t) => t.T - t.t >= late && seen(t.src + ':' + t.id, miss));
-  for (const m of s.cb.mobs) { if (m.weak || m.sealed || !seen(m.id + ':' + (m.did || 0), miss)) continue; if (m.mode === 'aim' && C['rsh.shooter']['겨눔 초'] / ctx.dt - m.timer >= late) for (const [x, y] of aimRays(m, ctx)) L.push(lane(m.x, m.y, x, y, 14, C['cbt.shot_r'] * 2 + 0.2)); if (m.mode === 'dash') L.push(lane(m.x, m.y, m.dx, m.dy, m.timer + 0.5, m.r * 2 + 0.3)); }
+  for (const m of s.cb.mobs) { if (m.weak || m.sealed || !seen(m.id + ':' + (m.did || 0), miss)) continue; if (m.mode === 'aim' && C['rsh.shooter']['겨눔 초'] / ctx.dt - m.timer >= late) for (const [x, y] of aimRays(m, ctx)) L.push(lane(m.x, m.y, x, y, 14, C['cbt.shot_r'] * 2 + 0.2)); if (m.mode === 'dash' && !leaping(m)) L.push(lane(m.x, m.y, m.dx, m.dy, m.timer + 0.5, m.r * 2 + 0.3)); }
   for (const b of s.cb.shots) { if (!seen(b.vx.toFixed(4), miss)) continue; const v = Math.hypot(b.vx, b.vy) || 1; L.push(lane(b.x, b.y, b.vx / v, b.vy / v, 7, b.r * 2 + 0.2)); }
   return L;
 }

@@ -1526,7 +1526,7 @@ function teleTick(s, ctx, mobs) {
     if (t.kind === 'line' && t.dmg === 0) {   // 돌진 줄: 맞았는지는 돌진하는 몸이 판정. 피함만 여기서 센다
       const m = mobs.find((x) => x.id === t.src); if (m) m._lineIn = inside;
     }
-    note(s, 'boom', { kind: t.kind, x: t.x, y: t.y, r: t.r, r0: t.r0, dx: t.dx, dy: t.dy, l: t.l, w: t.w, cos: t.cos, hit: t.dmg > 0 });
+    note(s, 'boom', { who: own ? (own.boss ? '보스' : own.elite ? '엘리트' : own.type) : null, act: t.act || own?.act, tier: own?.tier, attr: t.attr, sx: own?.x, sy: own?.y, kind: t.kind, x: t.x, y: t.y, r: t.r, r0: t.r0, dx: t.dx, dy: t.dy, l: t.l, w: t.w, cos: t.cos, hit: t.dmg > 0 });
   }
   s.cb.tele = keep;
 }

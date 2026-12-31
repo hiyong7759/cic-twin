@@ -25,10 +25,13 @@ import { Occluder, seeThrough, overCrowd } from './occlude.js';
 import { Chase, Follow } from './chase.js';
 import { Room, LOOKS, peekMat } from './room.js';
 import { Vfx, SHOT_V } from './vfx.js';
+import { FoeFx } from './foefx.js';
 import { Way, wayKey } from './way.js';
 import { PenView } from './pen_view.js';
 
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
+// 원거리의 탄은 쏘는 법마다 모양이 다르다: 쏘기 = 나는 쪽으로 길쭉한 침, 세 갈래 = 빙글 도는 꽃잎
+const shotTurn = (Q, b, t) => Q.setFromAxisAngle(UP, b.act === '세 갈래' ? t * 14 + b.vx : Math.atan2(b.vx, -b.vy)), UP = new THREE.Vector3(0, 1, 0);
 const ANIM_OF_SKILL = { '기본 공격': 'shot', 파동: 'wave', 잔상: 'trap', 반격막: 'guard', 휩쓸기: 'sweep', 덮어쓰기: 'wave' };
 const ANIM_OF_SHAPE = { 한명: 'shot', 관통: 'wave', 장판: 'trap', 밀침: 'guard', 둘레: 'sweep' };   // 직업 스킬은 모양으로(SKL-14)
 import { patchLook } from './city_look.js';
@@ -266,7 +269,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.lines.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 6), 3));
     this.lines.frustumCulled = false; this.scene.add(this.lines);
     this.pen = new PenView(this.scene);   // 가두기 빛줄과 울타리(SKL-17)
-    this.fxv = new Vfx(this.scene, (x, y, r) => this.flatAt?.(x, y, r) ?? 0);
+    this.fxv = new Vfx(this.scene, (x, y, r) => this.flatAt?.(x, y, r) ?? 0); this.foe = new FoeFx(this.fxv);
     this.flashes = [];   // 스킬 원·봉인 고리 같은 짧은 그림
     this.litCol = new THREE.Color(); this.hitT = new Map(); this.zoom = 1; this.zooms = { camC: 1, camT: 1 }; this.fov = CAM.fov;   // 카메라 거리 배율(0.6~1.5, 시점마다 따로)과 뒤따라가는 시점의 시야각
     this.loot = [];      // 땅에 떨어진 보상 이름표 {x,y,text,c,t} — 다가가면 빨려 들어옴(장르 관례: 바닥 이름표)   // 몹 id → 맞고 번쩍이는 남은 시간
@@ -393,15 +396,16 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     const closeMobs = mobs.filter((m) => !m.sealed && inRoom(m.x, m.y) && len2(m.x - rx, m.y - ry) < 48 * 48).sort((p, q) => len2(p.x - rx, p.y - ry) - len2(q.x - rx, q.y - ry)).slice(0, rush ? 90 : 60);
     const keep = new Set(), sh = this.instances.shade; let ns = 0;
     const shade = (x, y, r) => { if (ns < 128) sh.setMatrixAt(ns++, M.compose(V(x, y, 0.045 + (flat(x, y, 0.5) - 0.05)), Q.identity(), S.set(r, 1, r))); }; shade(rx, ry, 1.1);
+    this.foe.begin(wdt); const hall = inHall(s);
     for (const m of closeMobs) {
       const [x, y] = lerp(m, m.id); keep.add(m.id);
       const o = this.mobObj(m);
-      const px = o.root.position.x, pz = o.root.position.z;
+      const px = o.root.position.x - o.off[0], pz = o.root.position.z - o.off[1]; o.root.rotation.y -= o.off[2]; o.off[0] = o.off[1] = o.off[2] = 0;   // 몸짓으로 옮긴 만큼은 걸음으로 세지 않는다
       const hop = m.mode === 'leap' ? Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, ((1 - (m.timer - wa) / m.lt) - 0.3) / 0.7)))) * 4.5 : 0;   // 내려찍기: 솟았다 떨어진다
       o.root.position.copy(V(x, y, hop)); const stop = this.react(o, m, dt); shade(x + o.ix, y + o.iy, m.r * (m.elite || m.boss ? 1.5 : 1.7));
       const moved = Math.hypot(o.root.position.x - px, o.root.position.z - pz) / Math.max(wdt, 1e-3);
       const face = Math.atan2(m.mode === 'dash' ? m.dx : (R.x - m.x), -(m.mode === 'dash' ? m.dy : (R.y - m.y)));
-      o.root.rotation.y += angDiff(o.root.rotation.y, face) * Math.min(1, dt * 10);
+      o.root.rotation.y += angDiff(o.root.rotation.y, face) * Math.min(1, dt * 10); if (hall) { if (!stop) this.foe.trail(o, m, x, y); this.foe.pose(o, m, stop ? 0 : wdt, ctx); }   // 몹마다 다른 자세와 자취(RSH-13, foefx.js)
       // 동작: 약화 = 쓰러짐, 방금 때림 = 주먹, 움직임 = 걷기·달리기, 아니면 서 있기
       const hitNow = m.cd > m.cdMax - 8 && m.cd > 0;
       const anim = m.weak ? 'Death' : m.mode === 'dash' ? 'Running' : m.busy > 0 || m.mode === 'windup' ? 'Jump' : hitNow ? 'Punch' : moved > 0.3 ? (moved > 4 ? 'Running' : 'Walking') : 'Idle';
@@ -432,8 +436,8 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     else { const p = isBoss(s) ? s.run : !inRift && (s.places || []).find((q) => q.kind === 'boss' && len2(q.x - rx, q.y - ry) < 60 * 60); if (p) this.fetchCast(bossCast(p.boss === 'furnace')); }   // 보스 문에 다가가면 그 보스를 미리 받아 둔다
     this.drawNpcs(ctx, dt, inRift, rx, ry);
     // 탄
-    { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300);
-      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x - b.vx * ctx.dt * (1 - wa), b.y - b.vy * ctx.dt * (1 - wa), 1), Q.identity(), S.setScalar(b.r * 2.3))); im.setColorAt(i, C.setHex(SIDE.hot).multiplyScalar(1.6)); }
+    { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300); if (hall) { this.foe.shots(L); this.foe.falls(s.cb.tele, mobs, ctx); }
+      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x - b.vx * ctx.dt * (1 - wa), b.y - b.vy * ctx.dt * (1 - wa), 1), shotTurn(Q, b, t), b.act === '쏘기' ? S.set(b.r * 1.2, b.r * 1.2, b.r * 3.1) : b.act === '세 갈래' ? S.set(b.r * 3.1, b.r * 0.9, b.r * 1.5) : S.setScalar(b.r * 2.3))); im.setColorAt(i, C.setHex(SIDE.hot).multiplyScalar(1.6)); }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // 바닥 예고(CBT-05·RSH-10): 원·줄, 원거리가 겨누는 줄, 날아오는 탄이 지나온 자리
     { const im = this.instances.tele, col = new THREE.Color(); let n = 0; const put = (x, y, w, l, dx, dy, k, kind, mid, more = w / l) => { if (n > 95) return; Q.setFromEuler(new THREE.Euler(0, Math.atan2(-dx, dy), 0)); im.setMatrixAt(n, M.compose(V(x + dx * l * mid, y + dy * l * mid, 0.05 + n * 0.0004), Q, S.set(w / 2, 1, l / 2))); im.setColorAt(n++, col.setRGB(k, kind, more)); };
@@ -733,7 +737,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     if (o?.kind === kind) return o;
     if (o) this.putAway(o);   // 판을 다시 시작하면 같은 번호가 다른 유형으로 돌아올 수 있다
     o = this.spare[kind]?.pop() || this.castObj(kind);
-    this.scene.add(o.root); o.root.rotation.set(0, o.root.rotation.y, 0, 'YXZ'); o.root.scale.copy(o.s0 ||= o.root.scale.clone()); Object.assign(o, { ix: 0, iy: 0, hold: 0, lit: 0, tip: 0, tv: 0, dir: [0, 0], kick: null }); o.holo.fade(0); o.holo.opacity(o.op = 1); o.wound.heal(); o.grow.shift(false); o.grow.set(sizeOf(m)); o.turn = 0; this.mobObjs.set(m.id, o);
+    this.scene.add(o.root); o.root.rotation.set(0, o.root.rotation.y, 0, 'YXZ'); o.root.scale.copy(o.s0 ||= o.root.scale.clone()); Object.assign(o, { ix: 0, iy: 0, hold: 0, lit: 0, tip: 0, tv: 0, dir: [0, 0], kick: null }); FoeFx.clear(o); o.holo.fade(0); o.holo.opacity(o.op = 1); o.wound.heal(); o.grow.shift(false); o.grow.set(sizeOf(m)); o.turn = 0; this.mobObjs.set(m.id, o);
     return o;
   }
   // 모델을 내려받아 둔다. 자라는 적은 싸 놓은 것(.glb.gz, scripts/dungeon_art/pack_cast.py)
@@ -806,6 +810,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx, ctx, s) {
     const ec = fx.find((f) => f.k === 'echo'); this.cast1 = fx.find((f) => f.k === 'skill' && f.id !== '기본 공격') || (ec && { ...ec, shape: '둘레' }) || fx.find((f) => f.k === 'skill'); const run = s?.runner, away = (f) => { const x = f.x - (run?.x ?? f.x), y = f.y - (run?.y ?? f.y), d = Math.hypot(x, y); return d > 0.1 ? [x / d, y / d] : [0, 0]; };
+    this.fxv.begin(s?.gear?.arm?.family, this.cast1);
     for (const f of fx) {
       if (f.k === 'skill') { this.atkT = 0.16; this.fireAnim(ANIM_OF_SKILL[f.id] || ANIM_OF_SHAPE[(f.shape || '').replace(' ', '')] || 'shot'); }
       else if (f.k === 'roll') this.fireAnim('roll', { speed: (this.ra.clips.roll?.duration || 0.62) / (this.rollS || 0.5) });
@@ -825,11 +830,12 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'warm' && run) this.fxv.warm(run.x, run.y, f.stage);
       else if (f.k === 'pack') this.fxv.pack(f);
       else if (f.k === 'rushGrow' && s?.runner) { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 1.6; this.fxv.grow(s.runner.x, s.runner.y, this.litC); }
-      else if (f.k === 'seed') this.fxv.skill({ id: '씨앗', shape: '둘레', x: f.x, y: f.y, r: 1.6 }, { skills: { 씨앗: { 부가: '씨앗' } } });   // 씨앗이 터짐
+      else if (f.k === 'seed') this.fxv.skill({ id: '씨앗', shape: '둘레', x: f.x, y: f.y, r: 1.6 }, { skills: { 씨앗: { 부가: '씨앗터짐' } } });   // 씨앗이 터짐
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
       else if (f.k === 'weak') this.fxv.weak(f);
       else if (f.k === 'seal') { const w = this.lateOf(f), dir = away(f), o = this.mobObjs.get(f.id), gone = this.hitT.delete(f.id), hard = this.cast1 && this.cast1.id !== '기본 공격'; if (o) Object.assign(o, { gw: w, g0: null, dir, gv: f.boss || f.elite ? 0 : hard ? 26 : 17 }); this.fxv.seal(f, dir, w + (f.boss || f.elite ? 0 : 0.16)); }   // 봉인 = 강제 재부팅(CBT-03)
-      else if (f.k === 'boom') { if (inHall(s)) this.fxv.slam(f); else this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + (inHall(s) ? 0.3 : 0.5)); }
+      else if (f.k === 'fire') this.foe.fire(f, this.mobObjs.get(f.id));
+      else if (f.k === 'boom') { if (inHall(s)) { if (!this.foe.boom(f)) this.fxv.slam(f); } else this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + (inHall(s) ? 0.3 : 0.5)); }
       else if (f.k === 'groupClear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
       else if (f.k === 'clear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
       else if (f.k === 'itemDrop') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.6, t: 0.5, T: 0.5, c: [0xd8d8e8, 0x8f9bff, 0xffe66b][f.grade] ?? 0xffffff, grow: true });   // 장비가 떨어지는 순간 등급 색 고리
