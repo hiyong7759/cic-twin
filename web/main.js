@@ -27,6 +27,7 @@ import { createTiles } from "./tiles.js";
 import { createInfoPanel } from "./infopanel.js";
 import { createSearch } from "./search.js";
 import { createBoard } from "./board.js";
+import { createReport } from "./report.js";
 import { createFilters } from "./filters.js";
 import { createExport } from "./export-glb.js";
 import { createPins } from "./pins.js";
@@ -85,7 +86,7 @@ $("season").value = seasonOfMonth(new Date().getMonth() + 1);
 forest.setSeason($("season").value);
 $("season").onchange = (e) => { forest.setSeason(e.target.value); if (people) { disposeTraffic([people]); people = makeWalkers(); people.group.visible = $("tPpl").checked; window.__v && (window.__v.people = people); } };      // 옷차림도 계절에 맞춰 다시 뽑는다
 // 현장 입력 반영(/api/onsite, 없으면 그대로). 조각을 받기 전에 한 번 읽어 둔다(최대 1.5초 — 늦으면 반영 없이 연다)
-const onsite = createOnsite();
+const onsite = createOnsite(search);
 await Promise.race([onsite.load(), new Promise((r) => setTimeout(r, 1500))]);
 const tiles = createTiles({ index, camera, forest, terrain, bld, getSelected: () => ctx.selected, patch: onsite.patch });
 
@@ -219,13 +220,14 @@ initCredits();
 // 충전소 실시간 상태: 값이 바뀔 때마다 열려 있는 정보창·상세와 지도 핀 숫자를 다시 그린다
 const live = createLive({ onChange: () => { live.paint(document); ctx.pins?.repaintEv(); } });
 const guide = createFloorGuide({ src: index.src, detail: $("detail") });
-if (onsite.lastD && index.src.u && !(index.src.u.d > onsite.lastD)) index.src.u.d = onsite.lastD;   // 출처 설명의 '운영자 현장 확인' 최근 날짜에 현장 입력도 넣는다
+if (onsite.lastD && index.src.u && !(index.src.u.d > onsite.lastD)) index.src.u.d = onsite.lastD; if (onsite.lastR && index.src.r) index.src.r.d = onsite.lastR;   // 출처 설명의 '운영자 현장 확인' 최근 날짜에 현장 입력도 넣는다
 const trade = createTradePanel({ detail: $("detail"), info: $("info") });
 
 Object.assign(ctx, { scene, camera, controls, canvas, index, search, Y, minH, B, bgroup, pickables, paintBuilding, repaintAll, paint,
   guide, trade, live, tiles, terrainGroup, waterGroup, forest, updateViewOffset });
 const info = createInfoPanel(ctx);
 Object.assign(ctx, { info, select: info.select });
+const report = createReport(ctx); ctx.onPick = report.onPick;     // 제보 받기(현장 입력 모드에서는 단추를 두지 않는다)
 const nav = createSearch(ctx);
 Object.assign(ctx, { goToBuilding: nav.goToBuilding, pick: nav.pick });
 ctx.board = createBoard(ctx);                                   // 동네 소식(검색 아래, 사용자 2026-12-10 "좋아 구현하자")
@@ -288,3 +290,5 @@ $("ctlBtn").onclick = () => $("ctl").classList.toggle("open");
   if (i != null) info.select(i);
 }
 window.__ready = true;
+// 속도 재기: 주소를 /?speed 로 열면 지도를 다 불러온 뒤 저절로 잰다
+if (new URLSearchParams(location.search).has("speed")) import("./speed.js").then((m) => m.begin({ renderer, camera, controls, tiles, setSun: window.__v.setSun, setWeather: window.__v.setWeather, LITE })).catch((e) => console.error("속도 재기", e));
