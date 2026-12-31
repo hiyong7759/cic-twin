@@ -8,7 +8,6 @@ import { iconSVG } from "./icons.js";
 /** 칩 줄을 만들고 칩 이벤트를 단다. 돌려주는 catRow(줄 이름)는 그 줄의 칩 자리를 준다 */
 export function createFilters(ctx) {
   const { index, search, repaintAll, paint } = ctx;
-  const INDEX = search.items;
   const $ = (id) => document.getElementById(id);
   const catRows = {};
   function catRow(label) {
@@ -31,7 +30,7 @@ export function createFilters(ctx) {
       document.querySelectorAll(".cat").forEach((el) => el.classList.toggle("on", el.textContent === paint.filterGroup));
       repaintAll();
       if (paint.filterGroup) {
-        const zs = INDEX.filter((x) => x.t === "biz" && x.g === g), nz = zs.length, nb = new Set(zs.map((x) => x.id)).size;   // 검색 목록으로 세므로 안 불러온 조각도 포함
+        const zs = search.items.filter((x) => x.t === "biz" && x.g === g), nz = zs.length, nb = new Set(zs.map((x) => x.id)).size;   // 검색 목록으로 세므로 안 불러온 조각도 포함
         $("catInfo").textContent = `${g} ${nz}곳 · 건물 ${nb}동 (다시 누르면 해제)`;
       } else $("catInfo").textContent = "";
     };

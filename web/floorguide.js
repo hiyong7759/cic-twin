@@ -17,12 +17,13 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 const floorName = (f) => (f < 0 ? `B${-(+f)}` : `${+f}F`);       // 숫자로 바꿔 쓴다(자료 파일이 이상해도 글자가 HTML 로 들어가지 않게)
 
 /** 출처별 점 색 (SRC 키는 build_scene.py 의 SRC 와 같다) */
-const SRC_COLOR = { s: "#4dabf7", e: "#51cf66", l: "#20c997", g: "#868e96", x: "#adb5bd", o: "#cc5de8", v: "#adb5bd", h: "#ffa94d", m: "#ff8787", u: "#ffd43b", c: "#f783ac", w: "#e8590c", d: "#5c7cfa" };   // c 어린이집·w 우체국·d 은행 지점(fetch_places.py)
+const SRC_COLOR = { s: "#4dabf7", e: "#51cf66", l: "#20c997", g: "#868e96", x: "#adb5bd", o: "#cc5de8", v: "#adb5bd", h: "#ffa94d", m: "#ff8787", u: "#ffd43b", r: "#66d9e8", c: "#f783ac", w: "#e8590c", d: "#5c7cfa" };   // c 어린이집·w 우체국·d 은행 지점(fetch_places.py)
 
 /** 층별 안내판. src = tiles/index.json 의 출처 목록(이름·확인일), detail = 업장 상세 패널 요소. */
 export function createFloorGuide({ src, detail }) {
   // 현장 입력(onsite.js)이 빌드 뒤에 '운영자 현장 확인'(u) 업장을 더할 수 있어, 빌드 목록에 u 가 없으면 빌드(biz_match.py)와 같은 이름으로 채운다
   src.u ||= { n: "운영자 현장 확인 (전화·방문)", short: "확인", d: null, portal: false, varies: true, note: "업장마다 확인한 날이 다름(최근 날짜 표시)" };
+  src.r ||= { n: "이용자 제보 (운영자 승인)", short: "제보", d: null, portal: false, varies: true, note: "업장마다 승인한 날이 다름" };
   let container = null;
   let anchor = null;                                  // 왼쪽 패널 위쪽을 맞출 줄(시설 상세면 정보창의 '시설' 제목 줄). 없으면 층별 안내 구분선
   let activeFloor = null, selZ = null;               // 선택한 업장(같은 이름이 여럿일 수 있어 이름이 아니라 업장 자체로 구분)
@@ -32,8 +33,8 @@ export function createFloorGuide({ src, detail }) {
   const tag = (k, dated = !!src[k].d) => `<span class="stag" title="${esc(src[k].n)} · ${dated ? "확인일 " + src[k].d : "확인일 없음" + (src[k].note ? " · " + src[k].note : "")}">${dotted(k, dated)}${esc(src[k].short)}</span>`;
   const dateText = (k) => (src[k].d ? `${src[k].d}${src[k].partial ? " (일부 확인일 없음)" : ""}${src[k].varies ? " (최근·업장마다 다름)" : ""}` : "확인일 없음");
   // 운영자가 현장에서 확인한 층(u)은 업장마다 확인한 날(z.fd)이 달라, 라벨에 그 업장의 날짜를 붙이고 점에 올리면 전체 날짜를 보여 준다.
-  const fsTag = (z, e, ek) => (z.fs === "u" && z.fd
-    ? `<span class="stag" title="${esc(src.u.n)} · 확인일 ${esc(z.fd)}${z.fb ? ` · 관리자 ${+z.fb}` : ""}">${dotted("u", true)}${esc(src.u.short)} ${esc(z.fd.slice(5).replace("-", "."))}${z.fb ? ` · 관리자${+z.fb}` : ""}</span>`
+  const fsTag = (z, e, ek) => ((z.fs === "u" || z.fs === "r") && z.fd
+    ? `<span class="stag" title="${esc(src[z.fs].n)} · ${z.fs === "r" ? "승인일" : "확인일"} ${esc(z.fd)}${z.fb ? ` · 관리자 ${+z.fb}` : ""}">${dotted(z.fs, true)}${esc(src[z.fs].short)} ${esc(z.fd.slice(5).replace("-", "."))}${z.fb ? ` · 관리자${+z.fb}` : ""}</span>`
     : tag(z.fs, z.fs === ek ? !!e?.d : false));
   function legendHTML(keys) {
     const row = (k) => `<div class="fg-lr">${dotted(k, !!src[k].d)}${esc(src[k].n)}<span class="sd">${dateText(k)}</span></div>${src[k].note && !src[k].d ? `<div class="fg-note">${esc(src[k].note)}</div>` : ""}`;
@@ -62,7 +63,7 @@ export function createFloorGuide({ src, detail }) {
   const OH_ST = { open: "영업중 확인", paused: "휴업·공사", closed: "폐업·없음", renamed: "이름 바뀜" };
   function ohHTML(z) {
     if (!z.oh?.length) return "";
-    return `<div class="fg-oh"><div class="fg-lg">현장 확인 이력</div>${z.oh.map((h) => `<div class="fg-ohr"><b>${esc(h.d || "")}</b> ${h.by != null ? `관리자 ${+h.by}` : "관리자"} · ${esc(OH_ST[h.st] || "")}${h.f != null ? ` · ${floorName(h.f)}` : ""}${h.ho ? ` · ${esc(h.ho)}호` : ""}${h.nn && h.st === "renamed" ? ` · → ${esc(h.nn)}` : ""}</div>`).join("")}</div>`;
+    return `<div class="fg-oh"><div class="fg-lg">현장 확인 이력</div>${z.oh.map((h) => `<div class="fg-ohr"><b>${esc(h.d || "")}</b> ${h.by != null ? `관리자 ${+h.by}` : "관리자"} · ${h.rp ? "이용자 제보 승인" + (h.st === "open" ? "" : " · " + esc(OH_ST[h.st] || "")) : esc(OH_ST[h.st] || "")}${h.f != null ? ` · ${floorName(h.f)}` : ""}${h.ho ? ` · ${esc(h.ho)}호` : ""}${h.nn && h.st === "renamed" ? ` · → ${esc(h.nn)}` : ""}</div>`).join("")}</div>`;
   }
   let admin = null;                                // 현장 입력 모드(field-mode.js)가 넣는 관리자 칸: { extra(z, b) → html, bind(el, z, b) }
   // 상세 패널을 사용자가 누른 것(업장 칩, 시설 줄)의 바로 왼쪽 같은 높이에 띄운다. 높은 건물·층 정보 없는 업장도 누른 곳 옆에서 열리게 하려는 것이다.

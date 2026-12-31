@@ -336,3 +336,17 @@ body.field #detail{box-sizing:border-box;width:330px}
 @media(min-width:601px){ #board.line{flex:none} #board.full{flex:1 1 auto;min-height:120px} }
 @media(max-width:600px){ #board{position:absolute;left:8px;right:8px;z-index:3} }
 @media (pointer:coarse){ .bd-chip{min-height:28px;display:inline-flex;align-items:center} .bd-line{min-height:26px} }
+/* 제보 받기 (web/report.js) */
+.rpbtn{display:block;width:100%;margin-top:10px;min-height:40px;background:transparent;border:1px solid #30363d;border-radius:8px;color:#8b949e;font-size:13px;cursor:pointer}
+.rpbtn:hover{color:#e6edf3;border-color:#8b949e}
+body.field .rpbtn{display:none}
+#rsheet{box-sizing:border-box;display:none;flex-direction:column;position:fixed;z-index:65;left:50%;top:50%;transform:translate(-50%,-50%);width:380px;max-height:86vh;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:14px;padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.5);font-size:14px}
+#rsheet .fbody{overflow:auto;min-height:0}#rsheet h3{margin:0 36px 4px 0;font-size:16px}#rsheet .fsub{margin:4px 0 8px}
+#rsheet .fx{position:absolute;right:8px;top:6px;background:none;border:0;color:#8b949e;font-size:24px;cursor:pointer;min-width:40px;min-height:40px}
+#rsheet .fchip{color:#e6edf3;font-family:inherit}#rsheet .fchip.on{color:#fff}
+#rsheet textarea{font-family:inherit;resize:vertical}
+#rsheet .fbtn.save{flex:none;margin-top:8px}
+.rmsg{color:#ffa198;font-size:13px;min-height:18px;margin-top:6px}
+@media (max-width:600px){#rsheet{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;border-radius:16px 16px 0 0;padding-bottom:max(16px,env(safe-area-inset-bottom))}}
+.frow.rep{flex-wrap:wrap}.frow.rep .fn{flex-basis:100%;cursor:pointer}.frow .rm{color:#e6edf3;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:480px){#fbar .fw{display:none}}
