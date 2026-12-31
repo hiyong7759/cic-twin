@@ -10,7 +10,7 @@ export function createSearch(ctx) {
   const { camera, controls, index, search, Y, tiles, guide, B } = ctx;
   const $ = (id) => document.getElementById(id);
   const norm = (s) => (s || "").replace(/\s/g, "").toLowerCase();
-  const INDEX = search.items;                 // 업장·건물·시설 이름과 위치만 (조각을 다 불러오지 않아도 검색됨)
+  // search.items = 업장·건물·시설 이름과 위치만 (조각을 다 불러오지 않아도 검색됨)
   const TAG = { biz: "업장", bld: "건물", place: "시설", fx: "시설" };
   // 이미 보고 있는 건물이면 카메라를 두고, 화면 밖이면 보던 거리 그대로 옮긴다. 너무 멀리서 보던 경우만 540m 로 당긴다(근거 없음: 설계 판단, 사용자 승인 2026-11-18)
   const FAR_M = 700, NEAR_M = 540;
@@ -48,7 +48,7 @@ export function createSearch(ctx) {
     if (i == null || my !== ctx.nav.seq) return;
     ctx.select(i);
     if (e.t === "biz") {                                     // 현장 입력(onsite.js)이 목록을 고쳤으면 원래 순번(_k)으로 찾는다. 폐업으로 빠졌으면 건물만 연다
-      const list = B[i].b.biz || [], z = list.some((x) => x._k != null) ? list.find((x) => x._k === e.k) : list[e.k];
+      const list = B[i].b.biz || [], z = e.add ? list.find((x) => x.os && !x.os.n && x.os.nn === e.add) : list.some((x) => x._k != null) ? list.find((x) => x._k === e.k) : list[e.k];
       if (z) guide.focus(B[i].b, i, $("fg"), z);
     }
   }
@@ -58,7 +58,7 @@ export function createSearch(ctx) {
     $("res").innerHTML = ""; hits = [];
     if (qs.length < 1 || (qs.length < 2 && !/[가-힣]/.test(qs))) return;
     const rank = (x) => (x.key.startsWith(qs) ? 0 : 1) * 10 + { biz: 0, place: 1, fx: 1, bld: 2 }[x.t];
-    hits = INDEX.filter((x) => x.key.includes(qs)).sort((a, b) => rank(a) - rank(b)).slice(0, 10);
+    hits = search.items.filter((x) => x.key.includes(qs)).sort((a, b) => rank(a) - rank(b)).slice(0, 10);
     for (const x of hits) {
       const d = document.createElement("div");
       const col = x.t === "biz" ? GROUP_COLOR[x.g] : x.t === "fx" ? FXK[x.k][1] : x.t === "place" ? "#1f6feb" : "#6e7681";

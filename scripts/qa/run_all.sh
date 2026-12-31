@@ -22,6 +22,7 @@ if on base; then
   echo "▶ 던전 계수표·규칙부";   "$PY" scripts/dungeon/build_coef.py --check; "$PY" scripts/dungeon/build_city_data.py --check; "$PY" scripts/dungeon_art/pack_cast.py --check; node --no-warnings scripts/qa/dungeon_test.mjs; node --no-warnings scripts/dungeon/build_manual.mjs --check
   echo "▶ 작성 화면 본문·메일 주소 계산"; node --no-warnings scripts/qa/write_intake_test.mjs
   echo "▶ 관리자 화면 서버";   "$PY" scripts/qa/admin_test.py
+  echo "▶ 현장 입력·제보의 검색 반영"; node --no-warnings scripts/qa/onsite_test.mjs
   echo "▶ 현장 층 확인 서버";   "$PY" scripts/qa/field_test.py
   echo "▶ 운영자 확인 층 반영";   "$PY" scripts/qa/floor_confirm_test.py
   echo "▶ 사장님 홈페이지 생성기";   "$PY" scripts/qa/owner_page_test.py

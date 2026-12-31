@@ -6,7 +6,7 @@
 보안 헤더: CSP(외부 스크립트·액자 금지, index.html 안의 스크립트는 해시로만 허용), X-Frame-Options DENY, nosniff, Referrer-Policy.
 사용: .venv/bin/python scripts/package_web.py [--url https://배포주소]   (--url 을 주면 og:image·og:url 을 그 주소로 채운다)
 """
-import argparse, base64, hashlib, re, shutil
+import argparse, base64, hashlib, json, re, shutil
 from common import *
 
 WEB = ROOT / "web"
@@ -39,6 +39,16 @@ if a.url:
     (OUT / "index.html").write_text(html)
     sim = OUT / "sim.html"                     # 게임은 자기 그림과 주소로(SCN-01)
     if sim.exists(): sim.write_text(sim.read_text().replace('<meta property="og:type" content="website">', f'<meta property="og:type" content="website"><meta property="og:url" content="{base}/sim"><meta property="og:image" content="{base}/game/app/og.jpg">'))
+# 층을 모르는 업장이 많은 건물 목록: 현장 입력(web/field-mode.js)의 「층 모름」이 읽는다. 왜: 조각 파일 전부(23MB)를 휴대폰으로 받지 않고도 어느 건물부터 가야 할지 보이게
+# 줄: [건물 번호, 이름, 주소(기록이 쓰는 값), 업장 수, [[상호, 업종], …층 모르는 업장]]
+todo = []
+for p in sorted((OUT / "data/tiles").glob("t_*.json")):
+    for b in json.loads(p.read_text())["buildings"]:
+        miss = [[z["n"], z.get("c") or ""] for z in b.get("biz") or [] if z.get("f") is None]
+        if miss: todo.append([b["id"], b.get("name") or "", b.get("addr") or b["id"], len(b["biz"]), miss])
+todo.sort(key=lambda r: (-len(r[4]), r[0]))
+(OUT / "data/floor_todo.json").write_text(json.dumps(todo, ensure_ascii=False, separators=(",", ":")))
+print("층 모르는 업장", sum(len(r[4]) for r in todo), "곳 · 건물", len(todo), "동")
 # 던전 게임의 판 번호: 게임 파일들의 내용으로 만든 짧은 값. 게임을 켜 둔 사이 새 판이 올라오면 화면이 ver.json 을 보고 알린다(CBT-10)
 dg = OUT / "dungeon"; h = hashlib.sha256()
 for p in sorted(q for q in dg.rglob("*") if q.is_file() and q.suffix in {".html", ".js", ".css", ".json"}): h.update(p.relative_to(dg).as_posix().encode() + p.read_bytes())
@@ -69,7 +79,7 @@ csp = "; ".join([
 # 실시간 중계 서버(worker/index.js)가 쓰는 목록: 우리 시내 충전기, 혁신도시 정류소(도착 조회 허용), 혁신도시를 지나는 노선(위치 조회). 사용자 2026-12-03 "권장대로 해"
 # 원본 자료(data/raw)가 없는 곳(GitHub Actions·Codespaces)에서는 자료 가지(site-data)에서 받은 worker/gen/meta.json 을 그대로 쓴다(scripts/get_site_data.sh)
 if (ROOT / "data/raw/bus.json").exists():
-    import json, geo
+    import geo
     from shapely.geometry import Point
     from shapely.ops import unary_union
     from zones import local_geoms
