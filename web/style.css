@@ -50,6 +50,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font-family:-a
 #pinbox h3{margin:0 24px 6px 0;font-size:16px}
 #pinbox .close{position:absolute;top:6px;right:8px;background:none;border:0;color:#8b949e;font-size:20px;cursor:pointer;line-height:1}
 #pinbox .fg-kv{font-size:13px;margin:6px 0;padding-bottom:6px;border-bottom:1px solid #21262d;display:flex;justify-content:space-between;gap:10px}
+.pin.behind,.lbl.behind{opacity:.34}.pin.behind:hover{opacity:1}
+.pin .tx[data-more]::after{content:attr(data-more);margin-left:4px;color:#aeb7c4;font-weight:500}
 .selpin{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
 .selpin i{display:block;width:26px;height:26px;background:#ffd43b;border:3px solid #0d1117;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 0 0 2px #fff,0 3px 8px rgba(0,0,0,.6)}
 .selpin i::after{content:"";position:absolute;left:6px;top:6px;width:8px;height:8px;border-radius:50%;background:#0d1117}

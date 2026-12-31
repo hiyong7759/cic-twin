@@ -143,6 +143,17 @@ const SPEC = {
   house: { bw: 3.6, lit: [.08, .1, .08, .4, .45, .25], gl: .1, cool: .28 }, school: { bw: 4.0, lit: [.02, .03, .3, .12, .05, .02], gl: .12, cool: .9 }, factory: { bw: 6.0, lit: [.1, .08, .3, .2, .12, .1], gl: .1, cool: .8 },
   front: { bw: 3.6, lit: [.22, .12, .5, .92, .8, .5], gl: .14, cool: .55 },
 };
+/** 아파트 단지별 옆벽·맨 위층 색. 0 은 띠 없음(경비실·상가·이름을 모르는 동). 실제 외벽 색 자료가 없어 단지를 구분하려고 고른 색이다(사용자에게 알리고 진행, 2026-12-31 "네가 제시한 거 다 처리해") */
+const ACC = [0xffffff, 0x95a6b0, 0xb89f88, 0x9aa88e, 0xab8f88, 0x9197ab, 0xbaab8a, 0xa398ab, 0x8fa9a6, 0xa39382, 0x9aa2a8, 0xb89c95];      // 색 처리(look.js)가 채도를 올려서 옅게 잡는다
+/** 단지 이름 → 색 번호. 앞 글자부터 맞춰 보고, 서로 붙어 있는 단지가 같은 색이 되지 않게 정했다 */
+const COMPLEX = [["천년나무1", 3], ["천년나무4", 1], ["천년나무7", 6], ["리슈빌", 5], ["쌍용예가", 4], ["이노밸리", 8], ["예다음1", 2], ["예다음2", 7], ["예다음3", 1], ["우미린", 8], ["내안애", 4], ["센텀", 9], ["모아엘가", 11], ["동일하이빌", 6], ["휴먼시아", 2], ["국민임대", 2], ["우방", 5]];
+export function accentOf(b) {
+  if (b.h < 15 || !b.name) return 0; const nm = b.name.replace(/\s/g, ""), hit = COMPLEX.find(([k]) => nm.includes(k)); if (hit) return hit[1];
+  let h = 7; for (const ch of nm.replace(/\d*동$/, "")) h = (h * 31 + ch.charCodeAt(0)) % 9973; return 1 + h % (ACC.length - 1);
+}
+const uAcc = { value: ACC.map((c) => new THREE.Color(c)) }, uAccK = { value: 1 };
+/** 업종 필터·층수 색처럼 건물 색에 뜻이 있을 때는 단지 색을 끈다 */
+export const setAccent = (on) => { uAccK.value = +on; };
 export const bayW = (k) => SPEC[k].bw;
 const LT = [0, 6, 9, 18, 21, 23, 24];
 const litAt = (a, h) => { let i = 0; while (i < 5 && LT[i + 1] <= h) i++; const t = (h - LT[i]) / (LT[i + 1] - LT[i]); return a[i] * (1 - t) + a[(i + 1) % 6] * t; };
@@ -163,18 +174,19 @@ export function exportWalls(k) {
     return new THREE.MeshLambertMaterial({ name: `wall-${k}-${r}`, vertexColors: true, map: t });
   });
 }
-/** 용도 k 의 벽 재질. 정점 값: uv = (창 칸, 층) 좌표, aF = (줄 0~3, 건물 난수, 땅에서 시작하면 1, 불 켜짐 배율) ÷ 255 */
+/** 용도 k 의 벽 재질. 정점 값: uv = (창 칸, 층) 좌표, aF = (줄 0~3, 건물 난수, 땅에서 시작하면 1, 불 켜짐 배율) ÷ 255. 아파트는 첫 값에 단지 색 번호 × 4 를 더하고 넷째 값은 층 줄 수다 */
 export function wallMaterial(k) {
   if (mats[k]) return mats[k];
   const { a, b } = atlas(k.length * 31 + k.charCodeAt(0), DRAW[k]), P = SPEC[k];
   const m = mats[k] = new THREE.MeshLambertMaterial({ vertexColors: true, map: a });
   m.userData.occ = { value: .3 }; m.userData.kind = k;
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { uB: { value: b }, uOcc: m.userData.occ, uCool: { value: P.cool }, uGl: { value: P.gl } }); VERT(sh);
-    let f = "varying vec4 vFc; varying vec3 vWp; uniform sampler2D uB; uniform float uOcc, uCool, uGl;\n" + GLSL + sh.fragmentShader;
+    Object.assign(sh.uniforms, U, { uB: { value: b }, uOcc: m.userData.occ, uCool: { value: P.cool }, uGl: { value: P.gl }, uAcc, uAccK }); VERT(sh);
+    let f = "varying vec4 vFc; varying vec3 vWp; uniform sampler2D uB; uniform float uOcc, uCool, uGl;\n" + (k === "apt" ? `uniform vec3 uAcc[ ${ACC.length} ]; uniform float uAccK;\n` : "") + GLSL + sh.fragmentShader;
     f = f.replace("#include <map_fragment>", `
   vec2 cel = floor( vMapUv ), fr = vMapUv - cel, gx = dFdx( vMapUv ) * .25, gy = dFdy( vMapUv ) * .25;
   float sd = floor( vFc.y * 255. + .5 ), row = floor( vFc.x * 255. + .5 ), away = smoothstep( .3, .95, max( length( gx ), length( gy ) ) * 4. );   // away: 창 한 칸이 몇 픽셀 안 될 만큼 멀면 1
+  ${k === "apt" ? "float pal = floor( row / 4. ), nF = floor( vFc.w * 255. + .5 ); row -= pal * 4.;" : ""}
   float h1 = h12( cel + sd * vec2( 3.1, 7.7 ) ), h2 = h12( cel * 1.7 + sd * vec2( 5.3, 1.9 ) + 11. ), bh = h12( vec2( sd, sd * 1.3 ) );
   ${k === "front" ? "if ( cel.y != 0. ) row = 2.;" : "if ( cel.y < 0. ) row = 2.; else if ( cel.y < 1. && vFc.z > .5 && row < 1.5 ) row = 3.;"}
   vec2 at = ( vec2( floor( h1 * 4. ), 3. - row ) + clamp( fr, .006, .994 ) ) * .25;
@@ -182,6 +194,13 @@ export function wallMaterial(k) {
   vec4 T2 = ${LITE ? "vec4( 0. )" : "textureGrad( uB, at, gx, gy )"};
   float glass = T.a, nz = texture2D( uNoise, vec2( vWp.x + vWp.z, vWp.y * .35 ) * .021 ).r, nz2 = ${LITE ? "nz" : "texture2D( uNoise, vec2( ( vWp.x - vWp.z ) * .11, vWp.y * .012 ) ).b"};
   diffuseColor.rgb = T.rgb * mix( vColor * ( .82 + .24 * nz ) * ( .9 + .16 * nz2 ), mix( vec3( 1. ), vColor, .3 ), glass );
+  ${k !== "apt" ? "" : `if ( pal > .5 && uAccK > .5 ) {                                   // 단지 색: 옆벽의 넓은 띠, 맨 위 두 층, 앞뒤 벽의 다섯 칸마다 한 줄. 아래 두 층은 돌판
+    vec3 ac = uAcc[ int( pal + .5 ) ]; float py = vMapUv.y, side = step( 1.5, row ) * step( row, 2.5 ), crown = step( nF - 2., py ), base = 1. - step( 2., py );
+    float band = side > .5 ? step( 2., py ) : max( crown, .5 * step( abs( mod( cel.x, 5. ) - 2. ), .1 ) * step( 2., py ) );
+    float cut = side > .5 ? step( .06, abs( py - ( nF - 2. ) ) ) : 1.;
+    diffuseColor.rgb = mix( diffuseColor.rgb, T.rgb * ac * ( .86 + .2 * nz ) * ( .92 + .14 * nz2 ), band * cut * ( 1. - glass ) );
+    diffuseColor.rgb *= mix( vec3( 1. ), vec3( .74, .70, .66 ) * ( 1. - .22 * step( .94, fract( py * 3. ) ) * ( 1. - away ) ), base * ( 1. - glass ) );
+  }`}
   float low = vFc.z > .5 ? max( vMapUv.y, 0. ) : 9.;                       // 땅에서부터 몇 층 높이인가: 벽 아래쪽 그늘과 튄 흙때
   diffuseColor.rgb *= mix( .58, 1., smoothstep( 0., .55, low + nz * .12 ) ) * mix( .86, 1., smoothstep( .3, 2.6, low ) );`)
       .replace("#include <color_fragment>", "")
@@ -189,7 +208,7 @@ export function wallMaterial(k) {
   vec3 upV = normalize( ( viewMatrix * vec4( 0., 1., 0., 0. ) ).xyz ), tnV = normalize( cross( upV, normal ) ); vec2 bn = ( T2.rg * 2. - 1. ) * ( 1. - away );
   normal = normalize( normal + tnV * bn.x + upV * bn.y );`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-  ${k === "front" ? "" : "if ( uNight > .01 )"} { float occ = uOcc * vFc.w * ${k === "front" ? "( .75 + .5 * bh )" : "( .45 + 1.1 * bh )"}, on = step( h12( cel * 2.3 + sd * vec2( 1.1, 4.7 ) + 3. ), occ ), pick = h12( cel * 3.7 + sd ), br = .35 + 1.0 * h2 * h2;
+  ${k === "front" ? "" : "if ( uNight > .01 )"} { float occ = uOcc * ${k === "apt" ? "" : "vFc.w * "}${k === "front" ? "( .75 + .5 * bh )" : "( .45 + 1.1 * bh )"}, on = step( h12( cel * 2.3 + sd * vec2( 1.1, 4.7 ) + 3. ), occ ), pick = h12( cel * 3.7 + sd ), br = .35 + 1.0 * h2 * h2;
     vec3 lc = pick < uCool ? mix( vec3( .82, .93, 1. ), vec3( 1., .97, .88 ), h1 ) : mix( vec3( 1., .62, .28 ), vec3( 1., .80, .52 ), h1 );
     ${LITE ? "if ( on > 0. && away < 1. ) T2 = textureGrad( uB, at, gx, gy );      // 휴대폰은 불 켜진 창만 방 그림을 읽는다" : ""}
     vec3 lit = lc * on * br * T2.a * ( .25 + .75 * glass );
@@ -208,7 +227,7 @@ export function wallMaterial(k) {
   #include <opaque_fragment>`);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (k === "front" ? "wall-front" : "wall");
+  m.customProgramCacheKey = () => (k === "front" || k === "apt" ? "wall-" + k : "wall");
   return m;
 }
 
@@ -258,7 +277,7 @@ export function runsOf(ring, hole = false) {
   return out;
 }
 /** 벽면들을 세워 레이어 L 에 넣는다. y0~y1 높이, vOf(y) = 층 좌표, rowOf(벽면) = 줄, k = 용도(칸 너비) */
-export function addWalls(L, runs, y0, y1, vOf, rowOf, k, seed, ground, lit = 255) {
+export function addWalls(L, runs, y0, y1, vOf, rowOf, k, seed, ground, lit = 255, pal = 0) {
   const v0 = vOf(y0), v1 = vOf(y1);
   for (const r of runs) {
     let row = rowOf(r); const bw = SPEC[k].bw;
@@ -269,7 +288,7 @@ export function addWalls(L, runs, y0, y1, vOf, rowOf, k, seed, ground, lit = 255
       L.P.push([ax, y0, -an, bx, y0, -bn, bx, y1, -bn, ax, y0, -an, bx, y1, -bn, ax, y1, -an]);
       L.N.push([nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz]);
       L.U.push([u, v0, u1, v0, u1, v1, u, v0, u1, v1, u, v1]);
-      for (let q = 0; q < 6; q++) L.F.push(row, seed, ground ? 255 : 0, lit);
+      for (let q = 0; q < 6; q++) L.F.push(row + pal * 4, seed, ground ? 255 : 0, lit);
       L.n += 6; u = u1;
     }
   }

@@ -54,14 +54,14 @@ function noiseTex(n = 256) {
   return t;
 }
 const black = new THREE.DataTexture(new Uint8Array(4), 1, 1); black.needsUpdate = true;
-/** 모든 재질이 함께 읽는 값. sky.js(시각·날씨)와 streetlight.js(밤 바닥 빛)가 채운다 */
+/** 모든 재질이 함께 읽는 값. sky.js(시각·날씨)와 streetlight.js(밤 바닥 빛), main.js(계절 — uWin 은 겨울이면 1)가 채운다 */
 export const U = {
   uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() },
-  uNight: { value: 0 }, uHour: { value: 14 }, uNoise: { value: noiseTex() }, uLm: { value: black }, uLmR: { value: new THREE.Vector3(0, 0, 1) },
+  uNight: { value: 0 }, uWin: { value: 0 }, uHour: { value: 14 }, uNoise: { value: noiseTex() }, uLm: { value: black }, uLmR: { value: new THREE.Vector3(0, 0, 1) },
 };
 /** 하늘색·거리 빛을 읽는 셰이더 조각 */
 export const GLSL = `
-uniform vec3 uTop, uHor, uGnd, uSunD, uSunC; uniform float uNight, uHour; uniform sampler2D uNoise, uLm; uniform vec3 uLmR;
+uniform vec3 uTop, uHor, uGnd, uSunD, uSunC; uniform float uNight, uHour, uWin; uniform sampler2D uNoise, uLm; uniform vec3 uLmR;
 float h12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * .1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
 vec3 skyCol( vec3 d ) {
   vec3 c = mix( uHor, uTop, pow( clamp( d.y, 0.0, 1.0 ), 0.5 ) );

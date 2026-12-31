@@ -87,6 +87,7 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
   }
   const WHITE = [255, 0, 0, 0], YEL = [0, 255, 0, 0], ASP = [0, 0, 178, 0], TRK = [0, 0, 255, 0], WALK = [0, 0, 0, 204], CURB = [0, 0, 0, 255], MAYBE = [0, 0, 0, 128];      // 값 1 = 255
   const info = new WeakMap();                                 // 길 → { g, m } (한 번 잰 폭은 다시 재지 않는다)
+  const zebra = new WeakMap(); let zebras = [], zebraV = 0;      // 길 → [앞끝 횡단보도, 뒤끝 횡단보도]. 사람이 건너고(walkers.js) 차가 기다리는 데(drive.js) 쓴다
   let junction = new Map();                                    // 마디 → 거기 닿은 가장 넓은 차도 폭(m). 차가 정지선 앞에 서는 데 쓴다(drive.js)
   function build(c) {
     const t0 = performance.now(), roads = [], deg = new Map(), wid = new Map(); let wait = 0;
@@ -146,6 +147,8 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
           if (t >= 0 && t <= 1 && S > .5 && S < q.L - .5 && Math.hypot(x - q.X[i] - dx * t, z - q.Z[i] - dz * t) < m.cw / 2 - .1) return true; }
       return false;
     });
+    zebras = []; for (const r of roads) { const { g, m } = info.get(r), z = zebra.get(r) || [null, null]; zebra.set(r, z); if (!m || !m.marked || m.cw < 5.4) { z[0] = z[1] = null; continue; }
+      [r.f, r.t].forEach((k, e) => { const n = J.get(k); if (!n || g.L < n.r + RJ + 4) { z[e] = null; return; } const s = n.r + RJ, [x, z_, nx, nz] = g.pt(e ? g.L - s : s), h = m.cw / 2 + .5; Object.assign(z[e] ||= { hold: 0, rest: 0, r, e }, { k, s, x, z: z_, h, A: [x + nx * h, z_ + nz * h], B: [x - nx * h, z_ - nz * h] }); zebras.push(z[e]); }); } zebraV++;
     for (const r of roads) {
       const o = info.get(r), { g, m } = o; if (!m) continue;
       const h = m.cw / 2, a = J.get(r.f), b = J.get(r.t), w = m.walk, near = wider(r), all = [P, V, A];
@@ -208,7 +211,7 @@ export function createRoadSheet({ renderer, tiles, index, camera }) {
   }
   let built = null, wide = null, close = null, stamp = "", state = { roads: 0, wait: 0 }; const fwd = new THREE.Vector3(), c = new THREE.Vector3();
   return {
-    get state() { return state; }, ground, groundY, wide: (k) => junction.get(k), laneW: (r) => { const w = info.get(r)?.m?.cw; return w ? Math.min(w / (2 * r.l), 3.6) : null; }, list: () => (state.list || []).map((r) => { const { g, m } = info.get(r); const [x, z] = g.pt(g.L / 2); return { l: r.l, L: g.L, m, why: g.why, x, z, d: Math.hypot(x - built.x, z - built.z) }; }),
+    get state() { return state; }, zebra: (r, e) => zebra.get(r)?.[e] || null, get zebras() { return zebras; }, get zebraV() { return zebraV; }, ground, groundY, wide: (k) => junction.get(k), laneW: (r) => { const w = info.get(r)?.m?.cw; return w ? Math.min(w / (2 * r.l), 3.6) : null; }, list: () => (state.list || []).map((r) => { const { g, m } = info.get(r); const [x, z] = g.pt(g.L / 2); return { l: r.l, L: g.L, m, why: g.why, x, z, d: Math.hypot(x - built.x, z - built.z) }; }),
     /** 카메라가 움직였거나 새 조각이 왔을 때만 다시 그린다 (0.2초마다 불림) */
     tick(aim) {
       const h = camera.position.y - groundY(camera.position.x, camera.position.z); if (h > 420) { ROAD.uRk.value = 0; return; }

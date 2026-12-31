@@ -93,7 +93,7 @@ function complete(state, ctx, p, stops) {
   const g = cardGain(coef, card, p.lv, p.count);
   for (const [s, v] of Object.entries(g)) state.sector[s].fill += v;
   addM2(state, card, card.m2, p.count);
-  const sup = supplyOf(coef, card, p.count);
+  const sup = supplyOf(coef, card, p.count, p.lv, state.pop0);
   const cur = state.supply[state.supply.length - 1];
   for (const k of Object.keys(sup)) cur[k] += sup[k];
   const bid = `g${p.id.slice(1)}`;

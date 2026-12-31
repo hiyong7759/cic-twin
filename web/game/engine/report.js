@@ -3,7 +3,7 @@
 import { ctxOf } from "./ctx.js";
 import { felt, bucket } from "./fill.js";
 import { available, reserved, monthlyIncome, monthlyUpkeep, monthlyInterest, debtRatio } from "./money.js";
-import { occRatio } from "./pop.js";
+import { occRatio, homesOf } from "./pop.js";
 import { yearMults, yearChecks, termMults, yearBase } from "./settle.js";
 import { pledgeRate } from "./judge.js";
 import { clusters, aggNeed, aggFill } from "./agg.js";
@@ -45,6 +45,8 @@ export function report(state) {
   if (spend > state.cash) W("stall", { need: spend });
   for (const k of state.contracts) if (k.st === "live" && k.until - state.month <= 8) W("expire", { id: k.id, left: k.until - state.month });
   for (const x of supply) if ((state.over[x.s] ?? 0) > 2) W("over", { s: x.s, v: state.over[x.s] });
+  // 살 집이 없어 돌아가는 사람(POP-11). 짓는 중인 집이 있으면 이미 손쓴 것이라 말하지 않는다
+  if ((state.pop.turned ?? 0) >= coef.get("pop.turnedWarn") && !live.some((p) => (ctx.cardMap.get(p.cardId)?.w?.housing ?? 0) > 0)) W("noHome", { n: state.pop.turned });
   if (H.length >= 4 && [1, 2, 3].every((i) => H[H.length - i].cash < H[H.length - i - 1].cash)) W("cashDown", { net: money.net });
   if (H.length >= 4 && [1, 2, 3].every((i) => H[H.length - i].Q < H[H.length - i - 1].Q - 1e-6)) W("livability");
   // 권고(RPT-06)
@@ -58,7 +60,7 @@ export function report(state) {
   for (const x of supply) if (!x.low && x.judge < floor + 0.05) advice.push({ k: "edge", s: x.s, v: x.judge });
   return {
     head: { month: state.month, length: state.length, left: state.length - state.month }, supply, money, share, agg, main,
-    pop: { ...state.pop, delta: H.length > 1 ? H[H.length - 1].night - H[H.length - 2].night : state.pop.night - state.pop0.night },
+    pop: { ...state.pop, homes: homesOf(state, coef), delta: H.length > 1 ? H[H.length - 1].night - H[H.length - 2].night : state.pop.night - state.pop0.night },
     projects: live.map((p) => ({ id: p.id, cardId: p.cardId, kind: p.kind, blockId: p.blockId, done: p.elapsed, months: p.months, total: p.total, monthly: p.total / p.months, stall: p.stall > 0 })),
     expected: { year, checks: yearChecks(state, coef), term, yearMult: prod(year), termMult: prod(term), pledge: state.plan ? pledgeRate(state) : null, soFar, now, ifEndNow: (soFar + now) * prod(term) },
     mods: modsOf(state, coef), warnings, advice,

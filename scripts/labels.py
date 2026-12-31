@@ -41,8 +41,11 @@ def build(to_xy, elev):
     # 표기 변형 병합: 300m 안에서 앞 6글자가 같으면 지점이 많은 쪽 이름으로
     raw.sort(key=lambda c: -len(c["pts"]))
     out = []
+    def other_no(a, b):   # 둘 다 번호가 있고 다르면 다른 단지다(LH천년나무4단지·7단지는 앞 6글자가 같고 600m 안이라 하나가 사라졌다)
+        a, b = re.findall(r"\d+", a), re.findall(r"\d+", b)
+        return bool(a and b and a != b)
     for c in raw:
-        if any((o["key"][:6] == c["key"][:6] or o["key"] in c["key"] or c["key"] in o["key"])
+        if any(not other_no(o["key"], c["key"]) and (o["key"][:6] == c["key"][:6] or o["key"] in c["key"] or c["key"] in o["key"])
                and (c["tier"] == 1 or math.hypot(o["x"] - c["x"], o["n"] - c["n"]) < 600) for o in out): continue   # 기관은 영역 내 1개
         out.append(c)
     return [{"name": re.sub(r"\(.*?\)", "", c["name"]), "tier": c["tier"], "x": round(c["x"], 1), "n": round(c["n"], 1),

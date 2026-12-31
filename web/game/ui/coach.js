@@ -154,6 +154,7 @@ export function createCoach(a) {
     if (pick) {
       const nm = cardName(a.card(pick.id));
       if (vpOpen()) { const add = Q("vp").querySelector('[data-k="add"]'); return add && !add.disabled ? { t: `${eul(nm)} ${a.sel() ? "여기에 지을까요?" : "쓸까요?"}`, s: "값을 보고 계획에 넣으세요", b: "넣기", do: () => add.click() } : { t: "지금은 넣을 수 없어요", s: "빨간 글씨가 까닭이에요", b: "취소", do: a.cancel }; }
+      if (pick.again && stagedN()) return { t: "확정하거나 땅을 더 누르세요", s: `계획 ${stagedN()}건 · ${eul(nm)} 이어서 지을 수 있어요`, b: "확정", do: a.commit };
       let n = want?.id === pick.id ? want.count : 1, b = a.bestBlock(n); if (!b && n > 1) b = a.bestBlock(n = 1); return b ? { t: `${eul(nm)} 지을 땅을 누르세요`, s: `<i class="h1"></i>점수 더 받음 <i class="h3"></i>덜 받음`, b: "추천 땅", do: () => { map.flyTo(...b.centroid, 1300, 500); a.choose(b, n); } } : { t: "지금 지을 수 있는 땅이 없어요", s: a.whyNot() ?? "돈이나 빈 땅이 모자라요", b: "취소", do: a.cancel };
     }
     if (stagedN()) return { t: "확정하면 공사가 시작돼요", s: `계획 ${stagedN()}건 · 더 넣어도 돼요`, b: "확정", do: a.commit };

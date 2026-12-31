@@ -11,6 +11,7 @@ import { chance, taxYearly, release } from "./recruit.js";
 import { respondOptions } from "./events.js";
 import { aggPickable } from "./agg.js";
 import { mainGate } from "./main.js";
+import { residentsOf } from "./pop.js";
 import { locationWhy } from "./score.js";
 import { evalMini, applyMini } from "./mini.js";
 import { resettle } from "./settle.js";
@@ -138,21 +139,21 @@ function evalBuild(state, ctx, a) {
   const dens = coef.get("pop.jobsPerArea");
   let jobs = 0;
   for (const [s, w] of Object.entries(card.w)) if (w > 0) jobs += (card.m2 * count * w * dens[s]) / 1000;
-  const sup = supplyOf(coef, card, count);
+  const sup = supplyOf(coef, card, count, lv, state.pop0);
   const nominal = nominalRate(coef);
   const over = {};
   for (const s of Object.keys(state.over)) over[s] = [state.over[s], state.over[s] + (sup[s] ?? 0) / 3 / nominal[s]];
-  Object.assign(out, { cost: total, months, lv, count, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, card, a.blockId), fillDelta: gain, jobs, oversupply: over, mainGate: gateAfter(state, coef, gain), entry: road });
+  Object.assign(out, { cost: total, months, lv, count, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, card, a.blockId), fillDelta: gain, jobs, homes: homesFor(state, coef, card, lv, count), oversupply: over, mainGate: gateAfter(state, coef, gain), entry: road });
   if (road) out.warnings.push(`진입도로도 낸다 (비용 +${Math.round(coef.get("cost.road").cost)} · ${coef.get("cost.road").months}개월 더)`);
   for (const [s, [, after]] of Object.entries(over)) if (after > 2) out.warnings.push(`공급과잉 ${s} ${after.toFixed(1)}`);
   return finish(state, ctx, out, total, false);
 }
 
 // 완공으로 늘어나는 공급량 — 주거는 호, 상권은 점포, 산업은 연면적(POP-08)
-export function supplyOf(coef, card, count) {
-  const u = coef.get("display.m2PerUnit");
+export function supplyOf(coef, card, count, lv, pop0) {
+  const u = coef.get("display.m2PerUnit"), perHo = u.housing / coef.get("pop.m2PerResident");
   return {
-    housing: ((card.m2 * count * (card.w.housing ?? 0)) / u.housing),
+    housing: ((card.m2 * count * (card.w.housing ?? 0)) / u.housing) + residentsOf(coef, pop0, card, lv, count) / perHo,
     shop: (card.m2 * count * (card.w.shop ?? 0)) / coef.get("shop.m2PerStore"),
     industry: card.m2 * count * (card.w.industry ?? 0),
   };
@@ -203,17 +204,19 @@ function evalLandmark(state, ctx, a) {
   const sc = cardScore(state, ctx, c2, lv, 1, a.blockId, sp.base);
   const gain = cardGain(coef, c2, lv, 1);
   if (olds.length) out.warnings.push(`기존 건물 ${olds.length}동 철거 포함`);
-  Object.assign(out, { cost: total, months, lv, count: 1, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, c2, a.blockId), fillDelta: gain, jobs: jobsOf(coef, c2, 1), oversupply: overAfter(state, coef, c2, 1), mainGate: gateAfter(state, coef, gain), spec: { w: sp.w, cost: sp.cost, m2: sp.m2 }, ha: sp.ha, scaleName: scale, clearing: olds.length });
+  Object.assign(out, { cost: total, months, lv, count: 1, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, c2, a.blockId), fillDelta: gain, jobs: jobsOf(coef, c2, 1), oversupply: overAfter(state, coef, c2, 1, lv), homes: homesFor(state, coef, c2, lv, 1), mainGate: gateAfter(state, coef, gain), spec: { w: sp.w, cost: sp.cost, m2: sp.m2 }, ha: sp.ha, scaleName: scale, clearing: olds.length });
   return finish(state, ctx, out, total, false);
 }
+// 이 집이 다 차면 몇 명이 사나(POP-11) — 값 카드에 일자리와 나란히 보인다
+const homesFor = (state, coef, card, lv, count) => (card.m2 * count * Math.max(0, card.w.housing ?? 0)) / coef.get("pop.m2PerResident") + residentsOf(coef, state.pop0, card, lv, count);
 function jobsOf(coef, card, count) {
   const dens = coef.get("pop.jobsPerArea");
   let j = 0;
   for (const [s, w] of Object.entries(card.w)) if (w > 0) j += (card.m2 * count * w * dens[s]) / 1000;
   return j;
 }
-function overAfter(state, coef, card, count) {
-  const sup = supplyOf(coef, card, count), nominal = nominalRate(coef), over = {};
+function overAfter(state, coef, card, count, lv) {
+  const sup = supplyOf(coef, card, count, lv, state.pop0), nominal = nominalRate(coef), over = {};
   for (const s of Object.keys(state.over)) over[s] = [state.over[s], state.over[s] + (sup[s] ?? 0) / 3 / nominal[s]];
   return over;
 }
@@ -248,7 +251,7 @@ function evalPlace(state, ctx, a) {
   const total = (c.offer.land ? (parcel.area / 10000) * coef.get("recruit.landPerHa") : 0) + (road ? road.cost : 0);
   const months = clampN(Math.round(card.months * coef.get("cost.monthsMult")) + (road ? road.months : 0), 1, coef.get("cost.maxMonths"));
   const sc = cardScore(state, ctx, c2, lv, 1, a.blockId), gain = cardGain(coef, c2, lv, 1);
-  Object.assign(out, { cost: total, months, lv, count: 1, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, c2, a.blockId), fillDelta: gain, jobs: jobsOf(coef, c2, 1), oversupply: overAfter(state, coef, c2, 1), mainGate: gateAfter(state, coef, gain), spec: { w: sp.w, cost: sp.cost, m2: sp.m2 } });
+  Object.assign(out, { cost: total, months, lv, count: 1, score: sc.total, scoreParts: sc.parts, scoreBySector: sc.bySector, why: locationWhy(state, ctx, c2, a.blockId), fillDelta: gain, jobs: jobsOf(coef, c2, 1), oversupply: overAfter(state, coef, c2, 1, lv), homes: homesFor(state, coef, c2, lv, 1), mainGate: gateAfter(state, coef, gain), spec: { w: sp.w, cost: sp.cost, m2: sp.m2 } });
   return finish(state, ctx, out, total, false);
 }
 // 계약 만료(REC-06)
