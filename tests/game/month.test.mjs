@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ready, open, coef, data } from "./helpers.mjs";
 import { advance, yearEnd, setPlan, setDeck, validate, stateHash } from "../../web/game/engine/index.js";
+import { homesOf } from "../../web/game/engine/pop.js";
 
 const STD_PLAN = { housing: 12, edu: 12, care: 11, green: 11, traffic: 11, shop: 11, industry: 11, tech: 11, culture: 10 };
 function runIdle(state) {
@@ -174,4 +175,15 @@ test("FIN-02 지은 것이 없으면 유지비 0, FIN-03 부채 0 이면 이자 
   const s = advance(ready(), 1).state;
   assert.equal(s.money.upkeep, 0);
   assert.equal(s.money.interest, 0);
+});
+
+test("POP-11 집을 채운 만큼 살 자리가 늘고, 집이 없으면 못 온 사람을 센다", () => {
+  const s = ready(), before = homesOf(s, coef), id = data.cards.find((c) => c.id === "rental").id;
+  s.buildings.g900 = { cardId: id, lv: 1, blockId: data.blocks[0].id, parcelId: "x", count: 1, m2: 5000, vacant: false };
+  const c = data.cards.find((x) => x.id === id), more = homesOf(s, coef) - before;
+  assert.ok(Math.abs(more - c.cost * coef.get("fill.gainPerCost.housing") * s.pop0.night * coef.get("pop.homeShare")) < 1e-6);
+  s.buildings.g900.vacant = true;
+  assert.equal(homesOf(s, coef), before); // 빈 건물은 세지 않는다
+  delete s.buildings.g900;
+  assert.ok(advance(s, 1).state.pop.turned > 0); // 시작 도시는 집이 꽉 차 있다
 });

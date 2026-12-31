@@ -1456,11 +1456,25 @@
    "why": "modules/pop.md · 일자리 여유 1명당 월 유입"
   },
   "pop.settleRate": {
-   "value": 0.002,
+   "value": 0.006,
    "lever": true,
    "min": 0,
    "max": 0.03,
    "why": "modules/pop.md · 정착 유입"
+  },
+  "pop.homeShare": {
+   "value": 0.25,
+   "lever": true,
+   "min": 0,
+   "max": 1,
+   "why": "modules/pop.md · POP-11 새 집이 채운 충족률 1.0 이 기준 인구의 몇 배를 더 재우나"
+  },
+  "pop.turnedWarn": {
+   "value": 50,
+   "lever": true,
+   "min": 10,
+   "max": 500,
+   "why": "modules/pop.md · POP-11 이만큼 못 왔을 때부터 알린다. 근거 없음"
   },
   "pop.outflowRate": {
    "value": 0.001,
@@ -1510,7 +1524,7 @@
    "why": "modules/pop.md · 시대 보정"
   },
   "absorb.housingPeople": {
-   "value": 240,
+   "value": 480,
    "lever": true,
    "min": 24,
    "max": 480,
@@ -1869,7 +1883,7 @@
    "why": "modules/run.md · 축소판 🥉 주거 충족률. 보이는 숫자라 0.05 단위. 2026-12-10 사용자 \"게임성 있게 조정하고 밸런스 조정을 위해 모든 값을 변수로 관리해서 최적의 밸런스를 찾을 수 있도록\""
   },
   "goal.t1.silverPop": {
-   "value": 1.005,
+   "value": 1.05,
    "lever": true,
    "min": 1,
    "max": 1.05,

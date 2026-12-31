@@ -181,7 +181,7 @@ export async function createApp(map, data) {
         ${row("느끼는 충족률", fill(x.felt))}${row("하한선", pct(coef.get("judge.floor")), x.low ? "bad" : "")}${x.vacancy != null ? row("빈 곳", pct(Math.max(0, x.vacancy))) : ""}${x.over != null ? row("공급과잉", x.over > 20 ? "수요 없음" : x.over.toFixed(2), x.over > coef.get("yearMult").supplyCtrlMax ? "bad" : "") : ""}${row("계획 배분", st.plan[lens] + "점")}${row("실제 투자", Math.round(R.share.find((y) => y.s === lens).spent) + "%")}`;
     } else if (lens === "pop") {
       const H = st.history.slice(-12).map((y) => y.night);
-      lp.innerHTML = `<h4 style="--c:#6478d6"><span class="sic" style="--c:#6478d6">${ic("people")}</span>인구</h4>${row("사는 사람", fmt(st.pop.night))}${row("낮에 있는 사람", fmt(st.pop.day))}${row("처음보다", sgn(st.pop.night - st.pop0.night), st.pop.night < st.pop0.night ? "bad" : "ok")}${H.length > 1 ? `<div class="row"><span>흐름</span>${spark(H, "#6478d6", 120, 30)}</div>` : ""}`;
+      lp.innerHTML = `<h4 style="--c:#6478d6"><span class="sic" style="--c:#6478d6">${ic("people")}</span>인구</h4>${row("사는 사람", fmt(st.pop.night))}${row("살 수 있는 자리", fmt(R.pop.homes))}${st.pop.turned >= 1 ? row("지난달 집이 없어 못 온 사람", fmt(st.pop.turned), "bad") : ""}${row("낮에 있는 사람", fmt(st.pop.day))}${row("처음보다", sgn(st.pop.night - st.pop0.night), st.pop.night < st.pop0.night ? "bad" : "ok")}${H.length > 1 ? `<div class="row"><span>흐름</span>${spark(H, "#6478d6", 120, 30)}</div>` : ""}`;
     } else if (lens === "money") {
       const m = R.money, lim = Math.max(0, E.borrowLimit(st, coef)), pay = Math.min(500, st.debt, st.cash), H = st.history.slice(-12).map((y) => y.cash);
       lp.innerHTML = `<h4 style="--c:#f5b51f"><span class="sic" style="--c:#f5b51f">${ic("coin")}</span>돈</h4>${row("금고", fmt(m.cash))}${row("공사에 묶인 돈", "−" + fmt(m.reserved))}${row("쓸 수 있는 돈", fmt(m.available), m.available < 0 ? "bad" : "")}<hr>${row("다달이 수입", "+" + fmt(m.income), "ok")}${row("유지비", "−" + fmt(m.upkeep))}${m.interest ? row("이자", "−" + fmt(m.interest)) : ""}${row("공사비", "−" + fmt(m.spend))}${H.length > 1 ? `<div class="row"><span>흐름</span>${spark(H, "#e29a00", 120, 30)}</div>` : ""}
@@ -220,6 +220,7 @@ export async function createApp(map, data) {
       if (w.k === "stall") add(1, "build", "#ef476f", "공사가 멈출 수 있다", `다음 달 공사비 ${fmt(w.need)}`, () => setLens("money"));
       if (w.k === "expire") add(3, "time", "#ff9f1c", `계약 끝나기 ${w.left}개월 전`, "", () => setLens("recruit"));
       if (w.k === "over") add(2, "box", "#ff9f1c", `${SEC[w.s]} 공급과잉`, w.v > 20 ? "들어올 사람이 없다" : "너무 많이 지어 한동안 빈다", F("lens") ? () => setLens(w.s) : null);
+      if (w.k === "noHome") add(3, "people", "#6478d6", "살 집이 모자란다", `지난달 ${fmt(w.n)}명이 못 왔다`, () => focusSector("housing"));
       if (w.k === "cashDown") add(3, "coin", "#ff9f1c", "금고가 석 달째 준다", `남은 돈 ${fmt(st.cash)}`, () => setLens("money"));
       if (w.k === "livability") add(3, "heart", "#ff9f1c", "살기 좋은 정도가 내려간다", "주거 · 교육 · 의료복지", () => focusSector(["housing", "edu", "care"].filter((s) => st.sectorsOn.includes(s)).sort((a, b) => st.sector[a].fill - st.sector[b].fill)[0]));
     }
@@ -298,7 +299,7 @@ export async function createApp(map, data) {
     if (roll) H.scrollLeft = at;
   }
   function pickCard(id) {
-    if (busy || telling) return; const c = card(id); if (pick?.id === id) return cancelPick();
+    if (busy || telling) return; const c = card(id); if (pick?.id === id) { if (pick.again) { pick.again = false; return; } return cancelPick(); } // 이어 짓기로 들려 있는 카드를 습관대로 또 눌러도 내려놓지 않는다
     audio.play("pick"); met("card:" + id);
     if (c.kind === "recruit") { cancelPick(false); const has = S().recruits.some((x) => x.cardId === id && ["open", "won", "talk"].includes(x.st)); if (!has) toast("아직 오겠다는 곳이 없다. 해마다 몇 곳씩 찾아온다", "hand"); setLens("recruit"); return; }
     if (lens) { lens = null; world.setLens(null); }
@@ -439,6 +440,7 @@ export async function createApp(map, data) {
       <div class="budget ${bar > 1 ? "over" : ""}"><u style="width:${Math.min(100, Math.max(0, bar * 100))}%"></u></div><div class="bnote"><span>예산선 <b class="num">${Math.round(Math.min(999, bar * 100))}%</b></span><span>남는 돈 <b class="num">${fmt(pv.availableAfter ?? 0)}</b></span></div>`}
       ${Object.entries(pv.fillDelta ?? {}).filter(([k, v]) => v > 0.0005 && stagedState.sectorsOn.includes(k)).map(([k, v]) => { const f = stagedState.sector[k].fill; return `<div class="fd" style="--c:${COL[k]}">${secIc(k)}<span class="fb"><i style="width:${Math.min(100, (f / 1.5) * 100)}%"></i><u style="left:${Math.min(100, (f / 1.5) * 100)}%;width:${Math.min(100 - Math.min(100, (f / 1.5) * 100), (v / 1.5) * 100)}%"></u><em style="left:${(coef.get("judge.floor") / 1.5) * 100}%"></em></span><b class="num">${v < 0.01 ? `${fill(f)} +${(v * 100).toFixed(1)}` : `${fill(f)} → ${fill(f + v)}`}</b></div>`; }).join("")}
       ${Object.entries(why).map(([k, w]) => `<div class="syn ${w.m > 1 ? "good" : "badc"}">${secIc(k)}<span>${[w.town && `${SEC[k]} 동네`, w.n && `${SEC[k]} 곁${w.n > 1 ? ` ${w.n}곳` : ""}`].filter(Boolean).join(" · ")}</span><b class="num">×${+Math.max(synLo, Math.min(synHi, w.m)).toFixed(2)}</b></div>`).join("")}
+      ${pv.homes > 5 ? `<div class="syn"><span class="sic" style="--c:#6478d6">${ic("people")}</span><span>살 수 있는 사람</span><b class="num">+${fmt(pv.homes)}</b></div>` : ""}
       ${pv.jobs > 5 ? `<div class="syn"><span class="sic" style="--c:#6478d6">${ic("people")}</span><span>일자리</span><b class="num">+${fmt(pv.jobs)}</b></div>` : ""}
       ${(pv.warnings ?? []).filter((w) => !/^공급과잉/.test(w)).map((x) => `<div class="wtag">${ic("warn")}${x}</div>`).join("")}${pv.months > S().length - S().month && (a.type === "build" || a.type === "landmark" || a.type === "place") ? `<div class="wtag">${ic("time")}임기 안에 완공되지 않는다 (남은 ${S().length - S().month}개월)</div>` : ""}${over.map(([k, [, y]]) => `<div class="wtag">${ic("warn")}${SEC[k]} 너무 많이 짓는다 · 한동안 빈다</div>`).join("")}${pv.ok ? "" : `<div class="wtag no">${ic("lock")}${say1(pv.reasons ?? [])}</div>`}
       ${c.forms ? chips("형태", c.forms.map((f) => [f.id, f.label]), a.form, "form") : ""}${room > 1 ? chips("한 번에", [1, 2, 3].slice(0, room).map((k) => [k, k + c.unit]), a.count, "count") : ""}${a.type === "event" ? chips("규모", [[0, "소"], [1, "중"], [2, "대"]], a.scale, "scale") : ""}
@@ -454,7 +456,9 @@ export async function createApp(map, data) {
       staged.push(a); restage(); if (!staged.includes(a)) { toast("넣을 수 없다", "warn"); return; }
       const p = a.blockId && map.screenOf(world.place(ghostOf(a)).cx, world.place(ghostOf(a)).cn, 6); audio.play("drop");
       if (p) { fly(vp.querySelector(".hart"), p, () => { fx.dust(p[0], p[1], 14); fx.sparkle(p[0], p[1], "#ffcf4a", 16); }); }
-      const again = a.type === "build" ? pick.id : null; cancelPick(false); render(); const back = again && hud.querySelector(`.hand .card[data-id="${again}"]`); if (back) { back.classList.remove("just"); void back.offsetWidth; back.classList.add("just"); }
+      const again = a.type === "build" ? pick.id : null, keep = { ...(opt.count ? { count: opt.count } : {}), ...(opt.form ? { form: opt.form } : {}) }; cancelPick(false);
+      if (again && !coach.active) { pick = { id: again, cand: null, again: true }; opt = keep; makeHeat(); if (!bestBlock(keep.count ?? 1)) cancelPick(false); } // 같은 건물은 땅만 이어서 누른다(SCN-14). 돈이나 자리가 없으면 내려놓는다
+      render(); const back = again && hud.querySelector(`.hand .card[data-id="${again}"]`); if (back) { back.classList.remove("just"); void back.offsetWidth; back.classList.add("just"); }
     });
   }
 
