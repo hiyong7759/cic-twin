@@ -38,6 +38,7 @@ pinfit.run(ctx)
 
 # live.json·bus.json 은 조각과 건물 id·핀 번호가 맞물리므로 조각을 다 쓴 뒤에 함께 쓴다
 out = ctx.out
+for b in out: b["name"] = hide_person(b["name"])      # 집주인 실명은 공개하지 않는다. 이름으로 짝짓는 단계(인허가·실거래·이름표)가 다 끝난 뒤에 뺀다
 n_trees = tiles.write(ctx.grid, ctx.G, ctx.painter, out, ctx.roads, ctx.walks, ctx.water, ctx.tree_xyz, ctx.LBL, ctx.SRC, [LON_MIN, LAT_MAX], ctx.sites, ctx.SITES, ctx.pins, ctx.lamps, ctx.bridges)
 for name, obj in ctx.LATE.items(): save_json(ROOT / "web/data" / name, obj)
 print("나무", n_trees, "용도", collections.Counter(b["kind"] for b in out))
