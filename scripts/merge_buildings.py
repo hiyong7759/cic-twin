@@ -9,6 +9,7 @@ import json, re, collections
 from shapely.geometry import shape, mapping
 from shapely.strtree import STRtree
 from common import *
+import ghosts
 
 def load(n): return json.load(open(ROOT / f"data/raw/{n}.geojson"))["features"]
 KX, KY = 111320 * 0.7996, 110574          # 이 위도에서 도→m (면적 비교용)
@@ -18,6 +19,7 @@ src = []   # (source, geom, props)
 for f in load("bldginfo"): src.append(("gis", shape(f["geometry"]).buffer(0), f["properties"]))
 for f in load("osm_buildings"): src.append(("osm", shape(f["geometry"]).buffer(0), f["properties"]))
 for f in load("ngii_buildings"): src.append(("ngii", shape(f["geometry"]).buffer(0), f["properties"]))
+_seen = {k: ghosts.Seen([g for t, g, _ in src if t == k and not g.is_empty], KX, KY) for k in ("ngii", "osm")}   # 작은 건물도 '있다'는 근거라 12㎡ 거르기 전에 만든다
 src = [s for s in src if not s[1].is_empty and area(s[1]) >= 12]
 
 accepted = []
@@ -45,7 +47,7 @@ for k, (s, g, p) in enumerate(accepted):
         inter = h.intersection(g).area
         if inter > 0.5 * min(A, h.area): rel.append((t, h, q, h.area / A))
     info = {"name": "", "dong": "", "addr": "", "floors": None, "under": 0, "height": None, "hsrc": None, "use": None, "pnu": "", "ufids": [], "gisreg": None,
-            "gisdate": "", "ngii": any(t == "ngii" for t, *_ in rel)}
+            "gisdate": "", "seen": s != "gis" or any(v.cover(g) >= ghosts.COVER for v in _seen.values()), "ngii": any(t == "ngii" for t, *_ in rel)}
     for t, h, q, ratio in sorted(rel, key=lambda r: {"osm": 0, "gis": 1, "ngii": 2}[r[0]]):
         if t == "osm":
             lv, ht = q.get("building:levels"), q.get("height")
@@ -119,6 +121,20 @@ if reg_p.exists():
     by_pnu = {}
     for f in out: by_pnu.setdefault(f["properties"]["pnu"], []).append(f)
     print("철거된 옛 외곽선 뺌", len(stale), sorted(stale)[:20])
+    # 지금은 없는 건물 빼기(ghosts.py): 대장·주소를 붙이기 전에 해야 옛 외곽선이 진짜 건물의 대장을 가로채지 않는다
+    log = {"gone": [], "unsure": []}
+    for f in out:
+        p = f["properties"]
+        if p["seen"]: continue
+        g = shape(f["geometry"]); c = g.representative_point()
+        gone, why = ghosts.judge(p["gisdate"], bool(p["gisreg"]), area(g), reg.get(p["pnu"]) or [])
+        log["gone" if gone else "unsure"].append({"id": p["id"], "why": why, "lon": round(c.x, 6), "lat": round(c.y, 6), "m2": round(area(g)), "pnu": p["pnu"], "name": p["name"], "gisdate": p["gisdate"], "use": (p["gisreg"] or {}).get("main", "")})
+    save_json(ROOT / "data/raw/ghosts.json", log)
+    drop = {r["id"] for r in log["gone"]}
+    out = [f for f in out if f["properties"]["id"] not in drop]
+    by_pnu = {}
+    for f in out: by_pnu.setdefault(f["properties"]["pnu"], []).append(f)
+    for k, t in (("gone", "지금은 없는 건물 뺌"), ("unsure", "확실하지 않아 남김")): print(t, len(log[k]), dict(collections.Counter(r["why"] for r in log[k])))
     def apply(f, it, how):
         p = f["properties"]; fl = int(it["floors"] or 0); ht = float(it["height"] or 0); use = reg_use(it) or p["use"]
         if fl <= 0: return
@@ -221,7 +237,7 @@ for f, c in apts:
         p["floors"] = max(1, round(p["height"] / 3.0))
 
 for f in out:                                        # 대장과 못 맞춘 건물은 통합정보 파일의 대장 요약을 쓴다
-    p = f["properties"]; g = p.pop("gisreg"); p.pop("gisdate"); p.pop("ngii")
+    p = f["properties"]; g = p.pop("gisreg"); p.pop("gisdate"); p.pop("ngii"); p.pop("seen")
     if "reg" not in p and g: p["reg"] = g
 save_json(ROOT / "data/raw/buildings_merged.geojson", {"type": "FeatureCollection", "features": out})
 for f in out: del f["properties"]["ufids"]
