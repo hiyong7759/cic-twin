@@ -48,6 +48,7 @@ const MINION_MAX = 3, sizeOf = (m) => (m.boss ? bossSize(m) : m.elite ? m.tier :
 const TURN_AT = [1, 0.5, 0.25, 0];   // 변신하는 체력(사용자 "체력이 절반일 때", 두 번째는 용광로만). 보스는 규칙부의 단계(m.phase)를 따른다
 const rest = () => new Promise((r) => setTimeout(r));   // 켜는 동안에도 화면이 굳지 않게 잠깐씩 쉰다
 const ROOM_FLOOR = 0.17;                               // 건물 안 바닥 높이(m): 가장 높은 보도(0.16)와 나란히
+const DAWN = [new THREE.Color(0x3a3480), new THREE.Color(0x4c4690)];   // 정화도 100% 일 때의 하늘·안개(CTY-04)
 const SKY = 0x05060f, MIST = 0x12162e;                // 네온시티 밤의 바탕·안개 색
 const PX_BUDGET = 2.4e6, PX_MIN = 0.9e6;   // 한 장에 그릴 점 수: 처음 한도와 가장 낮은 한도(이 맥에서 잰 값: 2.7e6 까지 초당 60장)
 const DOOR_COLOR = 0x19f0ff, EXIT_COLOR = 0x3dff9a;   // 들어가는 문 = 하늘색, 나가는 문 = 초록
@@ -78,7 +79,7 @@ export class View {
     this.scene.fog = new THREE.FogExp2(MIST, 0.0034);   // 네온시티의 남보라 밤 안개
     this.cam = new THREE.PerspectiveCamera(CAM.fov, 1, 0.3, 1500);
     // 밤 빛: 남보라 하늘빛 + 벽 한쪽은 분홍, 반대쪽은 파랑으로 물드는 도시 빛(city_look.js THEMES.neon 과 같은 값). 러너·적은 구운 바닥 빛을 받지 않아 하늘빛을 조금 더 준다
-    this.scene.add(new THREE.HemisphereLight(0x9aa2dc, 0x24242e, 0.95));
+    this.scene.add((this.hemi = new THREE.HemisphereLight(0x9aa2dc, 0x24242e, 0.95)));
     for (const [c, k, p] of [[0xc4c8ff, 0.3, [-40, 80, 30]], [0xd838ff, 0.5, [80.6, 40.7, -42.9]], [0x2f7dff, 0.5, [-80.6, 40.7, 42.9]]]) { const l = new THREE.DirectionalLight(c, k); l.position.set(...p); this.scene.add(l); }
     this.runLight = new THREE.PointLight(0xd6dcff, 9, 7, 2); this.scene.add(this.runLight);   // 러너 둘레를 밝혀 어두운 옷도 보이게
     this.cityG = new THREE.Group(); this.riftG = new THREE.Group(); this.fxG = new THREE.Group();
@@ -307,7 +308,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   }
   // 90초 폭주 방·보스전 방: 한 번 지어 두고 다시 쓴다. 도시는 통째로 숨긴다(안에서는 바깥과 단절)
   enterRush(ctx, boss) {
-    this.rushRoom ||= new RushRoom(this); this.bossRoom ||= new RushRoom(this, BOSS_ROOM, 'boss'); this.plan = boss ? bossPlan(ctx) : rushPlan(ctx); this.bits = null; this.cut.win.value.w = 0; (boss ? this.bossRoom : this.rushRoom).edge = 0;
+    this.rushRoom ||= new RushRoom(this); this.bossRoom ||= new RushRoom(this, BOSS_ROOM, 'boss'); this.plan = boss ? bossPlan(ctx) : rushPlan(ctx); this.bits = null; this.cut.win.value.w = 0; (boss ? this.bossRoom : this.rushRoom).edge = 0; if (!boss) this.rushRoom.dress(this.now.run.attr, this.now.run.tier);
     const l = this.plan.land, n = l.n, cv = this.riftImg = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d'), { w, h } = boss ? BOSS_ROOM : RUSH_ROOM;
     g.fillStyle = boss ? '#a85426' : '#a83480'; g.fillRect(n / 2 - w / 2 - 1, n / 2 - h / 2 - 1, w + 2, h + 2); g.fillStyle = '#141822'; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (l.g[j * n + i] === 0) g.fillRect(i, n - 1 - j, 1, 1);
   }
@@ -320,7 +321,10 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.occ ||= new Occluder(this, ctx.city);
     const inRift = s.mode === 'rift', rush = inHall(s);   // rush: 싸움터 건물 안(폭주·보스전)
     const rk = inRift ? s.run.kind + s.run.rift + ':' + s.run.x + ',' + s.run.y : '';
-    if (this.riftKey !== rk) { this.riftKey = rk; if (rush) this.enterRush(ctx, isBoss(s)); else if (inRift) this.buildRift(s.run, ctx); else this.cut.win.value.w = 0; this.scene.background.setHex(rush ? 0x040510 : inRift ? 0x0c0216 : SKY); this.scene.fog.color.setHex(rush ? 0x0c0e22 : inRift ? 0x1a0628 : MIST); }
+    if (this.riftKey !== rk) { this.riftKey = rk; if (rush) { this.now = s; this.enterRush(ctx, isBoss(s)); } else if (inRift) this.buildRift(s.run, ctx); else this.cut.win.value.w = 0; this.scene.background.setHex(rush ? 0x040510 : inRift ? 0x0c0216 : SKY); this.scene.fog.color.setHex(rush ? 0x0c0e22 : inRift ? 0x1a0628 : MIST); }
+    if (rush && this.wasHall === false && (this.calm ?? 1) === 1) this.chase.rise(); this.wasHall = rush;   // 도시에서 막 들어왔다
+    // 정화도만큼 거리가 밝아진다(CTY-04): cty.light_steps 단계마다 한 번. 도시에 있을 때만 바뀌므로 싸우고 나온 순간 밝아지는 것이 보인다
+    { const n = ctx.C['cty.light_steps'], to = inRift ? null : Math.floor(s.zones.z0.purify / (100 / n) + 1e-6) / n; if (to !== null) { this.day = this.day === undefined || to < this.day ? to : this.day + Math.min(to - this.day, dt * 0.12); this.scene.background.setHex(SKY).lerp(DAWN[0], this.day); this.scene.fog.color.setHex(MIST).lerp(DAWN[1], this.day); } const k = inRift ? 0 : this.day; this.hemi.intensity = 0.95 + 1.6 * k; this.renderer.toneMappingExposure = 1.05 * (1 + 1.1 * k); }
     if (this.crowdOn !== rush) { this.crowdOn = rush; for (const o of this.crowd) o.visible = rush; }
     this.riftG.visible = inRift && !rush; this.cityG.visible = !rush; { const now = isBoss(s) ? this.bossRoom : this.rushRoom; for (const h of [this.rushRoom, this.bossRoom]) if (h) h.G.visible = rush && h === now; if (rush) now.update(s, ctx, performance.now() / 1000); } this.scene.fog.density = inRift ? 0.01 : 0.0034;
     // 간발의 회피로 느려진 동안(EDG-01) 러너는 제 속도, 나머지는 느린 시간 wa·wdt 로 그린다

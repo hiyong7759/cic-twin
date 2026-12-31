@@ -9,11 +9,11 @@
   5
  ],
  "bos.dmg": [
-  0.65,
+  0.72,
+  0.67,
   0.6,
-  0.52,
   0.5,
-  0.42
+  0.46
  ],
  "bos.edge_m": 4.0,
  "bos.gap_s": [
@@ -292,7 +292,7 @@
  "rft.reward_mat": 2.0,
  "rft.target_min": 8.0,
  "rft.zone_m": 120.0,
- "rsh.area_m2": 60.0,
+ "rsh.area_m2": 440.0,
  "rsh.at_once": [
   3,
   4,
@@ -300,9 +300,9 @@
  ],
  "rsh.burst_r": 2.6,
  "rsh.cap": [
-  10,
-  16,
-  22
+  8,
+  12,
+  16
  ],
  "rsh.charger": {
   "거리 m": 8.0,
@@ -328,9 +328,9 @@
  "rsh.drop": 0.6,
  "rsh.edge_hit": 0.05,
  "rsh.edge_m": [
-  2.6,
-  3.6,
-  4.6
+  2,
+  2.8,
+  3.6
  ],
  "rsh.edge_tier": 5.0,
  "rsh.elite_at": [
@@ -353,7 +353,7 @@
  "rsh.fit_skill": 0.35,
  "rsh.gap": 1.5,
  "rsh.gap_m": 60.0,
- "rsh.grow_cap": 11.0,
+ "rsh.grow_cap": 9.5,
  "rsh.grow_cd": [
   0.7,
   0.5
@@ -388,7 +388,7 @@
   25,
   28
  ],
- "rsh.mob_dmg": 2.6,
+ "rsh.mob_dmg": 3.0,
  "rsh.mob_hp": 2.05,
  "rsh.move_at": [
   6,
@@ -422,6 +422,10 @@
   "지나침 m": 3.0,
   "지침 초": 0.6
  },
+ "rsh.pick_at": [
+  30,
+  60
+ ],
  "rsh.pick_s": 30.0,
  "rsh.purify": 5.0,
  "rsh.push": 0.35,
@@ -431,7 +435,6 @@
   1.8,
   2.4
  ],
- "rsh.ring_m": 78.0,
  "rsh.safe_s": 0.6,
  "rsh.shooter": {
   "거리 m": 8.0,

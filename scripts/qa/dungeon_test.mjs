@@ -3,13 +3,14 @@
 import fs from 'node:fs';
 import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, hurtRunner, ultLeft, reachable, npcSpots, hitFx, skillCd } from '../../web/dungeon/engine/game.js';
 import { TRAIT_ATTR, TRAIT_RESIST, PEN_TREE } from '../../web/dungeon/engine/data.js';
-import { isRush, doorFront, atDoor, fitOf, fitRatio, chipFit, rushPlan, rushEdge, rushLeft, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
+import { isRush, doorFront, atDoor, spotsOf, fitOf, fitRatio, chipFit, rushPlan, rushEdge, rushLeft, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { MOVES, movesOpen } from '../../web/dungeon/engine/moves.js';
 import { dodge } from '../dungeon/dodge.mjs';
 import { penPoints } from '../../web/dungeon/engine/pen.js';
 import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
 import { SETS } from '../../web/dungeon/engine/bossmoves.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
+import { jobWay } from '../../web/dungeon/engine/game.js';
 import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
 const root = new URL('../../', import.meta.url);
@@ -94,7 +95,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
   const enter = (s0, tier, l = ['휩쓸기', '파동', '잔상']) => { let q = structuredClone(s0); q.skills = Object.fromEntries(l.map((i) => [i, sk(1)])); q.equipped = l.slice(); const p = q.places.find((x) => x.tier === tier); [q.runner.x, q.runner.y] = doorFront(p); return step(q, { t: 'door', place: p.id }, ctx); };
   const tank = (q) => { q = structuredClone(q); q.runner.hp = 1e7; return q; }, to = (q, sec) => { while (q.run.phase === 'fight' && !q.run.dead && q.run.time * ctx.dt < sec) q = advance(q, [{ x: 0, y: 0 }], ctx); return q; };
   s = tank(enter(s, 1)); ok(isRush(s) && s.runner.x === 0 && s.cb.mobs.length === 0 && s.run.phase === 'fight', '들어가면 방 가운데에서 바로 시작');
-  ok(RUSH_ROOM.pillars.every(([x, y]) => landOf(s, ctx).solid(x, y)) && landOf(s, ctx).solid(0, 14.5) && !landOf(s, ctx).solid(0, 13.5) && RUSH_ROOM.gates.every(([x, y]) => rushPlan(ctx).from.at(x * 0.9, y * 0.9) >= 0), '기둥과 벽은 막히고, 네 문에서 가운데까지 길이 이어짐');
+  ok(RUSH_ROOM.pillars.every(([x, y]) => landOf(s, ctx).solid(x, y)) && landOf(s, ctx).solid(0, RUSH_ROOM.h / 2 + 0.5) && !landOf(s, ctx).solid(0, RUSH_ROOM.h / 2 - 0.5) && RUSH_ROOM.gates.every(([x, y]) => rushPlan(ctx).from.at(x * 0.9, y * 0.9) >= 0), '기둥과 벽은 막히고, 네 문에서 가운데까지 길이 이어짐');
   let q = to(s, 12); const far = q.cb.mobs.filter((m) => Math.hypot(m.x, m.y) > 26); ok(q.cb.mobs.length + q.run.seals > 10 && !far.length, `12초 안에 몹이 들어와 다가옴(${q.cb.mobs.length + q.run.seals}마리)`);
   q = to(q, 31); ok(q.run.phase === 'pick' && q.run.cards.length === 3 && new Set(q.run.cards.map((c) => c.id)).size === 3 && q.run.cards.every((c) => q.equipped.includes(c.id)), '30초에 멈추고, 카드 셋은 모두 내가 장착한 서로 다른 스킬');
   ok(new Set(q.run.cards.map((c) => c.how)).size === 3, '카드 셋은 크게·빠르게·세게가 하나씩');
@@ -152,7 +153,7 @@ ok(a.mode === 'rift' && (a.run.groups[0].chasing || a.run.groups[0].cleared || a
         const go = (eyes) => { let e = tank(enter(begin('qa-rush'), 1, [])), hurt = 0, used = 0, first = null; e.run.due = -1e6; e.run.time = 850; e.pen = { n: 0, on: [], walk: -1e9 }; const at = act === '튕겨 달리기' ? [13, 0] : [0, 0]; e.runner.x = at[0]; e.runner.y = at[1];
           e.cb.mobs = Array.from({ length: n }, (_, i) => Object.assign(makeMob(e, ctx, type === '엘리트' ? '추격' : type, 1, '드러난 회로', at[0] - x, at[1] + (i - (n - 1) / 2) * 1.1, { elite: type === '엘리트' }), { mode: 'chase', pack: 0, nth: i, away: 0, hp: 1e6, max: 1e6 }));
           for (let i = 0; i < 400; i++) { for (const m of e.cb.mobs) if (type !== '무리' && m.mode === 'chase') m.did = k - m.nth + 3; if (type === '무리') e.cb.mobs.forEach((m) => { if (m.mode === 'chase') m.pack = ((k - Math.floor(Math.floor((e.run.time * ctx.dt + m.pack * 0.37) / 0.85) / 3)) % 3 + 3) % 3; }); if (e.run.time >= 980) e.run.time = 850;
-            const R = e.runner, far = Math.hypot(R.x - at[0], R.y - at[1]), quiet = !e.cb.tele.length && !e.cb.shots.length && e.cb.mobs.every((m) => m.mode === 'chase' || m.mode === 'tired'), w = eyes ? dodge(e, ctx) || (quiet && far > 1 ? [(at[0] - R.x) / far, (at[1] - R.y) / far] : null) : null;   // 잠잠하면 가운데로 돌아온다: 구석에 몰려 맞는 것은 자리를 못 잡은 탓이라 따로 본다
+            const R = e.runner, far = Math.hypot(R.x - at[0], R.y - at[1]), quiet = !e.cb.tele.length && e.cb.shots.every((q) => (R.x - q.x) * q.vx + (R.y - q.y) * q.vy < 0) && e.cb.mobs.every((m) => m.mode === 'chase' || m.mode === 'tired'), w = eyes ? dodge(e, ctx) || (quiet && far > 1 ? [(at[0] - R.x) / far, (at[1] - R.y) / far] : null) : null;   // 잠잠하면(지나간 탄은 셈하지 않음) 가운데로 돌아온다: 구석에 몰려 맞는 것은 자리를 못 잡은 탓이라 따로 본다
             e = advance(e, [{ x: w ? w[0] : 0, y: w ? w[1] : 0, ax: 9, ay: 0, cast: null }], ctx); if (e.cb.mobs.some((m) => m.act === act && m.mode !== 'chase')) used++; const h = e.fx.filter((f) => f.k === 'hurt'); hurt += h.length; if (h.length && first === null) first = h[0].act || h[0].src; } return { used, hurt, first }; };
         const a = go(false), b = go(true); again[act] = b.hurt; ok(a.used + b.used > 0 && a.hurt > 0 && b.hurt === 0, `${type} 「${act}」: 가만있으면 20초에 ${a.hurt}번 맞고, 예고를 보고 걸으면 ${b.hurt}번(${a.used}·${b.used}${b.first ? ', ' + b.first : ''})`); }
       const early = enter(begin('qa-rush'), 1), top = enter(begin('qa-rush'), 1); top.run.tier = 3; ok(movesOpen(early, ctx) === 1 && movesOpen(top, ctx) === 3, '1등급은 한 가지로 시작해 시간이 지나며 셋까지 섞이고, 3등급부터는 처음부터 셋'); }
@@ -689,5 +690,10 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
 {
   const idle = (n) => Array(n).fill({ x: 0, y: 0 });
   { const run = () => JSON.stringify(advance(step(begin(9), { t: 'quick', tier: 2, boss: 'furnace' }, ctx), Array.from({ length: 1200 }, (_, i) => ({ x: Math.sign((i % 80) - 40) * 0.6, y: i < 100 ? 1 : 0, auto: true, cast: '기본 공격' })), ctx)); ok(run() === run(), '보스전도 같은 seed·입력이면 같은 결과'); }
+}
+{ // 안팎 크기(CTY-08)와 가는 길(SKL-18)
+  const S = spotsOf(ctx), per = Object.values(S).map((L) => new Set(L.map((q) => q.b)).size), all = Object.values(S).flat(); ok(all.every((q) => ctx.city.buildings[q.b].area >= coef['rsh.area_m2']) && per.length === 5 && Math.max(...per) - Math.min(...per) <= 1, `문은 방이 들어갈 큰 건물에만 달리고 등급마다 고르게 나뉨(${per.join('·')}채)`);
+  { const s = structuredClone(begin(3)), small = ctx.city.spots.find((q) => ctx.city.buildings[q[4]].area < 200); Object.assign(s.places.find((p) => p.kind === 'rush'), { b: small[4], x: small[0], y: small[1] }); const u = upgradeSave(s, ctx); ok(u.places.every((p) => all.some((q) => q.b === p.b)) && u.places.filter((p) => p.kind === 'rush').length === 5 * coef['rsh.doors'], '작은 건물에 켜져 있던 옛 저장의 문은 큰 건물로 옮겨 켜짐'); }
+  { const s = structuredClone(begin(3)), J = coef.tables.jobs.filter((j) => j['종류'] === '기본'), j = J[2], acts = j['주 행동'].split('·'); s.grow = { ...(s.grow || {}), [acts[0]]: coef['skl.grow_unit'][acts[0]] * 1.5 }; const w = jobWay(s, ctx), me = w.list.find((q) => q.id === j['임시 직업']); ok(w.list.length === J.length && me.v > 0 && w.list[0].v >= me.v && w.list.every((q) => q.v >= 0 && q.v <= 1 && q.ups.length), `한 행동만큼 가는 길이 차고 가장 앞선 길이 먼저 나옴(${w.list[0].id} ${(w.list[0].v * 100).toFixed(0)}%)`); }
 }
 if (fail) process.exit(1);

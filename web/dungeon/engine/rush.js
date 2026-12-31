@@ -15,12 +15,14 @@ import { MOVES, movesOpen, nextMove, packMove, clawAt, pounceAt, shootAt, aimRay
 export const isRush = (s) => s.mode === 'rift' && s.run?.kind === 'rush';
 
 // ───────── 불 켜진 문(CTY-08) ─────────
-// 등급은 자리가 정한다: 시작 자리에서 멀수록 높다(rsh.ring_m 마다 한 등급). 러너를 따라 강해지지 않는다
-const tierAt = (ctx, x, y) => { const [sx, sy] = startPoint(ctx); return Math.min(ctx.C['cty.tiers'], 1 + Math.floor(len(x - sx, y - sy) / ctx.C['rsh.ring_m'])); };
+// 등급은 자리가 정한다: 시작 자리에서 멀수록 높다. 들어갈 수 있는 건물을 가까운 순서로 줄 세워 등급 수만큼 고르게 나눈다. 러너를 따라 강해지지 않는다
+// 안이 들어갈 만큼 큰 건물(rsh.area_m2)만 쓴다. 왜: 13 m 짜리 건물로 들어가면 40 m 방이 나와 안팎이 딴 곳 같았다(사용자 2026-12-31 "건물 안으로 들어갔을 때 크기나 이런 게 너무 차이가 나서")
 export function spotsOf(ctx) {
   if (ctx.cache.spots) return ctx.cache.spots;
-  const R = reachable(ctx), B = ctx.city.buildings, out = {};
-  for (const [x, y, nx, ny, b] of ctx.city.spots) if (B[b].area >= ctx.C['rsh.area_m2'] && R.at(x + nx * 3, y + ny * 3) && [2, 2.5, 3].every((d) => !ctx.city.prop(x + nx * d, y + ny * d))) (out[tierAt(ctx, x, y)] ||= []).push({ x, y, nx, ny, b });
+  const R = reachable(ctx), B = ctx.city.buildings, near = new Map(), out = {}, L = [], [sx, sy] = startPoint(ctx);
+  for (const [x, y, nx, ny, b] of ctx.city.spots) if (B[b].area >= ctx.C['rsh.area_m2'] && R.at(x + nx * 3, y + ny * 3) && [2, 2.5, 3].every((d) => !ctx.city.prop(x + nx * d, y + ny * d))) { L.push({ x, y, nx, ny, b }); near.set(b, Math.min(near.get(b) ?? Infinity, len(x - sx, y - sy))); }
+  const rank = [...near.keys()].sort((a, b) => near.get(a) - near.get(b) || a - b), N = ctx.C['cty.tiers'];
+  for (const q of L) (out[1 + Math.floor(rank.indexOf(q.b) * N / rank.length)] ||= []).push(q);
   return (ctx.cache.spots = out);
 }
 // 등급마다 문을 rsh.doors 개씩 켠다. 테스트 기간(rsh.test_open)에는 처음부터 큰 지도에 보인다(CTY-09). 하나를 끝내면 그 문이 꺼지고 같은 거리의 다른 건물에 켜진다. 첫 1등급 문은 시작 자리에서 가장 가까운 곳
@@ -58,10 +60,11 @@ export function fitOf(s, ctx, tier, p) {
 
 // ───────── 방(RSH-02) ─────────
 // 늘 같은 모양이라 state 에 넣지 않는다. 가운데가 (0, 0), 기둥 넷, 몹이 들어오는 문 넷(북·남·서·동)
-export const RUSH_ROOM = { w: 40, h: 28, n: 64, pillars: [[-10, -6], [10, -6], [-10, 6], [10, 6]], pillarR: 1, gates: [[0, 14, 1, 0], [0, -14, 1, 0], [-20, 0, 0, 1], [20, 0, 0, 1]], box: [0, 3.6],
+// 크기는 문이 달리는 건물(rsh.area_m2 이상)의 속과 비슷하게 잡는다
+export const RUSH_ROOM = { w: 32, h: 22, n: 64, pillars: [[-8, -5], [8, -5], [-8, 5], [8, 5]], pillarR: 1, gates: [[0, 11, 1, 0], [0, -11, 1, 0], [-16, 0, 0, 1], [16, 0, 0, 1]], box: [0, 3.2],
   // 벽에 붙은 물건: [그림 이름, x, y, 높이, 돌린 90도 수, 막는 칸 x0, y0, x1, y1]. 그림(place.js)과 막는 자리가 어긋나지 않게 한 표를 같이 쓴다
-  props: [['vending', -17, 13.4, 2, 3, -18, 13, -15, 14], ['vending', -15.7, 13.4, 2, 3], ['vending', 15.7, 13.4, 2, 3, 15, 13, 18, 14], ['vending', 17, 13.4, 2, 3],
-    ['bench', -19.4, -8, 0.8, 0, -20, -9, -19, -7], ['bench', 19.4, 8, 0.8, 0, 19, 7, 20, 9], ['barrier', -15, -13.4, 0.9, 0, -16, -14, -14, -13], ['barrier', 14, -13.4, 0.9, 0, 13, -14, 15, -13], ['bags2', -19, 10, 0.9, 0, -20, 9, -18, 11]] };
+  props: [['vending', -13, 10.4, 2, 3, -14, 10, -11, 11], ['vending', -11.7, 10.4, 2, 3], ['vending', 11.7, 10.4, 2, 3, 11, 10, 14, 11], ['vending', 13, 10.4, 2, 3],
+    ['bench', -15.4, -6, 0.8, 0, -16, -7, -15, -5], ['bench', 15.4, 6, 0.8, 0, 15, 5, 16, 7], ['barrier', -11, -10.4, 0.9, 0, -12, -11, -10, -10], ['barrier', 11, -10.4, 0.9, 0, 10, -11, 12, -10], ['bags2', -15, 8, 0.9, 0, -16, 7, -14, 9]] };
 export const rushPlan = (ctx) => (ctx.cache.rushPlan ||= roomPlan(RUSH_ROOM));
 export function roomPlan(room) {             // 방 하나의 걸을 수 있는 땅과 거리 지도(폭주 방·보스 방)
   const { w, h, n, pillars, pillarR: r } = room, g = new Int32Array(n * n).fill(1), put = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[(y + n / 2) * n + x + n / 2] = v; };
@@ -98,7 +101,8 @@ export function rushTick(s, ctx, moved) {
   run.time++;
   const k = third(s, ctx), T = run.time * ctx.dt;
   if (T >= C['rsh.time_s']) return endRush(s, ctx);
-  if (run.time % sec(ctx, C['rsh.pick_s']) === 0) { clearGroup(s, ctx, run.tier); run.cards = dealCards(s, ctx, k); run.phase = 'pick'; note(s, 'rushPick'); return; }
+  const deal = C['rsh.pick_at'].findIndex((q) => run.time === sec(ctx, q));
+  if (deal >= 0) { clearGroup(s, ctx, run.tier); run.cards = dealCards(s, ctx, deal); run.phase = 'pick'; note(s, 'rushPick'); return; }
   if (penTick(s, ctx, moved)) return;   // 가두기와 이어지는 스킬(SKL-17)
   run.v = [run.v[0] * 0.8 + (R.x - run.at[0]) / ctx.dt * 0.2, run.v[1] * 0.8 + (R.y - run.at[1]) / ctx.dt * 0.2]; run.at = [R.x, R.y];   // 러너가 가는 쪽(추격이 앞지르는 데 쓴다)
   // 몹: 같은 몹끼리 한 떼로, 앞 떼와 다른 문에서. 들어오는 빠르기는 시간에 따라 고르게 는다. 다 치웠으면 다음 떼가 서둘러 온다

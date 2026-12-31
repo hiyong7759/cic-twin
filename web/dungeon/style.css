@@ -274,7 +274,7 @@ button.tier:disabled { opacity: .6; border-color: #4a3a8a; background: #0f0926; 
 .target.rush .tname { color: #ff8ed6; } .target.rush.won .tname { color: var(--gold); }
 .target.rush::before { content: ""; position: absolute; z-index: -1; inset: -40px -90px -16px; background: radial-gradient(closest-side, rgba(5,3,16,.82) 35%, rgba(5,3,16,.5) 70%, transparent); pointer-events: none; }   /* 벽 간판의 네온이 글 뒤에 와도 읽히게 */
 body:has(#center:not([hidden])) .target.rush.won { visibility: hidden; }   /* 보상 창이 같은 제목을 크게 보인다 */
-.target.picking .tsub { visibility: hidden; }   /* 카드 제목이 그 자리에 온다 — 겹쳐서 둘 다 못 읽었다 */ .target.rush .tbar { border-color: #ff9a3c; } .target.rush .tbar i { background: linear-gradient(#ff9ad8, #e23f9c 45%, #7a1450); }
+.target.picking { visibility: hidden; }   /* 카드 제목이 그 자리에 온다 — 겹쳐서 둘 다 못 읽었다 */ .target.rush .tbar { border-color: #ff9a3c; } .target.rush .tbar i { background: linear-gradient(#ff9ad8, #e23f9c 45%, #7a1450); }
 .keys { margin-top: calc(4 * var(--vh)); font-size: 13px; color: var(--dim); line-height: 2; } .card .keys { margin-top: 4px; }
 kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 1px; box-sizing: border-box; text-align: center; border: 1px solid #6a56b8; border-bottom-width: 2px; border-radius: 3px; background: #0b0620; color: var(--fg); font: inherit; font-size: 12px; line-height: 1.5; }
 
@@ -377,6 +377,9 @@ body.calm #vig, body.calm #vig.low, body.calm .rays, body.calm .centerbox.grow .
 body.boxed #over { opacity: 0; transition: opacity .15s; }   /* 가운데 창 뒤로 물건 이름표가 비쳐 글자와 겹치지 않게 */
 .centerbox p.left { color: var(--gold); font-weight: 700; }
 .panel .src { font-size: 12px; opacity: .85; }
+.waybox { margin-bottom: 10px; padding: 7px 12px 9px; border: 1px solid #4a3a8a; background: linear-gradient(#170f38, #0e0826); } .waybox h3 { margin: 0 0 2px; } .waybox p { margin: 2px 0 8px; font-size: 13.5px; line-height: 1.5; } .waybox p b { color: #7dffb0; }
+.ways { display: flex; gap: 6px; } .ways button { flex: 1 1 0; min-width: 0; padding: 6px 4px; font-size: 12.5px; white-space: nowrap; } .ways button.on { border-color: var(--cya); color: #fff; } .ways em { font-style: normal; margin-left: 5px; color: #7dffb0; }
+.objective .pin.way .bar { margin: 4px 0; } .waygain { display: grid; gap: 7px; width: min(520px, 100%); margin: 12px auto 2px; } .waygain > div { display: grid; grid-template-columns: 26px 200px 1fr auto; gap: 10px; align-items: center; font-size: 14px; text-align: left; } .waygain .ic svg { width: 26px; height: 26px; } .waygain .bar { position: relative; margin: 0; } .waygain .bar i { position: absolute; left: 0; top: 0; bottom: 0; } .waygain .bar i.now { background: #7dffb0; box-shadow: 0 0 10px #7dffb0; } .waygain em { font-style: normal; font-weight: 700; color: #7dffb0; }
 .radar { margin: 4px 0 6px; } .short .radar:not(.small) { width: 450px; max-width: 100%; margin-inline: auto; } .radar.small { width: min(340px, 100%); margin-inline: auto; }
 .card.grow .t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; white-space: nowrap; }   /* 보상 글이 길면 이름 아래 줄로 */
 .card.grow .gr, .card.know .gr { color: #ffe66b; font-weight: 600; font-size: 12px; } .card.know .src { display: flex; justify-content: space-between; gap: 8px; } .card.know .gr { white-space: nowrap; }
@@ -531,7 +534,7 @@ body.placing #skillBar .slot:not(.locked):not([data-i="0"]) { border-color: var(
 .centerbox .quick .dr { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 4px; font-size: 13px; min-height: 32px; } .centerbox .quick .dr svg, .centerbox .quick .dr img { width: 18px; height: 18px; } .centerbox .quick .dr b.up { color: #8dff8d; } .centerbox .quick .dr b.w { color: #ffb08a; } .centerbox.quick .dim { font-size: 13px; }
 
 /* 키울 카드: 이 스킬이 하는 일(does)과 다음 단계에 붙는 것(stg) — SKL-16 */
-.centerbox.grow .fam .does { display: block; font-size: 14px; line-height: 1.35; color: #a99fdc; margin-bottom: 8px; min-height: 38px; } .centerbox.grow .fam .stg { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--c) 35%, transparent); font-size: 15px; font-weight: 700; color: #fff; } .centerbox.grow .fam .stg i { font-style: normal; color: var(--c); margin-right: 6px; }
+.centerbox.grow .fam .does { display: block; font-size: 14px; line-height: 1.35; color: #a99fdc; margin-bottom: 8px; min-height: 38px; } .centerbox.grow .fam .stg { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--c) 35%, transparent); font-size: 15px; font-weight: 700; color: #fff; } .centerbox.grow .fam .stg i { font-style: normal; color: var(--c); margin-right: 6px; } .centerbox.grow .fam .stg:not(.then) { margin-top: 10px; padding: 8px 6px; border: 0; background: color-mix(in srgb, var(--c) 24%, transparent); font-size: 17px; line-height: 1.35; } .centerbox.grow .fam .stg.then { margin-top: 6px; padding-top: 0; border: 0; font-size: 13px; font-weight: 500; color: #a99fdc; }
 
 /* 맞은 순간과 까닭(RSH-10) */
 #lifeGone { transition: height .5s ease-out .35s !important; } #lifeGone::before { background: #fff !important; } #lifeGone::after { display: none; }
@@ -586,3 +589,7 @@ body.photo #talk, body.ontitle #talk { visibility: hidden; }
 #rage.full b { font-size: 24px; color: #fff; text-shadow: 0 0 14px #ff4ad8, 0 2px 0 #000; } #rage.full div { border-color: #fff; box-shadow: 0 0 18px #ff4ad8; animation: ragefull .5s ease-in-out infinite alternate; } #rage.hot i { background: linear-gradient(90deg, #ff4ad8, #fff); }
 @keyframes ragefull { to { box-shadow: 0 0 34px #ff4ad8; } } .calm #rage.full div { animation: none; } body.photo :is(#rage, #slowv) { visibility: hidden; }
 #banner.shift .bt { font-size: 58px; color: #ffd9b0; letter-spacing: .1em; text-shadow: 0 0 12px #ff7a2a, 0 0 50px #ff3a1e, 0 3px 0 #000; } #banner.shift { transform: scale(2); transition: opacity .15s, transform .3s cubic-bezier(.2,1.3,.4,1); } #banner.shift.on { transform: scale(1); } #banner.over .bt { color: #ffd0f4; font-size: 38px; }
+/* 카드를 고르는 동안은 과부하 막대를 거두고, 낮은 화면에서는 카드 그림을 줄여 아래 글과 겹치지 않게 */
+body:has(.centerbox.grow:not([hidden])) #rage { visibility: hidden; } .low .centerbox.grow .fam { padding: 36px 12px 34px; } .low .centerbox.grow .fam .ic { height: 116px; margin: 4px 0 6px; } .low .centerbox.grow .fam .ic svg { width: 110px; height: 110px; } .low .centerbox.grow .fams { margin-top: 18px; } .low .centerbox.grow .fam .pips { margin-top: 8px; } .low .centerbox.grow .fam .does { margin-bottom: 4px; }
+/* 스킬이 많아지면 세 칸으로 더 작게: 창이 두 화면을 넘지 않게 */
+.skgrid.many ~ h3 { margin-top: 6px; } .skgrid.many { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .skgrid.many .skrow.sm { grid-template-columns: 30px minmax(0, 1fr); gap: 7px; padding: 1px 6px; } .skgrid.many .skrow.sm .slot { width: 30px; height: 30px; } .skgrid.many .skrow.sm .t { font-size: 13px; } .skgrid.many .skrow.sm .t, .skgrid.many .skrow.sm p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .skgrid.many .skrow.sm p { font-size: 11.5px; line-height: 1.3; } .skgrid.many .skrow.sm .bar { margin-top: 2px; }

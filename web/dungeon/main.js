@@ -3,11 +3,12 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
 import { isBoss, inRoom, roomOf, bossOf, bossEdge, nextBoss, BOSS_ROOM } from './engine/boss.js';
 import { Talk } from './talk.js';
 import { PLACE_NAME, BOSSES, BOSS_IDS, PEN_TREE, PEN_ROOT, USE_ATTR, viewOf, FAMILIES, PART_NAME, ATTRS, HABIT, TRAIT_ATTR, TRAIT_RESIST, SKILL_DOES, STAGE_DOES, FIN_DOES } from './engine/data.js';
+import { pathSvg } from './path.js';
 import { stageOf, finEvery, STAGES } from './engine/stage.js';
 import { View, itemName, gatesOf, gateName, nearGate } from './view.js';
 import { penHas, penPoints, penNext } from './engine/pen.js';
@@ -107,7 +108,7 @@ async function readSaves() {
 function dressHud() {
   for (const b of document.querySelectorAll('.menus button')) { b.innerHTML = art(b.dataset.panel); b.append(keyEl(b.dataset.panel, 'mk')); tipOn(b, () => ({ head: [b.getAttribute('aria-label')], rows: [] })); }
   for (const k of [0, 1]) { $('#flask' + k).querySelector('b').replaceWith(keyEl('flask' + k, 'key')); tipOn($('#flask' + k), () => ({ head: [`${k ? '마나' : '체력'} 물약`], rows: [['v', `남은 모금 ${fmt(state.runner.flasks?.[k] ?? ctx.C['cbt.flask_max'])} / ${ctx.C['cbt.flask_max']}`], ['d', '몹을 봉인하면 채워진다']] })); }
-  tipOn($('#xpBar'), () => ({ head: ['구역 정화도', `${Math.round(state.zones.z0.purify)}%`], rows: [['d', '한 칸이 5%다']] }));
+  tipOn($('#xpBar'), () => ({ head: ['구역 정화도', `${Math.round(state.zones.z0.purify)}%`], rows: [['v', `거리 밝기 ${litStep()} / ${ctx.C['cty.light_steps']}단계`], ['d', `한 칸이 5%다. ${100 / ctx.C['cty.light_steps']}%마다 거리가 한 단계 밝아진다`]] }));
 }
 
 // 처음 시작(흐름 1~3): 팔 부품 하나를 고른다(SKL-14)
@@ -166,7 +167,7 @@ function firstHint() {   // 처음 안내를 꺼 둔 사람에게만: 켜져 있
 }
 // 저장 공간이 모자랄 때 브라우저가 진행을 지우지 않게 부탁한다. 파이어폭스는 물음 창이 떠서 놀이를 막으므로 빼 둔다(DGE-10)
 function askKeep() { if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); }
-function enterPlay() { waitBn.length = 0; slotSeen = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); still = fighting() && !state.run.dead && state.run.phase === 'fight' ? { n: 0, t: performance.now() } : null; renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
+function enterPlay() { litWas = wayWas = waySel = null; waitBn.length = 0; slotSeen = 0; askKeep(); loadMark(); loadSeen(); loadPin(); LOG.length = 0; seenItem.clear(); for (const x of allItems()) seenItem.add(x.id); firstHint(); $('#hud').hidden = false; prevPos = new Map(); still = fighting() && !state.run.dead && state.run.phase === 'fight' ? { n: 0, t: performance.now() } : null; renderHud(true); if (state.run?.dead) deathBox(); else if (state.run?.phase === 'done') clearBox(state.run.reward); else if (state.run?.phase === 'pick') pickBox(); }
 
 // 한 번 행동은 규칙부 step 으로(DGE-04)
 function act(a) {
@@ -543,13 +544,39 @@ function loadSeen() {
 }
 function loadMark() { try { const m = JSON.parse(localStorage.getItem('dungeon.mark' + slotNow()) || 'null'); view.mark = m && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) <= ctx.city.half && Math.abs(m.y) <= ctx.city.half ? { x: m.x, y: m.y } : null; } catch { view.mark = null; } }
 // 목표 고정: 스킬(K)이나 직업 지도(J)에서 고른 하나의 조건과 진행을 목표 글 아래에 늘 보인다. 창을 열어 보지 않아도 얼마나 남았는지 안다.
-// 고른 것만 보이고 게임이 먼저 시키지 않는다(DG-03: 되풀이를 시키지 않는다). 이루면 저절로 풀린다. 저장 칸마다 따로 이 브라우저에 둔다
+// 고르지 않았으면 지금 가장 앞선 길을 보여 준다(SKL-18). 할 일을 시키는 것이 아니라 하던 것이 어디로 가는지다(DG-03). 고른 것은 이루면 저절로 풀린다. 저장 칸마다 따로 이 브라우저에 둔다
 let pin = null;   // { kind: 'skill' | 'job', id }
 function setPin(kind, id) { pin = pin?.id === id && pin.kind === kind ? null : { kind, id }; keepPin(); SFX.ui(); toast(pin ? `화면에 고정: ${id}` : `고정을 풀었다: ${id}`); renderPanels(); }
 function keepPin() { try { if (pin) localStorage.setItem('dungeon.pin' + slotNow(), JSON.stringify(pin)); else localStorage.removeItem('dungeon.pin' + slotNow()); } catch { /* 이번에만 */ } }
 function loadPin() { pin = null; try { const p = JSON.parse(localStorage.getItem('dungeon.pin' + slotNow()) || 'null'); if (p && typeof p.id === 'string' && Object.hasOwn(p.kind === 'job' ? ctx.jobs : emergeProgress(state, ctx), p.id)) pin = { kind: p.kind === 'job' ? 'job' : 'skill', id: p.id }; } catch { /* 없음 */ } }
+// 가는 길(SKL-18): 화면에 고정한 기본 직업이 있으면 그것, 없으면 다음 등급에 가장 가까운 것
+let waySel = null;
+function leadWay(sel) { const L = jobWay(state, ctx).list, want = sel || (pin?.kind === 'job' ? pin.id : null); return L.find((w) => w.id === want) || L[0]; }
+const wayName = (w) => `${w.id} ${JGRADE[w.grade + 1]}등급까지 ${Math.floor(w.v * 100)}%`;
+function wayCard() {
+  const { list, over } = jobWay(state, ctx), w = leadWay(waySel), fig = el('div', { class: 'way' }); fig.innerHTML = pathSvg(w, over, JGRADE);   // 글은 표의 고정 이름과 숫자뿐
+  const go = (id) => { jobSel = id; hideTip(); SFX.ui(); openL = 'job'; renderPanels(); jobGo('#jobCard'); };
+  for (const n of fig.querySelectorAll('g.n')) { tipOn(n, () => jobTip(n.dataset.id)); n.addEventListener('click', () => go(n.dataset.id)); n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(n.dataset.id); } }); }
+  const left = w.conds.filter((c) => c.have < c.need).map((c) => `${c.label} ${c.need - c.have} 더`).join(' · ');
+  return el('div', { class: 'waybox' }, el('h3', {}, '지금 가는 길', el('small', {}, '행동이 쌓이면 직업이 열리고, 이웃 직업과 만나 상위 직업이 된다')), fig,
+    w.next ? el('p', {}, el('b', {}, `다음 ${JGRADE[w.grade + 1]}등급: `), left || '조건을 다 채웠다', el('br'), `얻는 것 — ${jobGainText(w.id, w.grade + 1)}`) : null,
+    el('div', { class: 'ways' }, list.slice(0, 4).map((q) => el('button', { class: q.id === w.id ? 'on' : '', on: () => { waySel = q.id; SFX.ui(); renderPanels(); } }, q.id, el('em', {}, q.next ? `${Math.floor(q.v * 100)}%` : '끝')))));
+}
+// 한 판에서 얼마나 나아갔는지(SKL-18): 들어갈 때를 적어 두고 상자를 연 뒤 견준다
+let wayWas = null;
+const wayMark = () => { wayWas = Object.fromEntries(jobWay(state, ctx).list.map((w) => [w.id, [w.grade, w.v]])); };
+function wayGain() {
+  if (!wayWas) return null;
+  const L = jobWay(state, ctx).list.map((w) => ({ w, was: wayWas[w.id] || [0, 0] })).filter(({ w, was }) => w.next && w.grade + w.v > was[0] + was[1] + 0.005).sort((a, b) => b.w.grade + b.w.v - a.w.grade - a.w.v).slice(0, 2);
+  if (!L.length) return null;
+  return el('div', { class: 'waygain' }, ...L.map(({ w, was }) => { const v0 = w.grade > was[0] ? 0 : was[1], b = el('div', { class: 'bar' }, el('i', { class: 'now', style: `width:${w.v * 100}%` }), el('i', { style: `width:${v0 * 100}%` })); return el('div', {}, skillIc(w.skill), el('span', {}, wayName(w)), b, el('em', {}, w.grade > was[0] ? `${JGRADE[w.grade]}등급 달성` : `+${Math.max(1, Math.round((w.v - v0) * 100))}%`)); }));
+}
+// 정화 단계(CTY-04): 오르면 도시로 나오는 순간 거리가 밝아지며 알린다
+let litWas = null;
+const litStep = () => { const n = ctx.C['cty.light_steps']; return Math.floor(state.zones.z0.purify / (100 / n) + 1e-6); };
+function litSay() { const n = ctx.C['cty.light_steps'], k = litStep(); if (litWas !== null && k > litWas) { setTimeout(() => { if (state?.mode === 'field') { SFX.fanfare(); banner(k >= n ? '구역 정화 끝' : '거리가 밝아졌다', `NEON-V 구역 정화도 ${Math.round(state.zones.z0.purify)}% · 밝기 ${k} / ${n}단계`, true); } }, 700); } litWas = null; }
 function pinRows() {
-  if (!pin) return [];
+  if (!pin) { const w = leadWay(); if (!w?.next) return []; return [el('div', { class: 'pin way' }, el('b', {}, wayName(w)), bar(w.v), ...w.conds.filter((c) => c.have < c.need).slice(0, 2).map((c) => el('div', {}, `${c.label} ${c.have} / ${c.need}`)))]; }
   let L, name = pin.id;
   if (pin.kind === 'skill') { const p = emergeProgress(state, ctx)[pin.id]; L = p && !state.skills[pin.id] ? [{ label: p.from, have: Math.floor(p.value), need: p.need }] : null; }
   else { const g = jobGrade(state, pin.id); L = g < jobMax(ctx.jobs[pin.id]) ? jobConds(state, ctx, pin.id, g + 1).filter((c) => c.have < c.need) : null; name += ` ${JGRADE[g + 1]}등급`; }
@@ -791,8 +818,8 @@ function handleFx(fx) {
       case 'enter': banner('변형된 거리', `${state.run.type} · ${f.tier}등급`, true); break;
       case 'elite': SFX.elite(); banner(`엘리트 — ${f.type}`, '', true); break;
       case 'boss': SFX.boss(); banner(isBoss(state) ? BOSSES[state.run.boss].name : `${state.run?.type || '균열'}의 주인`, f.pats.join(' · ')); break;
-      case 'rushStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)} · ${attrSay(state.run)}`, true); break;
-      case 'bossStart': prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; banner(PLACE_NAME.boss, `${BOSSES[f.boss].name} · ${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)}`, true); break;
+      case 'rushStart': wayMark(); litWas ??= litStep(); prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; SFX.boss(); banner(PLACE_NAME.rush, `${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)} · ${attrSay(state.run)}`, true); break;
+      case 'bossStart': wayMark(); litWas ??= litStep(); prevPos = new Map(); if (openL || openR) closePanels(); view.bigMap = false; banner(PLACE_NAME.boss, `${BOSSES[f.boss].name} · ${f.tier}등급 · ${fitOf(state, ctx, f.tier, state.run)}`, true); break;
       case 'bossDoor': SFX.level(); toast(`정화도 ${ctx.C['cty.boss_at']}% — 보스전 문이 켜졌다: ${BOSSES[f.boss].name} ${f.tier}등급. 큰 지도{map}의 주황 문`, 'mag'); break;
       case 'bossWin': SFX.bell(); rumble(1, 1, 700); banner('보스 봉인', BOSSES[f.boss].name, false, 'win'); setTimeout(() => { if (boxWait()) { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'bossBox': openBox(f); break;
@@ -805,6 +832,7 @@ function handleFx(fx) {
       case 'surgeWarn': banner('사방에서 몰려온다', '스킬을 아껴 두었다가 모였을 때 쓸어버린다', true); view.rushRoom?.alarm(); SFX.surge(); break;
       case 'surge': SFX.pack({}); break;
       case 'pack': SFX.pack(f); caption('몹 무리가 들어오는 소리', f); break;
+      case 'leave': litSay(); break;
       case 'rushGrow': SFX.grow(); if (f.hand > f.was) setTimeout(() => SFX.warm(f.hand), 420); hudKey = ''; grewAt = performance.now(); grewId = f.id; finN = 0; banner(`${f.id} ${f.stage}단계`, `${growSaid(f.how)} · ${stageSay(f.id, f.stage)}${f.id !== '기본 공격' && f.hand > f.was ? ` · 기본 공격 ${f.hand}단계: ${stageSay('기본 공격', f.hand)}` : ''}`, true, 'grew'); log(`${f.id} ${f.stage}단계 — ${f.how}`, 'mag'); break;   // 큰 글과 남은 시간 아래 줄이 이미 말한다 — 같은 말을 왼쪽에 또 띄우지 않고 지난 알림에만 남긴다
       case 'rushEnd': SFX.bell(); rumble(0.8, 0.8, 500); banner('버티기 성공', f.n ? `남은 몹 ${f.n}마리를 한꺼번에 봉인` : '', false, 'win'); setTimeout(() => { if (isRush(state) && state.run.phase === 'loot') { SFX.land(); rumble(0.9, 0.3, 200); } }, 950); break;
       case 'rushBox': openBox(f); break;
@@ -1155,7 +1183,7 @@ function pickBox() {
   const cards = state.run.cards, n = Math.round(rushLeft(state, ctx)); cardI = 1; taken = false; held.length = 0; closePanels(); const h0 = stageOf(state, ctx, '기본 공격'), handUp = h0 < STAGES && cards.some((c) => c.id !== '기본 공격') ? h0 + 1 : 0;   // 기본 공격은 카드를 고르는 이때만 오른다(SKL-16)
   center('grow', el('h2', {}, '이 안에서만 키울 스킬'),
     el('div', { class: 'fams' }, cards.map((c, i) => { const st = stageOf(state, ctx, c.id); return el('button', { class: 'fam' + (i === cardI ? ' on' : ''), 'data-how': c.how, style: `--c:${growColor(skillArtName(c.id), c.how)};--i:${i}`, on: () => takeCard(i) },
-      el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), c.id === '기본 공격' ? '' : el('span', { class: 'does' }, SKILL_DOES[c.id]?.[1] || ''), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how), st < STAGES ? el('span', { class: 'stg' }, el('i', {}, `${st + 1}단계`), stageSay(c.id, st + 1)) : null,
+      el('em', { class: 'how' }, c.how), pic(growArt(skillArtName(c.id), c.how, ctx.skills[c.id]['모양'])), el('b', {}, c.id), c.id === '기본 공격' ? '' : el('span', { class: 'does' }, SKILL_DOES[c.id]?.[1] || ''), el('span', { class: 'why' }, growNote(c.id, c.how)), growStep(c.id, c.how), st < STAGES ? el('span', { class: 'stg' }, el('i', {}, `${st + 1}단계`), stageSay(c.id, st + 1)) : null, st + 1 < STAGES ? el('span', { class: 'stg then' }, el('i', {}, `그다음 ${st + 2}단계`), stageSay(c.id, st + 2)) : null,
       stagePips(st, true), dev.pad ? '' : keyEl('card' + i)); })),
     handUp ? el('p', { class: 'hand' }, el('b', {}, `기본 공격도 ${handUp}단계로`), stageSay('기본 공격', handUp)) : null,
     el('p', { class: 'dim' }, ...rich(`시간이 멈춰 있다 · 남은 ${n}초 · 나가면 원래대로`)));
@@ -1315,7 +1343,7 @@ function clearBox(rw) {
   const again = rush && canQuick(), lie = leftOver().length;   // 바닥에 남은 것이 있으면 줍기를 먼저 권한다: Enter 한 번에 잃지 않게
   const row = wait(el('div', { class: 'row' }, lie ? el('button', { class: 'primary', on: () => closeCenter() }, `떨어진 것 ${lie}개 줍기 `, keyEl('pick', 'kbonly')) : null, again ? el('button', { class: lie ? '' : 'primary', on: () => goQuick(state.run.tier, null, boss && rw.next) }, boss ? `바로 다음 보스: ${BOSSES[rw.next].name}` : lie ? '두고 한 판 더' : '바로 한 판 더') : null, lie ? null : gearBtn(), again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again || lie ? '' : 'primary', on: leaveRun }, rush ? (lie ? '두고 도시로 나가기' : '도시로 나가기 ') : '나가기', rush && !lie ? keyEl('pick', 'kbonly') : null)));
   const tail = wait(el('p', { class: 'dim' }, boss ? `보스전 문은 다른 건물로 옮겨 갔다. 다음 보스: ${BOSSES[rw.next].name}` : rw.relit ? '이 건물의 문은 다시 켜졌다. 이 등급은 들어갈 건물이 적다.' : '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.'));
-  const sum = recap(state.run); if (sum) wait(sum);
+  const sum = recap(state.run); if (sum) wait(sum); const grew = rush ? wayGain() : null; if (grew) news.push(wait(grew));
   center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, boss ? `${BOSSES[boss].name} 봉인` : rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, rush ? sum : null, row);
   view.focusBox = true;
   const pop = (e) => { e.classList.remove('wait'); e.classList.add('in'); }; let t = 260;
@@ -1384,6 +1412,7 @@ function skillPanel() {
   const prog = emergeProgress(state, ctx), out = [head('스킬', () => { openL = null; renderPanels(); })];
   out.push(el('p', {}, ...rich(`장착 ${worn(state).length}/${skillSlots(state, ctx)} — 스킬을 누르면 빈 칸에 들어가고, 다시 누르면 빠진다. ${dev.pad ? '{lock} 를 누르면 넣을 칸을 고른다. ' : '가리킨 채 칸의 키를 누르면 그 칸에 들어간다. '}행동이 쌓이면 스킬이 생긴다.`)));
   const bn = busyNote(); if (bn) out.push(el('p', { class: 'warn' }, bn));
+  out.splice(1, 0, wayCard());   // 어디로 가고 있는지부터(SKL-18)
   // 가진 스킬은 큰 줄(장착한 것부터), 아직 없는 것은 두 칸짜리 작은 줄 — 잠긴 줄이 화면을 다 차지하지 않게
   const icon = (id) => el('div', { class: 'slot', style: skillTint(id) }, skillIc(id));
   const own = (id, title, sub, v, tag, sm) => tipOn(el('div', { class: 'skrow' + (id === '기본 공격' ? '' : ' can') + (sm ? ' sm' : ''), style: skillTint(id), 'data-skill': id, on: (e) => id !== '기본 공격' && !(e.detail > 1) && skillToggle(id) }, icon(id), el('div', {}, el('div', { class: 't' }, title), el('p', {}, sub), v == null ? null : bar(v)), tag && el('span', { class: 'tag' }, tag)), () => skillTip(id));
@@ -1393,7 +1422,7 @@ function skillPanel() {
   const mx = ctx.C['skl.max_level'], xpOf = (sk) => (sk.level >= mx ? 1 : sk.xp / xpNeed(ctx, sk.level)), left = (sk) => (sk.level >= mx ? '끝까지 익혔다' : `다음 단계까지 ${Math.ceil(xpNeed(ctx, sk.level) - sk.xp)}`);
   for (const id of worn(state)) { const sk = state.skills[id]; if (sk) out.push(own(id, id + (jobOf[id] ? ` · ${jobOf[id]}` : ''), `${SKILL_DOES[id]?.[1] || ''} · 숙련 ${sk.level}단계 · ${left(sk)}`, xpOf(sk), keyEl(SLOT_KEYS[state.equipped.indexOf(id) + 1]))); }
   const rest = [...Object.keys(prog), ...Object.keys(jobOf)].filter((id) => state.skills[id] && !state.equipped.includes(id)).sort((a, b) => state.skills[b].level - state.skills[a].level);
-  if (rest.length) out.push(el('h3', {}, '칸에 없는 스킬', el('small', {}, '숙련이 높은 것부터')), el('div', { class: 'skgrid' }, rest.map((id) => own(id, id, [jobOf[id], `숙련 ${state.skills[id].level}단계`].filter(Boolean).join(' · '), xpOf(state.skills[id]), null, true))));
+  if (rest.length) out.push(el('h3', {}, '칸에 없는 스킬', el('small', {}, '숙련이 높은 것부터')), el('div', { class: 'skgrid' + (rest.length > 8 ? ' many' : '') }, rest.map((id) => own(id, id, [jobOf[id], `숙련 ${state.skills[id].level}단계`].filter(Boolean).join(' · '), xpOf(state.skills[id]), null, true))));
   out.push(el('h3', {}, '가두기에서 이어지는 스킬', el('small', {}, penSay())), penTree());   // SKL-17: 칸을 차지하지 않고 늘 듣는다
   const mini = (id, sub, v, kind, key) => el('div', { class: 'can' + pinTag(kind, key), style: skillTint(id), on: () => setPin(kind, key) }, icon(id), el('div', {}, el('div', { class: 't' }, id), el('p', {}, sub), v == null ? null : bar(v)));
   const wait = Object.entries(prog).filter(([id]) => !state.skills[id]), jobs = Object.keys(jobOf).filter((id) => !state.skills[id]);
@@ -1723,14 +1752,16 @@ function jobPanel() {
   const jobs = C.tables.jobs, basics = jobs.filter((j) => j['종류'] === '기본'), ups = jobs.filter((j) => j['종류'] === '상위'), top = jobs.find((j) => j['종류'] === '최상');
   const W = 520, c = W / 2, r1 = 118, r2 = 205, ang = (i) => -Math.PI / 2 + i * 2 * Math.PI / 7, P = (r, a) => [c + Math.cos(a) * r, c + Math.sin(a) * r];
   const COL = { 기본: '#19f0ff', 상위: '#ff2bd6', 최상: '#ffe66b' };
+  const wayL = jobWay(state, ctx), wayV = Object.fromEntries([...wayL.list, ...wayL.list.flatMap((q) => q.ups), wayL.over].map((q) => [q.id, q.v])), lead = leadWay(), onWay = new Set([lead.id, ...lead.ups.map((u) => u.id)]);   // 다음 등급까지 찬 만큼 고리가 차고, 지금 가는 길은 밝은 선(SKL-18)
   let svg = '';
   basics.forEach((_, i) => { const [x, y] = P(r1, ang(i)), [x2, y2] = P(r1, ang(i + 1)); svg += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="#5a48a8" stroke-width="2"/><line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="#3a2c74"/>`; });
   const at = {}; basics.forEach((j, i) => { at[j['임시 직업']] = P(r1, ang(i)); });
-  ups.forEach((j, i) => { const a = ang(i) + Math.PI / 7; at[j['임시 직업']] = P(r2, a); for (const par of j['부모'].split('·')) { const [bx, by] = at[par] || P(r1, ang(basics.findIndex((b) => b['임시 직업'] === par))); svg += `<line x1="${P(r2, a)[0]}" y1="${P(r2, a)[1]}" x2="${bx}" y2="${by}" stroke="#6a56b8" stroke-dasharray="4 4"/>`; } });
+  ups.forEach((j, i) => { const a = ang(i) + Math.PI / 7; at[j['임시 직업']] = P(r2, a); for (const par of j['부모'].split('·')) { const [bx, by] = at[par] || P(r1, ang(basics.findIndex((b) => b['임시 직업'] === par))); svg += `<line x1="${P(r2, a)[0]}" y1="${P(r2, a)[1]}" x2="${bx}" y2="${by}" ${par === lead.id ? 'stroke="#19f0ff" stroke-width="3"' : 'stroke="#6a56b8" stroke-dasharray="4 4"'}/>`; } });
   at[top['임시 직업']] = [c, c];
   const node = (j, rad) => {
     const id = j['임시 직업'], [x, y] = at[id], g = jobGrade(state, id), mx = jobMax(j), sel = id === jobSel;
     let s = `<g class="n" data-id="${id}" tabindex="0" role="button" aria-label="${id} 자세히" style="cursor:var(--cur-hit, pointer)"><circle cx="${x}" cy="${y}" r="${rad}" fill="${g ? 'rgba(25,240,255,.08)' : '#140c2e'}" stroke="${sel ? '#ffe66b' : g ? COL[j['종류']] : '#6a56b8'}" stroke-width="${sel ? 3 : 2}"/>`;
+    if (g < mx) s += `<circle cx="${x}" cy="${y}" r="${rad + 5}" fill="none" stroke="${onWay.has(id) ? '#19f0ff' : '#8d7be0'}" stroke-width="4" stroke-dasharray="${2 * Math.PI * (rad + 5) * wayV[id]} 999" transform="rotate(-90 ${x} ${y})"/>`;
     s += `<g transform="translate(${x - 12} ${y - 28}) scale(.5)"${g ? '' : ' opacity=".55"'}>${art(j['스킬'])}</g>`.replace('<svg ', '<svg width="48" height="48" ');   // 그 직업의 스킬 그림
     s += `<text x="${x}" y="${y + 10}" text-anchor="middle" font-size="${id.length > 5 ? 10.5 : 12}" font-weight="700" fill="${g ? '#fff' : '#cbc4ee'}">${id}</text>`;
     for (let k = 0; k < mx; k++) s += `<circle cx="${x + (k - (mx - 1) / 2) * 9}" cy="${y + 20}" r="3" fill="${k < g ? '#7dffb0' : '#4a3a8a'}"/>`;
@@ -1744,7 +1775,7 @@ function jobPanel() {
   const open = (n) => { jobSel = n.dataset.id; hideTip(); SFX.ui(); renderPanels(); jobGo('#jobCard'); };
   fig.addEventListener('click', (e) => { const n = e.target.closest('g.n'); if (n) open(n); });
   fig.addEventListener('keydown', (e) => { const n = e.target.closest('g.n'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(n); } });
-  out.push(fig, el('p', {}, '가리키면 다음 등급 조건이, 누르면 등급마다 생기는 것이 보인다. 점 = 오른 등급. 점선 = 상위 직업의 부모 직업.'));
+  out.push(fig, el('p', {}, '가리키면 다음 등급 조건이, 누르면 등급마다 생기는 것이 보인다. 점 = 오른 등급. 바깥 고리 = 다음 등급까지 찬 만큼. 밝은 선 = 지금 가는 길.'));
   // 고른 직업의 등급별 조건·진행
   const j = ctx.jobs[jobSel], g = jobGrade(state, jobSel), titles = jobTitles(j), mx = jobMax(j);
   const sub = j['종류'] === '기본' ? `기본 직업 · 주 행동 ${j['주 행동']}` : j['종류'] === '상위' ? `상위 직업 · ${j['부모']}` : '최상위 직업 · 가운데';

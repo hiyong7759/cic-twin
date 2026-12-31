@@ -110,26 +110,45 @@ export class Doors {
 // ───────── 90초 폭주 방 ─────────
 const PILLAR_H = 1.5;   // 가슴 높이. 3.4 m 였을 때는 기둥 뒤의 몹과 바닥 예고가 통째로 가려져, 보이지 않는 데서 맞았다
 // 보스전 방(BOS-02)도 이것으로 짓는다: 크기·기둥·문·색만 다르고, 불빛 수와 재질이 같아야 들어갈 때 그림 처리 프로그램을 새로 만들지 않는다
+// 건물 용도(몹 속성)마다 방이 다르다(RSH-12): 벽 그림 · 네온 색 · 벽에 붙은 물건. 막는 자리는 규칙부 표(RUSH_ROOM.props) 그대로라 물건만 바꿔 놓는다
+// 왜: 어느 건물에 들어가도 같은 방이라 판마다 똑같아 보였다. 문 불빛(주황)과 겹치지 않게 열은 노랑으로 한다
+const DRESS = {
+  전기: { wall: 'fac_vio', neon: 0xff3fb4, swap: {} },
+  물: { wall: 'fac_blu', neon: 0x3f8cff, swap: { vending: ['bench', 0.9], barrier: ['bags1', 0.8] } },
+  열: { wall: 'fac_rust', neon: 0xffc23a, swap: { vending: ['powerbox', 1.8], bench: ['cone', 0.8], bags2: ['dumpster', 1.3] } },
+  바이러스: { wall: 'fac_mint', neon: 0x43e08a, swap: { vending: ['kiosk', 2.2], barrier: ['bollard', 0.9] } },
+};
+const TIER_FLOOR = [[0.30, 0.36, 0.42], [0.30, 0.34, 0.44], [0.33, 0.32, 0.45], [0.37, 0.30, 0.42], [0.42, 0.28, 0.36]];   // 등급이 오를수록 바닥이 붉게 어두워진다
 export class RushRoom {
   constructor(view, room = RUSH_ROOM, kind = 'rush') {
     this.room = room; const { w: W, h: H, pillars, gates, box } = room, c = PLACE_COLOR[kind], G = (this.G = new THREE.Group()), T = kit(view, G, -W / 2, -H / 2), X = (x) => x + W / 2, Y = (y) => y + H / 2;
     this.view = view; view.scene.add(G);
     // 무대는 어둡고 색이 빠져야 인물과 스킬이 선다(본뜬 것: 어센트·하데스 2·소울스톤 서바이버의 싸움 화면). 전에는 바닥이 밝은 보라라 분홍 스킬과 붉은 몹이 묻혔다
-    T.floor('walk', W, H, 7).material.color.setRGB(0.30, 0.36, 0.42);
-    T.wall(kind === 'rush' ? 'fac_vio' : 'fac_dark', 0, H, W, H, 4.2, 0.1, 0.5, c); T.wall('fac_dark', W, H, W, 0, 3.4, 0.2, 0.5, c); T.wall('fac_dark', 0, 0, 0, H, 3.4, 0.3, 0.5, c); T.wall('fac_dark', W, 0, 0, 0, 0.9, 0.2, 0.5, c);   // 남쪽 벽은 낮게(카메라를 가리지 않게)
-    T.ring(0x2a4a5e, X(0), Y(0), 9.5, 0.05, 0.5);   // 방 가운데 표시는 스킬 고리로 헷갈리지 않게 흐린 줄 하나만
-    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; T.neon(i % 3 ? 0x14283a : 0x24506a, X(Math.cos(a) * 9.6), Y(Math.sin(a) * 9.6), X(Math.cos(a) * 11.6), Y(Math.sin(a) * 11.6), 0.03, 0.05, 0.7); }
-    for (const [px, py] of pillars) { const x = X(px), y = Y(py); T.box('conc', x, y, 0, 1.9, 1.9, PILLAR_H); T.box('trim_d', x, y, PILLAR_H, 2.1, 2.1, 0.14); for (const z of [0.3, PILLAR_H - 0.2]) for (const s of [-1, 1]) { T.neon(c, x - 1, y + s, x + 1, y + s, z); T.neon(c, x + s, y - 1, x + s, y + 1, z); } T.pool(c, x, y, 2.8, 0.2); }
+    const floor = (this.floorM = T.floor('walk', W, H, 7).material); floor.color.setRGB(...TIER_FLOOR[0]); this.T = T; this.tint = [];
+    const from = G.children.length; T.wall(kind === 'rush' ? 'fac_vio' : 'fac_dark', 0, H, W, H, 4.2, 0.1, 0.5, c); T.wall('fac_dark', W, H, W, 0, 3.4, 0.2, 0.5, c); T.wall('fac_dark', 0, 0, 0, H, 3.4, 0.3, 0.5, c); T.wall('fac_dark', W, 0, 0, 0, 0.9, 0.2, 0.5, c);   // 남쪽 벽은 낮게(카메라를 가리지 않게)
+    this.wallM = G.children.slice(from).map((o) => o.material).filter((m) => /^fac_/.test(m.name)); const rr = H * 0.34; T.ring(0x2a4a5e, X(0), Y(0), rr, 0.05, 0.5);   // 방 가운데 표시는 스킬 고리로 헷갈리지 않게 흐린 줄 하나만
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; T.neon(i % 3 ? 0x14283a : 0x24506a, X(Math.cos(a) * rr), Y(Math.sin(a) * rr), X(Math.cos(a) * (rr + 1.6)), Y(Math.sin(a) * (rr + 1.6)), 0.03, 0.05, 0.7); }
+    for (const [px, py] of pillars) { const x = X(px), y = Y(py); T.box('conc', x, y, 0, 1.9, 1.9, PILLAR_H); T.box('trim_d', x, y, PILLAR_H, 2.1, 2.1, 0.14); for (const z of [0.3, PILLAR_H - 0.2]) for (const s of [-1, 1]) { T.neon(c, x - 1, y + s, x + 1, y + s, z); T.neon(c, x + s, y - 1, x + s, y + 1, z); } this.tint.push(T.pool(c, x, y, 2.8, 0.2).material); }
     // 몹이 들어오는 주황 문 넷. 버티면 꺼진다
     this.lights = new THREE.Group(); G.add(this.lights); const L = kit(view, this.lights, -W / 2, -H / 2);
     for (const [gx, gy, dx, dy] of gates) { const x = X(gx), y = Y(gy), ix = -Math.sign(gx) * 0.3, iy = -Math.sign(gy) * 0.3, z = gy < 0 ? 0.9 : 3, wx = dx * 2.4, wy = dy * 2.4, rot = dx ? 0 : Math.PI / 2; T.gate(0x101318, x + ix * 0.4, y + iy * 0.4, 4.8, z, rot); L.gate(0xff6a1e, x + ix * 0.6, y + iy * 0.6, 4.8, z, rot); L.neon(GATE, x + ix - wx, y + iy - wy, x + ix + wx, y + iy + wy, z, 0.12); for (const s of [-1, 1]) L.post(GATE, x + ix + wx * s, y + iy + wy * s, 0, z, 0.12); L.pool(GATE, x + ix * 7, y + iy * 7, 4, 0.75); }
-    if (kind !== 'rush') T.sign(PLACE_NAME[kind], c, W / 2, H - 0.15, 2.4, 7.6, 1.9); else { T.sign(PLACE_NAME.rush, c, 5.6, H - 0.15, 2.3, 7.6, 1.9); this.clock = T.sign('90', 0xffffff, 33.8, H - 0.15, 2.3, 4.6, 2.3, 210); this.clockTxt = ''; }   // 보스전은 시간 제한이 없어 남은 시간 판도 없다
-    for (const [name, x, y, h, r] of room.props) T.prop(name, X(x), Y(y), h, Math.PI / 2 * r);
-    T.light(0xbfe0ff, W / 2, H / 2, 9, 95, 34); T.light(c, 3, H - 3, 4, 60, 15); T.light(0x2fa8ff, W - 3, 4, 4, 55, 16); T.light(0x2fa8ff, 3, 4, 4, 45, 16); T.light(c, W - 3, H - 3, 4, 60, 15);   // 가운데는 희고 차갑게, 색은 구석에만
+    if (kind !== 'rush') T.sign(PLACE_NAME[kind], c, W / 2, H - 0.15, 2.4, 7.6, 1.9); else { T.sign(PLACE_NAME.rush, c, 5.4, H - 0.15, 2.3, 7.6, 1.9); this.clock = T.sign('90', 0xffffff, W - 5.4, H - 0.15, 2.3, 4.6, 2.3, 210); this.clockTxt = ''; }   // 보스전은 시간 제한이 없어 남은 시간 판도 없다
+    this.sets = {}; for (const a of kind === 'rush' ? Object.keys(DRESS) : ['']) { const g = (this.sets[a] = new THREE.Group()), K = kit(view, g, -W / 2, -H / 2), sw = DRESS[a]?.swap || {}; G.add(g); g.visible = !a; for (const [name, x, y, h, r] of room.props) { const [n2, h2] = sw[name] || [name, h]; K.prop(n2, X(x), Y(y), h2, Math.PI / 2 * r); } }
+    T.light(0xbfe0ff, W / 2, H / 2, 9, 95, 34); this.tint.push(T.light(c, 3, H - 3, 4, 60, 15)); T.light(0x2fa8ff, W - 3, 4, 4, 55, 16); T.light(0x2fa8ff, 3, 4, 4, 45, 16); this.tint.push(T.light(c, W - 3, H - 3, 4, 60, 15));   // 가운데는 희고 차갑게, 색은 구석에만
+    // 등급: 북쪽 벽의 큰 글자와 바닥 고리 수
+    if (kind === 'rush') { this.tierSign = T.sign('1등급', c, 11, H - 0.15, 2.3, 2.9, 1.3, 150); this.rings = [0, 1, 2, 3].map((i) => T.ring(0x3a5a70, X(0), Y(0), rr - 0.5 - i * 0.4, 0.04, 0.55)); this.neonM = T.lit(c); }
     // 위험한 바닥(RSH-04): 네 변을 따라 넓어지는 띠
     this.edgeM = new THREE.MeshBasicMaterial({ color: SIDE.hot, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }); this.edges = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.edgeM))); this.edgeL = [0, 1, 2, 3].map(() => T.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 1), T.lit(SIDE.hot)))); this.edge = 0;
     // 보상 상자: 닫힌 것과 연 것을 둘 다 지어 두고 바꿔 보인다
     this.chests = [false, true].map((open) => { const g = new THREE.Group(); g.visible = false; G.add(g); chest(kit(view, g, 0, 0), box[0], box[1], 0xffc04a, open); return g; });
+  }
+  // 들어갈 때 한 번: 그 건물의 용도와 등급으로 차려입는다. 재질과 불빛 수는 그대로 두고 색과 그림만 바꾼다(싸우는 중에 그림 처리 프로그램을 새로 만들지 않게)
+  dress(attr, tier) {
+    if (!this.neonM) return; const D = DRESS[attr] || DRESS.전기, src = this.T.M[D.wall];
+    for (const a in this.sets) this.sets[a].visible = DRESS[a] === D;
+    if (src) for (const m of this.wallM) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k] && src[k]) m[k] = src[k];
+    this.neonM.color.setHex(D.neon).multiplyScalar(1.5); for (const q of this.tint) q.color.setHex(D.neon); this.floorM.color.setRGB(...TIER_FLOOR[tier - 1]); this.rings.forEach((r, i) => { r.visible = i < tier - 1; });
+    const { cv, t } = this.tierSign.userData; drawText(cv, `${tier}등급`, css(D.neon), 150); t.needsUpdate = true;
   }
   alarm() { this.ringT = 3; }   // 사방 몰이(RSH-09) 예고: 네 문의 불이 3초 동안 천천히 세 번 어두워졌다 밝아진다
   // 보상 상자: 버티면 위에서 떨어져 내려앉고, 열면 0.8초 떨며 부풀다가 터지듯 열린다(보기 전용 — 보상은 누른 순간 규칙이 이미 정했다)

@@ -242,7 +242,7 @@ with sync_playwright() as p:
     # ── 목표 고정 ──
     key("j"); js("document.querySelector('.pinbtn').click()"); frames(); p1 = js("document.querySelector('.pin')?.innerText || ''"); key("Escape"); frames(); p2 = js("document.querySelector('.pin')?.innerText || ''"); kept = js("localStorage.getItem('dungeon.pin0')")
     key("k"); js("document.querySelector('.skmini .can').click()"); frames(); p3 = js("[document.querySelectorAll('.pin').length, document.querySelector('.pin b').textContent, document.querySelector('.skmini .pinned .t').textContent]")
-    clear = js("(() => { const t = document.querySelector('#toasts div'), p = document.querySelector('#panelL').getBoundingClientRect(); return t && t.getBoundingClientRect().left >= p.right - 1; })()"); js("document.querySelector('.skmini .can').click()"); frames(); p4 = js("document.querySelectorAll('.pin').length"); key("Escape")
+    clear = js("(() => { const t = document.querySelector('#toasts div'), p = document.querySelector('#panelL').getBoundingClientRect(); return t && t.getBoundingClientRect().left >= p.right - 1; })()"); js("document.querySelector('.skmini .can').click()"); frames(); p4 = js("document.querySelectorAll('.pin:not(.way)').length"); key("Escape")
     check("고른 직업·스킬의 진행이 화면에 고정되고, 다시 누르면 풀림", "단계" in p1 and p1 == p2 and "job" in (kept or "") and p3[0] == 1 and p3[1] == p3[2] and p4 == 0, (p1, p2, kept, p3, p4)); check("알림이 열린 창을 덮지 않음", clear, clear)
 
     # ── 마우스 표시 ──
@@ -465,8 +465,8 @@ with sync_playwright() as p:
     for at in ((7, -4.9), (1, -10.6), (4, 2)): js("window.__dungeon.patch(" + LOOT % at + ")"); page.wait_for_timeout(1500); seenA.append(js(DROP))
     check("아래 표시줄에 가리거나 화면 밖인 물건은 화살표가 가리키고, 보이는 물건에는 없음", seenA == [1, 1, 0], seenA)
     # 상자에서 멀어도 할 일이 보인다: 아래 안내, 화면 밖이면 금빛 화살표, 멀리서 F 를 누르면 안내가 반짝인다
-    js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 12.5; s.ground = []; return s; })"); page.wait_for_timeout(1200); inb = js("(() => { const [x, y, ok] = window.__dungeon.view.toScreen(0, 3.6, 1); return ok && x > 0 && x < innerWidth && y > 0 && y < innerHeight && !document.querySelector('#edges i.gold'); })()")   # 화면 안에 보이면 화살표는 없다
-    js("window.__zm = window.__dungeon.view.zoomT; window.__dungeon.view.zoomT = 0.5; window.__dungeon.patch(s => { s.runner.x = 18; s.runner.y = -12; return s; })"); far = until("!!document.querySelector('#edges i.gold')", 10); key("f"); say = js("[document.querySelector('#prompt').hidden, document.querySelector('#prompt').textContent, document.querySelector('#prompt').classList.contains('nudge'), window.__dungeon.state.run.opened]")
+    js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 9.8; s.ground = []; return s; })"); page.wait_for_timeout(1200); inb = js("(() => { const [x, y, ok] = window.__dungeon.view.toScreen(0, 3.6, 1); return ok && x > 0 && x < innerWidth && y > 0 && y < innerHeight && !document.querySelector('#edges i.gold'); })()")   # 화면 안에 보이면 화살표는 없다
+    js("window.__zm = window.__dungeon.view.zoomT; window.__dungeon.view.zoomT = 0.5; window.__dungeon.patch(s => { s.runner.x = 14.5; s.runner.y = -9.5; return s; })"); far = until("!!document.querySelector('#edges i.gold')", 10); key("f"); say = js("[document.querySelector('#prompt').hidden, document.querySelector('#prompt').textContent, document.querySelector('#prompt').classList.contains('nudge'), window.__dungeon.state.run.opened]")
     js("window.__dungeon.view.zoomT = window.__zm"); check("상자가 멀거나 화면 밖이어도 어디로 가서 무엇을 누를지 보임", far and inb and not say[0] and "가까이 가서" in say[1] and say[2] and not say[3], [far, inb, say])
     js("window.__dungeon.patch(s => { s.runner.x = 0; s.runner.y = 1.2; s.ground = []; return s; })"); frames()
     # 연타는 화면 안에서 이어 누른다: 밖에서 하나씩 보내면 느린 컴퓨터에서는 창이 뜨고 한참 뒤에야 도착해 연타가 아니게 된다
