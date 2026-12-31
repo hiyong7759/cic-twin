@@ -255,7 +255,7 @@
   2.2
  ],
  "ger.knw_mat_mult": 2.0,
- "ger.max_upgrade": 5.0,
+ "ger.max_upgrade": 10.0,
  "ger.merge_n": 3.0,
  "ger.nerve_mana": 2.5,
  "ger.nerve_regen": 0.25,
