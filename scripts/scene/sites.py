@@ -52,6 +52,6 @@ def site_pin(ctx, rs, r0, site, d):
           ("연면적", f"{round(float(area)):,}㎡" if area else None), ("허가일", dfmt(r0["archPmsDay"])),
           ("착공일", dfmt(stc)) if building else ("착공 예정일", dfmt(r0.get("stcnsSchedDay"))), ("위치", r0.get("platPlc"))]
     ctx.pins.append({"k": "site", "st": site["s"], "t": f"{'공사 중' if building else '신축 예정'} · {use}",
-                     "nm": (r0.get("bldNm") or "").strip() or f"{use} {r0['archGbCdNm'] or ''}".strip(),
+                     "nm": hide_person(r0.get("bldNm")) or f"{use} {r0['archGbCdNm'] or ''}".strip(),
                      "a": [[k, v] for k, v in kv if v], "d": d, "s": "국토교통부 건축HUB 건축인허가 기본개요 (날짜는 자료 생성일)",
                      "x": site["x"], "n": site["n"], "h": round(float(elev(site["x"], site["n"])), 1)})

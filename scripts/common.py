@@ -1,4 +1,4 @@
-import json, os, pathlib
+import json, os, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # 원점 상자 (경도, 위도) — ① 단계까지의 범위. 로컬 좌표 원점·정사영상 픽셀 격자의 기준이라 범위를 넓혀도 바꾸지 않는다 (geo.py)
 LON_MIN, LON_MAX = 127.522, 127.558
@@ -68,3 +68,16 @@ def _excepthook(tp, val, tb):
     sys.stderr.write(hide_keys("".join(traceback.format_exception(tp, val, tb))))
 import sys as _sys
 _sys.excepthook = _excepthook
+
+# 건물 이름에서 개인 이름 빼기. 왜: 건축물대장·건축인허가의 건물 이름에는 "아무개씨 단독주택", "단독주택 (아무개)"처럼 집주인 실명이 적힌 것이 있어,
+# 그대로 두면 공개 지도에서 누가 어느 집에 사는지 검색된다(docs/dev-process.md '개인 이름은 저장하지 않는다'). 이름만 빼고 용도는 남긴다.
+# 사전 없이 글자 모양으로 가리므로 완전하지 않다: 자료를 새로 받으면 scripts/qa/person_names.py 가 남은 후보를 찾는다.
+SURNAME = "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용"
+_USE = r"(?:단독주택|다가구|주택|근생|근린|일반음식점|농기계|농가|창고|축사|공장|사무소|상가|관리사)"
+_NOT_PERSON = r"(?!민원실|기계실|전기실|관리실|주차장|소매점|정비소|고물상|연구소|기숙사)"
+_PERSON = [re.compile(rf"[가-힣]{{2,4}}(?:\s*,\s*[가-힣]{{2,4}})*\s*(?:씨|님|氏)\s*(?={_USE})"),        # 아무개씨 단독주택
+           re.compile(rf"(?<=[가-힣])\s*\({_NOT_PERSON}[{SURNAME}][가-힣]{{2}}(?:씨|님)?\)"),            # 단독주택 (아무개)
+           re.compile(rf"^[{SURNAME}][가-힣](?!리)[가-힣](?:\s+(?={_USE})|(?=관리사))")]                             # 아무개 단독주택 (마산리 창고는 땅 이름)
+def hide_person(name):
+    for rx in _PERSON: name = rx.sub("", name or "")
+    return name.strip()
