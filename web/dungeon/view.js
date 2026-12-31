@@ -14,7 +14,7 @@ import { holoize, holoTime } from './holo.js';
 import { grower } from './grow.js';
 import { sparks, wounder, runnerWound } from './wound.js';
 import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift, twiceBoss } from './engine/game.js';
-import { isRush, rushPlan, rushEdge, fitOf, RUSH_ROOM } from './engine/rush.js';
+import { isRush, rushPlan, rushEdge, fitOf, fitRatio, RUSH_ROOM } from './engine/rush.js';
 import { isBoss, inRoom as inHall, roomOf, bossPlan, bossEdge, BOSS_ROOM } from './engine/boss.js';
 import { aimRays } from './engine/moves.js';
 import { danger } from './engine/edge.js';
@@ -32,6 +32,8 @@ import { PenView } from './pen_view.js';
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
 // 원거리의 탄은 쏘는 법마다 모양이 다르다: 쏘기 = 나는 쪽으로 길쭉한 침, 세 갈래 = 빙글 도는 꽃잎
 const shotTurn = (Q, b, t) => Q.setFromAxisAngle(UP, b.act === '세 갈래' ? t * 14 + b.vx : Math.atan2(b.vx, -b.vy)), UP = new THREE.Vector3(0, 1, 0);
+// 영구 성장(0~1): 처음 받은 몸이면 0, 다 키운 몸이면 1. 알맞은 문을 고르는 값(fitRatio: 팔·스킬 숙련·체력)을 그대로 쓴다. 30 = 다 키운 몸의 값(headless_rush 의 「다 키움」 31.29). 이펙트가 이 값과 함께 화려해진다(RSH-13)
+const powerOf = (s, ctx) => Math.max(0, Math.min(1, Math.log(Math.max(1, fitRatio(s, ctx, 1))) / Math.log(30)));
 const ANIM_OF_SKILL = { '기본 공격': 'shot', 파동: 'wave', 잔상: 'trap', 반격막: 'guard', 휩쓸기: 'sweep', 덮어쓰기: 'wave' };
 const ANIM_OF_SHAPE = { 한명: 'shot', 관통: 'wave', 장판: 'trap', 밀침: 'guard', 둘레: 'sweep' };   // 직업 스킬은 모양으로(SKL-14)
 import { patchLook } from './city_look.js';
@@ -396,7 +398,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     const closeMobs = mobs.filter((m) => !m.sealed && inRoom(m.x, m.y) && len2(m.x - rx, m.y - ry) < 48 * 48).sort((p, q) => len2(p.x - rx, p.y - ry) - len2(q.x - rx, q.y - ry)).slice(0, rush ? 90 : 60);
     const keep = new Set(), sh = this.instances.shade; let ns = 0;
     const shade = (x, y, r) => { if (ns < 128) sh.setMatrixAt(ns++, M.compose(V(x, y, 0.045 + (flat(x, y, 0.5) - 0.05)), Q.identity(), S.set(r, 1, r))); }; shade(rx, ry, 1.1);
-    this.foe.begin(wdt); const hall = inHall(s);
+    this.foe.begin(wdt); if (s.run) this.foe.q = Math.min(1, ((s.run.tier || 1) - 1) / (ctx.C['rsh.need'].length - 1)); const hall = inHall(s);
     for (const m of closeMobs) {
       const [x, y] = lerp(m, m.id); keep.add(m.id);
       const o = this.mobObj(m);
@@ -420,7 +422,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       o.holo.glow(m.mode === 'shift' ? C.setHex(0xffffff).multiplyScalar(0.35 + 0.5 * Math.abs(Math.sin(this.ra.t * 9))).getHex() : ready ? C.setHex(TELE_COLOR).multiplyScalar(ready * 1.3).getHex() : m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : heat > 0 ? C.setHex(0xff3a00).multiplyScalar(0.3 + heat).getHex() : m.mark > 0 ? 0xe0b800 : m.st.inf > 0 ? 0x1f9a2a : m.seed ? 0x7fd62a : m.st.wet > 0 ? 0x1f4fc0 : 0x000000);
       o.holo.glitch(m.weak ? 1.6 : m.mode === 'shift' ? 2 : m.mode === 'tired' ? 1.4 : m.st.off > 0 || m.st.stun > 0 ? 1.2 : 0.35);   // 멈추거나 약해지면 크게 지직거린다
       // 맞으면 몸 전체가 잠깐 하얗게 번쩍(장르 관례: 때린 손맛)
-      o.holo.flash(o.lit > 0 ? (this.calm ?? 1) * 0.85 * Math.min(1, o.lit / 0.05) : 0);
+      o.holo.flash(o.lit > 0 ? (this.calm ?? 1) * (0.3 + 0.5 * Math.min(1, (o.kick || 0) / 1.5)) * Math.min(1, o.lit / 0.05) : 0);
       // 큰 몹(보스·엘리트)이 러너와 카메라 사이에 서면 반쯤 비친다 — 러너와 바닥 예고가 가려지지 않게
       const big = m.boss || m.elite;
       if (big) { const cover = y < ry && y > ry - (m.boss ? 9 : 5) && Math.abs(x - rx) < Math.max(m.boss ? 3.5 : 2, o.grow.radius()); o.op = (o.op ?? 1) + ((cover ? 0.3 : 1) - (o.op ?? 1)) * Math.min(1, dt * 8); o.holo.opacity(o.op); }
@@ -810,7 +812,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
   // 이번 틱의 fx 를 짧은 그림으로
   pushFx(fx, ctx, s) {
     const ec = fx.find((f) => f.k === 'echo'); this.cast1 = fx.find((f) => f.k === 'skill' && f.id !== '기본 공격') || (ec && { ...ec, shape: '둘레' }) || fx.find((f) => f.k === 'skill'); const run = s?.runner, away = (f) => { const x = f.x - (run?.x ?? f.x), y = f.y - (run?.y ?? f.y), d = Math.hypot(x, y); return d > 0.1 ? [x / d, y / d] : [0, 0]; };
-    this.fxv.begin(s?.gear?.arm?.family, this.cast1);
+    if (run) this.fxv.power = powerOf(s, ctx); this.fxv.begin(s?.gear?.arm?.family, this.cast1, ctx);
     for (const f of fx) {
       if (f.k === 'skill') { this.atkT = 0.16; this.fireAnim(ANIM_OF_SKILL[f.id] || ANIM_OF_SHAPE[(f.shape || '').replace(' ', '')] || 'shot'); }
       else if (f.k === 'roll') this.fireAnim('roll', { speed: (this.ra.clips.roll?.duration || 0.62) / (this.rollS || 0.5) });
@@ -819,7 +821,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       if (f.k === 'hurt') this.rw.hit();
       if (f.k === 'edge') { this.fxv.counter(f); this.litC = 0xffffff; this.lit = 1.8; } else if (f.k === 'overload') { this.fxv.overload(f); this.litC = 0xff4ad8; this.lit = 2; } else if (f.k === 'shift') this.fxv.gather2(f); else if (f.k === 'shiftEnd') this.fxv.quake(f);
       if (f.k === 'hurt' && run && inHall(s)) { this.litC = 0xff2030; this.lit = 1.5; this.fxv.ouch(run.x, run.y, f); }   // 맞은 순간: 러너 둘레가 붉게 번쩍이고 조각이 튄다(RSH-10)
-      if (f.k === 'skill') { this.fxv.skill(f, ctx); if (f.id !== '기본 공격') { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 0.6 + 0.14 * (f.stage || 3); } }   // 스킬을 쓰는 순간 둘레가 그 색으로 밝아진다(단계가 높을수록 환하게)
+      if (f.k === 'skill') { this.fxv.skill(f, ctx); if (f.id !== '기본 공격') { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 0.1 + 0.9 * this.fxv.str(f.stage || 3) ** 1.5; } }   // 스킬을 쓰는 순간 둘레가 그 색으로 밝아진다(단계가 높을수록 환하게)
       else if (f.k === 'hit') { const dir = away(f), w = this.lateOf(f), fin = this.cast1?.fin, big = f.react || f.open || (this.cast1 && this.cast1.id !== '기본 공격'); this.hitT.set(f.id, { w, dir, hold: big ? 0.1 : fin ? 0.08 : 0.05, amp: f.eff < 0 ? 0.45 : big ? 1.5 : fin ? 1.25 : 0.8 }); this.fxv.hit(f, dir, w); }
       else if (f.k === 'fin') { this.fxv.fin(f); if (f.fam === '장치') { let x0 = f.tx, y0 = f.ty; for (const [x1, y1] of f.to) { this.flashes.push({ kind: 'line', x0, y0, x1, y1, t: 0.14 + 0.02 * f.stage, c: 0x5fffe0 }); x0 = x1; y0 = y1; } } }   // 마무리 한 방(SKL-16)
       else if (f.k === 'echo') { this.fxv.echo(f, ctx); this.litC = this.fxv.colorOf(f.id, ctx); this.lit = Math.max(this.lit || 0, 0.7); }   // 이어치기(SKL-16)
@@ -830,7 +832,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'warm' && run) this.fxv.warm(run.x, run.y, f.stage);
       else if (f.k === 'pack') this.fxv.pack(f);
       else if (f.k === 'rushGrow' && s?.runner) { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 1.6; this.fxv.grow(s.runner.x, s.runner.y, this.litC); }
-      else if (f.k === 'seed') this.fxv.skill({ id: '씨앗', shape: '둘레', x: f.x, y: f.y, r: 1.6 }, { skills: { 씨앗: { 부가: '씨앗터짐' } } });   // 씨앗이 터짐
+      else if (f.k === 'seed') this.fxv.skill({ id: '씨앗', shape: '둘레', x: f.x, y: f.y, r: 1.6 }, ctx);   // 씨앗이 터짐
       else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
       else if (f.k === 'weak') this.fxv.weak(f);
       else if (f.k === 'seal') { const w = this.lateOf(f), dir = away(f), o = this.mobObjs.get(f.id), gone = this.hitT.delete(f.id), hard = this.cast1 && this.cast1.id !== '기본 공격'; if (o) Object.assign(o, { gw: w, g0: null, dir, gv: f.boss || f.elite ? 0 : hard ? 26 : 17 }); this.fxv.seal(f, dir, w + (f.boss || f.elite ? 0 : 0.16)); }   // 봉인 = 강제 재부팅(CBT-03)
