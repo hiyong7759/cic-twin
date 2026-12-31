@@ -10,7 +10,7 @@ import { penPoints } from '../../web/dungeon/engine/pen.js';
 import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
 import { SETS } from '../../web/dungeon/engine/bossmoves.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
-import { jobWay, bagCount } from '../../web/dungeon/engine/game.js';
+import { jobWay, bagCount, synergyOn, clearGroup } from '../../web/dungeon/engine/game.js';
 import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
 const root = new URL('../../', import.meta.url);
@@ -708,5 +708,10 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   ok(fitRatio(put('arm', 0, 5), ctx, 3) > fitRatio(put('arm', 0, 0), ctx, 3), '문 이름표도 칩의 세기를 셈함');
   const chase = (hit, tier) => { const q = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); q.grow ||= {}; q.grow['따돌리기'] = tier * coef['skl.grow_unit']['따돌리기']; const m = makeMob(q, ctx, '추격', 1, null, hit ? 1 : 9, 0, {}); Object.assign(m, { mode: 'dash', act: '되돌아 덮치기', step: 1, timer: 0.1, dx: hit ? -1 : 1, dy: 0, hitOnce: false, since: q.t, hp: 1e6, max: 1e6 }); q.cb.mobs = [m]; q.runner.x = q.runner.y = 0; q.runner.safe = 0; const z = advance(q, [{ x: 0, y: 0, ax: 1, ay: 0 }], ctx); return [(z.grow['따돌리기'] || 0) - q.grow['따돌리기'], z.cb.mobs[0].timer, z.cb.mobs[0].mode]; };
   const [miss, t0, mode] = chase(false, 0), [hit] = chase(true, 0), [, t5] = chase(false, 5); ok(miss === 1 && hit === 0 && mode === 'tired' && t5 > t0, `덤빈 추격이 헛치고 지치면 따돌린 것으로 세고(맞으면 안 셈), 자란 만큼 더 오래 지침(${t0} → ${t5} 틱)`);
+}
+{ // 시너지와 깊이 이해(SKL-06·SKL-10~12): 화면이 약속한 일이 정말 일어나는지
+  const make = (know, chip, two) => { let q = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); q.skills = { ...q.skills, 파동: { level: 1, xp: 0, xpBy: {} }, 휩쓸기: { level: 1, xp: 0, xpBy: {} } }; q.equipped = ['파동', '휩쓸기']; q.chips = [{ id: 'cx', attr: chip, grade: 0, up: 0 }]; q.gear.arm.chips = ['cx']; q.knowledge = Array.from({ length: know }, (_, i) => '열#' + i); q.fired = { 파동: 2, ...(two ? { 휩쓸기: 1 } : {}) }; clearGroup(q, ctx, 1); return q; };
+  const N = coef['knw.principle_n'], on = make(N, '열', true); ok(synergyOn(on, '열') && on.fx.some((f) => f.k === 'insight') && !make(N - 1, '열', true).insights?.length && !make(N, '전기', true).insights?.length && !make(N, '열', false).insights?.length, '지식을 모으고 그 칩으로 스킬 둘을 함께 써야만 시너지가 열림');
+  const off = structuredClone(on); off.equipped = ['파동']; const heat = (q) => { q = structuredClone(q); const m = makeMob(q, ctx, '돌진', 1, '쇠 몸', 3, 0, {}); m.hp = m.max = 1e6; q.cb.mobs = [m]; hitFx(q, ctx, '파동', m, 5, '열'); return m.st.heat; }; ok(!synergyOn(off, '열') && Math.abs(heat(on) / heat(off) - coef['skl.synergy_mult']) < 0.01, `둘을 끼고 있으면 과열이 ${coef['skl.synergy_mult']}배 빨리 차고, 하나를 빼면 꺼짐`);
 }
 if (fail) process.exit(1);
