@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { bagCount, bagFull, sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, synergyOn, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, chipPow, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { bagCount, bagFull, sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, synergyOn, wantAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, chipPow, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
 import { isBoss, inRoom, roomOf, bossOf, bossEdge, nextBoss, BOSS_ROOM } from './engine/boss.js';
 import { Talk } from './talk.js';
@@ -805,6 +805,7 @@ function handleFx(fx) {
       case 'principle': if (!fx.some((q) => q.k === 'survey')) toast(`${f.attr} — 시너지 준비됨 · ${f.attr} 칩을 팔에 꽂고 스킬 둘을 함께 쓴다`, 'mag'); break;
       case 'insight': SFX.grow(); rumble(0.4, 0.7, 260); if (f.first) banner(`시너지 발견 — ${f.attr}`, `${f.pair.join(' + ')}${f.n > 1 ? ` 밖에 ${f.n - 1}짝` : ''} · ${SYN_DOES[f.attr]}`, true, 'skill', skillArtName(f.pair[0])); else toast(`시너지 발견 — ${f.attr} · ${f.pair.join(' + ')}`, 'mag'); break;
       case 'embody': toast(`깊이 이해 — ${f.id} · ${f.attr} 지식의 힘을 더 크게 받는다`, 'mag'); break;
+      case 'hint': toast(`${f.id} — ${f.attr} 지식을 하나 얻으면 더 세진다 · ${usesOf(f.attr)} 건물에서 나온다`, 'mag'); break;   // SKL-05
       case 'survey': surveyDone(f, fx); break;
       case 'chain': SFX.chain(f); break;
       case 'boom': case 'burst': SFX.boom(f); break;
@@ -1481,6 +1482,7 @@ function skillTip(id) {
   return { head: [id, id === '기본 공격' ? '팔 부품 공격' : `숙련 ${lv}단계`], cls: 'r-1', rows: [
     id === '기본 공격' ? null : ['v', SKILL_DOES[id]?.[1] || ''], ...stageRows(id), ['v', `피해 ${fmt(skillDamage(state, ctx, id))}${armAttr(state) ? ' · ' + armAttr(state) : ''}`], ['v', `재사용 ${fmt(skillCd(state, ctx, id))}초 · 마나 ${sk['마나'] || 0}`],
     lv && lv < ctx.C['skl.max_level'] && id !== '기본 공격' ? ['d', `다음 단계 피해 ${fmt(skillDamage({ ...state, skills: { ...state.skills, [id]: { ...state.skills[id], level: lv + 1 } } }, ctx, id))}`] : null,
+    wantAttr(state, ctx, id) ? ['up', `${wantAttr(state, ctx, id)} 지식을 하나 얻으면 더 세진다 — ${usesOf(wantAttr(state, ctx, id))} 건물`] : state.skills[id]?.embodied ? ['up', '깊이 이해했다 — 지식의 힘을 더 크게 받는다'] : null,   // SKL-05·06
     sk['사거리 m'] ? ['v', `사거리 ${fmt(castSize(state, ctx, id).l)} m`] : null, sk['반경 m'] ? ['v', `반경 ${fmt(castSize(state, ctx, id).r)} m`] : null, sk['부가'] === '표시' ? ['v', `몹 성질을 알아내고 ${ctx.C['skl.job_mark']['시간']}초 동안 그 몹이 피해 +${Math.round(ctx.C['skl.job_mark']['피해'] * 100)}%`] : sk['부가'] === '단비' ? ['v', `맞은 몹 젖음, 몹 하나마다 체력 +${Math.round(ctx.C['skl.job_rain'] * 100)}%`] : sk['부가'] === '곪음' ? ['v', `맞은 몹 감염, 이미 감염된 몹은 피해 +${Math.round(ctx.C['skl.job_fester'] * 100)}%`] : sk['부가'] === '씨앗' ? ['v', `맞은 몹이 ${ctx.C['skl.job_seed']['뒤']}초 뒤 한 번 더 터짐(피해 ×${ctx.C['skl.job_seed']['피해']})`] : sk['부가'] === '따라붙음' ? ['v', '장판이 러너를 따라다님'] : sk['부가'] === '먼 곳' ? ['v', `멀리 있는 몹일수록 더 아픔(줄 끝에서 +${Math.round(ctx.C['skl.job_far'] * 100)}%)`] : sk['부가'] === '막' ? ['v', `쓰면 ${ctx.C['skl.job_guard']['시간']}초 동안 받는 피해 ×${ctx.C['skl.job_guard']['받는 피해']}`] : sk['부가'] === '이음' ? ['v', `한 줄에 이어 맞은 몹마다 피해 +${Math.round(ctx.C['skl.job_link'] * 100)}%`] : sk['부가'] && sk['부가'] !== '-' ? ['v', `맞은 몹: ${sk['부가']}`] : null, id === '데이터' ? ['v', `쌓인 조각 ${state.jobData || 0}/${ctx.C['skl.job_data']['최대']} — 쓰면 피해 ×${Math.round((1 + (state.jobData || 0) * ctx.C['skl.job_data']['쌓임당']) * 100) / 100}`] : null, 'sep', ['d', shape]] };
 }
 function openPicker(i, anchor) {
@@ -1870,11 +1872,11 @@ function bestiary() {
   return out;
 }
 // 시너지가 하는 일(SKL-12) 한 줄
+const usesOf = (a) => Object.keys(USE_ATTR).filter((u) => USE_ATTR[u] === a).join('·');   // 원하는 속성을 골라 모으게(KNW-01)
 const SYN_DOES = { 전기: '감전이 더 멀리 번지고 더 많이 이어진다', 물: '합선으로 멈추는 시간이 길어진다', 열: '더 빨리 과열되어 꺼진다', 바이러스: '옮은 몹에서 한 번 더 퍼진다' };
 const synSay = (a) => { const on = synergyOn(state, a), L = (state.insights || []).filter((q) => q.endsWith(':' + a)); return on ? `시너지 켜짐 — ${SYN_DOES[a]}` : L.length ? `시너지 ${L.length}짝 찾음 — ${a} 칩을 팔에 꽂고 ${L[0].split(':')[0].split('+').join(' · ')}처럼 함께 쓴 스킬을 끼우면 켜진다` : `시너지 준비됨 — ${a} 칩을 팔에 꽂고 스킬 둘을 함께 쓴 채 싸우면 열린다`; };
 function knowPanel() {
   const C = ctx.C, out = [head('지식 · 도감', () => { openL = null; renderPanels(); }), el('p', {}, '하늘색 문이 있는 건물에 들어가 상자를 모두 열면 그 건물 쓰임에 맞는 조각을 얻는다. 조각이 다 모이면 지식이 되고, 같은 속성 스킬이 세진다.'), el('h3', {}, '지식')];
-  const usesOf = (a) => Object.keys(USE_ATTR).filter((u) => USE_ATTR[u] === a).join('·');   // 원하는 속성을 골라 모으게(KNW-01)
   const ac = el('div', { class: 'cols' });
   for (const a of ATTRS) {
     const n = state.knowledge.filter((k) => k.startsWith(a + '#')).length;

@@ -116,7 +116,7 @@ function shell(h, r, room, id) {
   if (hot) for (const [q, k] of [[-X * 0.62, 1], [-X * 0.62 + 1.42, 0.62], [X * 0.62, 0.9]]) if (id === 'furnace') { h.put(new THREE.CylinderGeometry(0.85 * k, 0.85 * k, 0.16, 20), C.rust, h.at(q, Y - 0.2, 2.4, 0, Math.PI / 2)); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; h.box(C.rust, q + Math.cos(a) * 0.92 * k, Y - 0.2, 2.4 + Math.sin(a) * 0.92 * k - 0.11 * k, 0.24 * k, 0.16, 0.22 * k, 0, 0, a); } h.put(new THREE.CylinderGeometry(0.24 * k, 0.24 * k, 0.3, 10), C.dark, h.at(q, Y - 0.26, 2.4, 0, Math.PI / 2)); }   // 멈춘 톱니
 }
 
-// ───────── 바닥: 이음매·얼룩·금·닳은 길. 투명한 그림 한 장을 바닥 위에 덮는다 ─────────
+// ───────── 바닥: 이음매·얼룩·금·닳은 길. 그림 한 장을 바닥 재질에 섞는다(한 번에 그린다) ─────────
 const PX = 64;
 function paintFloor(cv, room, id) {
   const W = room.w, H = room.h, g = cv.getContext('2d'), r = lcg(11 + id.charCodeAt(0) + id.length * 97), X = (x) => (x + W / 2) * PX, Y = (y) => (H / 2 - y) * PX; g.clearRect(0, 0, cv.width, cv.height);
@@ -149,12 +149,21 @@ function paintFloor(cv, room, id) {
 
 /** 방 하나의 세부. ids = 모습 이름들(폭주: 속성 넷, 보스전: 보스 이름). show(id) 로 그 모습만 보인다 */
 export class RoomSet {
-  constructor(G, room, ids) {
+  constructor(G, room, ids, floorM) {
     this.G = G; this.room = room; this.sets = {}; this.id = '';
     for (const id of ids) { const g = (this.sets[id] = new THREE.Group()), h = new Heap(), r = lcg(id.charCodeAt(0) * 31 + id.length); shell(h, r, room, id); for (const q of room.slots) KIT[id](h, r, q, q[1] < 0 && q[1] <= -room.h / 2); h.build(g); G.add(g); }
     const cv = (this.cv = document.createElement('canvas')); cv.width = room.w * PX; cv.height = room.h * PX; this.tex = new THREE.CanvasTexture(cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(room.w, room.h).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.tex, transparent: true, depthWrite: false, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); this.floor.position.y = 0.008; this.floor.renderOrder = -1; G.add(this.floor);
+    this.mixInto(floorM);
     this.show(ids[0]);
+  }
+  // 바닥 그림을 바닥 재질 안에서 섞는다. 존재 이유: 투명한 판으로 위에 덮으면 화면을 거의 채우는 바닥의 빛을 두 번 셈한다(방을 꾸민 뒤 한 장 그리는 값의 1할이 이것이었다. 2026-12-31 잰 값)
+  mixInto(m) {
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), size = new THREE.Vector2(this.room.w, this.room.h); m.customProgramCacheKey = () => key() + 'roomfloor';
+    m.onBeforeCompile = (sh, r) => {
+      prev?.call(m, sh, r); sh.uniforms.uRoomPic = { value: this.tex }; sh.uniforms.uRoomSize = { value: size };
+      sh.vertexShader = 'uniform vec2 uRoomSize; varying vec2 vRoomUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoomUv = vec2(position.x, -position.z) / uRoomSize + 0.5;');
+      sh.fragmentShader = 'uniform sampler2D uRoomPic; varying vec2 vRoomUv;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec4 roomPic = texture2D(uRoomPic, vRoomUv); diffuseColor.rgb = mix(diffuseColor.rgb, roomPic.rgb, roomPic.a);');
+    }; m.needsUpdate = true;
   }
   show(id) { if (!this.sets[id]) id = Object.keys(this.sets)[0]; if (id === this.id) return; this.id = id; for (const k in this.sets) this.sets[k].visible = k === id; paintFloor(this.cv, this.room, id); this.tex.needsUpdate = true; }
 }
