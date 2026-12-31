@@ -31,7 +31,7 @@ import { PenView } from './pen_view.js';
 
 // 러너 싸움 동작(runner.glb)과 규칙부 사건의 짝 — 표는 scripts/dungeon_art/README.md 「러너 동작」
 // 원거리의 탄은 쏘는 법마다 모양이 다르다: 쏘기 = 나는 쪽으로 길쭉한 침, 세 갈래 = 빙글 도는 꽃잎
-const shotTurn = (Q, b, t) => Q.setFromAxisAngle(UP, b.act === '세 갈래' ? t * 14 + b.vx : Math.atan2(b.vx, -b.vy)), UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 // 영구 성장(0~1): 처음 받은 몸이면 0, 다 키운 몸이면 1. 알맞은 문을 고르는 값(fitRatio: 팔·스킬 숙련·체력)을 그대로 쓴다. 30 = 다 키운 몸의 값(headless_rush 의 「다 키움」 31.29). 이펙트가 이 값과 함께 화려해진다(RSH-13)
 const powerOf = (s, ctx) => Math.max(0, Math.min(1, Math.log(Math.max(1, fitRatio(s, ctx, 1))) / Math.log(30)));
 const ANIM_OF_SKILL = { '기본 공격': 'shot', 파동: 'wave', 잔상: 'trap', 반격막: 'guard', 휩쓸기: 'sweep', 덮어쓰기: 'wave' };
@@ -220,7 +220,6 @@ ${m.userData.glass ? '  if (vWp.y < 0.35) gl_FragColor.a = 1.0;   // 비친 건�
     mk('엘리트', new THREE.DodecahedronGeometry(1.4), mobMat(), 8);
     mk('보스', new THREE.TorusKnotGeometry(1.6, 0.5, 80, 10), mobMat(), 2);
     // 몹 탄: 흰 심에서 가장자리로 스러지는 빛 덩어리(전에는 각진 공이 그대로 보였다)
-    mk('shot', new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ name: 'shot', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexShader: 'varying vec3 vN, vV, vC; void main() { vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-p.xyz); vC = instanceColor; gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 vN, vV, vC; void main() { float d = max(0.0, dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vC * pow(d, 2.2) * 1.3 + vec3(1.0, 0.85, 0.8) * smoothstep(0.90, 0.975, d) * 1.6, 1.0); }' }), 300);
     // 발밑 그림자: 몸이 바닥에 붙어 보이게(본뜬 것: 하데스·소울스톤 서바이버 모두 인물 밑이 어둡다). 튀어 오르면 작아져 높이가 읽힌다
     mk('shade', new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadeTex(), color: 0x000000, transparent: true, depthWrite: false, fog: false }), 128).renderOrder = 1;
     // 바닥 예고: 노란 테두리 안이 붉게 차오르고, 다 차는 순간 때린다. 마지막 0.15초는 하얗게 번쩍인다 — 언제 비켜야 하는지가 보이게(RSH-10, 사용자 2026-12-24 "타이밍을 맞춰서 피할 수가 없어")
@@ -272,13 +271,9 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.lines.frustumCulled = false; this.scene.add(this.lines);
     this.pen = new PenView(this.scene);   // 가두기 빛줄과 울타리(SKL-17)
     this.fxv = new Vfx(this.scene, (x, y, r) => this.flatAt?.(x, y, r) ?? 0); this.foe = new FoeFx(this.fxv);
-    this.flashes = [];   // 스킬 원·봉인 고리 같은 짧은 그림
     this.litCol = new THREE.Color(); this.hitT = new Map(); this.zoom = 1; this.zooms = { camC: 1, camT: 1 }; this.fov = CAM.fov;   // 카메라 거리 배율(0.6~1.5, 시점마다 따로)과 뒤따라가는 시점의 시야각
     this.loot = [];      // 땅에 떨어진 보상 이름표 {x,y,text,c,t} — 다가가면 빨려 들어옴(장르 관례: 바닥 이름표)   // 몹 id → 맞고 번쩍이는 남은 시간
     // 빛나는 탄·줄기(더해지는 빛: 색을 줄이면 흐려진다), 채운 원(맞은 자리 불꽃·휩쓸기 판)
-    this.boltMesh = (() => { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 120); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; })();
-    this.discMesh = (() => { const im = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 120); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; })();
-    this.flashMesh = this.instances.flash = (() => { const im = new THREE.InstancedMesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }), 80); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; })();
   }
   // 변형된 거리(RFT-05): 도시 그림을 낮게 잘라 물들이고(patchCut), 막힌 칸을 덩어리로 덮고, 잘린 조각을 띄운다. 막힌 칸은 규칙부가 준 땅 그대로라 보이는 벽 = 부딪히는 벽
   buildRift(run, ctx) {
@@ -351,7 +346,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.ra.face = face; this.ra.update(dt); this.rw.set(R.hp > 0 ? 1 - R.hp / maxHp(s, ctx) : 0); this.rw.tick(dt); this.runner.visible = !(R.safe > 0 && !down && (this.calm ?? 1) === 1 && Math.floor(this.ra.t * 18) % 3 === 0);   // 맞은 뒤 잠깐 더 맞지 않는 동안 깜빡인다(RSH-10)
     // 눈에 보이는 몸은 규칙의 위치를 가속하며 따라간다(runner_anim.js). 발밑 고리·빛·체력 줄은 보이는 몸에 맞춘다
     const seen = !far && this.ra.vis?.x, bx = seen ? seen[0] : rx, by = seen ? -seen[2] : ry;
-    if (R.guard > 0) { this.guardT = (this.guardT || 0) - dt; if (this.guardT <= 0) { this.guardT = 0.28; this.flashes.push({ kind: 'ring', x: R.x, y: R.y, r: 1.7, t: 0.4, T: 0.4, c: 0x66d9ff, grow: true }); } }   // 막(실드 계열)이 켜진 동안 푸른 고리가 퍼진다(SKL-14)
+    if (R.guard > 0) { this.guardT = (this.guardT || 0) - dt; if (this.guardT <= 0) { this.guardT = 0.28; this.fxv.guard(R); } }   // 막(실드 계열)이 켜진 동안 푸른 고리가 퍼진다(SKL-14)
     // 몸짓(보기 전용): 구르기 = 크게 숙이고 낮아짐, 공격 = 겨눈 쪽으로 짧게 내지름. 지금 모델에 공격 동작이 없어 몸 전체를 기울인다
     this.atkT = Math.max(0, (this.atkT || 0) - dt);
     const clipRoll = !!this.ra.clips.roll, clipShot = !!this.ra.clips.shot;   // 동작이 들어 있으면 몸 기울이기 시늉은 쓰지 않는다
@@ -359,7 +354,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     this.runner.rotation.order = 'YXZ'; this.runner.rotation.x = rollK * 0.9 + atkK * 0.22;
     this.runner.scale.set(1, 1 - rollK * 0.35, 1);
     if (atkK > 0) { this.runner.position.x += Math.sin(face) * atkK * 0.25; this.runner.position.z += Math.cos(face) * atkK * 0.25; }
-    this.foot.position.copy(V(bx, by, flat(bx, by, 0.7))); this.runLight.position.copy(V(bx, by - (rush ? 1.4 : 0), rush ? 2.6 : 3)); this.lit = Math.max(0, (this.lit || 0) - dt * 3.2); this.runLight0 ??= [this.runLight.intensity, this.runLight.color.getHex()]; this.runLight.intensity = this.runLight0[0] * ((rush ? 4.4 : 1) + this.lit * 3); this.runLight.color.setHex(this.runLight0[1]); if (this.lit > 0) this.runLight.color.lerp(this.litCol.setHex(this.litC), Math.min(1, this.lit));
+    this.foot.position.copy(V(bx, by, flat(bx, by, 0.7))); this.runLight.position.copy(V(bx, by - (rush ? 1.4 : 0), rush ? 2.6 : 3)); this.lit = Math.max(0, (this.lit || 0) - dt * 3.2); this.runLight0 ??= [this.runLight.intensity, this.runLight.color.getHex()]; this.runLight.intensity = this.runLight0[0] * ((rush ? 4.4 : 1) + this.lit * 0.7); this.runLight.color.setHex(this.runLight0[1]); if (this.lit > 0) this.runLight.color.lerp(this.litCol.setHex(this.litC), Math.min(1, this.lit));
     this.foot.material.color.setHex(R.st.wet > 0 ? 0x3c7bff : R.st.heat > 0 ? 0xff6a2a : R.st.inf > 0 ? 0x6bff6b : 0x19f0ff);
     this.applyGear(s);
     // 문턱에서 밖을 보고 있으면(이미 나온 것으로 그린다) 카메라와 러너 사이, 그리고 지나는 벽 두께까지 그리지 않는다: 나오는 동안 러너가 벽에 묻히지 않게(뒤따라가는 시점)
@@ -422,7 +417,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       o.holo.glow(m.mode === 'shift' ? C.setHex(0xffffff).multiplyScalar(0.35 + 0.5 * Math.abs(Math.sin(this.ra.t * 9))).getHex() : ready ? C.setHex(TELE_COLOR).multiplyScalar(ready * 1.3).getHex() : m.st.off > 0 ? 0x000000 : m.st.stun > 0 || m.st.shock > 0 ? 0x88ddff : heat > 0 ? C.setHex(0xff3a00).multiplyScalar(0.3 + heat).getHex() : m.mark > 0 ? 0xe0b800 : m.st.inf > 0 ? 0x1f9a2a : m.seed ? 0x7fd62a : m.st.wet > 0 ? 0x1f4fc0 : 0x000000);
       o.holo.glitch(m.weak ? 1.6 : m.mode === 'shift' ? 2 : m.mode === 'tired' ? 1.4 : m.st.off > 0 || m.st.stun > 0 ? 1.2 : 0.35);   // 멈추거나 약해지면 크게 지직거린다
       // 맞으면 몸 전체가 잠깐 하얗게 번쩍(장르 관례: 때린 손맛)
-      o.holo.flash(o.lit > 0 ? (this.calm ?? 1) * (0.3 + 0.5 * Math.min(1, (o.kick || 0) / 1.5)) * Math.min(1, o.lit / 0.05) : 0);
+      o.holo.flash(o.lit > 0 ? (this.calm ?? 1) * 0.22 * Math.min(1, o.lit / 0.05) : 0);
       // 큰 몹(보스·엘리트)이 러너와 카메라 사이에 서면 반쯤 비친다 — 러너와 바닥 예고가 가려지지 않게
       const big = m.boss || m.elite;
       if (big) { const cover = y < ry && y > ry - (m.boss ? 9 : 5) && Math.abs(x - rx) < Math.max(m.boss ? 3.5 : 2, o.grow.radius()); o.op = (o.op ?? 1) + ((cover ? 0.3 : 1) - (o.op ?? 1)) * Math.min(1, dt * 8); o.holo.opacity(o.op); }
@@ -438,14 +433,12 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     else { const p = isBoss(s) ? s.run : !inRift && (s.places || []).find((q) => q.kind === 'boss' && len2(q.x - rx, q.y - ry) < 60 * 60); if (p) this.fetchCast(bossCast(p.boss === 'furnace')); }   // 보스 문에 다가가면 그 보스를 미리 받아 둔다
     this.drawNpcs(ctx, dt, inRift, rx, ry);
     // 탄
-    { const im = this.instances.shot, L = s.cb.shots; im.count = Math.min(L.length, 300); if (hall) { this.foe.shots(L); this.foe.falls(s.cb.tele, mobs, ctx); }
-      for (let i = 0; i < im.count; i++) { const b = L[i]; im.setMatrixAt(i, M.compose(V(b.x - b.vx * ctx.dt * (1 - wa), b.y - b.vy * ctx.dt * (1 - wa), 1), shotTurn(Q, b, t), b.act === '쏘기' ? S.set(b.r * 1.2, b.r * 1.2, b.r * 3.1) : b.act === '세 갈래' ? S.set(b.r * 3.1, b.r * 0.9, b.r * 1.5) : S.setScalar(b.r * 2.3))); im.setColorAt(i, C.setHex(SIDE.hot).multiplyScalar(1.6)); }
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    if (hall) this.foe.falls(s.cb.tele, mobs, ctx); this.foe.shots(s.cb.shots, t);   // 알갱이로 그린다. 크기는 맞는 크기(b.r) 그대로
     // 바닥 예고(CBT-05·RSH-10): 원·줄, 원거리가 겨누는 줄, 날아오는 탄이 지나온 자리
     { const im = this.instances.tele, col = new THREE.Color(); let n = 0; const put = (x, y, w, l, dx, dy, k, kind, mid, more = w / l) => { if (n > 95) return; Q.setFromEuler(new THREE.Euler(0, Math.atan2(-dx, dy), 0)); im.setMatrixAt(n, M.compose(V(x + dx * l * mid, y + dy * l * mid, 0.05 + n * 0.0004), Q, S.set(w / 2, 1, l / 2))); im.setColorAt(n++, col.setRGB(k, kind, more)); };
       for (const e of s.cb.tele) { const k = Math.min(1, 1 - (e.t - wa) / (e.T || ctx.C['cbt.telegraph_s'] / ctx.dt)); if (e.kind === 'circle') put(e.x, e.y, e.r * 2, e.r * 2, 0, 1, k, 0, 0); else if (e.kind === 'ring') put(e.x, e.y, e.r * 2, e.r * 2, 0, 1, k, 4, 0, e.r0 / e.r); else if (e.kind === 'cone') put(e.x, e.y, e.r * 2, e.r * 2, e.dx, e.dy, k, 5, 0, e.cos); else if (e.both) put(e.x, e.y, e.w, e.l, e.dx, e.dy, k, 6, 0.5); else put(e.x, e.y, e.w, e.l, e.dx, e.dy, k, 1, 0.5); }
       if (rush) { const T = ctx.C['rsh.shooter']['겨눔 초'] / ctx.dt; for (const m of mobsOf(s)) if (m.mode === 'aim' && !m.weak) for (const [ax, ay] of aimRays(m, ctx)) put(m.x, m.y, 1, Math.min(m.range, 14), ax, ay, Math.min(1, 1 - (m.timer - wa) / T), 2, 0.5); }
-      for (const b of s.cb.shots) { const v = Math.hypot(b.vx, b.vy) || 1; put(b.x - b.vx * ctx.dt * (1 - wa), b.y - b.vy * ctx.dt * (1 - wa), 0.9, 2.6, b.vx / v, b.vy / v, 0, 3, -0.42); }
+      for (const b of s.cb.shots) { const v = Math.hypot(b.vx, b.vy) || 1; put(b.x - b.vx * ctx.dt * (1 - wa), b.y - b.vy * ctx.dt * (1 - wa), 0.4, 1.8, b.vx / v, b.vy / v, 0, 3, -0.42); }
       im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     this.fxv.update(dt, bx, by, rh); this.fxv.areas(s.cb.areas, ctx);   // 싸움 효과와 바닥에 남은 장판(vfx.js)
     this.pen.update(isRush(s) ? s : null, ctx, rx, ry, dt);
@@ -494,7 +487,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       // 가까이서 보는 시점에서는 발밑 표시를 작게
     if (ad) { const k = this.arrowD = this.arrowD ? [this.arrowD[0] + (ad[0] - this.arrowD[0]) * Math.min(1, dt * 6), this.arrowD[1] + (ad[1] - this.arrowD[1]) * Math.min(1, dt * 6)] : ad, l = Math.hypot(k[0], k[1]) || 1; this.arrow.position.copy(V(rx + k[0] / l * (small === 1 ? 2.2 : 1), ry + k[1] / l * (small === 1 ? 2.2 : 1), flat(rx + k[0] / l * 2.8, ry + k[1] / l * 2.8, 0.8))); this.arrow.rotation.y = Math.atan2(-k[0], k[1]); }   // 화살 앞 = -Z
     // 짧은 그림(스킬 원·봉인·이어짐 줄)
-    this.drawFlashes(dt, s);
+    this.drawLinks(s);
     if (!rush) { this.city.deep(!b && !inRift && !(this.cut.hole.value > 0)); this.city.update(dt, !!b); }
     this.post.render(this.scene, this.cam, dt);
     this.drawOverlay(s, ctx, bars, hover, bx, by, inRift); this.clearKeep();
@@ -823,7 +816,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       if (f.k === 'hurt' && run && inHall(s)) { this.litC = 0xff2030; this.lit = 1.5; this.fxv.ouch(run.x, run.y, f); }   // 맞은 순간: 러너 둘레가 붉게 번쩍이고 조각이 튄다(RSH-10)
       if (f.k === 'skill') { this.fxv.skill(f, ctx); if (f.id !== '기본 공격') { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 0.1 + 0.9 * this.fxv.str(f.stage || 3) ** 1.5; } }   // 스킬을 쓰는 순간 둘레가 그 색으로 밝아진다(단계가 높을수록 환하게)
       else if (f.k === 'hit') { const dir = away(f), w = this.lateOf(f), fin = this.cast1?.fin, big = f.react || f.open || (this.cast1 && this.cast1.id !== '기본 공격'); this.hitT.set(f.id, { w, dir, hold: big ? 0.1 : fin ? 0.08 : 0.05, amp: f.eff < 0 ? 0.45 : big ? 1.5 : fin ? 1.25 : 0.8 }); this.fxv.hit(f, dir, w); }
-      else if (f.k === 'fin') { this.fxv.fin(f); if (f.fam === '장치') { let x0 = f.tx, y0 = f.ty; for (const [x1, y1] of f.to) { this.flashes.push({ kind: 'line', x0, y0, x1, y1, t: 0.14 + 0.02 * f.stage, c: 0x5fffe0 }); x0 = x1; y0 = y1; } } }   // 마무리 한 방(SKL-16)
+      else if (f.k === 'fin') { this.fxv.fin(f); }   // 마무리 한 방(SKL-16)
       else if (f.k === 'echo') { this.fxv.echo(f, ctx); this.litC = this.fxv.colorOf(f.id, ctx); this.lit = Math.max(this.lit || 0, 0.7); }   // 이어치기(SKL-16)
       else if (f.k === 'pen') { this.fxv.pen(f, !!s?.pen?.on.includes('모으기')); this.litC = 0x2fe0ff; this.lit = 1; }   // 가두기(SKL-17)
       else if (f.k === 'penBurst') { this.fxv.penBurst(f); this.litC = 0xff4ad8; this.lit = 1 + Math.min(1, f.n * 0.15); }
@@ -833,14 +826,14 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'pack') this.fxv.pack(f);
       else if (f.k === 'rushGrow' && s?.runner) { this.litC = this.fxv.colorOf(f.id, ctx); this.lit = 1.6; this.fxv.grow(s.runner.x, s.runner.y, this.litC); }
       else if (f.k === 'seed') this.fxv.skill({ id: '씨앗', shape: '둘레', x: f.x, y: f.y, r: 1.6 }, ctx);   // 씨앗이 터짐
-      else if (f.k === 'chain') this.flashes.push({ kind: 'line', x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, t: 0.2, c: ATTR_COLOR[f.attr || '전기'] });
+      else if (f.k === 'chain') this.fxv.arc(f, ATTR_COLOR[f.attr || '전기']);
       else if (f.k === 'weak') this.fxv.weak(f);
       else if (f.k === 'seal') { const w = this.lateOf(f), dir = away(f), o = this.mobObjs.get(f.id), gone = this.hitT.delete(f.id), hard = this.cast1 && this.cast1.id !== '기본 공격'; if (o) Object.assign(o, { gw: w, g0: null, dir, gv: f.boss || f.elite ? 0 : hard ? 26 : 17 }); this.fxv.seal(f, dir, w + (f.boss || f.elite ? 0 : 0.16)); }   // 봉인 = 강제 재부팅(CBT-03)
       else if (f.k === 'fire') this.foe.fire(f, this.mobObjs.get(f.id));
-      else if (f.k === 'boom') { if (inHall(s)) { if (!this.foe.boom(f)) this.fxv.slam(f); } else this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: f.r || 2, t: 0.2, c: TELE_COLOR }); this.shake = Math.min(1, (this.shake || 0) + (inHall(s) ? 0.3 : 0.5)); }
-      else if (f.k === 'groupClear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
-      else if (f.k === 'clear') this.flashes.push({ kind: 'disc', x: f.x, y: f.y, r: 2.5, t: 0.3, T: 0.3, c: 0xffe08a });
-      else if (f.k === 'itemDrop') this.flashes.push({ kind: 'ring', x: f.x, y: f.y, r: 1.6, t: 0.5, T: 0.5, c: [0xd8d8e8, 0x8f9bff, 0xffe66b][f.grade] ?? 0xffffff, grow: true });   // 장비가 떨어지는 순간 등급 색 고리
+      else if (f.k === 'boom') { if (!inHall(s) || !this.foe.boom(f)) this.fxv.slam(f); this.shake = Math.min(1, (this.shake || 0) + (inHall(s) ? 0.3 : 0.5)); }
+      else if (f.k === 'groupClear') this.fxv.clear(f);   // 보상은 엔진이 바닥에 떨군다(s.ground) — 아래 이름표
+      else if (f.k === 'clear') this.fxv.clear(f);
+      else if (f.k === 'itemDrop') this.fxv.drop(f, [0xd8d8e8, 0x8f9bff, 0xffe66b][f.grade] ?? 0xffffff);   // 장비가 떨어지는 순간 등급 색 고리
       else if (f.k === 'pickup') this.loot.push({ x: f.x, y: f.y, text: groundText(f), c: groundColor(f), big: 0, t: 1, pull: 0.001 });   // 주운 이름표가 러너에게 빨려 들어간다
       else if (f.k === 'hurt' && f.v > 8 && !inHall(s)) this.shake = Math.min(1, (this.shake || 0) + 0.3);
       else if (f.k === 'burst') this.fxv.burst(f);   // 키운 기본 공격이 터진다(RSH-03)
@@ -848,27 +841,8 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       else if (f.k === 'box') this.fxv.found(f.x, f.y);
     }
   }
-  drawFlashes(dt, s) {
-    const im = this.flashMesh, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
-    const pos = this.lines.geometry.attributes.position.array, col = this.lines.geometry.attributes.color.array;
-    let ni = 0, nl = 0, nd = 0, nb = 0;
-    this.flashes = this.flashes.filter((f) => (f.t -= dt) > 0);
-    for (const f of this.flashes) {
-      if (f.kind === 'ring' && ni < 80) { const r = f.grow ? (f.T ? f.r * (0.5 + 0.6 * (1 - f.t / f.T)) : f.r * (1.4 - f.t)) : f.r; im.setMatrixAt(ni, M.compose(V(f.x, f.y, 0.07 + (this.flatAt?.(f.x, f.y, r) || 0)), Q, S.set(r, 1, r))); im.setColorAt(ni++, C.setHex(f.c)); }
-      if (f.kind === 'disc' && nd < 120) { const k = f.t / f.T, r = f.shrink ? f.r * (0.6 + 0.6 * (1 - k)) : f.r; this.discMesh.setMatrixAt(nd, M.compose(V(f.x, f.y, 0.1 + (this.flatAt?.(f.x, f.y, r) || 0)), Q.identity(), S.set(r, 1, r))); this.discMesh.setColorAt(nd++, C.setHex(f.c).multiplyScalar(0.55 * k)); }
-      if ((f.kind === 'bolt' || f.kind === 'beam') && nb < 120) {
-        const dx = f.x1 - f.x0, dy = f.y1 - f.y0, L = Math.hypot(dx, dy) || 1, k = 1 - f.t / f.T;
-        Q.setFromEuler(new THREE.Euler(0, Math.atan2(dx, -dy), 0));
-        if (f.kind === 'bolt') { const head = Math.min(L, L * k * 1.15), seg = Math.min(1.6, head); const cx = f.x0 + dx / L * (head - seg / 2), cy = f.y0 + dy / L * (head - seg / 2);
-          this.boltMesh.setMatrixAt(nb, M.compose(V(cx, cy, 1.1), Q, S.set(0.22, 0.22, seg))); this.boltMesh.setColorAt(nb++, C.setHex(f.c)); }
-        else { this.boltMesh.setMatrixAt(nb, M.compose(V((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 0.9), Q, S.set(f.w, 0.5, L))); this.boltMesh.setColorAt(nb++, C.setHex(f.c).multiplyScalar(f.t / f.T)); }
-        Q.identity();
-      }
-      if (f.kind === 'line' && nl < 600) {
-        const a = V(f.x0, f.y0, 1.1), b = V(f.x1, f.y1, 1.1), n = Math.min(7, 600 - nl); C.setHex(f.c).multiplyScalar(2.2); let px = a.x, py = a.y, pz = a.z;   // 번개처럼 꺾인 줄
-        for (let i = 1; i <= n; i++) { const q = i / n, w = i < n ? 0.35 : 0, x = a.x + (b.x - a.x) * q + (Math.random() - 0.5) * w, y = a.y + (b.y - a.y) * q + (Math.random() - 0.5) * w, z = a.z + (b.z - a.z) * q + (Math.random() - 0.5) * w; pos.set([px, py, pz, x, y, z], nl * 6); col.set([C.r, C.g, C.b, C.r, C.g, C.b], nl * 6); nl++; px = x; py = y; pz = z; }
-      }
-    }
+  drawLinks(s) {
+    const C = new THREE.Color(), pos = this.lines.geometry.attributes.position.array, col = this.lines.geometry.attributes.color.array; let nl = 0;
     const mobs = mobsOf(s);
     // 연결됨 몹끼리 이어진 선(KNW-07 생김새)
     const linked = mobs.filter((m) => m.trait === '연결됨' && !m.weak && len2(m.x - s.runner.x, m.y - s.runner.y) < 45 * 45);
@@ -877,8 +851,6 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       const a = V(p.x, p.y, 0.8), b = V(q.x, q.y, 0.8); C.setHex(0x2a7a2a);
       pos.set([a.x, a.y, a.z, b.x, b.y, b.z], nl * 6); col.set([C.r, C.g, C.b, C.r, C.g, C.b], nl * 6); nl++;
     }
-    im.count = ni; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    for (const [mesh, n] of [[this.discMesh, nd], [this.boltMesh, nb]]) { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
     this.lines.geometry.setDrawRange(0, nl * 2); this.lines.geometry.attributes.position.needsUpdate = this.lines.geometry.attributes.color.needsUpdate = true;
   }
   // 장비를 러너 모델 칸에 보인다. 지금 모델에 그 칸이 없으면 그냥 넘어간다(모델은 다른 세션에서 고치는 중)
