@@ -2,7 +2,7 @@
 // 존재 이유: 외부 공개에 필요한 출처 표시(CC BY 자료는 기관·자료명, OpenStreetMap 은 지도가 보이는 곳에 늘 표기, 공공누리는 출처 표시)를 지도에 늘 보이게 하고,
 // 공공데이터를 모은 참고용 지도라 실제와 다를 수 있음을 알린다. 시안 docs/source-notice-sian.html — 사용자 승인 2026-12-03 "권장대로 해"(목록은 같은 날 "출처 목록 바꾸고").
 // 바뀌는 정보: 자료 기준일은 web/data/refresh.json(scripts/refresh.py)의 data_date. 없으면 '-'. 출처 목록은 docs/data-sources.md 의 "지금 호출 중"과 맞춘다.
-// 오류 제보 칸은 공개용 접수 주소가 정해지면 넣는다(시안에는 빈칸 표시가 있었지만 공개 화면에 '정해지면 표시'를 띄우지 않으려고 뺐다).
+// 틀린 정보는 업장 상세·건물 정보창의 제보 단추(report.js)로 받는다.
 import { esc } from "./floorguide.js";
 
 const LIST = [
@@ -41,7 +41,7 @@ export function initCredits() {
   const row = (k, v) => `<span>${esc(k)}</span><span>${esc(v)}</span>`;
   const draw = (dates) => {
     box.innerHTML = `<button class="close" aria-label="닫기">×</button><h3>자료 출처와 안내</h3>
-<p class="warn">공공데이터를 모아 만든 <b>참고용 지도</b>입니다. 가게의 영업·층·전화, 건물 정보는 실제와 다를 수 있으니 중요한 내용은 해당 기관·가게에 확인하세요.</p>
+<p class="warn">공공데이터를 모아 만든 <b>참고용 지도</b>입니다. 가게의 영업·층·전화, 건물 정보는 실제와 다를 수 있으니 중요한 내용은 해당 기관·가게에 확인하세요. 틀린 곳은 건물이나 가게를 누르면 아래에 나오는 <b>정보가 틀렸나요?</b>로 알려 주세요.</p>
 <h4>자료 기준일</h4><div class="dt">${row("업장 영업 상태", dates.license)}${row("건축 허가·공사", dates.permit)}${row("실거래", dates.trade)}${row("날씨·대기·버스·충전소", "실시간 (10분·3분 등 주기로 갱신)")}${row("층 '확인' 표시", "운영자가 현장에서 직접 확인한 날")}</div>
 ${LIST.map(([h, items]) => `<h4>${esc(h)}</h4><ul>${items.map(([n, s, raw]) => `<li>${esc(n)}${s ? ` <small>${raw ? s : esc(s)}</small>` : ""}</li>`).join("")}</ul>`).join("")}`;
     box.querySelector(".close").onclick = () => show(false);

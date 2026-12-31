@@ -44,6 +44,13 @@ export default {
     // 현장 입력(사용자 2026-12-08, 시안 docs/field-entry-sian.html): /api/field* 는 Cloudflare Access(소유자 메일만, 계정 설정)가 앞에서 막고,
     // 여기서 한 번 더 Access 서명(JWT)을 확인한다. /api/onsite 는 누구나 보는 반영 목록(입력한 사람 정보 없음).
     if (url.pathname === "/api/field" || url.pathname.startsWith("/api/field/")) return fieldGate(req, env, url);
+    // 제보(사용자 2026-12-31 "지도 안 입력 창으로 받기"): 누구나 보낼 수 있으므로 같은 주소에서 온 작은 JSON 만 받고, 저장·횟수 제한은 Field 객체가 맡는다. 승인 전에는 공개되지 않는다
+    if (url.pathname === "/api/report") {
+      if (req.method !== "POST") return json({ error: "method" }, 405);
+      if (req.headers.get("origin") !== url.origin || !(req.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "origin" }, 403);
+      const body = await readUpTo(req, 2048); if (body == null) return json({ error: "too large" }, 413);
+      return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { method: "POST", body, headers: { "content-type": "application/json", "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
+    }
     if (url.pathname === "/api/onsite") {
       if (req.method !== "GET") return json({ error: "method" }, 405);
       return env.FIELD.get(env.FIELD.idFromName("field")).fetch(new Request(url.toString(), { headers: { "x-ip": req.headers.get("cf-connecting-ip") || "" } }));
@@ -57,6 +64,14 @@ export default {
   async scheduled(_ev, env) { await env.BOARD.get(env.BOARD.idFromName("board")).fetch("https://board/wake"); },
 };
 
+/** 본문을 limit 바이트까지만 읽는다. 넘으면 그 자리에서 그만두고 null (길이 머리글을 안 보내도 큰 본문을 다 받지 않게) */
+async function readUpTo(req, limit) {
+  const rd = req.body?.getReader(), parts = []; let n = 0;
+  if (!rd) return "";
+  for (;;) { const { done, value } = await rd.read(); if (done) break; if ((n += value.length) > limit) { rd.cancel().catch(() => {}); return null; } parts.push(value); }
+  const all = new Uint8Array(n); let k = 0; for (const v of parts) { all.set(v, k); k += v.length; }
+  return new TextDecoder().decode(all);
+}
 // ---- 현장 입력: Access 확인 ----
 async function fieldGate(req, env, url) {
   if (!["GET", "POST"].includes(req.method)) return json({ error: "method" }, 405);
@@ -305,6 +320,7 @@ export function cleanRec(q) {
   if (q.nn != null) { r.nn = txt(q.nn, 40); if (!r.nn) return null; }                   // 새 상호(새 업장·이름 바뀜)
   if (q.g != null) { if (!GROUPS.includes(q.g)) return null; r.g = q.g; }
   if (q.ak != null) { if (typeof q.ak !== "string" || !/^add:[0-9a-f-]{36}$/.test(q.ak)) return null; r.ak = q.ak; }   // 현장에서 더한 업장을 고칠 때 그 업장 번호
+  if (q.bid != null) { if (typeof q.bid !== "string" || !/^[0-9A-Za-z_-]{1,40}$/.test(q.bid)) return null; r.bid = q.bid; }   // 새 업장을 더한 건물 번호: 같은 주소에 건물이 여럿일 때 그 건물에만
   if (!r.n && !r.nn) return null;                                     // 고칠 업장도, 새 상호도 없으면 거절
   if (r.st === "renamed" && !r.nn) return null;
   if (!r.a) {
@@ -314,10 +330,53 @@ export function cleanRec(q) {
   return r;
 }
 
+// ---- 이용자 제보. 보낸 사람은 묻지도 적지도 않는다(IP 는 횟수를 세는 동안 메모리에만). 형식 검사 후에만 저장하고, 승인·버리기·90일이 지나면 지운다.
+const REPORT_KINDS = { closed: "closed", floor: "open", renamed: "renamed", add: "open", etc: null };   // 제보 종류 → 승인하면 만드는 기록의 영업 상태(etc 는 기록을 만들지 않음)
+const REP = { ip: [5, 600], ipDay: 10, day: 200, max: 500, keepMs: 90 * 86400e3 };   // IP 마다 10분에 5건·하루 10건, 모두 합쳐 하루 200건, 쌓아 두는 것 500건(근거 없음, 설계 판단)
+/** 횟수를 세는 열쇠: IPv6 는 한 사람이 주소를 얼마든지 바꿀 수 있어 앞 네 마디(/64)로 묶는다 */
+export function ipKey(ip) {
+  if (!ip.includes(":")) return ip;
+  const [h, t = ""] = ip.split("::"), a = h ? h.split(":") : [], b = t ? t.split(":") : [];
+  return [...a, ...(ip.includes("::") ? Array(Math.max(0, 8 - a.length - b.length)).fill("0") : []), ...b].slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
+}
+/** 제보 하나를 승인했을 때 만들 기록. 업장마다 마지막 기록만 지도에 쓰이므로, 그 업장의 지금 기록(pub: toPublic 결과) 위에 제보한 칸만 바꾼다 —
+ *  안 그러면 층 제보가 앞서 확인한 이름·호·폐업을 지운다(보안 검토 2026-12-31). 이미 폐업으로 적은 업장이면 null */
+export function applyReport({ kind, rec }, pub) {
+  if (kind === "add") return { ...rec, fr: 1 };
+  const now = pub.find((x) => x.a === rec.a && x.n === rec.n && (x.c || "") === (rec.c || "")) || pub.find((x) => !x.n && x.a === rec.a && x.nn === rec.n);
+  if (now?.st === "closed") return null;
+  const r = { a: rec.a, st: now?.st || "open" }, added = now && !now.n;       // added: 현장에서 더한 업장 → 그 업장 번호(ak)로 이어 적는다
+  if (added) r.ak = now.k; else { r.n = rec.n; r.c = rec.c; }
+  for (const k of ["nn", "f", "ho", "g", "bid", "fr"]) if (now?.[k] != null) r[k] = now[k];
+  if (now && (now.f != null || now.ho)) { r.fd = now.fd || now.d; r.fb = now.fb ?? now.by; }   // 층을 확인한 날과 사람은 그대로
+  if (kind === "closed") r.st = "closed";
+  if (kind === "renamed") { r.nn = rec.nn; if (!added) r.st = "renamed"; }
+  if (kind === "floor") { if (rec.ho) r.ho = rec.ho; else if (rec.f !== r.f) delete r.ho; r.f = rec.f; r.fr = 1; delete r.fd; delete r.fb; }
+  return r;
+}
+/** 바깥에서 온 제보를 정해진 칸만 남긴다. 기록으로 바꿀 수 있는 값은 현장 입력과 같은 검사(cleanRec)를 거친다. 틀리면 null */
+export function cleanReport(q) {
+  if (!q || typeof q !== "object" || !Object.hasOwn(REPORT_KINDS, q.kind)) return null;
+  const m = txt(q.m, 200), k = q.kind;
+  if ((k === "add") === (q.n != null) && k !== "etc") return null;       // 빠진 가게는 원래 상호가 없고, 나머지는 있어야 한다
+  if ((k === "etc" && !m) || (k === "floor" && q.f == null) || ((k === "add" || k === "renamed") && !txt(q.nn, 40))) return null;
+  const r = cleanRec({ st: REPORT_KINDS[k] || "open", a: q.a, bid: q.bid, n: q.n ?? undefined, c: q.c, nn: k === "add" || k === "renamed" ? q.nn : k === "etc" && q.n == null ? "-" : undefined,
+    f: k === "floor" || k === "add" ? q.f : undefined, ho: k === "floor" || k === "add" ? q.ho : undefined, g: k === "add" ? q.g : undefined });
+  if (!r || !r.a || !r.bid) return null;
+  if (k === "etc") delete r.nn;
+  return { kind: k, rec: r, ...(m ? { m } : {}) };
+}
+
 export class Field {
-  constructor(state) { this.state = state; this.hits = new Map(); this.pub = null; }
+  constructor(state) { this.rip = new Map(); this.state = state; this.hits = new Map(); this.pub = null; }
   // 기록마다 키 하나(rec:<id>) — 한 값에 다 담으면 값 크기 한도(약 2MB)에 먼저 걸린다(보안 검토 2026-12-08). 같은 업장 기록도 지우지 않고 쌓아 이력으로 보인다
   async recs() { return [...(await this.state.storage.list({ prefix: "rec:" })).values()]; }
+  /** 쌓인 제보. 90일이 지난 것은 볼 때 지운다 */
+  async reports(now) {
+    const all = [...(await this.state.storage.list({ prefix: "rep:" })).values()], old = all.filter((x) => now - x.at > REP.keepMs);
+    for (const x of old) await this.state.storage.delete("rep:" + x.id);
+    return all.filter((x) => !old.includes(x));
+  }
   /** 로그인한 메일 → 관리자 번호(1, 2, …). 메일은 이 저장소 안에만 두고 기록·공개 목록에는 번호만 쓴다 */
   async adminNo(email) {
     const k = "admin:" + String(email).toLowerCase(), got = await this.state.storage.get(k);
@@ -338,6 +397,46 @@ export class Field {
           .sort((p, q) => (p.a + "|" + (p.n || p.nn)).localeCompare(q.a + "|" + (q.n || q.nn)));
       }
       const r = json({ items: this.pub }); r.headers.set("cache-control", "public, max-age=30"); return r;
+    }
+    if (route === "/api/report") {
+      const now = Date.now(), ip = ipKey(req.headers.get("x-ip") || ""), day = stamp(now).slice(0, 10);
+      let h = this.rip.get(ip);                                          // [창 시작, 창 안의 수, 날짜, 그날의 수]
+      if (!h) { if (this.rip.size >= 5000) this.rip.delete(this.rip.keys().next().value); this.rip.set(ip, (h = [now, 0, day, 0])); }
+      if (now - h[0] >= REP.ip[1] * 1000) { h[0] = now; h[1] = 0; }
+      if (h[2] !== day) { h[2] = day; h[3] = 0; }
+      if (++h[1] > REP.ip[0] || ++h[3] > REP.ipDay) return json({ error: "too many requests" }, 429);
+      const c = (await this.state.storage.get("repDay")) || {}, n = c.day === day ? c.n : 0;
+      if (n >= REP.day) return json({ error: "too many requests" }, 429);   // 쌓인 제보를 읽기 전에 먼저 막는다
+      let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
+      const p = cleanReport(q);
+      if (!p) return json({ error: "bad report" }, 400);
+      const list = await this.reports(now), same = JSON.stringify([p.kind, p.rec, p.m]);
+      if (list.some((x) => JSON.stringify([x.kind, x.rec, x.m]) === same)) return json({ ok: true });   // 같은 제보가 이미 쌓여 있으면 하나로
+      if (list.length >= REP.max) return json({ error: "too many requests" }, 429);
+      const id = crypto.randomUUID();
+      await this.state.storage.put({ ["rep:" + id]: { ...p, id, at: now, d: day }, repDay: { day, n: n + 1 } });
+      return json({ ok: true });
+    }
+    if (route === "/api/field/reports" && req.method === "GET") return json({ items: (await this.reports(Date.now())).sort((p, q) => q.at - p.at) });
+    if (route === "/api/field/report" && req.method === "POST") {        // 승인(ok)하면 제보를 현장 기록으로 옮기고, 아니면 버린다. 어느 쪽이든 제보 원문은 지운다
+      let q; try { q = JSON.parse(await req.text()); } catch { return json({ error: "bad json" }, 400); }
+      if (q?.all === true && q.ok === false) {                            // 모두 버리기: 장난 제보가 몰렸을 때 자리를 비운다
+        for (const x of await this.reports(Date.now())) await this.state.storage.delete("rep:" + x.id);
+        return json({ ok: true });
+      }
+      if (typeof q?.id !== "string" || !/^[0-9a-f-]{36}$/.test(q.id) || typeof q.ok !== "boolean") return json({ error: "bad id" }, 400);
+      const p = await this.state.storage.get("rep:" + q.id);
+      if (!p) return json({ error: "no such report" }, 404);
+      if (q.ok && p.kind !== "etc") {
+        const list = await this.recs(), now = Date.now();
+        if (list.length >= MAX_RECS) return json({ error: "full" }, 507);
+        const r = applyReport(p, toPublic(list));
+        if (!r) return json({ error: "closed shop" }, 409);
+        Object.assign(r, { id: crypto.randomUUID(), at: now, d: stamp(now).slice(0, 10), by: await this.adminNo(req.headers.get("x-user")), rp: 1 });
+        await this.state.storage.put("rec:" + r.id, r); this.pub = null;
+      }
+      await this.state.storage.delete("rep:" + q.id);
+      return json({ ok: true });
     }
     if (route === "/api/field/me") return json({ ok: true, by: await this.adminNo(req.headers.get("x-user")) });
     if (route === "/api/field/records" && req.method === "GET") return json({ items: (await this.recs()).sort((p, q) => p.at - q.at) });
