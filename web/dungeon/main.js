@@ -671,8 +671,8 @@ function bindInput() {
   // 왜: 왼쪽을 누른 채 오른쪽 스킬을 쓰면 스킬이 안 나가고, 왼쪽을 떼도 공격이 눌린 채 남았다
   // 휠 단추·옆 단추는 키처럼 다룬다(키 바꾸기에서 고를 수 있다). 옆 단추를 눌러도 브라우저가 앞 쪽으로 돌아가지 않게 막는다
   const SIDE = { 1: 'Mouse2', 3: 'Mouse4', 4: 'Mouse5' }, BIT = { 0: 1, 2: 2 }, asKey = (t, e) => { e.preventDefault(); dispatchEvent(new KeyboardEvent(t, { code: SIDE[e.button], cancelable: true })); };
-  addEventListener('mousedown', (e) => { if (SIDE[e.button]) return asKey('keydown', e); if (e.isTrusted && BTN[e.button] && e.buttons !== BIT[e.button] && e.target === cv && !mapDrag) press(e); });
-  addEventListener('mouseup', (e) => { if (SIDE[e.button]) return asKey('keyup', e); if (BTN[e.button]) dropHeld(BTN[e.button]); });
+  addEventListener('mousedown', (e) => { if (SIDE[e.button]) return asKey('keydown', e); if (BTN[e.button]) downM.add(BTN[e.button]); if (e.isTrusted && BTN[e.button] && e.buttons !== BIT[e.button] && e.target === cv && !mapDrag) press(e); });
+  addEventListener('mouseup', (e) => { if (SIDE[e.button]) return asKey('keyup', e); if (BTN[e.button]) { downM.delete(BTN[e.button]); dropHeld(BTN[e.button]); } });
   addEventListener('auxclick', (e) => { if (SIDE[e.button]) e.preventDefault(); });
   addEventListener('pointermove', (e) => {   // 큰 지도 끌어서 옮겨 보기
     const d = mapDrag; if (!d) return; if (!view.bigMap || !e.buttons) { mapDrag = null; return; }
@@ -737,7 +737,7 @@ function bindInput() {
   });
   addEventListener('keyup', (e) => { keys.delete(norm(e.code)); const b = bindOf(e.code); if (b === 'names' && !opt.namesT) view.altShow = false; if (b && b.length === 1) dropHeld(b); });
   addEventListener('focus', () => setAway(true));
-  addEventListener('blur', () => { if (opt.away) setAway(false); keys.clear(); held.length = 0; view.altShow = false; if (fighting() && !menu.on && state.run.phase !== 'pick') togglePanel('esc'); });   // 다른 창으로 가면 싸움을 멈춘다
+  addEventListener('blur', () => { if (opt.away) setAway(false); keys.clear(); downM.clear(); held.length = 0; view.altShow = false; if (fighting() && !menu.on && state.run.phase !== 'pick') togglePanel('esc'); });   // 다른 창으로 가면 싸움을 멈춘다
   for (const b of document.querySelectorAll('.menus button')) b.addEventListener('click', () => togglePanel(b.dataset.panel));
   $('#flask0').addEventListener('click', () => (pendFlask = 0));
   $('#flask1').addEventListener('click', () => (pendFlask = 1));
@@ -780,6 +780,9 @@ function refuse(k) {
   replay($(`#skillBar .slot[data-i="${i}"]`), 'no'); if (poor) replay($('#manaOrb'), 'no');
 }
 const replay = (e, c) => { if (!e) return; e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
+// 카드를 고르는 동안에도 계속 누르고 있던 스킬 단추는 싸움이 이어지면 다시 누른 것으로 친다. 왜: 카드가 뜰 때 누름을 비우므로, 손을 떼지 않은 사람은 스킬이 멈춘 채였다
+const downM = new Set();   // 지금 눌려 있는 마우스 단추
+function reHold() { for (const k of [...downM, ...[...keys].map(bindOf)]) if (k !== 'LMB' && SLOT_KEYS.includes(k) && !held.includes(k)) held.push(k); }
 function dropHeld(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); }
 
 // ───────── 틱 결과(fx) → 알림·상호작용 글 ─────────
@@ -1127,7 +1130,7 @@ function early() {
   if (n - hold.at < h || (n - hold.last < 300 && n - hold.at < 1600)) { hold.last = n; return true; } return false;
 }
 $('#center').addEventListener('click', (e) => { if (e.isTrusted && early()) { e.stopPropagation(); e.preventDefault(); } }, true);
-function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (picking()) holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary, .on')) || focusList()[0]); return c; }
+function center(kind, ...kids) { const c = $('#center'); hold.at = performance.now(); hold.last = 0; c.classList.remove('held'); c.replaceChildren(...kids.filter((k) => k != null)); c.className = 'centerbox ' + kind; c.dataset.kind = kind; c.hidden = false; document.body.classList.add('boxed'); if (picking()) holdBanner(); if (GUARD[kind]) { c.style.setProperty('--hold', GUARD[kind] + 'ms'); c.classList.add('held'); } fitBox(c); pad.nav = 9e9; focusOn(focusList().find((e) => e.matches('.primary')) || focusList().find((e) => e.matches('.on')) || focusList()[0]); return c; }   // 기본 단추가 먼저다: 바로 입장에 갈래 단추가 생긴 뒤로 거기서 시작해, 열고 바로 A 를 눌러도 들어가지 않았다
 function closeCenter() { const c = $('#center'); c.hidden = true; c.dataset.kind = ''; document.body.classList.remove('boxed'); show.stop(); view.focusBox = false; }
 // 90초 폭주: 30초마다 시간이 멈추고 이 안에서만 키울 스킬을 고른다(RSH-03). 1·2·3 키, 누르기, 패드 ←→ 와 A
 // 그 단계에서 새로 붙는 것(SKL-16). 이미 끝 단계면 빈 글
@@ -1201,7 +1204,7 @@ function cardMove(d) { const L = [...document.querySelectorAll('#center .fam')];
 function takeCard(i) {
   if (state?.run?.phase !== 'pick' || !state.run.cards[i] || taken) return; taken = true;
   const box = $('#center'), L = [...box.querySelectorAll('.fam')]; L.forEach((e, k) => e.classList.add(k === i ? 'take' : 'drop')); L[i].classList.add('on'); box.classList.add('done'); SFX.pick(); rumble(0.3, 0.8, 160);
-  setTimeout(() => { if (state?.run?.phase === 'pick') { closeCenter(); act({ t: 'grow', i }); } }, 430);
+  setTimeout(() => { if (state?.run?.phase === 'pick') { closeCenter(); act({ t: 'grow', i }); reHold(); } }, 430);
 }
 // 줍지 않은 장비가 있으면 F(패드 A)를 이어서 두 번 눌러야 나간다. 줍던 손이 한 번 더 눌러 나머지를 잃지 않게(RSH-05)
 let leaveT = 0;

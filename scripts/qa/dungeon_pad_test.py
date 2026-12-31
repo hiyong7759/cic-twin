@@ -121,7 +121,7 @@ with sync_playwright() as p:
     # 스킬을 끼우면 줄이 위로 옮겨 가는데, 커서도 그 스킬을 따라간다(다음 누름이 옆 스킬에 가지 않게)
     page.evaluate("(async () => { const m = await import('/dungeon/engine/game.js'), D = window.__dungeon; window.__sk = JSON.stringify([D.state.skills, D.state.equipped]); D.patch(s => { for (const id of Object.keys(m.emergeProgress(s, D.ctx)).slice(0, 4)) s.skills[id] = { level: 2, xp: 0, xpBy: {}, embodied: false, branch: null }; s.equipped = []; return s; }); })()"); frames(3)
     HOV = "document.elementFromPoint(...(() => { const b = document.querySelector('#padcur').style; return [parseFloat(b.left), parseFloat(b.top)]; })())?.closest('.skrow')?.dataset.skill"
-    press(13, done=f"!{L}.hidden"); frames(4); press(13); press(13); on1 = page.evaluate(HOV); press(0, done="window.__dungeon.state.equipped.length === 1"); frames(4); on2 = page.evaluate(HOV)
+    press(13, done=f"!{L}.hidden"); frames(4); [press(13) for _ in range(6) if page.evaluate(HOV) in (None, "기본 공격")]; on1 = page.evaluate(HOV); press(0, done="window.__dungeon.state.equipped.length === 1"); frames(4); on2 = page.evaluate(HOV)
     check("스킬을 끼우면 커서가 그 스킬을 따라감", bool(on1) and on1 == on2 and page.evaluate("window.__dungeon.state.equipped[0]") == on1, ) or print("   (본 것)", on1, on2)
     # X 를 누른 뒤 칸의 단추를 누르면 그 칸에 들어간다. B 는 그만두기(창은 그대로), 기본 공격 칸은 받지 않는다
     EQ = "window.__dungeon.state.equipped"; press(2); frames(3); say = page.evaluate("document.querySelector('#legend').textContent"); lit = page.evaluate("document.body.classList.contains('placing')"); press(1); frames(3); stay = page.evaluate(f"!{L}.hidden && !document.body.classList.contains('placing') && {EQ}[0]") == on1
