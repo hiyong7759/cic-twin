@@ -505,7 +505,8 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     }
   }
   // 떨어진 장비 이름표를 보일지(설정의 「떨어진 장비 이름표」). 재화·재료는 늘 보이고, 이름 보기 단추를 누르는 동안은 모두 보인다
-  lootShown(s, ctx, d) { const k = this.loot0 || 'all'; if (k === 'all' || d.kind !== 'item' || this.altShow) return true; const gr = d.item.grade || 0; if (k === 'magic') return gr >= 1; if (k === 'rare') return gr >= 2; const dl = gearDelta(s, ctx, d.item); return dl === null ? gr >= 1 : dl > 0.05; }
+  lootShown(s, ctx, d) { if (d.box) return !this.boxBusy;   // 상자에서 나온 것은 거르지 않는다. 상자가 터지기 전에는 감춘다
+    const k = this.loot0 || 'all'; if (k === 'all' || d.kind !== 'item' || this.altShow) return true; const gr = d.item.grade || 0; if (k === 'magic') return gr >= 1; if (k === 'rare') return gr >= 2; const dl = gearDelta(s, ctx, d.item); return dl === null ? gr >= 1 : dl > 0.05; }
   // 큰 지도에서 화면 자리 → 도시 좌표. 지도 밖이면 null
   mapAt(px, py) { px /= this.ui; py /= this.ui; const b = this.bigMap && this.mapBox; if (!b || px < b.ox || py < b.oy || px > b.ox + b.W || py > b.oy + b.W) return null; const k = b.span / b.W; return [b.mid[0] + (px - b.ox - b.W / 2) * k, b.mid[1] - (py - b.oy - b.W / 2) * k]; }
   // 큰 지도 당겨 보기: 가리킨 곳이 그 자리에 있게 두고 1~6배

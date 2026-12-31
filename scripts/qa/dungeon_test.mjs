@@ -10,7 +10,7 @@ import { penPoints } from '../../web/dungeon/engine/pen.js';
 import { isBoss, bossOf, bossEdge, lightBoss, nextBoss, BOSS_ROOM } from '../../web/dungeon/engine/boss.js';
 import { SETS } from '../../web/dungeon/engine/bossmoves.js';
 import { distMap } from '../../web/dungeon/engine/core.js';
-import { jobWay } from '../../web/dungeon/engine/game.js';
+import { jobWay, bagCount } from '../../web/dungeon/engine/game.js';
 import { stageOf, echoes, finEvery, STAGES } from '../../web/dungeon/engine/stage.js';
 
 const root = new URL('../../', import.meta.url);
@@ -653,7 +653,7 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
     for (let i = 0; i < 400 && r.run.phase !== 'loot'; i++) { const m = bossOf(r); r = advance(r, [{ x: 0, y: 0, ax: m?.x || 0, ay: m?.y || 0, auto: true, cast: '기본 공격' }], ctx); }
     ok(r.run.phase === 'loot' && !r.cb.mobs.length && !r.run.opened, '체력을 다 깎고 곁에 서면 봉인되고 상자가 남음');
     r = structuredClone(r); [r.runner.x, r.runner.y] = [BOSS_ROOM.box[0], BOSS_ROOM.box[1] - 1.5]; const w = step(r, { t: 'box' }, ctx), rw = w.run.reward;
-    ok(w.zones.z0.purify === Math.min(100, 60 + coef['cty.purify_per_boss']) && w.credit > r.credit && rw.first && w.chips.length === r.chips.length + 1 + (rw.item?.kind === 'chip' ? 1 : 0) && w.chips.some((c) => c.attr === '전기'), `상자: 정화도 ${w.zones.z0.purify}%, 크롬, 첫 봉인 전기 칩`);
+    ok(w.zones.z0.purify === Math.min(100, 60 + coef['cty.purify_per_boss']) && w.credit > r.credit && rw.first && w.chips.length === r.chips.length + 1 && w.chips.some((c) => c.attr === '전기'), `상자: 정화도 ${w.zones.z0.purify}%, 크롬, 첫 봉인 전기 칩`);
     ok(nextBoss(w) === 'furnace' && doors(w).length === 1 && doors(w)[0].boss === 'furnace' && doors(w)[0].b !== p.b, '이기면 문이 다른 건물로 옮기고 과열 용광로 차례');
     ok(w.bossWins.dragon.n === 1 && w.bossWins.dragon.best[1] > 0, `가장 빨리 이긴 시간이 남음(${w.bossWins.dragon.best[1]}초)`);
     const twice = step(w, { t: 'box' }, ctx); ok(twice.credit === w.credit, '상자는 한 번만 열림');
@@ -695,5 +695,10 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   const S = spotsOf(ctx), per = Object.values(S).map((L) => new Set(L.map((q) => q.b)).size), all = Object.values(S).flat(); ok(all.every((q) => ctx.city.buildings[q.b].area >= coef['rsh.area_m2']) && per.length === 5 && Math.max(...per) - Math.min(...per) <= 1, `문은 방이 들어갈 큰 건물에만 달리고 등급마다 고르게 나뉨(${per.join('·')}채)`);
   { const s = structuredClone(begin(3)), small = ctx.city.spots.find((q) => ctx.city.buildings[q[4]].area < 200); Object.assign(s.places.find((p) => p.kind === 'rush'), { b: small[4], x: small[0], y: small[1] }); const u = upgradeSave(s, ctx); ok(u.places.every((p) => all.some((q) => q.b === p.b)) && u.places.filter((p) => p.kind === 'rush').length === 5 * coef['rsh.doors'], '작은 건물에 켜져 있던 옛 저장의 문은 큰 건물로 옮겨 켜짐'); }
   { const s = structuredClone(begin(3)), J = coef.tables.jobs.filter((j) => j['종류'] === '기본'), j = J[2], acts = j['주 행동'].split('·'); s.grow = { ...(s.grow || {}), [acts[0]]: coef['skl.grow_unit'][acts[0]] * 1.5 }; const w = jobWay(s, ctx), me = w.list.find((q) => q.id === j['임시 직업']); ok(w.list.length === J.length && me.v > 0 && w.list[0].v >= me.v && w.list.every((q) => q.v >= 0 && q.v <= 1 && q.ups.length), `한 행동만큼 가는 길이 차고 가장 앞선 길이 먼저 나옴(${w.list[0].id} ${(w.list[0].v * 100).toFixed(0)}%)`); }
+}
+{ // 상자 장비 골라 받기(RSH-05)와 가방 한도·버리기(GER-14)
+  const open = (n) => { let s = structuredClone(step(begin(7), { t: 'quick', tier: 1 }, ctx)); s.run.phase = 'loot'; s.cb.mobs = []; s.pity.drop = 99; [s.runner.x, s.runner.y] = [RUSH_ROOM.box[0], RUSH_ROOM.box[1] - 1.5]; s.chips = []; s.gear.bag = Array.from({ length: n }, (_, i) => ({ id: 'z' + i, slot: 'skin', grade: 0, up: 0, chips: [], lock: i === 0 })); return step(s, { t: 'box' }, ctx); };
+  const s = open(0), d = s.ground.find((q) => q.box), got = step(s, { t: 'pick', id: d.id }, ctx), left = step(s, { t: 'leave' }, ctx), M = coef['ger.bag_max']; ok(s.run.reward.item && bagCount(s) === 0 && bagCount(got) === 1 && bagCount(left) === 0 && !left.ground.some((q) => q.box), '상자 장비는 저절로 들어오지 않고, 넣으면 들어오고 두고 나가면 없음');
+  const f = open(M), fd = f.ground.find((q) => q.box), no = step(f, { t: 'pick', id: fd.id }, ctx), cut = step(no, { t: 'toss', ids: ['z0', 'z1', 'z2', f.gear.arm.id] }, ctx), yes = step(cut, { t: 'pick', id: fd.id }, ctx); ok(bagCount(no) === M && no.ground.some((q) => q.id === fd.id) && bagCount(cut) === M - 2 && cut.gear.arm && cut.gear.bag.some((p) => p.id === 'z0') && bagCount(yes) === M - 1, `가방이 ${M}개로 차면 줍지 못하고 바닥에 남으며, 버리면 주울 수 있음. 잠근 것과 낀 것은 안 버려짐`);
 }
 if (fail) process.exit(1);
