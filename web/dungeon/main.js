@@ -3,7 +3,7 @@
 //   조작·화면 배치는 액션 RPG(PoE2) 방식(사용자 2026-12-16 "UI랑 플레이하는 느낌을 베끼라"), 글씨·색은 우리 것.
 //   규칙은 engine/(순수 함수)에만 있고, 여기는 입력을 틱 입력·행동으로 넘기고 결과를 보여 준다(DGE-01, DGE-07).
 //   지도 모드(web/main.js 등)의 상태·함수는 부르지 않는다(DG-04).
-import { bagCount, bagFull, sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
+import { bagCount, bagFull, sealTotal, worn, boxesOf, makeCtx, newGame, step, advance, mobsOf, planRift, atGate, upgradeSave, inSets, maxHp, maxMp, armAttr, skillDamage, skillCd, castSize, emergeProgress, upgradeCost, gearDelta, chipPow, xpNeed, npcSpots, GROW, growTier, growBalanced, growBonus, GRADE as JGRADE, jobGrade, jobMax, jobTitles, jobScore, jobConds, jobWay, jobStars, skillSlots, ultLeft } from './engine/game.js';
 import { isRush, atDoor, fitOf, chipFit, knownTrait, nearBox, rushLeft, rushEdge, grown, growStep as stepOf, RUSH_ROOM } from './engine/rush.js';
 import { isBoss, inRoom, roomOf, bossOf, bossEdge, nextBoss, BOSS_ROOM } from './engine/boss.js';
 import { Talk } from './talk.js';
@@ -52,6 +52,7 @@ setKeyboardNames((a) => KEY_NAME[a] ?? (bind[a] ? codeLabel(bind[a]) : KB_FIXED[
 let rebindPad = null;   // 바꾸는 중인 패드 동작
 let rebinding = null;   // 바꾸는 중인 동작(다음 키 누름을 받음)
 const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('ko-KR');   // 오래 하면 여섯 자리가 된다: 세 자리마다 쉼표를 찍어 한눈에 읽게
+const fmt2 = (n) => String(Math.round(n * 100) / 100);
 const whole = (n) => fmt(Math.floor(n));
 // 그림 칸(icons.js): 스킬 그림은 이름으로, 기본 공격은 지금 낀 팔 부품 계열로 고른다. 그림이 없는 이름이면 첫 글자
 const pic = (html, cls = 'ic') => { const s = el('span', { class: cls }); s.innerHTML = html; return s; };   // 넣는 글은 icons.js 의 고정 그림뿐
@@ -964,7 +965,7 @@ function renderHud(force) {
   $('#vig').classList.toggle('low', state.mode === 'rift' && R.hp > 0 && R.hp / mh < 0.3);   // 안전한 도시에서는 다그치지 않는다
   $('#lifeNum').textContent = `${Math.min(Math.round(mh), Math.max(0, Math.ceil(R.hp)))} / ${Math.round(mh)}`;   // 소수점 때문에 「136/135」가 되지 않게
   $('#manaFill').style.height = Math.max(0, (R.mp ?? mm) / mm * 100) + '%';
-  $('#manaNum').textContent = `${Math.floor(R.mp ?? mm)} / ${mm}`;
+  $('#manaNum').textContent = `${Math.floor(R.mp ?? mm)} / ${Math.round(mm)}`;
   for (const k of [0, 1]) {
     const f = $('#flask' + k), v = (R.flasks?.[k] ?? C['cbt.flask_max']) / C['cbt.flask_max'];
     f.querySelector('i').style.height = v * 50 + 'px';
@@ -1621,7 +1622,7 @@ function mergeSets() {   // 셋이 모여 합칠 수 있는 묶음들(끼운 칩
   for (const c of state.chips) if (!used.has(c.id) && c.grade < top && !c.lock && !inSets(state, c.id)) { const k = 'c|' + c.attr + '|' + c.grade; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
   return [...groups.values()].filter((g) => g.length >= N);
 }
-const betterSet = () => ['arm', 'skin'].map((k) => state.gear.bag.filter((p) => p.slot === k && (k !== 'arm' || p.family === state.gear.arm?.family) && (gearDelta(state, ctx, p) ?? (state.gear[k] ? 0 : 1)) > 0.05).sort((a, b) => (gearDelta(state, ctx, b) || 0) - (gearDelta(state, ctx, a) || 0))[0]).filter(Boolean);
+const betterSet = () => ['arm', 'skin', 'nerve'].map((k) => state.gear.bag.filter((p) => p.slot === k && (k !== 'arm' || p.family === state.gear.arm?.family) && (gearDelta(state, ctx, p) ?? (state.gear[k] ? 0 : 1)) > 0.05).sort((a, b) => (gearDelta(state, ctx, b) || 0) - (gearDelta(state, ctx, a) || 0))[0]).filter(Boolean);
 // 끼우기·강화·합성·칩 꽂기의 되먹임: 그 물건이 잠깐 빛나고, 무엇이 얼마나 달라졌는지 말한다
 // 왜: 눌러도 조용히 자리만 바뀌어, 끼워졌는지와 나아졌는지를 설명 창을 다시 열어 봐야 알았다
 const glow = { ids: [], t: -1e9 }, lit = (...ids) => { glow.ids = ids; glow.t = performance.now(); };
@@ -1690,10 +1691,10 @@ function endDrag(e) {
   else if (d.sock) off();   // 꽂은 칩을 밖으로 끌어내면 빠진다
   renderPanels();
 }
-// 부품 하나가 주는 수: 팔은 강도, 피부·골격은 최대 체력. 신경과 칩은 수로 보일 것이 없다
+// 부품 하나가 주는 수: 팔은 강도, 피부·골격은 최대 체력, 신경은 최대 마나, 칩은 세기(GER-13)
 function partValue(p) {
-  const C = ctx.C, k = { arm: '팔', skin: '피부·골격' }[p.slot]; if (!k) return null;
-  const v = C['ger.base_power'][k] * C['ger.grades'][p.grade || 0] * (1 + C['ger.upgrade_step'] * p.up); return p.slot === 'arm' ? ['강도', v] : ['최대 체력', v * C['ger.armor_hp']];
+  const C = ctx.C, k = { arm: '팔', skin: '피부·골격', nerve: '신경' }[p.slot]; if (!k) return ['칩 세기 %', chipPow(ctx, p) * 100];
+  const v = C['ger.base_power'][k] * C['ger.grades'][p.grade || 0] * (1 + C['ger.upgrade_step'] * p.up); return p.slot === 'arm' ? ['강도', v] : p.slot === 'nerve' ? ['최대 마나', v * C['ger.nerve_mana']] : ['최대 체력', v * C['ger.armor_hp']];
 }
 // 강화 줄: 얼마가 들고 가진 것으로 되는지, 어떻게 하는지. 잠그기도 같은 줄에 알린다
 function upRows(it) {
@@ -1708,20 +1709,20 @@ function itemTip(it, kind, fitted) {
   const C = ctx.C, g = it.grade || 0;
   if (kind === 'chip') {
     const where = ['arm', 'skin', 'nerve'].find((k) => state.gear[k]?.chips.includes(it.id));
-    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up}`], 'sep', ['d', '팔: 스킬이 이 속성으로 나감'], ...chipVs(it.attr), ['d', `피부·골격: 이 속성에 덜 아프다(받는 피해 ${Math.round(C['ger.chip_block'] * 100)}%)`], ['d', '신경: 이 속성 효과를 키움'], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', fitted ? `${dev.pad ? '{ok}' : '누르면'} 빼서 가방에 넣기` : dev.pad ? '{ok} 집기 → 꽂을 부품에서 {ok}' : '눌러 집거나 끌어서 부품에 꽂기']].filter((r) => r && r[1] !== '') };
+    return { head: [`${it.attr} 칩`, `속성 칩 · ${GRADE[g] || '등급 ' + (g + 1)}`], cls: 'r-' + g, rows: [['v', `강화 +${it.up} · 세기 ${Math.round(chipPow(ctx, it) * 100)}%`], 'sep', ['d', `팔: 스킬이 이 속성으로 나감${chipPow(ctx, it) > 1 ? `, 피해 ×${fmt2(chipPow(ctx, it))}` : ''}`], ...chipVs(it.attr), ['d', `피부·골격: 이 속성에 덜 아프다(받는 피해 ${Math.round(C['ger.chip_block'] / chipPow(ctx, it) * 100)}%)`], ['d', `신경: 이 속성 효과를 키움(×${fmt2(C['ger.chip_boost'] * chipPow(ctx, it))})`], where ? ['v', `${PART_NAME[where]}에 꽂힘`] : null, 'sep', ...upRows(it), ['d', fitted ? `${dev.pad ? '{ok}' : '누르면'} 빼서 가방에 넣기` : dev.pad ? '{ok} 집기 → 꽂을 부품에서 {ok}' : '눌러 집거나 끌어서 부품에 꽂기']].filter((r) => r && r[1] !== '') };
   }
   const power = (q) => q ? C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up) : 0;
   const pw = power(it);
   const rows = [['v', `강화 +${it.up}`]];
   if (it.slot === 'arm') rows.push(['v', `강도 ${fmt(pw)}`], ['d', FAM_NOTE[it.family]], ['d', famStats(it.family).map(([k, v]) => `${k} ${v}`).join(' · ')]);
   else if (it.slot === 'skin') rows.push(['v', `최대 체력 +${fmt(pw * C['ger.armor_hp'])}`]);
-  else rows.push(['d', '칩을 꽂으면 그 속성을 키운다']);
+  else rows.push(['v', `최대 마나 +${fmt(pw * C['ger.nerve_mana'])}`], ['v', `초마다 마나 +${fmt(pw * C['ger.nerve_regen'])}`], ['d', '칩을 꽂으면 그 속성을 키운다']);
   rows.push('sep', ['d', `칩 칸 ${it.chips?.length || 0} / ${C['ger.chip_slots']}`]);
   // 지금 낀 부품과 견주기(장르 관례: 가방 물건 설명에 오르내림 표시)
   const cur = state.gear[it.slot];
-  if (!fitted && cur && it.slot !== 'nerve') {
-    const d = (pw - power(cur)) * (it.slot === 'skin' ? C['ger.armor_hp'] : 1);
-    rows.push('sep', [d > 0.05 ? 'up' : d < -0.05 ? 'w' : 'd', d > 0.05 ? `▲ 지금 낀 것보다 ${it.slot === 'skin' ? '체력' : '강도'} +${fmt(d)}` : d < -0.05 ? `▼ 지금 낀 것보다 ${it.slot === 'skin' ? '체력' : '강도'} ${fmt(d)}` : '지금 낀 것과 같음']);
+  if (!fitted && cur) {
+    const d = (pw - power(cur)) * ({ skin: C['ger.armor_hp'], nerve: C['ger.nerve_mana'] }[it.slot] || 1), what = { skin: '체력', nerve: '마나' }[it.slot] || '강도';
+    rows.push('sep', [d > 0.05 ? 'up' : d < -0.05 ? 'w' : 'd', d > 0.05 ? `▲ 지금 낀 것보다 ${what} +${fmt(d)}` : d < -0.05 ? `▼ 지금 낀 것보다 ${what} ${fmt(d)}` : '지금 낀 것과 같음']);
     if (it.slot === 'arm' && cur.family !== it.family) rows.push(['d', `계열이 바뀜: ${cur.family} → ${it.family}`]);
   }
   rows.push('sep', ...upRows(it)); if (!fitted) rows.push(['d', dev.pad ? '{ok} 끼우기' : '누르거나 끌어서 끼우기']);
@@ -1736,7 +1737,7 @@ const GROW_UNIT = { 걷기: 'm', 때리기: '피해', 버티기: '피해', 피�
 function growReward(k, b) {
   const pc = (x) => Math.round(x * 1000) / 10;
   return { 걷기: `이동 속도 +${pc(b)}%`, 때리기: `기본 공격 피해 +${pc(b)}%`, 버티기: `최대 체력 +${pc(b)}%`, 피하기: `구르기 뒤 +${Math.round(b * 100) / 100}초 안 맞음`,
-    봉인: `봉인할 때 물약 +${pc(b)}%`, 조사: `조각 하나 더 ${pc(Math.min(1, b))}%`, 따돌리기: `알아채는 거리 −${pc(Math.min(0.5, b))}%`, 휴식: `체력 물약 +${pc(b)}%` }[k];
+    봉인: `봉인할 때 물약 +${pc(b)}%`, 조사: `조각 하나 더 ${pc(Math.min(1, b))}%`, 따돌리기: `헛친 몹이 지친 시간 +${pc(b)}%`, 휴식: `체력 물약 +${pc(b)}%` }[k];
 }
 function growPanel() {
   const C = ctx.C, tiers = GROW.map((k) => growTier(state, ctx, k)), mx = Math.max(1, ...tiers), bal = growBalanced(state, ctx);
@@ -1762,7 +1763,7 @@ function growPanel() {
 }
 // 직업 지도(SKL-14): 직업 15개의 조건·진행·등급별로 생기는 것을 처음부터 다 보이게, 러너 격(칭호) 표
 // 존재 이유: 어떤 길로 가면 어떤 직업이 되는지를 플레이어가 먼저 알고 향하게 한다. 바뀌는 정보: state.jobs·jobVar·rank
-const ABIL = { 피해: '스킬 피해', 조각: '조사에서 지식 조각이 하나 더 나올 확률', 이동: '이동 속도', 알아챔: '몹이 알아채는 거리 줄이기', 사거리: '스킬 사거리', 체력: '최대 체력' };
+const ABIL = { 피해: '스킬 피해', 조각: '조사에서 지식 조각이 하나 더 나올 확률', 이동: '이동 속도', 알아챔: '헛친 몹이 지쳐 있는 시간', 사거리: '스킬 사거리', 체력: '최대 체력' };
 const pcs = (x) => Math.round(x * 1000) / 10;
 let jobSel = '레인메이커';
 // 변형을 고를 수 있는데 아직 안 고른 기본 직업(왜: Ⅲ등급이 될 때 알림 한 번뿐이라, 놓치면 고를 수 있다는 것을 모른 채 지냈다)

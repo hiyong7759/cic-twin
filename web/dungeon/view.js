@@ -13,7 +13,7 @@ import { SIDE, setFoe } from './rim.js';
 import { holoize, holoTime } from './holo.js';
 import { grower } from './grow.js';
 import { sparks, wounder, runnerWound } from './wound.js';
-import { boxesOf, npcSpots, maxHp, gearDelta, mobsOf, planRift, twiceBoss } from './engine/game.js';
+import { boxesOf, npcSpots, maxHp, maxMp, gearDelta, mobsOf, planRift, twiceBoss } from './engine/game.js';
 import { isRush, rushPlan, rushEdge, fitOf, fitRatio, RUSH_ROOM } from './engine/rush.js';
 import { isBoss, inRoom as inHall, roomOf, bossPlan, bossEdge, BOSS_ROOM } from './engine/boss.js';
 import { aimRays } from './engine/moves.js';
@@ -563,7 +563,7 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
     }
     { // 러너 머리 위 작은 체력·마나 막대(장르 관례: 싸우는 중 눈을 구슬로 옮기지 않아도 되게)
       const R = s.runner, [sx, sy, ok] = this.at(rx, ry, 2.15);
-      const mh = maxHp(s, ctx), mm = ctx.C['cbt.mana_max'];
+      const mh = maxHp(s, ctx), mm = maxMp(s, ctx);
       if (ok && R && (inRift || R.hp < mh || (R.mp ?? mm) < mm)) { const w = 46;   // 안전지대에서 다 차 있으면 그리지 않는다
         g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 8);
         g.fillStyle = '#d81e46'; g.fillRect(sx - w / 2, sy, w * Math.max(0, Math.min(1, R.hp / mh)), 3.5);
