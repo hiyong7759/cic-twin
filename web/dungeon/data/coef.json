@@ -489,7 +489,7 @@
   53,
   81
  ],
- "rsh.surge_calm": 4.0,
+ "rsh.surge_calm": 2.5,
  "rsh.surge_hp": 0.6,
  "rsh.surge_n": [
   2,
@@ -508,7 +508,7 @@
   "흔들 m": 2.4
  },
  "rsh.test_open": 1.0,
- "rsh.thin": 2.0,
+ "rsh.thin": 3.0,
  "rsh.time_s": 90.0,
  "rsh.trail_m": 3.0,
  "skl.act_unit": {

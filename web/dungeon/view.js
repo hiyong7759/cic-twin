@@ -589,6 +589,8 @@ void main() { float k = vC.x, a = 0.0; vec3 c = core; float last = smoothstep(0.
       if (!this.lootShown(s, ctx, d)) { g.globalAlpha = 0.35; g.fillStyle = groundColor(d); g.beginPath(); g.ellipse(sx, sy, 5, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1; continue; }   // 거른 것은 이름 없이 작은 점만
       const reach = dist <= pickR, hov = this.hoverG === d.id, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 250 + d.x), c = groundColor(d);
       const big = d.kind === 'item', dl = big ? gearDelta(s, ctx, d.item) : null, want = dl === null ? 1 : dl > 0.05 ? 2 : dl < -0.05 ? 0 : 1;
+      // 싸우는 동안 지금 쓸모가 크지 않은 것은 닿을 때까지 이름 대신 점만 둔다(왜: 판이 끝날 때까지 쌓인 이름표가 몹과 예고 사이를 메웠다). 희귀와 지금보다 나은 것은 그대로, 몹이 없거나 버티기가 끝나면 모두 이름이 뜬다
+      if (live.length && inRift && s.run?.phase === 'fight' && !reach && !hov && !this.altShow && want !== 2 && !(big && d.item.grade >= 2)) { g.globalAlpha = 0.75; g.fillStyle = c; g.beginPath(); g.ellipse(sx, sy, 7, 3.5, 0, 0, 7); g.fill(); g.globalAlpha = 1; continue; }
       const text = (big ? `${GRADE_KO[d.item.grade] || ''} ` : '') + groundText(d) + (want === 2 ? ' ▲' : want === 0 ? ' ▼' : '');
       if (big && d.item.grade >= 1) {                         // 좋은 장비: 땅에서 솟는 빛기둥(장르 관례 — 멀리서도 보이게)
         const gr = g.createLinearGradient(0, sy - 120, 0, sy); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, c);
