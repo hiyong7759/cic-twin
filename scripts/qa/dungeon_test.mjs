@@ -1,7 +1,7 @@
 // 던전 규칙부 검사 — 같은 seed·같은 입력이면 같은 결과(DGE-01), 받은 state 를 바꾸지 않음, 규칙부에 시계·난수·삼각함수 없음(DGE-09).
 // 존재 이유: 규칙부를 고칠 때 리플레이가 깨지거나 화면 쪽 값이 규칙에 새어 드는 것을 바로 잡는다.
 import fs from 'node:fs';
-import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, hurtRunner, ultLeft, reachable, npcSpots, hitFx, skillCd } from '../../web/dungeon/engine/game.js';
+import { makeCtx, newGame, makeMob, step, advance, planRift, landOf, mobsOf, upgradeSave, maxHp, maxMp, growTier, growBalanced, growBonus, GROW, jobGrade, jobScore, jobStat, jobConds, jobStars, skillSlots, sealTotal, skillDamage, hurtRunner, ultLeft, reachable, npcSpots, hitFx, skillCd } from '../../web/dungeon/engine/game.js';
 import { TRAIT_ATTR, TRAIT_RESIST, PEN_TREE } from '../../web/dungeon/engine/data.js';
 import { isRush, doorFront, atDoor, spotsOf, fitOf, fitRatio, chipFit, rushPlan, rushEdge, rushLeft, growMod, RUSH_ROOM } from '../../web/dungeon/engine/rush.js';
 import { MOVES, movesOpen } from '../../web/dungeon/engine/moves.js';
@@ -700,5 +700,13 @@ const lootOf = (s) => s.ground.filter((d) => d.where === 'rift');
   const open = (n) => { let s = structuredClone(step(begin(7), { t: 'quick', tier: 1 }, ctx)); s.run.phase = 'loot'; s.cb.mobs = []; s.pity.drop = 99; [s.runner.x, s.runner.y] = [RUSH_ROOM.box[0], RUSH_ROOM.box[1] - 1.5]; s.chips = []; s.gear.bag = Array.from({ length: n }, (_, i) => ({ id: 'z' + i, slot: 'skin', grade: 0, up: 0, chips: [], lock: i === 0 })); return step(s, { t: 'box' }, ctx); };
   const s = open(0), d = s.ground.find((q) => q.box), got = step(s, { t: 'pick', id: d.id }, ctx), left = step(s, { t: 'leave' }, ctx), M = coef['ger.bag_max']; ok(s.run.reward.item && bagCount(s) === 0 && bagCount(got) === 1 && bagCount(left) === 0 && !left.ground.some((q) => q.box), '상자 장비는 저절로 들어오지 않고, 넣으면 들어오고 두고 나가면 없음');
   const f = open(M), fd = f.ground.find((q) => q.box), no = step(f, { t: 'pick', id: fd.id }, ctx), cut = step(no, { t: 'toss', ids: ['z0', 'z1', 'z2', f.gear.arm.id] }, ctx), yes = step(cut, { t: 'pick', id: fd.id }, ctx); ok(bagCount(no) === M && no.ground.some((q) => q.id === fd.id) && bagCount(cut) === M - 2 && cut.gear.arm && cut.gear.bag.some((p) => p.id === 'z0') && bagCount(yes) === M - 1 && bagCount(step(cut, { t: 'untoss' }, ctx)) === M && step(cut, { t: 'untoss' }, ctx).tossed === null && step(cut, { t: 'lockAll', ids: ['z3', 'z4'], on: true }, ctx).gear.bag.filter((p) => p.lock).length === 3, `가방이 ${M}개로 차면 줍지 못하고 바닥에 남으며, 버리면 주울 수 있음. 잠근 것과 낀 것은 안 버려지고, 버린 것은 되찾음`);
+}
+{ // 장비가 하는 일이 모두 있는지(GER-01·GER-13)와 따돌리기(SKL-15): 강화해도 달라지지 않거나 아무리 해도 자라지 않는 것이 없게
+  const s = structuredClone(begin(3)), put = (slot, up, chipUp) => { const q = structuredClone(s); q.chips = [{ id: 'cx', attr: '열', grade: 1, up: chipUp }]; q.gear[slot].up = up; q.gear[slot].chips = ['cx']; return q; }, burn = (q) => { q = structuredClone(step(q, { t: 'quick', tier: 1 }, ctx)); const h = q.runner.hp; hurtRunner(q, ctx, 20, '열', '검사'); return h - q.runner.hp; };
+  ok(maxMp(s, ctx) === 60 && maxMp(put('nerve', 5, 0), ctx) > 60, `신경을 강화하면 마나가 늚(${maxMp(s, ctx)} → ${maxMp(put('nerve', 5, 0), ctx)})`);
+  ok(skillDamage(put('arm', 0, 5), ctx, '기본 공격') > skillDamage(put('arm', 0, 0), ctx, '기본 공격') && burn(put('skin', 0, 5)) < burn(put('skin', 0, 0)), '칩을 강화하면 팔에서는 더 세고 피부에서는 덜 아픔');
+  ok(fitRatio(put('arm', 0, 5), ctx, 3) > fitRatio(put('arm', 0, 0), ctx, 3), '문 이름표도 칩의 세기를 셈함');
+  const chase = (hit, tier) => { const q = structuredClone(step(begin(5), { t: 'quick', tier: 1 }, ctx)); q.grow ||= {}; q.grow['따돌리기'] = tier * coef['skl.grow_unit']['따돌리기']; const m = makeMob(q, ctx, '추격', 1, null, hit ? 1 : 9, 0, {}); Object.assign(m, { mode: 'dash', act: '되돌아 덮치기', step: 1, timer: 0.1, dx: hit ? -1 : 1, dy: 0, hitOnce: false, since: q.t, hp: 1e6, max: 1e6 }); q.cb.mobs = [m]; q.runner.x = q.runner.y = 0; q.runner.safe = 0; const z = advance(q, [{ x: 0, y: 0, ax: 1, ay: 0 }], ctx); return [(z.grow['따돌리기'] || 0) - q.grow['따돌리기'], z.cb.mobs[0].timer, z.cb.mobs[0].mode]; };
+  const [miss, t0, mode] = chase(false, 0), [hit] = chase(true, 0), [, t5] = chase(false, 5); ok(miss === 1 && hit === 0 && mode === 'tired' && t5 > t0, `덤빈 추격이 헛치고 지치면 따돌린 것으로 세고(맞으면 안 셈), 자란 만큼 더 오래 지침(${t0} → ${t5} 틱)`);
 }
 if (fail) process.exit(1);
