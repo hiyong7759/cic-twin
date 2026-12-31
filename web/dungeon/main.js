@@ -365,7 +365,7 @@ function tryPick(d) {
 // F·패드 A: 겨눈 것이 닿으면 그것, 아니면 닿는 것 중 가장 가까운 것. 주울 것이 없으면 앞의 사람·입구에 말 걸기·들어가기·나가기
 function pickKey() {
   if (!state?.runner || state.run?.dead || state.run?.phase === 'pick') return;
-  if (boxOpen() && $('#center').dataset.kind === 'clear') { if (early() || show.skip()) return; if (clearBox.at?.() && !bagFull(state, ctx)) return clearBox.take(); if (!rushOut() || leftOver().length) return closeCenter(); }   // 상자를 열던 F 연타가 보상을 보기 전에 도시로 나가 버리지 않게(early). 다 본 뒤에는 한 번에 나가고, 남은 것이 있으면 창만 닫는다
+  if (boxOpen() && $('#center').dataset.kind === 'clear') { if (early() || show.skip()) return; if (leftOver().length && !bagFull(state, ctx)) return clearBox.take(); if (!rushOut() || leftOver().length) return closeCenter(); }   // 상자를 열던 F 연타가 보상을 보기 전에 도시로 나가 버리지 않게(early). 다 본 뒤에는 한 번에 나가고, 남은 것이 있으면 창만 닫는다
   if (inRoom(state) && state.run.phase === 'fight' && state.run.rage >= 100) { pendBurst = true; return; }   // 가득 찬 과부하가 줍기보다 먼저다(EDG-02)
   const R = state.runner, aimed = groundItemAt(true);
   if (aimed && Math.hypot(aimed.x - R.x, aimed.y - R.y) <= ctx.C['fld.pick_r']) return tryPick(aimed);
@@ -680,7 +680,7 @@ function bindInput() {
     const d = mapDrag; mapDrag = null; if (!d || d.on || !view.bigMap || state?.mode !== 'field' || BTN[e.button] !== d.k) return;
     const r = d.k === 'LMB' && view.riftOnMap(d.x, d.y); if (r) travel(r.id); else markAt(d.x, d.y);
   });
-  addEventListener('pointerup', (e) => { const k = BTN[e.button]; if (k) dropHeld(k); if (drag) endDrag(e); });
+  addEventListener('pointerup', (e) => { brush = null; const k = BTN[e.button]; if (k) dropHeld(k); if (drag) endDrag(e); });
   addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => { e.preventDefault(); if (view.bigMap && state?.mode === 'field') return view.mapZoom(view.mapZ * (e.deltaY > 0 ? 1 / 1.25 : 1.25), e.clientX, e.clientY); view.zoomT = Math.max(0.6, Math.min(1.5, view.zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); }, { passive: false });   // 휠: 카메라 가깝게·멀게
   addEventListener('keydown', (e) => {
@@ -854,6 +854,7 @@ function handleFx(fx) {
       case 'deny': SFX.no(); toast(f.why); break;
 case 'dead': SFX.dead(); rumble(1, 0.6, 600); deathBox(f.by); break;
       case 'clear': SFX.boom(); clearBox(f); break;
+      case 'untoss': SFX.pickup(); toast(`${f.n}개를 되찾았다 · 가방 ${bagCount(state)} / ${ctx.C['ger.bag_max']}`); break;
       case 'toss': SFX.ui(); toast(`${f.n}개를 버렸다 · 가방 ${bagCount(state)} / ${ctx.C['ger.bag_max']}`); break;
       case 'upgrade': { const it = [...Object.values(state.gear), ...allItems()].find((q) => q?.id === f.item); SFX.stamp(); rumble(0.2, 0.4, 120); lit(f.item); toast(`강화 +${f.up}${it?.slot ? change({ ...it, up: it.up - 1 }, it) : ''}`); break; }
       case 'merge': if (mergeRun) { mergeRun.push(f.item); log(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break; } SFX.merge(); lit(f.item.id); toast(`합성: ${itemName({ ...f.item, kind: f.chip ? 'chip' : 'part' })} (${GRADE[f.item.grade]})`, 'r-' + f.item.grade); break;
@@ -1343,16 +1344,21 @@ function clearBox(rw) {
   const news = [boss && rw.first ? `첫 봉인 — ${BOSSES[boss].name} · ${rw.chip.attr} 칩을 얻었다` : null, !rush && rw.opened ? `${rw.opened}등급 균열이 열렸다` : null].filter(Boolean).map((t) => wait(el('div', { class: 'unlock' }, t)));
   const again = rush && canQuick(), prizeAt = () => (it && inRoom(state) ? state.ground.find((d) => d.box && d.item.id === it.id) : null);   // 바닥에 남은 것이 있으면 줍기를 먼저 권한다: Enter 한 번에 잃지 않게
   // 상자에서 나온 장비는 저절로 들어오지 않는다: 받거나 두고 간다(RSH-05). 가방이 차 있으면 정리하러 간다(GER-14)
-  const rowKids = () => { const at = prizeAt(), lie = leftOver().filter((d) => d !== at).length, full = bagFull(state, ctx);
-    if (at) return [full ? el('button', { class: 'primary', on: () => { closeCenter(); if (!openR) togglePanel('inv'); } }, `가방이 가득 찼다 ${bagCount(state)} / ${ctx.C['ger.bag_max']} — 정리하기`) : el('button', { class: 'primary take', on: takePrize }, '가방에 넣기 ', keyEl('pick', 'kbonly')),
-      again ? el('button', { on: () => goQuick(state.run.tier, null, boss && rw.next) }, '두고 한 판 더') : null, el('button', { on: leaveRun }, '두고 도시로 나가기')];
-    return [lie ? el('button', { class: 'primary', on: () => closeCenter() }, `떨어진 것 ${lie}개 줍기 `, keyEl('pick', 'kbonly')) : null, again ? el('button', { class: lie ? '' : 'primary', on: () => goQuick(state.run.tier, null, boss && rw.next) }, boss ? `바로 다음 보스: ${BOSSES[rw.next].name}` : lie ? '두고 한 판 더' : '바로 한 판 더') : null, lie ? null : gearBtn(), again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again || lie ? '' : 'primary', on: leaveRun }, rush ? (lie ? '두고 도시로 나가기' : '도시로 나가기 ') : '나가기', rush && !lie ? keyEl('pick', 'kbonly') : null)]; };
-  const row = wait(el('div', { class: 'row' }, ...rowKids().filter(Boolean)));
-  function takePrize() { const at = prizeAt(); if (!at) return; act({ t: 'pick', id: at.id }); if (prizeAt()) return; row.replaceChildren(...rowKids().filter(Boolean)); prize.classList.add('got'); focusOn(focusList().find((e) => e.matches('.primary'))); hold.at = performance.now(); }
-  clearBox.take = takePrize; clearBox.at = prizeAt;
+  // 바닥에 남은 것도 여기서 바로 고른다: 하나씩 누르거나, 모두·나은 것만 넣는다. 걸어가 줍지 않아도 된다
+  const shelf = wait(el('div', { class: 'shelf' })), lies = () => leftOver().filter((d) => d !== prizeAt()), good = (d) => d.kind !== 'item' || (gearDelta(state, ctx, d.item) ?? 0) > 0.05;
+  const take = (L) => { for (const d of L) { if (d.kind === 'item' && bagFull(state, ctx)) { SFX.no(); toast(`가방이 가득 찼다 ${bagCount(state)} / ${ctx.C['ger.bag_max']}`); break; } act({ t: 'pick', id: d.id }); } hideTip(); redo(); };
+  const drawShelf = () => { const L = lies(); shelf.replaceChildren(...(L.length ? [el('small', {}, '바닥에 남은 것 — 누르면 가방에 넣는다'), el('div', {}, ...L.map((d) => { const q = d.item, dl = q ? gearDelta(state, ctx, q) : null; const b = el('button', { class: 'g' + (q?.grade || 0), 'aria-label': q ? `${GRADE[q.grade || 0]} ${itemName(q)}` : '크롬·재료', on: () => take([d]) }, pic(q ? (q.kind === 'chip' ? chipArt(q.attr) : partArt(q)) : d.kind === 'credit' ? art('크롬') : matArt(d.attr), ''), dl > 0.05 ? el('i', { class: 'up' }, '▲') : dl < -0.05 ? el('i', { class: 'dn' }, '▼') : null); return q ? tipOn(b, () => { const t = itemTip(q, q.kind === 'chip' ? 'chip' : 'part', false); t.rows = t.rows.filter((r) => !(Array.isArray(r) && /끼우기$|강화 비용|\{lock\}|끌어서/.test(r[1]))); return t; }) : b; }))] : [])); };
+  const rowKids = () => { const all = leftOver(), n = all.length, up = all.filter(good), full = bagFull(state, ctx), go = again ? el('button', { class: n ? '' : 'primary', on: () => goQuick(state.run.tier, null, boss && rw.next) }, n ? '두고 한 판 더' : boss ? `바로 다음 보스: ${BOSSES[rw.next].name}` : '바로 한 판 더') : null;
+    if (n) return [full ? el('button', { class: 'primary', on: () => { closeCenter(); if (!openR) togglePanel('inv'); } }, `가방이 가득 찼다 ${bagCount(state)} / ${ctx.C['ger.bag_max']} — 정리하기`) : el('button', { class: 'primary take', on: () => take(leftOver()) }, n > 1 ? `모두 넣기 (${n}) ` : '가방에 넣기 ', keyEl('pick', 'kbonly')),
+      !full && up.length && up.length < n ? el('button', { class: 'takeup', on: () => take(leftOver().filter(good)) }, `▲ 나은 것만 넣기 (${up.length})`) : null, go, el('button', { on: leaveRun }, '두고 도시로 나가기')];
+    return [go, gearBtn(), again ? el('button', { on: quickBox }, '다른 등급 ', keyEl('quick', 'kbonly')) : null, el('button', { class: again ? '' : 'primary', on: leaveRun }, rush ? '도시로 나가기 ' : '나가기', rush ? keyEl('pick', 'kbonly') : null)]; };
+  const row = wait(el('div', { class: 'row' }, ...rowKids().filter(Boolean))); drawShelf();
+  if (it && prizeAt()) { prize.classList.add('can'); prize.addEventListener('click', () => { const d = prizeAt(); if (d) take([d]); }); }
+  function redo() { drawShelf(); row.replaceChildren(...rowKids().filter(Boolean)); if (it) prize.classList.toggle('got', !prizeAt()); focusOn(focusList().find((e) => e.matches('.primary'))); hold.at = performance.now(); }
+  clearBox.take = () => take(leftOver());
   const tail = wait(el('p', { class: 'dim' }, boss ? `보스전 문은 다른 건물로 옮겨 갔다. 다음 보스: ${BOSSES[rw.next].name}` : rw.relit ? '이 건물의 문은 다시 켜졌다. 이 등급은 들어갈 건물이 적다.' : '이 문은 꺼지고 같은 등급의 다른 건물에 불이 켜졌다.'));
   const sum = recap(state.run); if (sum) wait(sum); const grew = rush ? wayGain() : null; if (grew) news.push(wait(grew));
-  center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, boss ? `${BOSSES[boss].name} 봉인` : rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, ...news, rush ? tail : null, rush ? sum : null, row);
+  center('clear', el('i', { class: 'rays', style: `--c:${hex}` }), el('h2', {}, boss ? `${BOSSES[boss].name} 봉인` : rush ? '버티기 성공' : '봉인 완료'), el('div', { class: 'scores' }, score, best), el('div', { class: 'toks' }, ...toks), prize, shelf, ...news, rush ? tail : null, rush ? sum : null, row);
   view.focusBox = true;
   const pop = (e) => { e.classList.remove('wait'); e.classList.add('in'); }; let t = 260;
   L.push([t, (f) => { pop(score); countUp(n, boss ? Math.round(rw.sec) : rush ? rw.seals : Math.round(rw.minutes * 10) / 10, 620, f); }]); t += 700;
@@ -1360,7 +1366,7 @@ function clearBox(rw) {
   toks.forEach((e, i) => { L.push([t, (f) => { pop(e); e.go(f); if (!f) { SFX.token(i); rumble(0, 0.4, 70); } }]); t += 330; });
   t += 150; L.push([t, (f) => { pop(prize); if (it) { if (!f) { SFX.prize(it.grade || 0); rumble(0.5 + 0.25 * (it.grade || 0), 0.8, 300); } } }]); t += it ? 800 : 250;
   for (const e of news) { L.push([t, (f) => { pop(e); if (!f) SFX.stamp(); }]); t += 380; }
-  L.push([t, () => { pop(tail); if (sum) pop(sum); pop(row); focusOn(focusList().find((e) => e.matches('.primary'))); hold.at = performance.now(); }]);
+  L.push([t, () => { pop(tail); if (sum) pop(sum); pop(shelf); pop(row); focusOn(focusList().find((e) => e.matches('.primary'))); hold.at = performance.now(); }]);
   SFX.slam(); show.start(L);
 }
 // 주운 것: 오른쪽에 한 줄씩 밀려 들어온다. 같은 것을 이어서 주우면 수만 커진다
@@ -1382,8 +1388,10 @@ function togglePanel(name) {
 }
 let tossing = null;   // 버릴 것을 고르는 중이면 고른 id 모음(GER-14). 고른 뒤 한 번 더 눌러야 버려진다
 const canToss = (it) => !it.lock && !inSets(state, it.id);
-let bagShow = 'all';   // 가방에서 골라 볼 종류. 닫으면 모두로 돌아간다 — 물건이 사라진 줄 알지 않게
-const sawBag = () => { bagShow = 'all'; tossing = null; if (openR && state) for (const x of allItems()) seenItem.add(x.id); };   // 가방을 닫으면 새 물건 표시를 거둔다
+// 가방에서 골라 보기(GER-14): 종류 하나, 등급·계열·속성·표시는 여럿을 겹친다. 닫으면 모두로 돌아간다 — 물건이 사라진 줄 알지 않게
+const bagF0 = () => ({ kind: 'all', grade: new Set(), sub: new Set(), mark: new Set() });
+let bagF = bagF0(), brush = null;   // brush: 누른 채 훑어 여러 개를 고르는 중(더하기·빼기)
+const sawBag = () => { bagF = bagF0(); tossing = null; brush = null; if (openR && state) for (const x of allItems()) seenItem.add(x.id); };   // 가방을 닫으면 새 물건 표시를 거둔다
 // 손에 든 것(끌던 물건, 집은 크롬)부터 내려놓는다. 들고 있던 것이 있었으면 true — 창은 닫지 않는다
 function letGo() {
   if (tossing) { tossing = null; SFX.ui(); renderPanels(); return true; }
@@ -1522,38 +1530,51 @@ function invPanel() {
     else box.append(...pic(partArt({ slot, family: '날' })).childNodes);   // 빈 칸: 무엇이 들어가는지 흐린 그림
     paper.append(box);
   }
-  out.push(paper);
+  const wide = opt.bagWide && !hc; if (!wide) out.push(paper);
   // 차림 세트(GER-15): 부품·칩·스킬 칸을 한 벌로 담아 두고 한 번에 갈아입는다. 빈 세트를 누르면 지금 차림이 담긴다
   const at = setNow(), sets = el('div', { class: 'sets' }, el('b', {}, '세트'));
   for (const i of [0, 1, 2]) {
     const q = state.sets?.[i], b = el('button', { class: (q ? '' : 'none') + (i === at ? ' on' : ''), on: () => { hideTip(); if (!q || armedSet) { armedSet = false; act({ t: 'setSave', i }); toast(`지금 차림을 세트 ${i + 1} 에 담았다`); } else if (i !== at) { act({ t: 'setUse', i }); if (state.mode !== 'rift') { SFX.panel(true); toast(`세트 ${i + 1} 로 갈아입었다`); } } renderPanels(); } }, String(i + 1));
     sets.append(tipOn(b, () => setTip(q, i)));
   }
-  sets.append(el('button', { class: 'put' + (armedSet ? ' on' : ''), on: () => { armedSet = !armedSet; renderPanels(); } }, armedSet ? '담을 번호를 누른다' : '지금 차림 담기')); out.push(sets);
+  sets.append(el('button', { class: 'put' + (armedSet ? ' on' : ''), on: () => { armedSet = !armedSet; renderPanels(); } }, armedSet ? '담을 번호를 누른다' : '지금 차림 담기')); if (!wide) out.push(sets);
   // 가방 칸: 가로는 창 너비에 들어가는 만큼(적어도 12칸), 처음 5줄. 화면이 낮아 칸이 작아지면 옆으로 더 놓아 한눈에 많이 보인다. 물건이 많으면 줄이 늘어난다 — 칸 밖에 숨는 물건이 없게
-  const COLS = Math.max(12, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 56) / CELL)), ROWS = 99, grid = el('div', { class: 'grid' }); let rows = 5;
+  const COLS = Math.max(12, Math.floor((Math.min(570, innerWidth / UI * 0.42) - 56) / CELL)), ROWS = 400, grid = el('div', { class: 'grid' }); let rows = 5;
   const used = new Set(), place = (w, h) => { for (let y = 0; y + h <= ROWS; y++) for (let x = 0; x + w <= COLS; x++) { let ok = true; for (let i = 0; i < w && ok; i++) for (let j = 0; j < h && ok; j++) if (used.has((y + j) * COLS + x + i)) ok = false; if (ok) { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) used.add((y + j) * COLS + x + i); rows = Math.max(rows, y + h); return [x, y]; } } return null; };
   const plugged = new Set(['arm', 'skin', 'nerve'].flatMap((k) => state.gear[k]?.chips || []));
   // 줄 세우기: 들어온 차례 · 등급 높은 것부터 · 종류끼리. 고른 것은 이 브라우저가 기억한다
-  const KIND = { arm: 0, skin: 1, nerve: 2 }, by = { grade: (a, b) => (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0), kind: (a, b) => (KIND[a.slot] ?? ATTRS.indexOf(a.attr)) - (KIND[b.slot] ?? ATTRS.indexOf(b.attr)) || (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0) }[opt.bagSort];
-  const only = (L, k) => (bagShow === 'all' ? L : bagShow === 'chip' ? (k ? L : []) : k ? [] : L.filter((p) => p.slot === bagShow)), bagL = only(by ? keepSeq([...state.gear.bag].sort(by)) : state.gear.bag, false), chipL = only(by ? [...state.chips].sort(by) : state.chips, true);
-  const SHOW = [['all', '모두'], ['arm', '팔'], ['skin', '피부·골격'], ['nerve', '신경'], ['chip', '칩']], wi = SHOW.findIndex((q) => q[0] === bagShow);
-  const SORT = [['new', '들어온 차례'], ['grade', '등급 높은 것부터'], ['kind', '종류끼리']], si = SORT.findIndex((q) => q[0] === opt.bagSort), better = betterSet();
+  const idNo = (x) => +String(x.id).replace(/\D/g, '') || 0; const KIND = { arm: 0, skin: 1, nerve: 2 }, by = { late: (a, b) => idNo(b) - idNo(a), power: (a, b) => (KIND[a.slot] ?? 9) - (KIND[b.slot] ?? 9) || (partValue(b)?.[1] || 0) - (partValue(a)?.[1] || 0) || (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0), grade: (a, b) => (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0), kind: (a, b) => (KIND[a.slot] ?? ATTRS.indexOf(a.attr)) - (KIND[b.slot] ?? ATTRS.indexOf(b.attr)) || (b.grade || 0) - (a.grade || 0) || (b.up || 0) - (a.up || 0) }[opt.bagSort];
+  const better = betterSet(), kindOf = (x) => x.slot || 'chip', subOf = (x) => x.family || x.attr || null, isUp = (x) => (gearDelta(state, ctx, x) ?? 0) > 0.05;
+  const MARK = { fresh: ['새것', (x) => !seenItem.has(x.id)], up: ['▲ 나은 것', isUp], lock: ['잠근 것', (x) => !!x.lock] };
+  const all = [...state.gear.bag, ...state.chips.filter((c) => !plugged.has(c.id))], pass = (x, skip) => (bagF.kind === 'all' || kindOf(x) === bagF.kind) && (skip === 'grade' || !bagF.grade.size || bagF.grade.has(x.grade || 0)) && (skip === 'sub' || !bagF.sub.size || bagF.sub.has(subOf(x))) && (skip === 'mark' || [...bagF.mark].every((m) => MARK[m][1](x)));
+  const bagL = (by ? keepSeq([...state.gear.bag].sort(by)) : state.gear.bag).filter((p) => pass(p)), chipL = (by ? [...state.chips].sort(by) : state.chips).filter((c) => !plugged.has(c.id) && pass(c));
+  const SORT = [['new', '들어온 차례'], ['grade', '등급 높은 것부터'], ['power', '성능 높은 것부터'], ['kind', '종류끼리'], ['late', '새로 얻은 것부터']], si = SORT.findIndex((q) => q[0] === opt.bagSort), seen = [...bagL, ...chipL];
   out.push(el('div', { class: 'bagbar' }, el('button', { on: () => { bagSeq = null; setOpt('bagSort', SORT[(si + 1) % SORT.length][0]); SFX.ui(); renderPanels(); } }, '줄 세우기: ' + (SORT[si] || SORT[0])[1]),
-    el('button', { class: 'only' + (wi ? ' on' : ''), on: () => { bagShow = SHOW[(wi + 1) % SHOW.length][0]; SFX.ui(); renderPanels(); } }, '보기: ' + SHOW[wi][1]),
+    el('button', { class: 'wide' + (opt.bagWide ? ' on' : ''), on: () => { setOpt('bagWide', !opt.bagWide); SFX.ui(); renderPanels(); } }, '넓게 보기'),
     el('button', { class: 'wear' + (better.length ? ' hot' : ''), disabled: !better.length || !!bn, on: () => { for (const p of better) act({ t: 'fit', item: p.id }); renderPanels(); } }, better.length ? `더 좋은 부품 끼우기 (${better.length})` : '가장 좋은 것을 끼고 있다'),
-    el('button', { class: 'toss' + (tossing ? ' on' : ''), on: () => { armedUpgrade = false; heldChip = null; tossing = tossing ? null : new Set(); SFX.ui(); renderPanels(); } }, '버리기')));
+    el('button', { class: 'toss' + (tossing ? ' on' : ''), on: () => { armedUpgrade = false; heldChip = null; tossing = tossing ? null : new Set(); SFX.ui(); renderPanels(); } }, '여러 개 고르기'),
+    state.tossed ? el('button', { class: 'back', on: () => { act({ t: 'untoss' }); renderPanels(); } }, `버린 것 되찾기 (${state.tossed.bag.length + state.tossed.chips.length})`) : null));
+  // 거르기: 숫자는 다른 거르기까지 지난 뒤 몇 개가 보일지다. 없는 것은 흐리게 둔다(자리가 움직이지 않게)
+  const chip = (cls, on, name, n, run) => el('button', { class: cls + (on ? ' on' : ''), disabled: !n && !on, 'aria-pressed': String(on), on: () => { run(); SFX.ui(); hideTip(); renderPanels(); } }, name, el('em', {}, String(n)));
+  const flip = (set, v) => () => { if (!set.delete(v)) set.add(v); }, count = (skip, f) => all.filter((x) => pass(x, skip) && f(x)).length;
+  const fil = el('div', { class: 'bagfil' }, el('div', {}, ...[['all', '모두'], ['arm', '팔'], ['skin', '피부·골격'], ['nerve', '신경'], ['chip', '칩']].map(([k, n]) => chip('only', bagF.kind === k, n, all.filter((x) => (k === 'all' || kindOf(x) === k) && (!bagF.grade.size || bagF.grade.has(x.grade || 0)) && [...bagF.mark].every((m) => MARK[m][1](x))).length, () => { bagF.kind = k; bagF.sub.clear(); }))),
+    el('div', {}, ...GRADE.map((n, g) => chip('gr r-' + g, bagF.grade.has(g), n, count('grade', (x) => (x.grade || 0) === g), flip(bagF.grade, g))), el('s'), ...Object.entries(MARK).map(([m, [n, f]]) => chip('mk', bagF.mark.has(m), n, count('mark', f), flip(bagF.mark, m)))));
+  const subs = bagF.kind === 'arm' ? FAMILIES : bagF.kind === 'chip' ? ATTRS : null; if (subs) fil.append(el('div', {}, ...subs.map((v) => chip('sb', bagF.sub.has(v), v, count('sub', (x) => subOf(x) === v), flip(bagF.sub, v)))));
+  out.push(fil);
   for (const p of bagL) { const [w, h] = SIZE[p.slot], at = place(w, h); if (at) grid.append(itemEl(p, 'part', false, { left: at[0] * CELL, top: at[1] * CELL, w: w * CELL, h: h * CELL })); }
   for (const c of chipL) { if (plugged.has(c.id)) continue; const at = place(1, 1); if (at) grid.append(itemEl(c, 'chip', false, { left: at[0] * CELL, top: at[1] * CELL, w: CELL, h: CELL })); }
+  if (all.length && !seen.length) grid.append(el('button', { class: 'none', on: () => { bagF = bagF0(); SFX.ui(); renderPanels(); } }, '맞는 것이 없다 — 모두 보기'));
   grid.style.cssText = `width:${COLS * CELL}px;height:${rows * CELL}px;background-size:${CELL}px ${CELL}px`; out.push(grid);
   // 합성(GER-09): 같은 칸·같은 등급 ger.merge_n 개가 모이면 단추가 생긴다. 강화가 높은 것부터 골라 강화를 이어받게
   const N = ctx.C['ger.merge_n'], merges = mergeSets();
   const foot = el('div', { class: 'foot' });   // 합성 단추와 재화는 한 덩어리로 창 아래에 붙는다(물건이 많아 굴려도 늘 보임)
   if (tossing) {
-    for (const id of tossing) if (!allItems().some((x) => x.id === id && canToss(x))) tossing.delete(id);
-    const worse = state.gear.bag.filter((p) => canToss(p) && gearDelta(state, ctx, p) < -0.05), n = tossing.size;
-    foot.append(el('div', { class: 'armhint tossing' }, el('p', {}, n ? '버리면 되돌릴 수 없다. 잠근 것과 세트에 담은 것은 버려지지 않는다.' : '버릴 것을 누른다. 다시 누르면 빠진다.'),
-      el('div', { class: 'row' }, worse.length ? el('button', { on: () => { for (const p of worse) tossing.add(p.id); SFX.ui(); renderPanels(); } }, `낀 것보다 못한 것 모두 고르기 (${worse.length})`) : null, el('button', { class: 'do', disabled: !n, on: () => { const ids = [...tossing]; tossing = null; act({ t: 'toss', ids }); renderPanels(); } }, `${n}개 버리기`), el('button', { on: letGo }, '그만두기'))));
+    for (const id of tossing) if (!all.some((x) => x.id === id)) tossing.delete(id);
+    const pickd = all.filter((x) => tossing.has(x.id)), gone = pickd.filter(canToss), worse = seen.filter((p) => canToss(p) && gearDelta(state, ctx, p) < -0.05), every = seen.length && seen.every((x) => tossing.has(x.id));
+    const B = (cls, name, n, run) => el('button', { class: cls, disabled: !n, on: () => { run(); renderPanels(); } }, name), add = (L) => () => { for (const x of L) tossing.add(x.id); SFX.ui(); }, lockTo = (on) => () => { act({ t: 'lockAll', ids: [...tossing], on }); SFX.ui(); toast(`${pickd.length}개를 ${on ? '잠갔다' : '풀었다'}`); tossing.clear(); };
+    foot.append(el('div', { class: 'armhint tossing' }, el('p', {}, pickd.length ? `${pickd.length}개를 골랐다${gone.length < pickd.length ? ` · 잠갔거나 세트에 담은 ${pickd.length - gone.length}개는 버려지지 않는다` : ''}` : '누르거나, 누른 채 훑어서 고른다. 위의 거르기와 함께 쓰면 보이는 것만 고른다.'),
+      el('div', { class: 'row' }, B('every', every ? '모두 빼기' : `보이는 것 모두 (${seen.length})`, seen.length, every ? () => { for (const x of seen) tossing.delete(x.id); SFX.ui(); } : add(seen)), worse.length ? B('worse', `▼ 못한 것 모두 (${worse.length})`, 1, add(worse)) : null),
+      el('div', { class: 'row' }, B('do', `${gone.length}개 버리기`, gone.length, () => { const ids = gone.map((x) => x.id); tossing = null; act({ t: 'toss', ids }); }), B('lk1', '잠그기', pickd.length, lockTo(true)), B('lk0', '풀기', pickd.length, lockTo(false)), el('button', { on: letGo }, '그만두기'))));
   } else if (armedUpgrade) foot.append(el('p', { class: 'armhint' }, ...rich('강화할 부품·칩을 누른다. 흐린 것은 지금 강화할 수 없다 · {back} 내려놓기')));
   else if (hc) foot.append(el('p', { class: 'armhint' }, ...rich(`「${hc.attr} 칩」을 꽂을 부품을 누른다 · {back} 내려놓기`)));
   else if (merges.length) {
@@ -1619,7 +1640,8 @@ function itemEl(it, kind, fitted, box) {
   const e = el('div', { class: `item g${g}${kind === 'chip' ? ' chip' : ''}`, 'data-id': it.id, style: `left:${box.left}px;top:${box.top}px;width:${box.w}px;height:${box.h}px` });
   e.innerHTML = kind === 'chip' ? chipArt(it.attr) : partArt(it);
   if (it.up) e.append(el('span', { class: 'up r-' + g }, `+${it.up}`)); if (it.id === heldChip) e.classList.add('held');
-  if (armedUpgrade && !canUp(it)) e.classList.add('nope'); if (tossing && !fitted) { if (!canToss(it)) e.classList.add('nope'); else if (tossing.has(it.id)) e.classList.add('tossed'); }
+  if (armedUpgrade && !canUp(it)) e.classList.add('nope'); if (tossing && !fitted) { if (tossing.has(it.id)) e.classList.add('tossed'); e.addEventListener('pointerenter', (ev) => { if (!brush || !tossing || !(ev.buttons & 1) || tossing.has(it.id) === (brush === 'add')) return; if (brush === 'add') tossing.add(it.id); else tossing.delete(it.id); renderPanels(); }); }
+  if (kind === 'part' && !fitted && box.w >= 50) { const v = partValue(it); if (v) e.append(el('span', { class: 'pv' }, String(Math.round(v[1])))); }   // 성능 수: 가리키지 않아도 견준다
   { const k = performance.now() - glow.t; if (k < 900 && glow.ids.includes(it.id)) { e.classList.add('lit'); e.style.animationDelay = -k + 'ms'; } }
   e.item = it; if (it.lock) e.append(pic(art('잠김'), 'lk')); if (!fitted && !seenItem.has(it.id)) e.classList.add('fresh');
   if (!fitted && kind === 'part') { const d = gearDelta(state, ctx, it); if (d > 0.05) e.append(el('span', { class: 'bt' }, '▲')); }
@@ -1631,7 +1653,7 @@ function itemEl(it, kind, fitted, box) {
     if (ev.button === 2) { ev.stopPropagation(); return itemKey(it, 'lock'); }
     if (ev.button !== 0) return;
     ev.stopPropagation();
-    if (tossing) { if (fitted) return; if (!canToss(it)) { SFX.no(); return toast(it.lock ? '잠근 것은 버릴 수 없다' : '세트에 담은 것은 버릴 수 없다'); } if (!tossing.delete(it.id)) tossing.add(it.id); SFX.ui(); hideTip(); return renderPanels(); }
+    if (tossing) { if (fitted) return; brush = tossing.has(it.id) ? 'del' : 'add'; if (brush === 'add') tossing.add(it.id); else tossing.delete(it.id); SFX.ui(); hideTip(); return renderPanels(); }
     if (ev.shiftKey) return itemKey(it, 'upgrade');
     if (armedUpgrade) { armedUpgrade = false; act({ t: 'upgrade', item: it.id }); renderPanels(); return; }
     if (fitted && heldChip) { const c = heldChip; heldChip = null; act({ t: 'plug', chip: c, part: e.closest('.eq').dataset.slot }); return renderPanels(); }
