@@ -16,8 +16,8 @@ export const bossOf = (s) => s.cb.mobs.find((m) => m.boss && !m.sealed);
 
 // ───────── 방(BOS-02) ─────────
 // 폭주 방보다 좁고 기둥이 구석에 있어 가운데가 넓다. 보스는 안쪽에서 기다리고 러너는 남쪽 문으로 들어온다
-export const BOSS_ROOM = { w: 32, h: 28, n: 64, pillars: [[-11, -7], [11, -7], [-11, 7], [11, 7]], pillarR: 1, gates: [[0, -14, 1, 0]], box: [0, 3.6], from: [0, -11.5], boss: [0, 2],
-  props: [['barrier', -13, -13.4, 0.9, 0, -14, -14, -12, -13], ['barrier', 13, -13.4, 0.9, 0, 12, -14, 14, -13]] };
+export const BOSS_ROOM = { w: 30, h: 24, n: 64, pillars: [[-10, -6], [10, -6], [-10, 6], [10, 6]], pillarR: 1, gates: [[0, -12, 1, 0]], box: [0, 3.2], from: [0, -9.5], boss: [0, 2],
+  props: [['barrier', -12, -11.4, 0.9, 0, -13, -12, -11, -11], ['barrier', 12, -11.4, 0.9, 0, 11, -12, 13, -11]] };
 export const roomOf = (s) => (isBoss(s) ? BOSS_ROOM : RUSH_ROOM);
 export const bossPlan = (ctx) => (ctx.cache.bossPlan ||= roomPlan(BOSS_ROOM));
 
@@ -31,7 +31,7 @@ export function lightBoss(s, ctx, not = -1) {
   let tier = 1; for (let t = 2; t <= C['cty.tiers']; t++) if (fitRatio(s, ctx, t) >= C['rsh.fit'][0]) tier = t;
   if (old && old.tier >= tier) return;
   s.places = s.places.filter((p) => p !== old);
-  // 그 등급 거리에 빈 건물이 없으면 가까운 등급의 거리에서 찾는다(1등급은 들어갈 건물이 셋뿐이고 폭주 문이 다 쓴다)
+  // 그 등급 거리에 빈 건물이 없으면 가까운 등급의 거리에서 찾는다(등급마다 대여섯 채뿐이다)
   for (let d = 0; d < C['cty.tiers']; d++) for (const t of d ? [tier + d, tier - d] : [tier]) {
     const L = (spotsOf(ctx)[t] || []).filter((q) => q.b !== not && s.places.every((p) => p.b !== q.b)); if (!L.length) continue;
     const k = s.placeSeq = (s.placeSeq || 0) + 1;

@@ -8,7 +8,7 @@
 // 숫자는 모두 ctx.C(coef.json = 설계 문서 「구현」 표)에서 읽는다(DG-08). 규칙 원문은 docs/games/dungeon/.
 import { rng, pick, pickW, dsin, dcos, PI, len, clamp, loadCity, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { isRush, rushMob, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, openRushBox, pickCard, growMod, raysOf } from './rush.js';
+import { isRush, rushMob, lightDoors, atDoor, walkIn, doorFront, rushPlan, startRush, restartRush, rushTick, nearBox, spotsOf, openRushBox, pickCard, growMod, raysOf } from './rush.js';
 import { isBoss, inRoom, roomOf, bossPlan, startBossRun, restartBoss, bossRunTick, openBossBox, lightBoss, quickBoss } from './boss.js';
 import { penShare } from './pen.js';
 import { stageOf, stageSize, echoes, finEvery, finSize } from './stage.js';
@@ -138,6 +138,15 @@ export function jobConds(s, ctx, id, g) {
   if (g === 1) out.push({ label: '고른 러너', have: growBalanced(s, ctx) ? 1 : 0, need: 1 });
   return out;
 }
+// 가는 길(SKL-18): 기본 직업마다 다음 등급까지 찬 몫(0~1)과 거기서 이어지는 상위 직업. 가장 앞선 것이 먼저다. 단계 사이도 보이게 행동 수치의 소수까지 센다
+export function jobWay(s, ctx) {
+  const jobs = ctx.C.tables.jobs, part = (id) => { const j = ctx.jobs[id], g = jobGrade(s, id); if (g >= jobMax(j)) return 1; const L = jobConds(s, ctx, id, g + 1), K = j['종류'] === '기본' ? j['주 행동'].split('·') : [];
+    return L.reduce((a, c, i) => a + Math.min(1, (K[i] ? ((s.grow || {})[K[i]] || 0) / ctx.C['skl.grow_unit'][K[i]] : c.have) / c.need), 0) / L.length; };
+  const base = (id) => { const g = jobGrade(s, id); return { id, skill: ctx.jobs[id]['스킬'], grade: g, next: g < jobMax(ctx.jobs[id]), v: part(id) }; };
+  const list = jobs.filter((j) => j['종류'] === '기본').map((j) => { const id = j['임시 직업'], q = base(id), L = q.next ? jobConds(s, ctx, id, q.grade + 1) : [];
+    return { ...q, conds: L, acts: j['주 행동'].split('·').map((name, i) => ({ name, have: growTier(s, ctx, name), need: L[i]?.need ?? ctx.C['skl.job_tier'][3] })), ups: jobs.filter((u) => u['종류'] === '상위' && u['부모'].split('·').includes(id)).map((u) => ({ ...base(u['임시 직업']), mate: u['부모'].split('·').find((p) => p !== id) })) }; });
+  return { list: list.sort((a, b) => b.next - a.next || b.grade + b.v - a.grade - a.v), over: base(jobs.find((j) => j['종류'] === '최상')['임시 직업']) };
+}
 // 별: 기본 직업 Ⅳ 뒤 주 행동 단계 합이 늘 때마다 하나(오버라이터 Ⅲ 이면 두 배로 쌓임)
 export function jobStars(s, ctx, id) {
   const j = ctx.jobs[id]; if (!j || j['종류'] !== '기본' || jobGrade(s, id) < 4) return 0;
@@ -266,6 +275,8 @@ function openCity(s, ctx) {                 // 불 켜진 문(등급마다 rsh.d
 export const inSets = (s, id) => (s.sets || []).some((q) => q && Object.values(q.parts).some((w) => w.id === id || w.chips.includes(id)));
 // 예전 저장을 지금 규칙으로(v1 = 도시에 몹이 있던 때, v2 = 외곽 균열이 있던 때): 도시 몹과 하던 균열·입구만 지우고, 장비·스킬·지식·진행은 그대로 둔다
 export function upgradeSave(state, ctx) {
+  // 안이 들어가지 않는 작은 건물에 켜져 있던 문은 거둔다(CTY-08). 지금 들어가 있는 문은 그 판이 끝날 때까지 둔다
+  if (state?.v >= 3 && state.mode !== 'start') { const ok = (p) => p.id === state.run?.place || Object.entries(spotsOf(ctx)).some(([t, L]) => (p.kind === 'boss' || +t === p.tier) && L.some((q) => q.b === p.b)); if (!state.places.every(ok)) state = { ...state, places: state.places.filter(ok) }; }
   if (state?.v >= 3 && state.mode !== 'start' && (state.places.filter((p) => p.kind === 'rush').length < ctx.C['cty.tiers'] * ctx.C['rsh.doors'] || (state.zones.z0.purify >= ctx.C['cty.boss_at'] && !state.places.some((p) => p.kind === 'boss')) || (ctx.C['rsh.test_open'] && state.places.some((p) => !p.found)))) { const s = clone(state); s.fx = []; lightDoors(s, ctx); lightBoss(s, ctx); s.fx = []; return s; }   // 문을 늘리기 전 저장: 모자란 문만 더 켠다(CTY-09)
   if (!state || state.v >= 3) return state;
   const s = clone(state);
