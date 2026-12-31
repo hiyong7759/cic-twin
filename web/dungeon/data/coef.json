@@ -10,10 +10,10 @@
  ],
  "bos.dmg": [
   0.72,
-  0.67,
-  0.6,
-  0.5,
-  0.46
+  0.53,
+  0.49,
+  0.56,
+  0.55
  ],
  "bos.edge_m": 4.0,
  "bos.gap_s": [
@@ -23,12 +23,19 @@
  ],
  "bos.hp": [
   3.2,
-  3,
-  3.5,
-  3.7,
-  3.2
+  2.67,
+  3.03,
+  3.79,
+  3.62
  ],
  "bos.leap_r": 3.6,
+ "bos.mat": [
+  3,
+  3,
+  4,
+  6,
+  8
+ ],
  "bos.near": 8.0,
  "bos.rest_s": [
   2.6,
@@ -89,8 +96,8 @@
  "cbt.infect_frac": 0.15,
  "cbt.infect_s": 3.0,
  "cbt.link_r": 4.0,
- "cbt.mana_max": 60.0,
- "cbt.mana_regen": 5.0,
+ "cbt.mana_max": 50.0,
+ "cbt.mana_regen": 4.0,
  "cbt.mflask_heal": 0.6,
  "cbt.off_s": 2.0,
  "cbt.open_mult": 1.5,
@@ -121,17 +128,17 @@
  "cty.purify_per_rift": 15.0,
  "cty.tier_dmg": [
   0.85,
-  1.15,
-  1.7,
-  2.95,
-  4
+  1.45,
+  2.1,
+  2.65,
+  3.35
  ],
  "cty.tier_hp": [
   1,
-  1.6,
-  2.25,
-  4.2,
-  7.8
+  1.8,
+  2.6,
+  4.1,
+  6.9
  ],
  "cty.tier_weight": [
   1,
@@ -186,13 +193,14 @@
  "ger.armor_hp": 5.0,
  "ger.bag_max": 150.0,
  "ger.base_power": {
-  "신경": 0.0,
+  "신경": 4.0,
   "팔": 10.0,
   "피부·골격": 4.0
  },
  "ger.chip_block": 0.6,
  "ger.chip_boost": 1.5,
  "ger.chip_guard": 0.5,
+ "ger.chip_power": 0.12,
  "ger.chip_share": 0.4,
  "ger.chip_slots": 1.0,
  "ger.discount_max": 0.5,
@@ -249,6 +257,8 @@
  "ger.knw_mat_mult": 2.0,
  "ger.max_upgrade": 5.0,
  "ger.merge_n": 3.0,
+ "ger.nerve_mana": 2.5,
+ "ger.nerve_regen": 0.25,
  "ger.option_lines": [
   0,
   1,
@@ -383,7 +393,13 @@
  "rsh.infect": 0.5,
  "rsh.mana_hit": 1.0,
  "rsh.mana_seal": 3.0,
- "rsh.mat": 1.0,
+ "rsh.mat": [
+  2,
+  2,
+  3,
+  3,
+  4
+ ],
  "rsh.mix_early": [
   0,
   5,

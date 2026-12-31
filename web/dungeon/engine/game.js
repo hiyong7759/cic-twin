@@ -90,7 +90,7 @@ function newPart(s, slot, family, grade) {
 }
 const partPower = (ctx, p) => (p ? ctx.C['ger.base_power'][D.PART_BASE_KEY[p.slot]] * ctx.C['ger.grades'][p.grade] * (1 + ctx.C['ger.upgrade_step'] * p.up) : 0); // GER-02
 export const armPower = (s, ctx) => partPower(ctx, s.gear.arm);
-export const maxMp = (s, ctx) => ctx.C['cbt.mana_max'];
+export const maxMp = (s, ctx) => ctx.C['cbt.mana_max'] + partPower(ctx, s.gear.nerve) * ctx.C['ger.nerve_mana'];   // 신경 부품 = 마나(GER-01)
 export const maxHp = (s, ctx) => (ctx.C['cbt.player_hp'] + partPower(ctx, s.gear.skin) * ctx.C['ger.armor_hp']) * (1 + growBonus(s, ctx, '버티기') + jobStat(s, ctx, '체력'));  // GER-01, 버티기 보상(SKL-15), 직업 지속 능력(SKL-14)
 // ───────── 행동으로 크는 러너(SKL-15) ─────────
 // 존재 이유: 레벨 막대 하나 대신 행동 8가지를 제한 없이 한 만큼 세고, 단계마다 그 행동에 맞는 보상을 영구로 붙인다.
@@ -104,7 +104,7 @@ export function growBalanced(s, ctx) {
 // 보상은 처음 몇 단계는 그대로, 그 뒤로는 조금씩만 커진다. 왜: 끝없이 곱해지자 오래 한 러너가 무엇이든 한 방에 끝냈다(사용자 2026-12-23 "너무 쉬워"). 단계는 그대로 끝없이 오른다
 export function growEff(ctx, t) { const [a, b] = ctx.C['skl.grow_soft']; return t <= a ? t : a + (t - a) * b / (t - a + b); }
 export function growBonus(s, ctx, k) { return growEff(ctx, growTier(s, ctx, k)) * ctx.C['skl.grow_bonus'][k] * (growBalanced(s, ctx) ? ctx.C['skl.grow_balance_mult'] : 1); }
-function grow(s, ctx, k, n) {
+export function grow(s, ctx, k, n) {
   if (!(n > 0)) return;
   if (!s.grow) s.grow = {};
   const before = growTier(s, ctx, k), bal = growBalanced(s, ctx);
@@ -204,7 +204,10 @@ function jobTick(s, ctx) {
 const chipOf = (s, slot) => { const p = s.gear[slot]; if (!p || !p.chips.length) return null; return s.chips.find((c) => c.id === p.chips[0]) || null; };
 export const armAttr = (s) => chipOf(s, 'arm')?.attr || null;           // GER-13 팔 칩 = 나가는 속성
 const skinAttr = (s) => chipOf(s, 'skin')?.attr || null;                // GER-13 피부·골격 칩 = 막기
-const nerveBoost = (s, ctx, attr) => (chipOf(s, 'nerve')?.attr === attr ? ctx.C['ger.chip_boost'] : 1);   // GER-13 신경 칩 = 키우기
+// 칩의 세기(GER-13): 등급과 강화만큼 칩이 하는 일이 커진다. 왜: 등급과 강화가 있는데 아무것도 달라지지 않아, 재화를 써서 강화해도 헛것이었다
+export const chipPow = (ctx, c) => (c ? 1 + ctx.C['ger.chip_power'] * (ctx.C['ger.grades'][c.grade || 0] * (1 + ctx.C['ger.upgrade_step'] * (c.up || 0)) - 1) : 1);
+export const armChipPow = (s, ctx) => chipPow(ctx, chipOf(s, 'arm'));
+const nerveBoost = (s, ctx, attr) => { const c = chipOf(s, 'nerve'); return c?.attr === attr ? ctx.C['ger.chip_boost'] * chipPow(ctx, c) : 1; };   // GER-13 신경 칩 = 키우기
 const famMod = (s, ctx, what) => ctx.C['ger.family_mod'][s.gear.arm?.family]?.[what] ?? 1;            // GER-03
 const knowCount = (s, attr) => s.knowledge.filter((k) => k.startsWith(attr + '#')).length;
 // 지금 싸움에 있는 몹: 균열 무리의 몹 + 보스·보스가 부른 몹. 도시에는 몹이 없다(FLD-01)
@@ -705,7 +708,7 @@ function tick(s, stick, ctx) {
   }
   for (const h of R.heal) { if (h.k === 0) R.hp = Math.min(maxHp(s, ctx), R.hp + h.per); else R.mp = Math.min(maxMp(s, ctx), R.mp + h.per); h.t--; }
   R.heal = R.heal.filter((h) => h.t > 0);
-  R.mp = Math.min(maxMp(s, ctx), R.mp + C['cbt.mana_regen'] * dt);
+  R.mp = Math.min(maxMp(s, ctx), R.mp + (C['cbt.mana_regen'] + partPower(ctx, s.gear.nerve) * C['ger.nerve_regen']) * dt);
   const sp = C['fld.walk_speed'] * dt * (1 + growBonus(s, ctx, '걷기') + jobStat(s, ctx, '이동')) * (over(s) ? C['edg.over_speed'] : 1);   // 걷기 보상(SKL-15), 직업 지속 능력(SKL-14)
   const ox = R.x, oy = R.y;
   if (R.iframe > 0) R.iframe--;
@@ -1076,7 +1079,7 @@ export function skillDamage(s, ctx, id) {
   const embodied = !!s.skills[id]?.embodied;
   const know = attr && knowCount(s, attr) > 0 ? 1 + (C['knw.bonus'] - 1) * (embodied ? C['skl.embody_mult'] : 1) : 1;  // KNW-04
   const hand = id === '기본 공격' ? (1 + growBonus(s, ctx, '때리기')) * (isRush(s) ? C['rsh.hand'] : 1) : 1;                        // 때리기 보상(SKL-15)
-  return partPower(ctx, s.gear.arm) * sk['위력'] * mastery * know * famMod(s, ctx, '피해') * hand * (1 + jobStat(s, ctx, '피해')) * jobSkillMod(s, ctx, id).dmg;   // 직업: 지속 능력·세게·별(SKL-14)
+  return partPower(ctx, s.gear.arm) * armChipPow(s, ctx) * sk['위력'] * mastery * know * famMod(s, ctx, '피해') * hand * (1 + jobStat(s, ctx, '피해')) * jobSkillMod(s, ctx, id).dmg;   // 직업: 지속 능력·세게·별(SKL-14)
 }
 export const skillCd = (s, ctx, id) => ctx.skills[id]['재사용 초'] * (isRush(s) && id !== '기본 공격' ? ctx.C['rsh.skill_cd'] : 1) * (over(s) ? ctx.C['edg.over_cd'] : 1) * famMod(s, ctx, '재사용') * jobSkillMod(s, ctx, id).cd;
 const skillRange = (s, ctx, id) => ctx.skills[id]['사거리 m'] * famMod(s, ctx, '사거리') * (1 + jobStat(s, ctx, '사거리')) * jobSkillMod(s, ctx, id).wide;
@@ -1412,9 +1415,9 @@ const run0 = (s) => s.run.groups.filter((g) => !g.cleared && !g.elite).length;  
 // 바닥 장비가 지금 낀 것보다 얼마나 나은지(+ 나음, - 못함, null 비교 없음): 이름표에 ▲▼ 로 보여 필요한 것만 줍게
 export function gearDelta(s, ctx, it) {
   const C = ctx.C, cur = s.gear?.[it.slot];
-  if (!cur || it.slot === 'nerve' || it.kind === 'chip') return null;
+  if (!cur || it.kind === 'chip') return null;
   const power = (q) => C['ger.base_power'][{ arm: '팔', skin: '피부·골격', nerve: '신경' }[q.slot]] * C['ger.grades'][q.grade || 0] * (1 + C['ger.upgrade_step'] * q.up);
-  return (power(it) - power(cur)) * (it.slot === 'skin' ? C['ger.armor_hp'] : 1);
+  return (power(it) - power(cur)) * (it.slot === 'skin' ? C['ger.armor_hp'] : it.slot === 'nerve' ? C['ger.nerve_mana'] : 1);
 }
 function takeDrop(s, d) {
   if (d.kind === 'credit') s.credit += d.v;
@@ -1461,19 +1464,19 @@ export function hurtRunner(s, ctx, dmg, attr, src, from) {   // from: 때린 것
   if (R.roll > 0 || R.iframe > 0) { grow(s, ctx, '피하기', isRush(s) ? C['rsh.count'] : 1); return; }   // 구르는 중(과 피하기 보상 시간)에는 맞지 않는다 — 피한 공격으로 센다
   if (inRoom(s) && src !== '위험한 바닥') { if (R.safe > 0) return; R.safe = sec(ctx, C['rsh.safe_s']); }   // 한 대 맞으면 잠깐은 더 맞지 않는다 — 한 대 한 대가 따로 보이고, 빠져나올 틈이 생긴다(RSH-10)
   if (R.guard > 0) dmg *= ctx.C['skl.job_guard']['받는 피해'];   // 직업 스킬 막(SKL-14)
-  if (attr && guard === attr) dmg *= C['ger.chip_block'];   // 피부·골격에 같은 속성 칩을 꽂았으면 덜 아프다(GER-13)
+  if (attr && guard === attr) dmg *= C['ger.chip_block'] / chipPow(ctx, chipOf(s, 'skin'));   // 피부·골격에 같은 속성 칩을 꽂았으면 덜 아프다(GER-13)
   if (s.settings.assist) dmg *= 1 - Math.min(C['cbt.assist_max'], C['cbt.assist_start'] + C['cbt.assist_step'] * s.deathsAssist);
   if (attr === '전기' && guard !== '전기') { R.st.shock = sec(ctx, C['cbt.shock_s']); if (R.st.wet > 0) dmg *= 1; }   // 절연이면 감전 없음
   if (attr === '물' && guard !== '물') { if (R.st.heat > 0) { R.st.heat = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); } else R.st.wet = sec(ctx, C['cbt.wet_s']); }
   if (attr === '열') {
     if (R.st.wet > 0) { R.st.wet = 0; s.cb.areas.push({ kind: 'steam', x: R.x, y: R.y, r: C['cbt.steam_r'], t: sec(ctx, C['cbt.steam_s']) }); }
-    else { R.st.heat += C['cbt.heat_per_hit'] * (isRush(s) ? C['rsh.heat'] : 1) * (guard === '열' ? C['ger.chip_guard'] : 1); if (R.st.heat >= C['cbt.heat_max']) { R.st.heat = 0; R.st.off = sec(ctx, C['cbt.off_s']); } }
+    else { R.st.heat += C['cbt.heat_per_hit'] * (isRush(s) ? C['rsh.heat'] : 1) * (guard === '열' ? C['ger.chip_guard'] / chipPow(ctx, chipOf(s, 'skin')) : 1); if (R.st.heat >= C['cbt.heat_max']) { R.st.heat = 0; R.st.off = sec(ctx, C['cbt.off_s']); } }
   }
   if (attr === '바이러스' && guard !== '바이러스') { R.st.inf = sec(ctx, C['cbt.infect_s']); R.st.infDps = Math.max(R.st.infDps, dmg * C['cbt.infect_frac'] * (isRush(s) ? C['rsh.infect'] : 1)); }
   tally(s, 'took', src || '알 수 없음', dmg); R.hp -= dmg; grow(s, ctx, '버티기', dmg); s.lastHit = { src: src || '알 수 없음', attr: attr || null, v: Math.round(dmg) };
   // 버틴 피해: 판 하나에 skl.tank_cap(최대 체력 × n) 까지(SKL-02)
   const cap = C['skl.tank_cap'].mul * maxHp(s, ctx), add = Math.max(0, Math.min(dmg, cap - R.tank));
-  R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
+  R.hurtAt = s.t; R.tank += add; if (add > 0) addAct(s, ctx, '버틴 피해', add);
   note(s, 'hurt', from ? { v: dmg, attr, src, act: from.act, x: from.x, y: from.y } : { v: dmg, attr, src });   // act = 어떤 공격에 맞았는지(RSH-11)
 }
 function statusTick(s, ctx, b, isRunner) {

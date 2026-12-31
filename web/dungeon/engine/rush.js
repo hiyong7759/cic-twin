@@ -5,7 +5,7 @@
 // 숫자는 ctx.C 의 rsh.*, 등급별 규칙은 docs/games/dungeon/modules/rsh.md. 몹·피해·봉인은 game.js 의 것을 그대로 쓴다.
 import { rng, pickW, dsin, dcos, PI, len, makeLand, distMap } from './core.js';
 import * as D from './data.js';
-import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropPrize, fillRoad, startPoint, reachable, armPower, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
+import { makeMob, sealMob, hurtRunner, note, standUp, landOf, maxHp, maxMp, clearGroup, dropPrize, fillRoad, startPoint, reachable, armPower, armChipPow, armAttr, attrFit, skillSlots, sealTotal, worn, castTrail, sec, tw, moveBody, toRunner, addTele, srcOf, blocked } from './game.js';
 import { stageOf } from './stage.js';
 import { lightBoss, inRoom, roomOf } from './boss.js';
 import { edgeReset } from './edge.js';
@@ -50,7 +50,7 @@ export const knownTrait = (s, trait) => !!trait && s.traitSeen.some((k) => k.sta
 export const chipFit = (s, p) => (p && knownTrait(s, p.trait) ? attrFit(armAttr(s), p.trait) : 0);
 export function fitRatio(s, ctx, tier, p) {
   const C = ctx.C, sk = worn(s).reduce((a, id) => a + 1 + C['skl.power_per_level'] * (s.skills[id]?.level || 0), 0), attr = armAttr(s), know = attr && s.knowledge.some((k) => k.startsWith(attr + '#')) ? C['knw.bonus'] : 1;   // 스킬은 숙련까지 본다. 예전에는 개수만 세어 끝까지 익힌 러너에게도 벅차다고 했다
-  const power = armPower(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * sk) * know * maxHp(s, ctx) / C['cbt.player_hp'];
+  const power = armPower(s, ctx) * armChipPow(s, ctx) / C['ger.base_power']['팔'] * (1 + C['rsh.fit_skill'] * sk) * know * maxHp(s, ctx) / C['cbt.player_hp'];
   const f = chipFit(s, p); return power * (f ? C['rsh.fit_attr'][f > 0 ? 1 : 0] : 1) / C['rsh.need'][tier - 1];
 }
 export function fitOf(s, ctx, tier, p) {
@@ -215,7 +215,7 @@ export const nearBox = (s, ctx) => inRoom(s) && s.run.phase === 'loot' && !s.run
 // 보상 상자(RSH-05): 재화·재료, 장비는 운 보정과 함께. 이 문은 꺼지고 다른 건물에 켜진다
 export function openRushBox(s, ctx) {
   const C = ctx.C, run = s.run, p = s.places.find((q) => q.id === run.place), attr = run.attr || D.ATTRS[Math.floor(rng(s.seed, 'drop', run.rift, 'mat') * 4)];
-  const rw = { credit: Math.round(C['rsh.credit'] * tw(ctx, run.tier)), mat: C['rsh.mat'], attr, item: null, seals: run.seals, best: !!s.bests?.[run.tier] && run.seals > s.bests[run.tier] };   // 신기록은 같은 등급끼리 견준다
+  const rw = { credit: Math.round(C['rsh.credit'] * tw(ctx, run.tier)), mat: C['rsh.mat'][run.tier - 1], attr, item: null, seals: run.seals, best: !!s.bests?.[run.tier] && run.seals > s.bests[run.tier] };   // 신기록은 같은 등급끼리 견준다
   s.credit += rw.credit; s.materials[attr] = (s.materials[attr] || 0) + rw.mat;
   if (rng(s.seed, 'drop', run.rift, run.tier, 'roll') < C['rft.drop_chance'] || s.pity.drop + 1 >= C['ger.pity']) { rw.item = dropPrize(s, ctx, run.tier, run.rift); s.pity.drop = 0; } else s.pity.drop += 1;
   s.zones.z0.purify = Math.min(100, s.zones.z0.purify + C['rsh.purify']);
