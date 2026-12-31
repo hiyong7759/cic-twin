@@ -1,8 +1,8 @@
 {
- "run": "2026-12-03 12:00",
+ "run": "2026-12-31 10:45",
  "build": {
   "ok": true,
-  "sec": 227
+  "sec": 246
  },
  "sources": {
   "trade": {
@@ -12,37 +12,37 @@
    "calls": 120,
    "sec": 10,
    "error": null,
-   "rows_prev": 1745,
-   "rows": 2057,
-   "data_date": "2026-12-01",
+   "rows_prev": 2057,
+   "rows": 2253,
+   "data_date": "2026-12-30",
    "date_label": "가장 최근 거래일",
-   "last_ok": "2026-12-03 12:00"
+   "last_ok": "2026-12-31 10:45"
   },
   "permit": {
    "id": "permit",
    "name": "건축인허가(공사 필지·건물 이력)",
    "ok": true,
    "calls": 91,
-   "sec": 24,
+   "sec": 21,
    "error": null,
    "rows_prev": 7853,
-   "rows": 7853,
-   "data_date": "2026-11-03",
+   "rows": 7878,
+   "data_date": "2026-12-02",
    "date_label": "건축인허가 자료 생성일",
-   "last_ok": "2026-12-03 12:00"
+   "last_ok": "2026-12-31 10:45"
   },
   "license": {
    "id": "license",
    "name": "업장 영업 상태(행안부 인허가)",
    "ok": true,
-   "calls": 91,
-   "sec": 758,
+   "calls": 84,
+   "sec": 338,
    "error": null,
-   "rows_prev": 3416,
-   "rows": 3419,
-   "data_date": "2026-12-02",
+   "rows_prev": 3419,
+   "rows": 3427,
+   "data_date": "2026-12-30",
    "date_label": "업장 정보 최신 수정일",
-   "last_ok": "2026-12-03 12:00"
+   "last_ok": "2026-12-31 10:45"
   }
  }
 }
