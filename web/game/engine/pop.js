@@ -1,15 +1,30 @@
 // 인구·공실 — 지은 것의 결과로 사람이 오고 가게가 찬다. 사람을 한 명씩 돌리지 않고 도시 단위로 계산한다.
 // 규칙: POP-02(일자리) · POP-03(정주여건) · POP-04(유입·이탈) · POP-05(주간) · POP-07(공실) · POP-08(공급과잉) · POP-10(따라잡기).
-import { felt } from "./fill.js";
+import { felt, cardGain } from "./fill.js";
 import { modsOf } from "./mods.js";
+import { ctxOf } from "./ctx.js";
+import { specCard } from "./spec.js";
 
 const PRIVATE_FULL = ["housing", "shop", "industry"]; // 차 있는 비율이 따로 있는 부문(POP-07)
+
+// 새로 지은 집 한 건에 살 수 있는 사람(POP-11). 충족률이 오른 만큼 살 자리도 늘어야 「집을 채웠는데 아무도 안 온다」가 없다
+export function residentsOf(coef, pop0, card, lv, count) {
+  if (!(card.w.housing > 0)) return 0;
+  return cardGain(coef, card, lv, count).housing * pop0.night * coef.get("pop.homeShare");
+}
+// 도시가 재울 수 있는 사람 = 기존 집(연면적) + 이 판에서 지은 집
+export function homesOf(state, coef) {
+  let cap = state.sector.housing.m2 / coef.get("pop.m2PerResident");
+  const ctx = ctxOf(state);
+  for (const b of Object.values(state.buildings)) if (!b.vacant && !b.conv) cap += residentsOf(coef, state.pop0, specCard(ctx, b), b.lv, b.count);
+  return cap;
+}
 
 // 차 있는 비율(POP-07). 나머지 부문은 늘 1.
 export function occRatio(state, coef, s) {
   const e = state.sector[s];
   if (s === "housing") {
-    const cap = e.m2 / coef.get("pop.m2PerResident");
+    const cap = homesOf(state, coef);
     return cap > 0 ? Math.min(1, state.pop.night / cap) : 1;
   }
   if (s === "shop") {
@@ -46,7 +61,7 @@ function eraMult(state, coef) {
 // 한 달 인구를 굴린다(POP-04 → POP-07 → POP-05). state 를 직접 고친다(호출하는 쪽이 복제본을 넘긴다).
 export function popStep(state, coef) {
   const M = modsOf(state, coef);
-  const cap = state.sector.housing.m2 / coef.get("pop.m2PerResident");
+  const cap = homesOf(state, coef);
   const jobs = jobsTotal(state, coef);
   const working = Math.min(state.pop.night * coef.get("pop.laborRate"), jobs);
   const slack = jobs - working; // 일자리 여유
@@ -56,7 +71,9 @@ export function popStep(state, coef) {
     (slack * coef.get("pop.inflowRate") * Q + state.pop0.night * coef.get("pop.settleRate") * M.settle * Q) *
     eraMult(state, coef) * M.inflow * labor * (state.pop.inflowMult ?? 1) *
     (state.pop.night < state.pop0.night ? coef.get("assist.catchUp") : 1); // POP-10 따라잡기
-  const inflow = Math.max(0, Math.min(cap - state.pop.night, coef.get("absorb.housingPeople") * M.absorb.housing, wish));
+  const come = Math.min(coef.get("absorb.housingPeople") * M.absorb.housing, wish);
+  const inflow = Math.max(0, Math.min(cap - state.pop.night, come));
+  state.pop.turned = Math.max(0, come - inflow); // 살 집이 없어 못 온 사람(POP-11). 인구가 왜 안 느는지 화면이 말해 준다
   const outflow = state.pop.night * coef.get("pop.outflowRate") * (Q < coef.get("judge.floor") ? coef.get("pop.outflowLowQ") : 1) * M.outflow;
   const lim = state.pop.night * M.clamp;
   const delta = Math.max(-lim, Math.min(lim, inflow - outflow));

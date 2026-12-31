@@ -2,7 +2,7 @@
 // 규칙: REC-01(후보) · REC-02·03(협상·성사 가능성) · REC-04(비용) · REC-05(입주) · REC-06(계약 만료) · GEN-06(굴림은 미리).
 import { rng } from "./rng.js";
 import { modsOf } from "./mods.js";
-import { jobsTotal, livability } from "./pop.js";
+import { jobsTotal, livability, homesOf } from "./pop.js";
 import { withdrawBuilding } from "./removal.js";
 
 const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -32,7 +32,7 @@ export function buildCandidates(seed, coef, cards, year) {
 
 // 가용 인력(REC-02) = 남는 일손 + 빈집에 들어올 수 있는 일손. 주거를 먼저 지어 두면 협상이 쉬워진다
 export function freeLabor(state, coef) {
-  const cap = state.sector.housing.m2 / coef.get("pop.m2PerResident"), rate = coef.get("pop.laborRate");
+  const cap = homesOf(state, coef), rate = coef.get("pop.laborRate");
   return Math.round(Math.max(0, state.pop.night * rate - jobsTotal(state, coef)) + Math.max(0, cap - state.pop.night) * rate);
 }
 
