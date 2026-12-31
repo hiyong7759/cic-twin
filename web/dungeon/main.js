@@ -63,7 +63,7 @@ const skillTint = (id) => '--c:' + artColor(skillArtName(id));
 const tipOn = (e, fn) => { e.addEventListener('mouseenter', () => { const t = fn(); if (t) showTip(t, e); }); e.addEventListener('mouseleave', hideTip); return e; };
 
 let ctx, view, state, prevPos = new Map(), acc = 0, last = performance.now(), saveAt = 0;
-const keys = new Set(), held = [];                          // held: 누르고 있는 스킬 칸 키(마지막에 누른 것이 우선)
+const keys = new Set(), held = [];                          // held: 누르고 있는 스킬 칸 키(나갈 수 있는 것 가운데 마지막에 누른 것이 우선)
 const mouse = { x: innerWidth / 2, y: innerHeight / 2, gx: 0, gy: 0, overUi: false };
 let groundTip = null;   // 지금 설명을 띄운 바닥 장비 id
 const stage = { saves: [], bad: [], pick: null, show: null, get saved() { return this.saves[slotNow()] || null; } };   // 첫 화면 뒤에 보일 도시와, 이어할 저장
@@ -288,6 +288,8 @@ const typing = () => !$('#center').hidden && $('#center').dataset.kind === 'star
 // 조금 일찍 누른 것도 받아 준다: 구르는 중에 누른 구르기, 톡 누르고 뗀 스킬은 0.25초 안에 할 수 있게 되면 나간다(누름이 씹힌 느낌이 없게)
 const EARLY = 5; const tap = { k: null, t: -99 };   // 0.25초(틱 다섯). 게임 시간으로 재야 화면이 느린 컴퓨터에서도 누른 것을 놓치지 않는다
 let pendBurst = false; const cannot = (R) => R.roll > 0 || inRoom(state) && R.rest > 0 || R.st.shock > 0 || R.st.stun > 0 || R.st.off > 0;
+// 여러 칸을 함께 누르고 있으면 지금 나갈 수 있는 것부터(그 가운데 마지막에 누른 것). 왜: 마지막에 누른 칸만 보던 때는 그 스킬이 재사용을 기다리는 동안 같이 누른 준비된 스킬까지 멈췄다
+const canCast = (k) => { const id = slotSkill(SLOT_KEYS.indexOf(k)), R = state.runner; return id && id !== '기본 공격' && !(R.cds[id] > 0) && (R.mp ?? 99) >= (ctx.skills[id]['마나'] || 0); };
 function curInput(first) {
   let x = 0, y = 0;
   if (keys.has(bind.left) || keys.has('ArrowLeft')) x -= 1; if (keys.has(bind.right) || keys.has('ArrowRight')) x += 1;
@@ -296,7 +298,7 @@ function curInput(first) {
   if (!l && pad.mx * pad.mx + pad.my * pad.my > 0) { x = pad.mx; y = pad.my; }   // 왼쪽 스틱(기울인 만큼)
   if (x || y) autoRun = false; else if (autoRun) { if (looking()) y = 1; else { x = state.runner.fx; y = state.runner.fy; } if (opt.walkT && walkOn) { x *= WALK; y *= WALK; } }   // 계속 달리기: 다른 쪽을 누르면 멈춘다
   if (looking()) [x, y] = view.chase.move(x, y);   // 보고 있는 쪽이 앞(FLD-10)
-  const now = state.t, k = held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
+  const now = state.t, k = held.findLast(canCast) || held[held.length - 1] || (now - tap.t < EARLY ? tap.k : null);
   const inp = { x, y, ax: mouse.gx, ay: mouse.gy, cast: k ? slotSkill(SLOT_KEYS.indexOf(k)) : null, auto: inRoom(state), stick: pad.aiming && pad.stick };   // 폭주에서는 기본 공격이 저절로 나가고 스킬은 몰린 쪽을 스스로 겨눈다(CBT-01). 오른쪽 스틱을 기울이면 그쪽
   if (first) { if (pendDodge !== false && !cannot(state.runner)) { inp.dodge = true; pendDodge = false; SFX.roll(); } else if (pendDodge !== false && now - pendDodge > EARLY) pendDodge = false;  if (pendFlask !== null) inp.flask = pendFlask; pendFlask = null; }
   if (first && pendBurst) { inp.burst = true; pendBurst = false; }
